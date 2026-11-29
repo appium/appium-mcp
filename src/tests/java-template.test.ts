@@ -35,6 +35,14 @@ describe('javaTemplatesResource', () => {
     expect(resource.description).toContain("'-ios predicate string'");
     expect(resource.description).toContain("'-ios class chain'");
     expect(resource.description).toContain("'-android uiautomator'");
+    const ios = resource.description.slice(
+      resource.description.indexOf('For iOS'),
+      resource.description.indexOf('For Android'),
+    );
+    const android = resource.description.slice(resource.description.indexOf('For Android'));
+    for (const section of [ios, android]) {
+      expect(section.indexOf("'accessibility id'")).toBeLessThan(section.indexOf("'id'"));
+    }
     expect(resource.description).not.toMatch(/\bpriorty\b/i);
     expect(resource.description).not.toMatch(/Dont not/);
   });
