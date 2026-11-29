@@ -110,10 +110,11 @@ export async function handleScroll(driver: DriverInstance, args: GestureArgs): P
       return textResult(`Successfully scrolled ${args.direction}.`);
     }
 
-    // Android scroll follows the scrollbar convention (down = reveal content below),
-    // so flip the user's direction before computing the W3C drag coords.
+    // Content follows the finger, so a down scroll drags upward to reveal content below.
     const coordsArgs =
-      platform === PLATFORM.android && args.direction ? {...args, direction: FLIPPED_DIRECTION[args.direction]} : args;
+      args.direction && (platform === PLATFORM.android || (platform === PLATFORM.ios && args.elementUUID))
+        ? {...args, direction: FLIPPED_DIRECTION[args.direction]}
+        : args;
     const coordsResult = await resolveCoords(driver, coordsArgs);
     if ('error' in coordsResult) {
       return errorResult(`scroll: ${coordsResult.error}`);
