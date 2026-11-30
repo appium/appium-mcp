@@ -86,7 +86,10 @@ export async function list(applicationType?: 'User' | 'System', sessionId?: stri
     const apps = await listAppsFromDevice(resolved.driver, applicationType ?? 'User');
     const textResponse = textResult(`Installed apps: ${JSON.stringify(apps, null, 2)}`);
     return addUIResourceToResponse(textResponse, () =>
-      createUIResource(`ui://appium-mcp/app-list/${Date.now()}`, createAppListUI(apps)),
+      createUIResource(
+        `ui://appium-mcp/app-list/${Date.now()}`,
+        createAppListUI(apps, sessionId ?? resolved.driver.sessionId ?? undefined),
+      ),
     );
   } catch (err: unknown) {
     return errorResult(`Failed to list apps. err: ${toolErrorMessage(err)}`);

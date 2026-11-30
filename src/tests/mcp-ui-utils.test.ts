@@ -5,12 +5,56 @@ import {DOMParser, XMLSerializer} from '@xmldom/xmldom';
 
 import {
   addUIResourceToResponse,
+  createAppListUI,
   createContextSwitcherUI,
   createLocatorGeneratorUI,
   createPageSourceInspectorUI,
+  createSessionDashboardUI,
   createTestCodeViewerUI,
   createUIResource,
 } from '../ui/mcp-ui-utils.js';
+
+function postedToolCall(html: string, call: string): unknown {
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  const postMessage = jest.fn();
+  const context = createContext({
+    confirm: () => true,
+    document: {getElementById: () => ({addEventListener: jest.fn()}), querySelectorAll: () => []},
+    window: {parent: {postMessage}},
+  });
+  runInContext(script ?? '', context);
+  runInContext(call, context);
+  return postMessage.mock.calls[0]?.[0];
+}
+
+describe('UI tool calls', () => {
+  test('session dashboard deletes through appium_session_management', () => {
+    const html = createSessionDashboardUI({
+      sessionId: 'session-1',
+      platform: 'Android',
+      automationName: 'UiAutomator2',
+    });
+    expect(postedToolCall(html, 'deleteSession()')).toEqual({
+      type: 'tool',
+      payload: {toolName: 'appium_session_management', params: {action: 'delete', sessionId: 'session-1'}},
+    });
+  });
+
+  test.each([
+    ['activateApp', 'activate'],
+    ['terminateApp', 'terminate'],
+    ['uninstallApp', 'uninstall'],
+  ])('app list %s goes through appium_app_lifecycle', (fn, action) => {
+    const html = createAppListUI([{packageName: 'com.example.app'}], 'session-1');
+    expect(postedToolCall(html, `${fn}('com.example.app')`)).toEqual({
+      type: 'tool',
+      payload: {
+        toolName: 'appium_app_lifecycle',
+        params: {action, id: 'com.example.app', sessionId: 'session-1'},
+      },
+    });
+  });
+});
 
 describe('createLocatorGeneratorUI', () => {
   test('escapes locator metadata and selectors before rendering HTML', () => {
