@@ -1,6 +1,4 @@
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
-
-import {getSessionId, getPlatformName, PLATFORM, isXCUITestDriverSession} from '../../session-store.js';
+import {getSessionId, getPlatformName, PLATFORM} from '../../session-store.js';
 import {noActiveDriverSessionMessage, resolveDriver} from '../tool-response.js';
 import {listAppsFromDevice} from './list-apps.js';
 
@@ -98,10 +96,9 @@ async function getInstalledApps(sessionId?: string): Promise<{packageName: strin
   const platform = getPlatformName(driver);
 
   let apps: {packageName: string; appName: string}[];
-  const isSimulator = isXCUITestDriverSession(driver) ? (driver as XCUITestDriver).isSimulator() : false;
 
-  if (platform === PLATFORM.ios && !isSimulator) {
-    // Real iOS device: User and System app lists are separate — fetch both in parallel.
+  if (platform === PLATFORM.ios) {
+    // iOS lists User and System apps separately, so fetch both in parallel.
     // Use allSettled so a failure on one type (e.g. System) doesn't discard the other.
     const results = await Promise.allSettled([
       listAppsFromDevice(driver, 'User'),
@@ -124,7 +121,7 @@ async function getInstalledApps(sessionId?: string): Promise<{packageName: strin
       }
     }
   } else {
-    // Android or iOS Simulator: single call returns all apps
+    // Android: one call returns all apps
     apps = await listAppsFromDevice(driver, 'User');
   }
 
