@@ -1,3 +1,9 @@
+## [2.1.2](https://github.com/appium/appium-mcp/compare/v2.1.1...v2.1.2) (2026-11-30)
+
+### Bug Fixes
+
+* **resources:** list accessibility id before id in the Java template ([#631](https://github.com/appium/appium-mcp/issues/631)) ([79a5809](https://github.com/appium/appium-mcp/commit/79a5809cb9603ae7607dd717b224d03bbdef64cd))
+
 ## [2.1.1](https://github.com/appium/appium-mcp/compare/v2.1.0...v2.1.1) (2026-11-26)
 
 ### Bug Fixes

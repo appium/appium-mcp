@@ -197,15 +197,15 @@ export default function javaTemplatesResource(server: FastMCP): void {
     The code should be generated in the same priority order as the locators were generated.
     Always use the W3C Actions API code from the template for gestures and explicit waits instead of Thread.sleep.
     For iOS the priority order is:
-      'id',
       'accessibility id',
+      'id',
       '-ios predicate string',
       '-ios class chain',
       'xpath',
       'class name',
     For Android the priority order is:
-      'id',
       'accessibility id',
+      'id',
       'xpath',
       '-android uiautomator',
       'class name',
