@@ -1,3 +1,9 @@
+## [2.1.3](https://github.com/appium/appium-mcp/compare/v2.1.2...v2.1.3) (2026-12-01)
+
+### Bug Fixes
+
+* **gestures:** flip iOS element scroll direction like Android ([#632](https://github.com/appium/appium-mcp/issues/632)) ([970f40c](https://github.com/appium/appium-mcp/commit/970f40c6e24a02e7bd8d18003ab1339e032f66f7))
+
 ## [2.1.2](https://github.com/appium/appium-mcp/compare/v2.1.1...v2.1.2) (2026-11-30)
 
 ### Bug Fixes
