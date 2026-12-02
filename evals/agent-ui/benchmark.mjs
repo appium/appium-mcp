@@ -6,16 +6,17 @@ import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {DOMParser} from '@xmldom/xmldom';
 import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
+const batchMode = process.argv.includes('--batch');
 const client = new Client({name: 'agent-ui-benchmark', version: '1'});
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [fileURLToPath(new URL('./fixture.mjs', import.meta.url))],
+  args: [fileURLToPath(new URL('./fixture.mjs', import.meta.url)), ...(batchMode ? ['--batch'] : [])],
   env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
   stderr: 'ignore',
 });
 const reset = async () => JSON.parse((await client.callTool({name: 'fixture_reset', arguments: {}})).content[0].text);
 
-async function trial(compact) {
+async function trial(candidate) {
   const responses = [];
   let calls = 0;
   async function call(name, args = {}) {
@@ -30,18 +31,40 @@ async function trial(compact) {
   let success = false;
   const start = performance.now();
   try {
+    const compact = batchMode || candidate;
     const first = await call(compact ? 'appium_agent_snapshot' : 'appium_get_page_source');
     snapMs = performance.now() - start;
     if (compact) {
       const {snapshot, rows} = JSON.parse(first);
-      const ref = rows.findIndex(([, label]) => label === 'Submit');
-      const diff = JSON.parse(await call('appium_agent_tap', {snapshot, ref}));
-      assert.equal(diff.base, snapshot);
-      rows.length = diff.length;
-      for (const [i, row] of diff.updates) {
-        rows[i] = row;
+      const refFor = (label) => {
+        const ref = rows.findIndex((row) => row[1] === label);
+        assert.ok(ref >= 0);
+        return ref;
+      };
+      let generation = snapshot;
+      const applyDiff = (text) => {
+        const diff = JSON.parse(text);
+        assert.equal(diff.base, generation);
+        generation = diff.snapshot;
+        rows.length = diff.length;
+        for (const [i, row] of diff.updates) {
+          rows[i] = row;
+        }
+        return diff;
+      };
+      if (batchMode && candidate) {
+        const refs = ['Submit', 'Apply'].map(refFor);
+        const diff = applyDiff(await call('appium_agent_batch_tap', {snapshot, refs}));
+        assert.equal(diff.completed, 2);
+      } else {
+        for (const label of batchMode ? ['Submit', 'Apply'] : ['Submit']) {
+          applyDiff(await call('appium_agent_tap', {snapshot: generation, ref: refFor(label)}));
+        }
       }
-      assert.deepEqual(rows[ref], ['Button', 'Done']);
+      assert.deepEqual(rows[refFor('Done')], ['Button', 'Done']);
+      if (batchMode) {
+        assert.deepEqual(rows[refFor('Applied')], ['Button', 'Applied']);
+      }
     } else {
       const xml = first.match(/```xml ([\s\S]+)```/)[1];
       const doc = new DOMParser().parseFromString(xml, 'application/xml');
@@ -58,10 +81,10 @@ async function trial(compact) {
   } catch (error) {
     console.error(error.message);
   }
-  const {clicked, commands} = await reset();
+  const {clicked, applied, commands} = await reset();
   const payloads = responses.map((result) => JSON.stringify(result));
   return {
-    success: success && clicked,
+    success: success && clicked && (!batchMode || applied),
     calls,
     commands,
     bytes: payloads.reduce((sum, s) => sum + Buffer.byteLength(s), 0),
@@ -85,7 +108,11 @@ try {
   }
   for (const [i, runs] of samples.entries()) {
     const successful = runs.filter((run) => run.success);
-    const report = {mode: ['existing', 'experimental'][i], success: successful.length, trials: runs.length};
+    const report = {
+      mode: (batchMode ? ['single taps', 'batch taps'] : ['existing', 'experimental'])[i],
+      success: successful.length,
+      trials: runs.length,
+    };
     for (const key of ['calls', 'commands', 'bytes', 'tokens', 'snapMs', 'actionMs', 'totalMs']) {
       const values = successful.map((run) => run[key]).sort((a, b) => a - b);
       report[key] = [0.5, 0.95].map((q) => values[Math.ceil(q * values.length) - 1]);

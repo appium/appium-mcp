@@ -42,6 +42,11 @@
       "types": "./dist/experimental/agent-ui.d.ts",
       "import": "./dist/experimental/agent-ui.js",
       "default": "./dist/experimental/agent-ui.js"
+    },
+    "./experimental/agent-batch": {
+      "types": "./dist/experimental/agent-batch.d.ts",
+      "import": "./dist/experimental/agent-batch.js",
+      "default": "./dist/experimental/agent-batch.js"
     }
   },
   "scripts": {
