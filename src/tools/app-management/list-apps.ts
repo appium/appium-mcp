@@ -49,7 +49,7 @@ export async function listAppsFromDevice(
       }
       const {stdout} = (await runSimctl(driver, 'listapps', [], 5000)) || {stdout: ''};
       const result = JSON.parse(await convertPlistToJson(stdout));
-      return normalizeListAppsResult(result || {});
+      return normalizeListAppsResult(appsOfType(result || {}, applicationType));
     }
     const result = await (driver as XCUITestDriver).mobileListApps(applicationType);
     return normalizeListAppsResult(result || {});
@@ -99,6 +99,13 @@ function androidListAppsPackageIds(result: Record<string, unknown> | string[]): 
     return result;
   }
   return Object.keys(result);
+}
+
+function appsOfType(
+  result: Record<string, Record<string, unknown> | undefined>,
+  applicationType: 'User' | 'System',
+): Record<string, Record<string, unknown> | undefined> {
+  return Object.fromEntries(Object.entries(result).filter(([, attrs]) => attrs?.ApplicationType === applicationType));
 }
 
 function normalizeListAppsResult(
