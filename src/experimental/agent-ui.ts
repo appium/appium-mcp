@@ -2,9 +2,9 @@ import {randomBytes} from 'node:crypto';
 
 import {z} from 'zod';
 
-import {elementClick, findElements, getCurrentContext, getPageSource} from '../command.js';
+import {elementClick, execute, findElements, getCurrentContext, getPageSource} from '../command.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
-import type {SessionInfo} from '../session-store.js';
+import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {
   errorResult,
   noActiveDriverSessionResult,
@@ -12,7 +12,7 @@ import {
   textResult,
   toolErrorMessage,
 } from '../tools/tool-response.js';
-import {controlsFromXml, type Control} from './snapshot.js';
+import {controlsFromWda, controlsFromXml, wdaExcludedAttributes, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({...scope, since: z.string().optional().describe('Latest snapshot ID for a diff.')});
@@ -109,7 +109,16 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         await elementClick(session.driver, id);
         stage = 'Tap completed, observation failed';
       }
-      const controls = controlsFromXml(await getPageSource(session.driver));
+      const xcuitest =
+        isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
+      const controls = xcuitest
+        ? controlsFromWda(
+            await execute(session.driver, 'mobile: source', {
+              format: 'json',
+              excludedAttributes: wdaExcludedAttributes,
+            }),
+          )
+        : controlsFromXml(await getPageSource(session.driver));
       await checkScope();
       const id = randomBytes(9).toString('base64url');
       const rows = controls.map(({row}) => row);

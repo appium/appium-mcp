@@ -11,14 +11,16 @@ export interface Control {
 const identityAttributes = ['resource-id', 'content-desc', 'name', 'label', 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
-export function controlsFromXml(xml: string): Control[] {
+interface SourceNode {
+  tag: string;
+  attr: (key: string) => string | null;
+}
+
+function* xmlNodes(xml: string): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
     throw new Error('Missing source root');
   }
-  const controls: Control[] = [];
-  const seen = new Set<string>();
-  const ambiguous = new Set<string>();
   const pending: Element[] = [root];
   for (let node = pending.pop(); node; node = pending.pop()) {
     const element = node;
@@ -31,7 +33,79 @@ export function controlsFromXml(xml: string): Control[] {
         pending.push(child as Element);
       }
     }
-    const role = (attr('class') || attr('type') || node.tagName).replace(/^(android\.widget\.|XCUIElementType)/, '');
+    yield {tag: node.tagName, attr};
+  }
+}
+
+// WDA's JSON source uses unprefixed exclusion keys and is-prefixed boolean fields.
+export const wdaExcludedAttributes = [
+  'accessible',
+  'nativeAccessibilityElement',
+  'frame',
+  'nativeFrame',
+  'focused',
+  'traits',
+  'customActions',
+  'placeholderValue',
+  'minValue',
+  'maxValue',
+].join(',');
+
+function wdaFlag(value: unknown): boolean {
+  if ([true, 1, '1', 'true'].some((flag) => flag === value)) {
+    return true;
+  }
+  if ([false, 0, '0', 'false'].some((flag) => flag === value)) {
+    return false;
+  }
+  throw new Error('WDA JSON source is missing a valid visibility or enabled flag');
+}
+
+function* wdaNodes(source: unknown): Generator<SourceNode> {
+  const pending: unknown[] = [source];
+  while (pending.length) {
+    const node = pending.pop();
+    if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
+      throw new Error('Invalid WDA JSON source node');
+    }
+    const fields: Record<string, unknown> = node;
+    if (!wdaFlag(fields.isVisible) || !wdaFlag(fields.isEnabled)) {
+      continue;
+    }
+    if (fields.children !== undefined) {
+      if (!Array.isArray(fields.children)) {
+        throw new Error('Invalid WDA JSON source children');
+      }
+      for (let i = fields.children.length - 1; i >= 0; i--) {
+        pending.push(fields.children[i]);
+      }
+    }
+    const tag = 'XCUIElementType' + node.type;
+    const attrs: Record<string, string> = {type: tag, visible: 'true', enabled: 'true'};
+    for (const key of ['label', 'name']) {
+      const value = fields[key];
+      if (typeof value === 'string') {
+        attrs[key] = value;
+      }
+    }
+    yield {tag, attr: (key) => attrs[key] ?? null};
+  }
+}
+
+export function controlsFromWda(source: unknown): Control[] {
+  return collectControls(wdaNodes(source));
+}
+
+export function controlsFromXml(xml: string): Control[] {
+  return collectControls(xmlNodes(xml));
+}
+
+function collectControls(nodes: Iterable<SourceNode>): Control[] {
+  const controls: Control[] = [];
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const {tag, attr} of nodes) {
+    const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
     if (
       attr('clickable') !== 'true' &&
       !/^(Button|ImageButton|EditText|CheckBox|Switch|RadioButton|TextField|SecureTextField|Cell|Link)$/.test(role)
@@ -46,7 +120,7 @@ export function controlsFromXml(xml: string): Control[] {
     if (!label) {
       continue;
     }
-    const predicates = [`name()=${xpathLiteral(node.tagName)}`];
+    const predicates = [`name()=${xpathLiteral(tag)}`];
     for (const key of [...keys, ...stateAttributes]) {
       const value = attr(key);
       if (value) {

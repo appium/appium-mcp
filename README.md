@@ -664,7 +664,12 @@ use `node dist/index.js --plugin ./dist/experimental/agent-ui.js`.
    `appium_agent_snapshot`. Omit `since` to recover a full snapshot.
 
 The experiment targets named native Android and iOS controls. It omits
-decorative nodes, disabled or hidden subtrees and duplicate selectors. Each
+decorative nodes, disabled or hidden subtrees and duplicate selectors.
+XCUITest sessions read WDA's JSON tree using `mobile: source` with per-request
+`excludedAttributes`. WDA skips unused optional attributes such as accessibility,
+frames and traits. The plugin retains visibility and enabled state for filtering,
+walks through layout containers to find controls, and omits unused fields from
+the MCP response. Other drivers use the XML page source. Each
 accepted observation replaces the session's generation. Concurrent experimental
 operations on the same session return a busy error. If a tap reports an unknown
 outcome or a failed observation, take a full snapshot before deciding whether

@@ -7,14 +7,15 @@ import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
 
-function fixture() {
+function fixture(automationName = 'UiAutomator2') {
   const driver = {
+    executeScript: jest.fn(async (_command: string, _args: unknown[]): Promise<unknown> => ({})),
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
     getPageSource: jest.fn(async () => xml('One', 'Two')),
-    findElements: jest.fn(async (): Promise<unknown[]> => [{ELEMENT: 'button-id'}]),
+    findElements: jest.fn(async (_strategy: string, _selector: string): Promise<unknown[]> => [{ELEMENT: 'button-id'}]),
     elementClick: jest.fn(async (_id: string) => {}),
   };
-  const sessions = new Map(['a', 'b'].map((sessionId) => [sessionId, {sessionId, driver}]));
+  const sessions = new Map(['a', 'b'].map((sessionId) => [sessionId, {sessionId, driver, metadata: {automationName}}]));
   const core = {getSessionInfo: (id = 'a') => sessions.get(id)};
   type Execute = (args: object) => Promise<{isError?: boolean; content: {text: string}[]}>;
   const tools = new Map<string, Execute>();
@@ -60,7 +61,7 @@ test('refs require the latest generation of the same session instance', async ()
   expect((await tap(a.snapshot, 20)).isError).toBe(true);
   await full();
   expect((await tap(a.snapshot)).isError).toBe(true);
-  sessions.set('b', {sessionId: 'b', driver});
+  sessions.set('b', {sessionId: 'b', driver, metadata: {automationName: 'UiAutomator2'}});
   expect((await tap(b.snapshot, 0, 'b')).isError).toBe(true);
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
@@ -143,4 +144,56 @@ test('an MCP context switch invalidates the generation even after returning to n
   });
   expect((await tap(snapshot)).content[0].text).toMatch(/Stale/);
   expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('requests WDA JSON with source-side exclusions and keeps actionable descendants in source order', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  const node = (type: string, label: string, extra: Record<string, unknown> = {}) => ({
+    type,
+    label,
+    isEnabled: '1',
+    isVisible: '1',
+    ...extra,
+  });
+  const button = node('Button', 'Continue');
+  driver.executeScript.mockResolvedValue(
+    node('Application', 'Demo', {
+      children: [
+        node('StaticText', 'Heading'),
+        node('Other', '', {children: [button]}),
+        node('Other', '', {isVisible: '0', children: [button]}),
+        node('Button', 'Disabled', {isEnabled: '0'}),
+        node('Button', ''),
+        node('Button', 'Repeated'),
+        node('Button', 'Repeated'),
+        node('Link', 'Details'),
+      ],
+    }),
+  );
+  const initial = await full();
+  expect(initial.rows).toEqual([
+    ['Button', 'Continue'],
+    ['Link', 'Details'],
+  ]);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
+    {
+      format: 'json',
+      excludedAttributes:
+        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,traits,customActions,placeholderValue,minValue,maxValue',
+    },
+  ]);
+  driver.executeScript.mockResolvedValue(node('Application', '', {children: [node('Button', 'Done')]}));
+  const result = await tap(initial.snapshot);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({length: 1, updates: [[0, ['Button', 'Done']]]});
+  expect(driver.findElements).toHaveBeenCalledWith('xpath', expect.stringContaining('@type="XCUIElementTypeButton"'));
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
+test('rejects malformed WDA JSON and invalidates the old snapshot', async () => {
+  const {driver, full, snapshot, tap} = fixture('XCUITest');
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', name: 'Start', isEnabled: '1', isVisible: '1'});
+  const initial = await full();
+  driver.executeScript.mockResolvedValue({type: 'Button', name: 'Unknown visibility', isEnabled: '1'});
+  expect((await snapshot({since: initial.snapshot})).isError).toBe(true);
+  expect((await tap(initial.snapshot)).content[0].text).toMatch(/Stale/);
 });
