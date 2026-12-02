@@ -648,6 +648,37 @@ Absolute paths and `file:` URLs are also accepted; absolute paths are recommende
 
 Plugins execute in the server process, so load only trusted files and packages and keep plugin logs on stderr when using stdio. A missing module or invalid plugin export stops startup with an error instead of silently omitting the plugin. The optional documentation plugin, when enabled, is registered before CLI plugins. The existing duplicate-name and lifecycle rules below apply.
 
+### Experimental native UI interactions
+
+From a project with this package installed, start the server with
+`appium-mcp --plugin appium-mcp/experimental/agent-ui`. From a built checkout,
+use `node dist/index.js --plugin ./dist/experimental/agent-ui.js`.
+
+1. Call `appium_agent_snapshot` with an optional `sessionId`. The result contains a
+   `snapshot` ID and `rows` of `[role, label]` in source order. The row index is the ref.
+2. Call `appium_agent_tap` with the same session, the snapshot ID and one numeric
+   `ref`. The result observes the UI after the tap. Verify `base` against your
+   cached snapshot, resize the rows to `length`, apply each `[index, row]` in
+   `updates`, and use the new snapshot ID for the next action.
+3. For a fresh observation alone, pass the latest snapshot ID as `since` to
+   `appium_agent_snapshot`. Omit `since` to recover a full snapshot.
+
+The experiment targets named native Android and iOS controls. It omits
+decorative nodes, disabled or hidden subtrees and duplicate selectors. Each
+accepted observation replaces the session's generation. Concurrent experimental
+operations on the same session return a busy error. If a tap reports an unknown
+outcome or a failed observation, take a full snapshot before deciding whether
+another action is appropriate. The device may still be animating when observed.
+
+Run the fixture benchmark from the repository root with a supported Node version:
+
+```sh
+npm ci
+npm run build
+npm ci --prefix evals/agent-ui
+node evals/agent-ui/benchmark.mjs
+```
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.
