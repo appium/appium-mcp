@@ -65,7 +65,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     });
   }
 
-  private async observe(core: AppiumMcpCore, sessionId?: string, base?: string, ref?: number) {
+  protected async observe(core: AppiumMcpCore, sessionId?: string, base?: string, request?: number | number[]) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
       return noActiveDriverSessionResult(sessionId);
@@ -77,9 +77,15 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     if (base !== undefined && previous?.id !== base) {
       return errorResult('Stale snapshot. Request a full snapshot.');
     }
-    const target = ref === undefined ? undefined : previous?.controls[ref];
-    if (ref !== undefined && !target) {
-      return errorResult('Unknown ref. Check the snapshot rows.');
+    const batch = Array.isArray(request);
+    const refs = batch ? request : request === undefined ? [] : [request];
+    const targets: Control[] = [];
+    for (const ref of refs) {
+      const target = previous?.controls[ref];
+      if (!target) {
+        return errorResult('Unknown ref. Check the snapshot rows.');
+      }
+      targets.push(target);
     }
 
     this.busy.add(session);
@@ -95,18 +101,36 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         throw new Error('Session or native context changed');
       }
     };
+    const resolveId = async (control: Control) => {
+      const matches = await findElements(session.driver, 'xpath', control.selector);
+      const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
+      if (!id) {
+        throw new Error('Control disappeared or is ambiguous');
+      }
+      return id;
+    };
+    let completed = 0;
     let stage = 'No action dispatched';
     try {
       await checkScope();
-      if (target) {
-        const matches = await findElements(session.driver, 'xpath', target.selector);
-        const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
-        if (!id) {
-          throw new Error('Control disappeared or is ambiguous');
+      // Bind all targets before the first mutation. Never substitute a new
+      // WebDriver element with the same label after an earlier tap.
+      const ids: string[] = [];
+      for (const target of targets) {
+        ids.push(await resolveId(target));
+      }
+      for (const [i, target] of targets.entries()) {
+        stage = completed ? 'Next tap not dispatched' : 'No action dispatched';
+        if (targets.length > 1) {
+          await checkScope();
+          if ((await resolveId(target)) !== ids[i]) {
+            throw new Error('Target was replaced');
+          }
         }
         await checkScope();
         stage = 'Tap outcome unknown';
-        await elementClick(session.driver, id);
+        await elementClick(session.driver, ids[i]);
+        completed++;
         stage = 'Tap completed, observation failed';
       }
       const xcuitest =
@@ -135,9 +159,10 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
             }
           : {snapshot: id, rows};
       this.snapshots.set(session, {id, controls});
-      return textResult(JSON.stringify(result));
+      return textResult(JSON.stringify(batch ? {...result, completed} : result));
     } catch (err) {
-      return errorResult(`${stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
+      const progress = batch ? `Confirmed ${completed}/${refs.length} taps. ` : '';
+      return errorResult(`${progress}${stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
     } finally {
       this.busy.delete(session);
     }

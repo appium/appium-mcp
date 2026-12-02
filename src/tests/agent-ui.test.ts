@@ -1,5 +1,6 @@
 import {expect, jest, test} from '@jest/globals';
 
+import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
@@ -7,7 +8,7 @@ import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
 
-function fixture(automationName = 'UiAutomator2') {
+function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) {
   const driver = {
     executeScript: jest.fn(async (_command: string, _args: unknown[]): Promise<unknown> => ({})),
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
@@ -19,7 +20,6 @@ function fixture(automationName = 'UiAutomator2') {
   const core = {getSessionInfo: (id = 'a') => sessions.get(id)};
   type Execute = (args: object) => Promise<{isError?: boolean; content: {text: string}[]}>;
   const tools = new Map<string, Execute>();
-  const plugin = new AgentUiPlugin();
   plugin.register(
     {
       addTool: ({name, execute}: {name: string; execute: Execute}) => tools.set(name, execute),
@@ -36,7 +36,9 @@ function fixture(automationName = 'UiAutomator2') {
   const snapshot = (args = {}) => call('appium_agent_snapshot', args);
   const full = async (sessionId = 'a') => JSON.parse((await snapshot({sessionId})).content[0].text);
   const tap = (snapshot: string, ref = 0, sessionId = 'a') => call('appium_agent_tap', {snapshot, ref, sessionId});
-  return {driver, snapshot, full, tap, sessions, plugin, core};
+  const batch = (snapshot: string, refs: number[], sessionId = 'a') =>
+    call('appium_agent_batch_tap', {snapshot, refs, sessionId});
+  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools};
 }
 
 test('native filtering, hidden subtrees, duplicate controls and secure fields', () => {
@@ -196,4 +198,60 @@ test('rejects malformed WDA JSON and invalidates the old snapshot', async () => 
   driver.executeScript.mockResolvedValue({type: 'Button', name: 'Unknown visibility', isEnabled: '1'});
   expect((await snapshot({since: initial.snapshot})).isError).toBe(true);
   expect((await tap(initial.snapshot)).content[0].text).toMatch(/Stale/);
+});
+
+const batchFixture = () => fixture('UiAutomator2', new AgentBatchPlugin());
+
+test('batch discovery is opt-in, rejects invalid requests before mutating the driver', async () => {
+  expect(fixture().tools.has('appium_agent_batch_tap')).toBe(false);
+  const {full, batch, driver} = batchFixture();
+  const {snapshot} = await full();
+  for (const refs of [[], Array(9).fill(0), [-1], [0.5]]) {
+    await expect(batch(snapshot, refs)).rejects.toThrow();
+  }
+  expect((await batch(snapshot, [0, 2])).isError).toBe(true);
+  expect((await batch(snapshot, [0], 'b')).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('serializes batch with other tools, emits a single diff and consumes the input generation', async () => {
+  const {driver, full, batch, tap} = batchFixture();
+  const {snapshot} = await full();
+  driver.findElements.mockImplementation(async (_, selector) => [{ELEMENT: selector.includes('One') ? 'id1' : 'id2'}]);
+  driver.getPageSource.mockResolvedValue(xml('Done'));
+  const [result, overlap] = await Promise.all([batch(snapshot, [1, 0]), tap(snapshot)]);
+  expect(overlap.content[0].text).toMatch(/busy/i);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    completed: 2,
+    base: snapshot,
+    length: 1,
+    updates: [[0, ['Button', 'Done']]],
+  });
+  expect(driver.elementClick.mock.calls).toEqual([['id2'], ['id1']]);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await batch(snapshot, [0])).isError).toBe(true);
+});
+
+test('preflight failure dispatches nothing, and replacement after a tap stops the remainder', async () => {
+  const {driver, full, batch} = batchFixture();
+  driver.findElements.mockResolvedValueOnce(['a']).mockResolvedValueOnce([]);
+  expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 0\/2/);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  driver.findElements
+    .mockResolvedValueOnce(['a'])
+    .mockResolvedValueOnce(['b'])
+    .mockResolvedValueOnce(['a'])
+    .mockResolvedValueOnce(['replacement']);
+  expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 1\/2.*replaced/);
+  expect(driver.elementClick.mock.calls).toEqual([['a']]);
+});
+
+test('reports confirmed progress on ambiguous dispatch and observation errors', async () => {
+  const {driver, full, batch} = batchFixture();
+  const first = await full();
+  driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('timeout'));
+  expect((await batch(first.snapshot, [0, 1, 0])).content[0].text).toMatch(/Confirmed 1\/3.*outcome unknown/);
+  const second = await full();
+  driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
+  expect((await batch(second.snapshot, [1, 0])).content[0].text).toMatch(/Confirmed 2\/2.*observation failed/);
 });
