@@ -1,3 +1,9 @@
+## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
+
+### Miscellaneous Chores
+
+* Add 'customActions' to pageSourceExcludedAttributes ([1870f8b](https://github.com/appium/appium-mcp/commit/1870f8bc93fe400e829c27542b265be075c34422))
+
 ## [2.1.3](https://github.com/appium/appium-mcp/compare/v2.1.2...v2.1.3) (2026-12-01)
 
 ### Bug Fixes
