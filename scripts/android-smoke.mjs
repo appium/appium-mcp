@@ -346,7 +346,23 @@ async function activateApp(client, sessionId, round) {
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
 }
 
-async function findElement(client, sessionId) {
+/** Call a tool without throwing; returns the result text, or an error message. */
+async function tryTool(client, name, args) {
+  try {
+    const result = await client.callTool({name, arguments: args}, undefined, {timeout});
+    const text = textOf(result);
+    return result.isError ? {error: text.split('\n')[0]} : {text};
+  } catch (err) {
+    return {error: `request failed: ${errorText(err)}`};
+  }
+}
+
+/**
+ * Find an element, read its text and tap it, all in one round. The app's first
+ * screen can still re-render right after it comes to the front, so an element
+ * found a moment ago may already be gone; the next round then starts afresh.
+ */
+async function findAndTap(client, sessionId) {
   let failures = [];
   for (let round = 1; round <= FIND_ROUNDS; round++) {
     if (round > 1) {
@@ -358,30 +374,24 @@ async function findElement(client, sessionId) {
     if (!elementId) {
       continue;
     }
-    // Read the text in the same round: if the screen was still changing, the
-    // element can already be gone, and the next round finds a fresh one.
-    let text;
-    try {
-      text = await client.callTool(
-        {name: 'appium_get_text', arguments: {elementUUID: elementId, sessionId}},
-        undefined,
-        {timeout},
-      );
-    } catch (err) {
-      failures.push(`get text on ${elementId}: ${errorText(err)}`);
-      log(`get text: request failed, retrying (${errorText(err)})`);
+    const text = await tryTool(client, 'appium_get_text', {elementUUID: elementId, sessionId});
+    if (text.error) {
+      failures.push(`get text on ${elementId}: ${text.error}`);
+      log(`get text: failed, retrying (${text.error})`);
       continue;
     }
-    if (text.isError) {
-      failures.push(`get text on ${elementId}: ${textOf(text).split('\n')[0]}`);
-      log(`get text: failed, retrying (${textOf(text).split('\n')[0]})`);
+    log(`get text: ${text.text.split('\n').slice(1).join(' ')}`);
+    const tap = await tryTool(client, 'appium_gesture', {action: 'tap', elementUUID: elementId, sessionId});
+    if (tap.error) {
+      failures.push(`tap on ${elementId}: ${tap.error}`);
+      log(`tap: failed, retrying (${tap.error})`);
       continue;
     }
-    log(`get text: ${textOf(text).split('\n').slice(1).join(' ')}`);
-    return elementId;
+    log('tap: done');
+    return;
   }
   throw new StepError(
-    'find element',
+    'find and tap',
     `no usable element found after ${FIND_ROUNDS} rounds:\n${failures.join('\n')}\n${await describeScreen(client, sessionId)}`,
   );
 }
@@ -444,9 +454,7 @@ async function main() {
     if (!dryRun) {
       sessionId = await createSession(client);
       await takeScreenshots(client, sessionId);
-      const elementId = await findElement(client, sessionId);
-      await callTool(client, 'tap', 'appium_gesture', {action: 'tap', elementUUID: elementId, sessionId});
-      log('tap: done');
+      await findAndTap(client, sessionId);
     }
   } catch (err) {
     failure = err;
