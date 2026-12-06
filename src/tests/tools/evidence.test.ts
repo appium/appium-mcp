@@ -1,16 +1,29 @@
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import {describe, test, expect, jest, beforeEach, afterEach} from '@jest/globals';
 import type {ContentResult} from 'fastmcp';
 
-import type {ActionEvidenceRecord} from '../../tools/evidence.js';
+import type {ActionEvidenceRecord, EvidenceBundleManifest} from '../../tools/evidence.js';
 
 // Mock the session store to avoid pulling in the native drivers it imports.
 jest.unstable_mockModule('../../session-store', () => ({
   getSessionInfo: jest.fn(() => null),
 }));
 
-const {classifyError, isEvidenceEnabled, withEvidence} = await import('../../tools/evidence.js');
+const {
+  classifyError,
+  getActiveEvidenceBundleDir,
+  getEvidenceBundleDir,
+  isEvidenceEnabled,
+  resetEvidenceBundle,
+  withEvidence,
+} = await import('../../tools/evidence.js');
 
 const ENV_KEY = 'APPIUM_MCP_EVIDENCE';
+const DIR_ENV_KEY = 'APPIUM_MCP_EVIDENCE_DIR';
 
 function enableEvidence(value = '1'): void {
   process.env[ENV_KEY] = value;
@@ -178,5 +191,124 @@ describe('withEvidence', () => {
     expect(record.status).toBe('error');
     expect(record.error?.code).toBe('TIMEOUT');
     expect(record.error?.message).toBe('The operation timed out');
+  });
+});
+
+describe('run-level evidence bundle persistence', () => {
+  const originalEvidence = process.env[ENV_KEY];
+  const originalDir = process.env[DIR_ENV_KEY];
+  let tempRoot: string;
+
+  beforeEach(() => {
+    delete process.env[ENV_KEY];
+    delete process.env[DIR_ENV_KEY];
+    resetEvidenceBundle();
+    tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'appium-mcp-evidence-'));
+  });
+
+  afterEach(() => {
+    resetEvidenceBundle();
+    if (originalEvidence === undefined) {
+      delete process.env[ENV_KEY];
+    } else {
+      process.env[ENV_KEY] = originalEvidence;
+    }
+    if (originalDir === undefined) {
+      delete process.env[DIR_ENV_KEY];
+    } else {
+      process.env[DIR_ENV_KEY] = originalDir;
+    }
+    fs.rmSync(tempRoot, {recursive: true, force: true});
+  });
+
+  test('getEvidenceBundleDir returns undefined when unset or blank', () => {
+    expect(getEvidenceBundleDir()).toBeUndefined();
+    process.env[DIR_ENV_KEY] = '   ';
+    expect(getEvidenceBundleDir()).toBeUndefined();
+    process.env[DIR_ENV_KEY] = `  ${tempRoot}  `;
+    expect(getEvidenceBundleDir()).toBe(tempRoot);
+  });
+
+  test('writes nothing when APPIUM_MCP_EVIDENCE_DIR is unset or evidence is disabled', () => {
+    enableEvidence();
+    withEvidence(textResult('ok'), {name: 'appium_find_element', stage: 'locate', startedAt: Date.now()});
+    expect(getActiveEvidenceBundleDir()).toBeUndefined();
+    expect(fs.readdirSync(tempRoot)).toHaveLength(0);
+
+    delete process.env[ENV_KEY];
+    process.env[DIR_ENV_KEY] = tempRoot;
+    withEvidence(textResult('ok'), {name: 'appium_find_element', stage: 'locate', startedAt: Date.now()});
+    expect(getActiveEvidenceBundleDir()).toBeUndefined();
+    expect(fs.readdirSync(tempRoot)).toHaveLength(0);
+  });
+
+  test('persists emitted action records and manifest.json with sizeBytes, sha256, and capture settings', () => {
+    enableEvidence();
+    process.env[DIR_ENV_KEY] = tempRoot;
+
+    const firstOut = withEvidence(textResult('found'), {
+      name: 'appium_find_element',
+      stage: 'locate',
+      startedAt: Date.now(),
+      locator: {strategy: 'id', selector: 'submit'},
+      element: {webdriverId: 'el-1'},
+    });
+    const secondOut = withEvidence(errorResult('The operation timed out'), {
+      name: 'appium_gesture',
+      stage: 'interact',
+      startedAt: Date.now(),
+    });
+
+    const firstRecord = readRecord(firstOut);
+    const secondRecord = readRecord(secondOut);
+    const runDir = getActiveEvidenceBundleDir();
+    if (!runDir) {
+      throw new Error('expected active evidence bundle directory');
+    }
+    expect(path.dirname(runDir)).toBe(path.resolve(tempRoot));
+
+    const manifestPath = path.join(runDir, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as EvidenceBundleManifest;
+
+    expect(manifest.schemaVersion).toBe(1);
+    expect(manifest.producer.name).toBe('appium-mcp');
+    expect(manifest.runId).toBe(path.basename(runDir));
+    expect(manifest.capture).toEqual({
+      actions: true,
+      screenshots: false,
+      pageSource: false,
+      logs: false,
+    });
+    expect(manifest.artifacts).toHaveLength(2);
+
+    const expectedRecords = [firstRecord, secondRecord];
+    manifest.artifacts.forEach((artifact, idx) => {
+      expect(artifact.kind).toBe('action');
+      expect(artifact.evidenceId).toBe(expectedRecords[idx].evidenceId);
+      expect(artifact.mimeType).toBe('application/vnd.appium.evidence+json');
+      expect(artifact.path).toMatch(/^actions\/\d{4}-.+\.json$/);
+
+      const diskPath = path.join(runDir, ...artifact.path.split('/'));
+      const raw = fs.readFileSync(diskPath, 'utf8');
+      expect(JSON.parse(raw)).toEqual(expectedRecords[idx]);
+      expect(artifact.sizeBytes).toBe(Buffer.byteLength(raw, 'utf8'));
+      expect(artifact.sha256).toBe(createHash('sha256').update(raw, 'utf8').digest('hex'));
+    });
+  });
+
+  test('does not fail the tool response if bundle directory cannot be written', () => {
+    const blockingFile = path.join(tempRoot, 'not-a-dir');
+    fs.writeFileSync(blockingFile, 'x', 'utf8');
+
+    enableEvidence();
+    process.env[DIR_ENV_KEY] = blockingFile;
+
+    const out = withEvidence(textResult('ok'), {
+      name: 'appium_find_element',
+      stage: 'locate',
+      startedAt: Date.now(),
+    });
+    expect(out.content[0]).toEqual({type: 'text', text: 'ok'});
+    expect(readRecord(out).status).toBe('success');
   });
 });
