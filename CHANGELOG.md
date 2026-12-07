@@ -1,3 +1,9 @@
+## [2.1.5](https://github.com/appium/appium-mcp/compare/v2.1.4...v2.1.5) (2026-12-07)
+
+### Bug Fixes
+
+* **ui:** call registered tools from the session and app list buttons ([#636](https://github.com/appium/appium-mcp/issues/636)) ([ae3ee7f](https://github.com/appium/appium-mcp/commit/ae3ee7f39c93158e2316091b8a8142eec45f7371))
+
 ## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
 
 ### Miscellaneous Chores
