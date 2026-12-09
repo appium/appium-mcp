@@ -337,7 +337,7 @@ Parameters: {"target": "Search", "bbox_2d": [100, 200, 300, 280]}
 ### 4.3 Enhanced Find Element Tool (`src/tools/interactions/find.ts`)
 
 ```typescript
-import { imageUtil } from '../utils/image.js';
+import { imageUtil } from '../../utils/image.js';
 
 export default function findElement(server: FastMCP): void {
   server.addTool({

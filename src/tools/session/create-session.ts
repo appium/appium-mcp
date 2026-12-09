@@ -11,6 +11,7 @@ import log from '../../logger.js';
 import {setSession, listSessions} from '../../session-store.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveSessionCapabilities} from '../../utils/embedded-capability-policy.js';
+import {normalizeEmbeddedDriverOptions} from '../../utils/embedded-driver-options.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -370,6 +371,7 @@ export async function createSessionAction(args: {
       await setSession(client, client.sessionId, finalCapabilities, 'owned', args.remoteServerUrl);
     } else if (platform !== 'general') {
       validateEmbeddedAppCapabilities(finalCapabilities);
+      finalCapabilities = normalizeEmbeddedDriverOptions(finalCapabilities, platform) as Capabilities;
       const allocation = await assignEmbeddedDriverPorts(platform, finalCapabilities);
       finalCapabilities = allocation.capabilities;
       const driver = createDriverForPlatform(platform);

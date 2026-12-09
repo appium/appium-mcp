@@ -619,7 +619,7 @@
     "description": "Log all communication sent to and received from the Web Inspector, as raw hex dump and printable characters."
   },
   "appium:safariWebInspectorMaxFrameLength": {
-    "description": "The maximum size in bytes of a single data frame for the Web Inspector."
+    "description": "Maximum size in bytes of a Web Inspector frame on simulators. XCUITest 13 ignores this capability on real devices."
   },
   "appium:additionalWebviewBundleIds": {
     "description": "Array (or JSON array) of possible bundle identifiers for webviews."
