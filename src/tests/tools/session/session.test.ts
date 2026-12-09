@@ -54,13 +54,18 @@ jest.unstable_mockModule('../../../logger', () => ({
 // Appium 4 drivers take the W3C capabilities as the only argument
 const mockEmbeddedSession = jest.fn(async (_caps: unknown) => ['android-id', {}]);
 
+const mockInitialSettings = jest.fn(async (_settings: Record<string, unknown>) => {});
+const mockEmbeddedDelete = jest.fn(async (_id: string) => {});
+class MockEmbeddedDriver {
+  createSession = mockEmbeddedSession;
+  updateSettings = mockInitialSettings;
+  deleteSession = mockEmbeddedDelete;
+}
 jest.unstable_mockModule('appium-uiautomator2-driver', () => ({
-  AndroidUiautomator2Driver: class {
-    createSession = mockEmbeddedSession;
-  },
+  AndroidUiautomator2Driver: class AndroidUiautomator2Driver extends MockEmbeddedDriver {},
 }));
 jest.unstable_mockModule('appium-xcuitest-driver', () => ({
-  XCUITestDriver: class {},
+  XCUITestDriver: class XCUITestDriver extends MockEmbeddedDriver {},
 }));
 jest.unstable_mockModule('webdriver', () => ({
   default: {
@@ -76,6 +81,10 @@ jest.unstable_mockModule('../../../persistence', () => ({
   writePersistedSession: jest.fn(async () => {}),
 }));
 jest.unstable_mockModule('../../../session-store', () => ({
+  isAndroidUiautomator2DriverSession: (driver: MockEmbeddedDriver) =>
+    driver.constructor.name === 'AndroidUiautomator2Driver',
+  isXCUITestDriverSession: (driver: MockEmbeddedDriver) => driver.constructor.name === 'XCUITestDriver',
+  isRemoteDriverSession: () => false,
   listPersistedSessions: jest.fn(() => []),
   removePersistedSession: jest.fn(),
   setSession: jest.fn(),
@@ -160,6 +169,52 @@ async function getToolExecute() {
 }
 
 // ── appium_session_management tool tests ─────────────────────────────────────────────────
+
+describe('embedded session initialization', () => {
+  test.each(['android', 'ios'] as const)(
+    'applies initial settings before registering the %s session',
+    async (platform) => {
+      mockSelectedDevice = null;
+      mockListSessions.mockReturnValue([]);
+      const result = await createSessionAction({
+        platform,
+        capabilities: {
+          'appium:timeouts': {implicit: '5000'},
+          'appium:settings': {waitForIdleTimeout: 7, safariTabBarPosition: 'top'},
+          'appium:options': {'settings[animationCoolOffTimeout]': 2},
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      const args = mockEmbeddedSession.mock.lastCall?.[0];
+      expect(args).toMatchObject({alwaysMatch: {'appium:timeouts': {implicit: 5000}}});
+      expect(args).not.toHaveProperty(['alwaysMatch', 'appium:settings']);
+      const applied = mockInitialSettings.mock.lastCall?.[0];
+      expect(applied).toMatchObject({waitForIdleTimeout: 7, animationCoolOffTimeout: 2});
+      if (platform === 'ios') {
+        expect(applied).not.toHaveProperty('safariTabBarPosition');
+      } else {
+        expect(applied).toHaveProperty('safariTabBarPosition', 'top');
+      }
+      expect(mockSetSession.mock.lastCall?.[2]).toHaveProperty(['appium:settings'], applied);
+      expect(mockEmbeddedSession.mock.invocationCallOrder[0]).toBeLessThan(
+        mockInitialSettings.mock.invocationCallOrder[0],
+      );
+      expect(mockInitialSettings.mock.invocationCallOrder[0]).toBeLessThan(mockSetSession.mock.invocationCallOrder[0]);
+    },
+  );
+
+  test('deletes a partially initialized session and preserves the settings error if cleanup fails', async () => {
+    mockSelectedDevice = null;
+    mockInitialSettings.mockRejectedValueOnce(new Error('invalid setting'));
+    mockEmbeddedDelete.mockRejectedValueOnce(new Error('cleanup failed'));
+    const result = await createSessionAction({platform: 'android'});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({text: expect.stringContaining('invalid setting')});
+    expect(mockEmbeddedDelete).toHaveBeenCalledWith('android-id');
+    expect(mockSetSession).not.toHaveBeenCalled();
+    expect(reservedPortCount()).toBe(0);
+  });
+});
 
 describe('operator connection policy integration', () => {
   const originalEnv = {...process.env};
@@ -719,9 +774,6 @@ describe('buildAndroidCapabilities', () => {
     expect(caps['appium:app']).toBe('/path/app.apk');
     expect(caps['appium:udid']).toBe('device-udid');
     expect(caps).not.toHaveProperty('appium:deviceName');
-    expect(caps['appium:settings[actionAcknowledgmentTimeout]']).toBe(0);
-    expect(caps['appium:settings[waitForIdleTimeout]']).toBe(0);
-    expect(caps['appium:settings[waitForSelectorTimeout]']).toBe(0);
   });
 
   test('does not override explicit appium:udid from capabilities', () => {

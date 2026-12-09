@@ -13,40 +13,60 @@ export function supportedXcuitestSettings(settings: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(settings).filter(([key]) => !retiredXcuitestSettings.has(key)));
 }
 
-function filterInitialSettings(caps: Record<string, unknown>, grouped: boolean) {
-  const filtered = {...caps};
-  for (const [key, value] of Object.entries(caps)) {
-    if (!grouped && !key.startsWith('appium:')) {
-      continue;
-    }
-    const name = key.replace(/^appium:/, '');
-    if (name === 'settings' && isRecord(value)) {
-      filtered[key] = supportedXcuitestSettings(value);
-    } else if (
-      name.startsWith('settings[') &&
-      name.endsWith(']') &&
-      retiredXcuitestSettings.has(name.slice('settings['.length, -1))
-    ) {
-      delete filtered[key];
-    }
-  }
-  return filtered;
-}
+export const defaultDriverSettings = {
+  android: {actionAcknowledgmentTimeout: 0, waitForIdleTimeout: 0, waitForSelectorTimeout: 0},
+  ios: {
+    animationCoolOffTimeout: 0.5,
+    maxTypingFrequency: 45,
+    pageSourceExcludedAttributes: 'visible,accessible,customActions',
+  },
+};
 
-export function normalizeEmbeddedDriverOptions(caps: Record<string, unknown>, platform: 'android' | 'ios') {
-  const normalized: Record<string, unknown> = platform === 'ios' ? filterInitialSettings(caps, false) : {...caps};
-  if (platform === 'ios' && isRecord(caps['appium:options'])) {
-    normalized['appium:options'] = filterInitialSettings(caps['appium:options'], true);
-  }
-  if (isRecord(caps.timeouts)) {
-    const timeouts = {...caps.timeouts};
-    for (const name of ['implicit', 'pageLoad', 'script']) {
-      const value = timeouts[name];
-      if (typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value))) {
-        timeouts[name] = Number(value);
+// Appium's server normally extracts and applies settings. Embedded sessions call the inner driver directly.
+export function prepareEmbeddedDriverOptions(caps: Record<string, unknown>, platform: 'android' | 'ios') {
+  let settings: Record<string, unknown> = {};
+  const individual = new Map<string, unknown>();
+  function extract(source: Record<string, unknown>) {
+    const rest = {...source};
+    for (const [key, value] of Object.entries(source)) {
+      const name = key.replace(/^appium:/, '');
+      if (name === 'settings') {
+        if (!isRecord(value)) {
+          throw new Error(`Expected an object for the ${key} capability.`);
+        }
+        settings = value;
+        delete rest[key];
+      } else {
+        const match = /^settings\[(\S+)\]$/.exec(name);
+        if (match) {
+          individual.set(match[1], value);
+          delete rest[key];
+        }
       }
     }
-    normalized.timeouts = timeouts;
+    return rest;
   }
-  return normalized;
+  const capabilities = extract(caps);
+  if (isRecord(caps['appium:options'])) {
+    capabilities['appium:options'] = extract(caps['appium:options']);
+  }
+  for (const key of ['timeouts', 'appium:timeouts']) {
+    const value = caps[key];
+    if (!isRecord(value)) {
+      continue;
+    }
+    const timeouts = {...value};
+    for (const name of ['implicit', 'pageLoad', 'script']) {
+      const timeout = timeouts[name];
+      if (typeof timeout === 'string' && /^\d+$/.test(timeout) && Number.isSafeInteger(Number(timeout))) {
+        timeouts[name] = Number(timeout);
+      }
+    }
+    capabilities[key] = timeouts;
+  }
+  const initialSettings = {...defaultDriverSettings[platform], ...settings, ...Object.fromEntries(individual)};
+  return {
+    capabilities,
+    initialSettings: platform === 'ios' ? supportedXcuitestSettings(initialSettings) : initialSettings,
+  };
 }
