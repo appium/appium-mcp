@@ -84,7 +84,7 @@
     "lru-cache": "^11.5.0",
     "teen_process": "^5.0.2",
     "webdriver": "^10.2.0",
-    "xpath": "^0.0.35",
+    "xpath": "^0.1.0",
     "zod": "^4.3.6"
   },
   "devDependencies": {
