@@ -10,6 +10,7 @@ import {
 } from './session-store.js';
 import type {DriverInstance} from './session-store.js';
 import type {IOSRecordingOptions, AndroidRecordingOptions} from './tools/interactions/screen-recording.js';
+import {supportedXcuitestSettings} from './utils/embedded-driver-options.js';
 
 /**
  * Execute a driver command.
@@ -79,7 +80,10 @@ export async function updateSessionDriverSettings(
   if (isAndroidUiautomator2DriverSession(driver)) {
     await driver.updateSettings(settings as never);
   } else if (isXCUITestDriverSession(driver)) {
-    await driver.updateSettings(settings);
+    const supported = supportedXcuitestSettings(settings);
+    if (Object.keys(supported).length) {
+      await driver.updateSettings(supported);
+    }
   } else {
     await (driver as Client).updateSettings(settings);
   }
