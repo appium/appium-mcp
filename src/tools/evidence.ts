@@ -1,4 +1,6 @@
-import {randomUUID} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import type {ContentResult} from 'fastmcp';
 
@@ -47,6 +49,43 @@ export type EvidenceErrorCode =
 
 const EVIDENCE_MIME_TYPE = 'application/vnd.appium.evidence+json';
 
+export interface EvidenceManifestArtifact {
+  kind: 'action';
+  evidenceId: string;
+  /** POSIX-style path relative to the run bundle directory. */
+  path: string;
+  mimeType: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
+/**
+ * Run-level manifest indexing persisted evidence artifacts for CI/audit review.
+ * Explicit capture flags distinguish "disabled" from "nothing was emitted".
+ */
+export interface EvidenceBundleManifest {
+  schemaVersion: 1;
+  producer: {name: 'appium-mcp'; version: string};
+  runId: string;
+  createdAt: string;
+  updatedAt: string;
+  capture: {
+    actions: boolean;
+    screenshots: boolean;
+    pageSource: boolean;
+    logs: boolean;
+  };
+  artifacts: EvidenceManifestArtifact[];
+}
+
+interface ActiveEvidenceBundle {
+  baseDir: string;
+  runDir: string;
+  manifest: EvidenceBundleManifest;
+}
+
+let activeBundle: ActiveEvidenceBundle | null = null;
+
 /** Inputs a handler supplies to describe the action it performed. */
 export interface EvidenceInput {
   name: string;
@@ -68,6 +107,25 @@ export function isEvidenceEnabled(): boolean {
 }
 
 /**
+ * Optional directory where per-run evidence bundles (`actions/*.json` +
+ * `manifest.json`) are written. Disabled by default when unset or blank.
+ */
+export function getEvidenceBundleDir(): string | undefined {
+  const raw = process.env.APPIUM_MCP_EVIDENCE_DIR?.trim();
+  return raw ? raw : undefined;
+}
+
+/** Return the active per-run bundle directory path if one has been initialized. */
+export function getActiveEvidenceBundleDir(): string | undefined {
+  return activeBundle?.runDir;
+}
+
+/** Clear the active per-run bundle state so the next persisted action starts a new run. */
+export function resetEvidenceBundle(): void {
+  activeBundle = null;
+}
+
+/**
  * Attach an evidence record to an existing tool result as a `resource` content
  * block, leaving the original text untouched. No-op when evidence is disabled.
  */
@@ -76,6 +134,8 @@ export function withEvidence(result: ContentResult, input: EvidenceInput): Conte
     return result;
   }
   const record = buildRecord(result, input);
+  const serialized = JSON.stringify(record);
+  persistActionRecord(record, serialized);
   return {
     ...result,
     content: [
@@ -85,7 +145,7 @@ export function withEvidence(result: ContentResult, input: EvidenceInput): Conte
         resource: {
           uri: `evidence://${record.evidenceId}`,
           mimeType: EVIDENCE_MIME_TYPE,
-          text: JSON.stringify(record),
+          text: serialized,
         },
       },
     ],
@@ -185,4 +245,62 @@ function errorMessage(err: unknown, result: ContentResult): string {
   }
   const text = result.content.find((c) => c.type === 'text');
   return text && 'text' in text ? text.text : 'Unknown error';
+}
+
+function persistActionRecord(record: ActionEvidenceRecord, serialized: string): void {
+  const baseDir = getEvidenceBundleDir();
+  if (!baseDir) {
+    return;
+  }
+
+  try {
+    const resolvedBase = path.resolve(baseDir);
+    if (!activeBundle || activeBundle.baseDir !== resolvedBase) {
+      const runId = randomUUID();
+      const runDir = path.join(resolvedBase, runId);
+      const now = new Date().toISOString();
+      fs.mkdirSync(path.join(runDir, 'actions'), {recursive: true});
+      activeBundle = {
+        baseDir: resolvedBase,
+        runDir,
+        manifest: {
+          schemaVersion: 1,
+          producer: {name: 'appium-mcp', version: pkg.version},
+          runId,
+          createdAt: now,
+          updatedAt: now,
+          capture: {
+            actions: true,
+            screenshots: false,
+            pageSource: false,
+            logs: false,
+          },
+          artifacts: [],
+        },
+      };
+    }
+
+    const seq = String(activeBundle.manifest.artifacts.length + 1).padStart(4, '0');
+    const fileName = `${seq}-${record.evidenceId}.json`;
+    const relativePath = `actions/${fileName}`;
+    const diskPath = path.join(activeBundle.runDir, 'actions', fileName);
+    fs.writeFileSync(diskPath, serialized, 'utf8');
+
+    activeBundle.manifest.artifacts.push({
+      kind: 'action',
+      evidenceId: record.evidenceId,
+      path: relativePath,
+      mimeType: EVIDENCE_MIME_TYPE,
+      sizeBytes: Buffer.byteLength(serialized, 'utf8'),
+      sha256: createHash('sha256').update(serialized, 'utf8').digest('hex'),
+    });
+    activeBundle.manifest.updatedAt = new Date().toISOString();
+    fs.writeFileSync(
+      path.join(activeBundle.runDir, 'manifest.json'),
+      `${JSON.stringify(activeBundle.manifest, null, 2)}\n`,
+      'utf8',
+    );
+  } catch {
+    // Evidence persistence is best-effort and must never break a tool response.
+  }
 }
