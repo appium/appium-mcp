@@ -1,3 +1,21 @@
+## [2.1.5](https://github.com/appium/appium-mcp/compare/v2.1.4...v2.1.5) (2026-12-07)
+
+### Bug Fixes
+
+* **ui:** call registered tools from the session and app list buttons ([#636](https://github.com/appium/appium-mcp/issues/636)) ([ae3ee7f](https://github.com/appium/appium-mcp/commit/ae3ee7f39c93158e2316091b8a8142eec45f7371))
+
+## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
+
+### Miscellaneous Chores
+
+* Add 'customActions' to pageSourceExcludedAttributes ([1870f8b](https://github.com/appium/appium-mcp/commit/1870f8bc93fe400e829c27542b265be075c34422))
+
+## [2.1.3](https://github.com/appium/appium-mcp/compare/v2.1.2...v2.1.3) (2026-12-01)
+
+### Bug Fixes
+
+* **gestures:** flip iOS element scroll direction like Android ([#632](https://github.com/appium/appium-mcp/issues/632)) ([970f40c](https://github.com/appium/appium-mcp/commit/970f40c6e24a02e7bd8d18003ab1339e032f66f7))
+
 ## [2.1.2](https://github.com/appium/appium-mcp/compare/v2.1.1...v2.1.2) (2026-11-30)
 
 ### Bug Fixes

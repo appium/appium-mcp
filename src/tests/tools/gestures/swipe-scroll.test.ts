@@ -25,7 +25,7 @@ jest.unstable_mockModule('../../../tools/ai/config', () => ({
   isAIEnabled: jest.fn(() => false),
 }));
 
-const {execute, getWindowRect, performActions} = await import('../../../command.js');
+const {execute, getElementRect, getWindowRect, performActions} = await import('../../../command.js');
 const {getPlatformName} = await import('../../../session-store.js');
 const {parseAiElement} = await import('../../../tools/gestures/handlers/ai-element.js');
 const {clampDirectionCoordsToWindow, handleScroll, performVerticalScroll, rectVisibleWithinWindow} =
@@ -111,6 +111,21 @@ describe('handleScroll', () => {
     expect(performActions).not.toHaveBeenCalled();
     expect(getWindowRect).not.toHaveBeenCalled();
     expect(result.isError).toBeFalsy();
+  });
+
+  test('iOS element scroll flips the pointer drag', async () => {
+    jest.mocked(getPlatformName).mockReturnValue('iOS');
+    jest.mocked(getElementRect).mockResolvedValue({x: 0, y: 0, width: 400, height: 800});
+    await handleScroll({} as never, {
+      action: 'scroll',
+      direction: 'down',
+      elementUUID: 'el-1',
+      maxScrollAttempts: 10,
+    });
+    expect(execute).not.toHaveBeenCalled();
+    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{y?: number}>}>;
+    const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
+    expect(ys).toEqual([640, 160]);
   });
 
   test('Android screen scroll keeps the flipped pointer drag', async () => {
