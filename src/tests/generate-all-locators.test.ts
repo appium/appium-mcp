@@ -334,3 +334,31 @@ test('a backslash in an iOS name is escaped in the predicate and class chain', (
   expect(button?.locators['-ios predicate string']).toBe(`name == "\\\\u0041"`);
   expect(button?.locators['-ios class chain']).toBe(`**/XCUIElementTypeButton[\`name == "\\\\u0041"\`]`);
 });
+
+test('a name with a line break is kept as is in the accessibility id', () => {
+  const xml =
+    '<hierarchy><XCUIElementTypeStaticText name="Line 1&#10;Line 2" enabled="true" visible="true"/></hierarchy>';
+  const [text] = generateAllElementLocators(xml, true, 'xcuitest');
+  expect(text.locators['accessibility id']).toBe('Line 1\nLine 2');
+  expect(text.locators['-ios predicate string']).toBe('name == "Line 1\nLine 2"');
+});
+
+test('a duplicated name with a line break is not suggested as a unique accessibility id', () => {
+  const button = '<XCUIElementTypeButton name="Line 1&#10;Line 2" enabled="true" visible="true"/>';
+  const results = generateAllElementLocators(`<hierarchy>${button}${button}</hierarchy>`, true, 'xcuitest');
+  expect(results).toHaveLength(2);
+  for (const result of results) {
+    expect(result.locators['accessibility id']).toBeUndefined();
+  }
+});
+
+test('Android text and content-desc with a line break are reported as is', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout><android.widget.TextView text="Hello&#10;World" content-desc="Hello&#10;World" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const textView = generateAllElementLocators(xml, true, 'uiautomator2').find(
+    (element) => element.tagName === 'android.widget.TextView',
+  );
+  expect(textView?.text).toBe('Hello\nWorld');
+  expect(textView?.contentDesc).toBe('Hello\nWorld');
+  expect(textView?.locators['accessibility id']).toBe('Hello\nWorld');
+});
