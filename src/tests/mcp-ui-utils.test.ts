@@ -87,6 +87,25 @@ describe('createLocatorGeneratorUI', () => {
     expect(html).toContain('&lt;u&gt;xss-resource-id&lt;/u&gt;');
     expect(html).toContain('data-selector="com.attacker.app/`&lt;img src=x onerror=alert(1)&gt;"');
   });
+
+  test('shows line breaks in Text and Content Desc as \\n', () => {
+    const html = createLocatorGeneratorUI([
+      {
+        tagName: 'android.widget.TextView',
+        locators: {'accessibility id': 'Sign\nin'},
+        text: 'Line one\nLine two',
+        contentDesc: 'Sign\nin',
+        resourceId: '',
+        clickable: false,
+        enabled: true,
+        displayed: true,
+      },
+    ]);
+
+    expect(html).toContain('<strong>Text:</strong> Line one\\nLine two</p>');
+    expect(html).toContain('<strong>Content Desc:</strong> Sign\\nin</p>');
+    expect(html).toContain('data-selector="Sign\nin"');
+  });
 });
 
 describe('addUIResourceToResponse', () => {

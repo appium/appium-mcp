@@ -83,8 +83,8 @@ export function xmlToJSON(sourceXML: string): JSONElement {
       for (let attrIdx = 0; attrIdx < elementNode.attributes.length; ++attrIdx) {
         const attr = elementNode.attributes.item(attrIdx);
         if (attr) {
-          // it should be show new line character(\n) in GUI
-          attributes[attr.name] = attr.value.replace(/(\n)/gm, '\\n');
+          // keep the value as is: simple locators are built from it and must match the element
+          attributes[attr.name] = attr.value;
         }
       }
     }
