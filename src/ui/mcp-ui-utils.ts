@@ -691,8 +691,8 @@ export function createSessionDashboardUI(sessionInfo: {
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'delete_session',
-            params: {}
+            toolName: 'appium_session_management',
+            params: {action: 'delete', sessionId: ${escapeScriptValue(sessionIdStr)}}
           }
         }, '*');
       }
@@ -1273,7 +1273,8 @@ export function createContextSwitcherUI(contexts: string[], currentContext: stri
  * @param apps - Array of app objects with packageName and appName
  * @returns HTML string for app list
  */
-export function createAppListUI(apps: Array<{packageName: string; appName?: string}>): string {
+export function createAppListUI(apps: Array<{packageName: string; appName?: string}>, sessionId?: string): string {
+  const sessionField = sessionId === undefined ? '' : `, sessionId: ${escapeScriptValue(sessionId)}`;
   const appCards = apps
     .map(
       (app) => `
@@ -1428,9 +1429,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
       window.parent.postMessage({
         type: 'tool',
         payload: {
-          toolName: 'appium_activate_app',
+          toolName: 'appium_app_lifecycle',
           params: {
-            id: packageName
+            action: 'activate',
+            id: packageName${sessionField}
           }
         }
       }, '*');
@@ -1441,9 +1443,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'appium_terminate_app',
+            toolName: 'appium_app_lifecycle',
             params: {
-              id: packageName
+              action: 'terminate',
+              id: packageName${sessionField}
             }
           }
         }, '*');
@@ -1455,9 +1458,10 @@ export function createAppListUI(apps: Array<{packageName: string; appName?: stri
         window.parent.postMessage({
           type: 'tool',
           payload: {
-            toolName: 'appium_uninstall_app',
+            toolName: 'appium_app_lifecycle',
             params: {
-              id: packageName
+              action: 'uninstall',
+              id: packageName${sessionField}
             }
           }
         }, '*');

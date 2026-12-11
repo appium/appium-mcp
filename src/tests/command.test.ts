@@ -282,3 +282,23 @@ describe('findElements remote responses', () => {
     await expect(findElements(driver as never, 'id', 'items')).rejects.toThrow(/Unsupported execute/);
   });
 });
+
+describe('driver setting updates', () => {
+  test('skips retired embedded iOS settings and forwards other updates', async () => {
+    const {isXCUITestDriverSession} = await import('../session-store.js');
+    const {updateSessionDriverSettings} = await import('../command.js');
+    const driver = {updateSettings: jest.fn()};
+    jest.mocked(isXCUITestDriverSession).mockReturnValueOnce(true).mockReturnValueOnce(true);
+    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top'});
+    expect(driver.updateSettings).not.toHaveBeenCalled();
+    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top', nativeWebTap: true});
+    expect(driver.updateSettings).toHaveBeenCalledWith({nativeWebTap: true});
+  });
+
+  test('lets remote servers handle their own settings', async () => {
+    const {updateSessionDriverSettings} = await import('../command.js');
+    const driver = {updateSettings: jest.fn()};
+    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top'});
+    expect(driver.updateSettings).toHaveBeenCalledWith({safariTabBarPosition: 'top'});
+  });
+});

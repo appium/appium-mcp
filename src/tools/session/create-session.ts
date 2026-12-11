@@ -6,11 +6,13 @@ import {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult} from 'fastmcp';
 import WebDriver from 'webdriver';
 
+import {updateSessionDriverSettings} from '../../command.js';
 import {IOSManager} from '../../devicemanager/ios-manager.js';
 import log from '../../logger.js';
 import {setSession, listSessions} from '../../session-store.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveSessionCapabilities} from '../../utils/embedded-capability-policy.js';
+import {defaultDriverSettings, prepareEmbeddedDriverOptions} from '../../utils/embedded-driver-options.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -116,6 +118,12 @@ export async function assignEmbeddedDriverPorts(
   }
 }
 
+function remoteSettingsCaps(platform: 'android' | 'ios') {
+  return Object.fromEntries(
+    Object.entries(defaultDriverSettings[platform]).map(([name, value]) => [`appium:settings[${name}]`, value]),
+  );
+}
+
 /**
  * Build Android capabilities by merging defaults, config, device selection, and custom capabilities
  */
@@ -138,14 +146,12 @@ export function buildAndroidCapabilities(
   };
 
   const additionalCaps = {
-    'appium:settings[actionAcknowledgmentTimeout]': 0,
-    'appium:settings[waitForIdleTimeout]': 0,
-    'appium:settings[waitForSelectorTimeout]': 0,
     'appium:autoGrantPermissions': true,
     'appium:newCommandTimeout': 300,
   };
 
   const capabilities = {
+    ...(isRemoteServer && remoteSettingsCaps('android')),
     ...defaultCaps,
     ...additionalCaps,
     ...configCaps,
@@ -226,13 +232,10 @@ export async function buildIOSCapabilities(
         }
       : {};
   additionalCaps['appium:newCommandTimeout'] = 300;
-  additionalCaps['appium:settings[animationCoolOffTimeout]'] = 0.5;
-  additionalCaps['appium:settings[maxTypingFrequency]'] = 45;
-  additionalCaps['appium:settings[pageSourceExcludedAttributes]'] = 'visible,accessible';
-
   log.debug('Platform version:', platformVersion);
 
   const capabilities = {
+    ...(isRemoteServer && remoteSettingsCaps('ios')),
     ...defaultCaps,
     ...additionalCaps,
     // Auto-detected platform version as fallback (before config)
@@ -370,19 +373,20 @@ export async function createSessionAction(args: {
       await setSession(client, client.sessionId, finalCapabilities, 'owned', args.remoteServerUrl);
     } else if (platform !== 'general') {
       validateEmbeddedAppCapabilities(finalCapabilities);
-      const allocation = await assignEmbeddedDriverPorts(platform, finalCapabilities);
+      const {capabilities, initialSettings} = prepareEmbeddedDriverOptions(finalCapabilities, platform);
+      const allocation = await assignEmbeddedDriverPorts(platform, capabilities as Capabilities);
       finalCapabilities = allocation.capabilities;
       const driver = createDriverForPlatform(platform);
       log.info(`Sending session with ${driver.constructor.name}`);
       try {
-        sessionId = await createDriverSession(driver, finalCapabilities);
+        sessionId = await createDriverSession(driver, finalCapabilities, initialSettings);
       } finally {
         // Release the reservations now that creation has settled: on success
         // Appium has bound the ports (the OS prevents reuse); on failure they're
         // free again. Either way the creation window they guarded is over.
         releaseReservedPorts(allocation.allocatedPorts);
       }
-      await setSession(driver, sessionId, finalCapabilities, 'owned');
+      await setSession(driver, sessionId, {...finalCapabilities, 'appium:settings': initialSettings}, 'owned');
     }
 
     const sessionIdStr = typeof sessionId === 'string' ? sessionId : String(sessionId || 'Unknown');
@@ -483,7 +487,7 @@ async function loadCapabilitiesConfig(embedded: boolean): Promise<CapabilitiesCo
 /**
  * Create the appropriate driver instance for the given platform
  */
-function createDriverForPlatform(platform: 'android' | 'ios'): any {
+function createDriverForPlatform(platform: 'android' | 'ios'): AndroidUiautomator2Driver | XCUITestDriver {
   if (platform === 'android') {
     const driver = new AndroidUiautomator2Driver({} as any);
     driver.relaxedSecurityEnabled = true;
@@ -500,13 +504,30 @@ function createDriverForPlatform(platform: 'android' | 'ios'): any {
 /**
  * Create a new session with the given driver and capabilities
  */
-async function createDriverSession(driver: any, capabilities: Capabilities): Promise<string> {
-  const result = await driver.createSession(null, {
+async function createDriverSession(
+  driver: AndroidUiautomator2Driver | XCUITestDriver,
+  capabilities: Capabilities,
+  initialSettings: Record<string, unknown>,
+): Promise<string> {
+  const result = await driver.createSession({
     alwaysMatch: capabilities,
     firstMatch: [{}],
   });
   // Appium drivers return [sessionId, caps], extract just the session ID
-  return Array.isArray(result) ? result[0] : result;
+  const sessionId = Array.isArray(result) ? result[0] : result;
+  try {
+    await updateSessionDriverSettings(driver, initialSettings);
+  } catch (error) {
+    try {
+      await driver.deleteSession(sessionId);
+    } catch (cleanupError) {
+      log.warn(
+        `Failed to delete embedded session after settings initialization failed: ${toolErrorMessage(cleanupError)}`,
+      );
+    }
+    throw error;
+  }
+  return sessionId;
 }
 
 // Re-export for backward compatibility with consumers that imported from this module.
