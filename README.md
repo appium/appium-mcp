@@ -702,6 +702,28 @@ Use single taps when a later target is only discoverable after an earlier tap.
 To compare two single taps with a batch in the local fixture, run the benchmark
 setup above and then `node evals/agent-ui/benchmark.mjs --batch`.
 
+To measure how batch size, screen changes and driver latency affect that
+comparison, run `node evals/agent-ui/batch-matrix.mjs` with the same setup.
+The fixture starts with eight named buttons. Each trial requests 1, 2, 4 or
+8 taps and adds either 0 or 2 ms of delay per backend command. The three
+screen behaviors are:
+
+- **Stable** keeps the original layout and element IDs.
+- **Reorder** reverses the visible rows after each tap and preserves IDs.
+- **Replace** gives the second target a new WebDriver ID after the first tap
+  while preserving its label and selector. A multi-tap batch must stop after
+  one confirmed click. Separate tap calls can use their latest snapshot.
+
+The benchmark verifies click IDs and order against the driver, reconstructs the
+final rows for completed workflows, and exits nonzero on an unexpected result.
+Each JSON output line summarizes one scenario and mode over 20 measured trials
+after two warm-ups. Mode order alternates. Metric pairs are nearest-rank
+[p50, p95]. `totalMs` covers the initial snapshot through the last response,
+including client diff application on success. Fixture setup, reading counters
+and tokenization run outside that interval. `stopped` counts confirmed early
+stops, so compare completion counts before comparing latency. The requested
+delay simulates a per-command cost in an in-memory driver.
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.
