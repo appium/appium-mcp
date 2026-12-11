@@ -22,7 +22,13 @@ export default class AgentBatchPlugin extends AgentUiPlugin {
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
         const {sessionId, snapshot, refs} = batchArgs.parse(args);
-        return this.observe(core, sessionId, snapshot, refs);
+        return this.observe(
+          core,
+          sessionId,
+          snapshot,
+          refs.map((ref) => ({action: 'tap', ref})),
+          'taps',
+        );
       },
     });
   }

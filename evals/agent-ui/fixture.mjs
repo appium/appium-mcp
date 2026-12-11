@@ -3,6 +3,7 @@ import xpath from 'xpath';
 import {z} from 'zod';
 
 import {configureStdioTransportLogging, createAppiumMcpServer} from '../../dist/core.js';
+import AgentActionsPlugin from '../../dist/experimental/agent-actions.js';
 import AgentBatchPlugin from '../../dist/experimental/agent-batch.js';
 import AgentUiPlugin from '../../dist/experimental/agent-ui.js';
 import {setSession} from '../../dist/session-store.js';
@@ -13,6 +14,8 @@ let commands = 0;
 let clicked = false;
 const batchMode = process.argv.includes('--batch');
 let applied = false;
+const formMode = process.argv.includes('--form');
+let fieldText = 'Draft';
 const elementId = '00000000-0000-4000-8000-000000000001';
 function source() {
   const items = Array.from(
@@ -24,7 +27,10 @@ function source() {
   const apply = batchMode
     ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
     : '';
-  return `<hierarchy><android.widget.LinearLayout>${items.join('')}${button}${apply}</android.widget.LinearLayout></hierarchy>`;
+  const field = formMode
+    ? `<android.widget.EditText resource-id="demo:id/name" text="${fieldText}" enabled="true"/>`
+    : '';
+  return `<hierarchy><android.widget.LinearLayout>${items.join('')}${field}${button}${apply}</android.widget.LinearLayout></hierarchy>`;
 }
 const driver = {
   async getPageSource() {
@@ -47,9 +53,24 @@ const driver = {
     if (strategy !== 'xpath') {
       throw new Error('Expected XPath');
     }
+    const ids = {'demo:id/apply': 'apply-id', 'demo:id/name': 'name-id', 'demo:id/submit': elementId};
     return xpath
       .select(selector, new DOMParser().parseFromString(source(), 'application/xml'))
-      .map((node) => ({ELEMENT: node.getAttribute('resource-id') === 'demo:id/apply' ? 'apply-id' : elementId}));
+      .map((node) => ({ELEMENT: ids[node.getAttribute('resource-id')]}));
+  },
+  async elementClear(id) {
+    commands++;
+    if (!formMode || id !== 'name-id') {
+      throw new Error('Unexpected clear');
+    }
+    fieldText = '';
+  },
+  async elementSendKeys(id, text) {
+    commands++;
+    if (!formMode || id !== 'name-id' || text !== '東京' || fieldText !== '') {
+      throw new Error('Unexpected text entry');
+    }
+    fieldText += text;
   },
   async elementClick(id) {
     commands++;
@@ -57,7 +78,7 @@ const driver = {
       applied = true;
       return;
     }
-    if (id !== elementId || clicked) {
+    if (id !== elementId || clicked || (formMode && fieldText !== '東京')) {
       throw new Error('Unexpected click');
     }
     clicked = true;
@@ -76,6 +97,7 @@ const metrics = {
         commands = 0;
         clicked = false;
         applied = false;
+        fieldText = 'Draft';
         return stats;
       },
     });
@@ -85,6 +107,9 @@ const matrix = process.argv.includes('--matrix');
 const fixture = matrix ? matrixFixture() : {driver, metrics};
 await setSession(fixture.driver, 'fixture', {platformName: 'Android'});
 const server = await createAppiumMcpServer({
-  plugins: [batchMode || matrix ? new AgentBatchPlugin() : new AgentUiPlugin(), fixture.metrics],
+  plugins: [
+    formMode ? new AgentActionsPlugin() : batchMode || matrix ? new AgentBatchPlugin() : new AgentUiPlugin(),
+    fixture.metrics,
+  ],
 });
 await server.start({transportType: 'stdio'});

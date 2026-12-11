@@ -1,5 +1,6 @@
 import {expect, jest, test} from '@jest/globals';
 
+import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromXml} from '../experimental/snapshot.js';
@@ -14,6 +15,8 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
     getPageSource: jest.fn(async () => xml('One', 'Two')),
     findElements: jest.fn(async (_strategy: string, _selector: string): Promise<unknown[]> => [{ELEMENT: 'button-id'}]),
+    elementClear: jest.fn(async (_id: string) => {}),
+    elementSendKeys: jest.fn(async (_id: string, _text: string) => {}),
     elementClick: jest.fn(async (_id: string) => {}),
   };
   const sessions = new Map(['a', 'b'].map((sessionId) => [sessionId, {sessionId, driver, metadata: {automationName}}]));
@@ -38,7 +41,7 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
   const tap = (snapshot: string, ref = 0, sessionId = 'a') => call('appium_agent_tap', {snapshot, ref, sessionId});
   const batch = (snapshot: string, refs: number[], sessionId = 'a') =>
     call('appium_agent_batch_tap', {snapshot, refs, sessionId});
-  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools};
+  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call};
 }
 
 test('native filtering, hidden subtrees, duplicate controls and secure fields', () => {
@@ -254,4 +257,148 @@ test('reports confirmed progress on ambiguous dispatch and observation errors', 
   const second = await full();
   driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
   expect((await batch(second.snapshot, [1, 0])).content[0].text).toMatch(/Confirmed 2\/2.*observation failed/);
+});
+
+const actionsFixture = () => fixture('UiAutomator2', new AgentActionsPlugin());
+const form = (value: string) =>
+  `<app><android.widget.EditText resource-id="id/name" text="${value}" enabled="true"/>${button('Submit')}</app>`;
+
+test('mixed actions are opt-in, edit a bound field then tap, and return one final diff', async () => {
+  expect(batchFixture().tools.has('appium_agent_actions')).toBe(false);
+  const {driver, full, call, tap} = actionsFixture();
+  let text = 'old';
+  driver.getPageSource.mockImplementation(async () => form(text));
+  driver.findElements.mockImplementation(async (_, selector) => {
+    if (selector.includes('@text="old"') && text !== 'old') {
+      return [];
+    }
+    return [selector.includes('id/name') ? 'field' : 'submit'];
+  });
+  driver.elementClear.mockImplementation(async () => {
+    text = '';
+  });
+  driver.elementSendKeys.mockImplementation(async (_, input) => {
+    text += input;
+  });
+  const {snapshot} = await full();
+  const [result, concurrent] = await Promise.all([
+    call('appium_agent_actions', {
+      snapshot,
+      steps: [
+        {action: 'clear', ref: 0},
+        {action: 'type', ref: 0, text: '東京'},
+        {action: 'tap', ref: 1},
+      ],
+    }),
+    tap(snapshot),
+  ]);
+  expect(concurrent.content[0].text).toMatch(/busy/i);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    base: snapshot,
+    completed: 3,
+    updates: [[0, ['EditText', '東京']]],
+  });
+  expect(driver.elementClear).toHaveBeenCalledWith('field');
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('field', '東京');
+  expect(driver.elementClick).toHaveBeenCalledWith('submit');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('rejects malformed steps and non-editable targets before the first mutation', async () => {
+  const {driver, full, call} = actionsFixture();
+  const {snapshot} = await full();
+  for (const step of [
+    {action: 'type', ref: 0},
+    {action: 'clear', ref: 0, text: 'unused'},
+    {action: 'swipe', ref: 0},
+  ]) {
+    await expect(call('appium_agent_actions', {snapshot, steps: [step]})).rejects.toThrow();
+  }
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'tap', ref: 0},
+      {action: 'type', ref: 1, text: 'x'},
+    ],
+  });
+  expect(result.isError).toBe(true);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('stops on uncertain input without echoing driver text or replaying the batch', async () => {
+  const {driver, full, call, tap} = actionsFixture();
+  driver.getPageSource.mockResolvedValue(form(''));
+  driver.elementSendKeys.mockRejectedValueOnce(new Error('sendKeys failed: private input'));
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'private input'},
+      {action: 'tap', ref: 1},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/Confirmed 1\/3 actions.*Text entry outcome unknown/);
+  expect(result.content[0].text).not.toContain('private input');
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
+});
+
+test('stops before typing when an edited field is replaced', async () => {
+  const {driver, full, call} = actionsFixture();
+  driver.getPageSource.mockResolvedValue(form('old'));
+  driver.findElements
+    .mockResolvedValueOnce(['field'])
+    .mockResolvedValueOnce(['field'])
+    .mockResolvedValueOnce(['replacement']);
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'x'},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/Confirmed 1\/2 actions.*replaced/);
+  expect(driver.elementSendKeys).not.toHaveBeenCalled();
+});
+
+test('embedded drivers clear and type into the resolved field ID', async () => {
+  const {clearElement, setValue} = await import('../command.js');
+  class Embedded {
+    clear = jest.fn(async (_id: string) => {});
+    setValue = jest.fn(async (_text: string, _id: string) => {});
+  }
+  class XCUITestDriver extends Embedded {}
+  class AndroidUiautomator2Driver extends Embedded {}
+  for (const driver of [new XCUITestDriver(), new AndroidUiautomator2Driver()]) {
+    await clearElement(driver as never, 'field-id');
+    await setValue(driver as never, 'field-id', '東京');
+    expect(driver.clear).toHaveBeenCalledWith('field-id');
+    expect(driver.setValue).toHaveBeenCalledWith('東京', 'field-id');
+  }
+  const remote = {elementClear: async () => ({error: 'stale element reference', message: 'field disappeared'})};
+  await expect(clearElement(remote as never, 'field-id')).rejects.toThrow(/field disappeared/);
+});
+
+test('WDA secure fields use element-scoped typing even when their compact row stays unchanged', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  driver.executeScript.mockResolvedValue({
+    type: 'SecureTextField',
+    name: 'PIN',
+    label: 'PIN',
+    value: '••••',
+    isVisible: '1',
+    isEnabled: '1',
+  });
+  const first = await full();
+  const response = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'type', ref: 0, text: '4567'}],
+  });
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('button-id', '4567');
+  expect(JSON.parse(response.content[0].text)).toMatchObject({completed: 1, updates: []});
+  expect(response.content[0].text).not.toContain('4567');
+  expect(driver.getPageSource).not.toHaveBeenCalled();
 });

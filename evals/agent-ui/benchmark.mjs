@@ -7,10 +7,14 @@ import {DOMParser} from '@xmldom/xmldom';
 import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
 const batchMode = process.argv.includes('--batch');
+const formMode = process.argv.includes('--form');
 const client = new Client({name: 'agent-ui-benchmark', version: '1'});
 const transport = new StdioClientTransport({
   command: process.execPath,
-  args: [fileURLToPath(new URL('./fixture.mjs', import.meta.url)), ...(batchMode ? ['--batch'] : [])],
+  args: [
+    fileURLToPath(new URL('./fixture.mjs', import.meta.url)),
+    ...(formMode ? ['--form'] : batchMode ? ['--batch'] : []),
+  ],
   env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
   stderr: 'ignore',
 });
@@ -31,7 +35,7 @@ async function trial(candidate) {
   let success = false;
   const start = performance.now();
   try {
-    const compact = batchMode || candidate;
+    const compact = formMode || batchMode || candidate;
     const first = await call(compact ? 'appium_agent_snapshot' : 'appium_get_page_source');
     snapMs = performance.now() - start;
     if (compact) {
@@ -52,7 +56,22 @@ async function trial(candidate) {
         }
         return diff;
       };
-      if (batchMode && candidate) {
+      if (formMode) {
+        const groups = candidate ? [['clear', 'type', 'tap']] : [['clear'], ['type'], ['tap']];
+        for (const group of groups) {
+          const steps = group.map((action) => {
+            if (action === 'tap') {
+              return {action, ref: refFor('Submit')};
+            }
+            const ref = rows.findIndex(([role]) => role === 'EditText');
+            assert.ok(ref >= 0);
+            return action === 'clear' ? {action, ref} : {action, ref, text: '東京'};
+          });
+          const diff = applyDiff(await call('appium_agent_actions', {snapshot: generation, steps}));
+          assert.equal(diff.completed, steps.length);
+        }
+        assert.deepEqual(rows[refFor('東京')], ['EditText', '東京']);
+      } else if (batchMode && candidate) {
         const refs = ['Submit', 'Apply'].map(refFor);
         const diff = applyDiff(await call('appium_agent_batch_tap', {snapshot, refs}));
         assert.equal(diff.completed, 2);
@@ -109,7 +128,11 @@ try {
   for (const [i, runs] of samples.entries()) {
     const successful = runs.filter((run) => run.success);
     const report = {
-      mode: (batchMode ? ['single taps', 'batch taps'] : ['existing', 'experimental'])[i],
+      mode: (formMode
+        ? ['single form actions', 'mixed form actions']
+        : batchMode
+          ? ['single taps', 'batch taps']
+          : ['existing', 'experimental'])[i],
       success: successful.length,
       trials: runs.length,
     };
