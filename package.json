@@ -37,7 +37,12 @@
       "types": "./dist/core.d.ts",
       "import": "./dist/core.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./experimental/agent-ui": {
+      "types": "./dist/experimental/agent-ui.d.ts",
+      "import": "./dist/experimental/agent-ui.js",
+      "default": "./dist/experimental/agent-ui.js"
+    }
   },
   "scripts": {
     "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b && chmod +x dist/index.js",

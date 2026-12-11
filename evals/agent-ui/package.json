@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "gpt-tokenizer": "3.4.0"
+  }
+}
