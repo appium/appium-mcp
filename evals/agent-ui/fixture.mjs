@@ -6,6 +6,7 @@ import {configureStdioTransportLogging, createAppiumMcpServer} from '../../dist/
 import AgentBatchPlugin from '../../dist/experimental/agent-batch.js';
 import AgentUiPlugin from '../../dist/experimental/agent-ui.js';
 import {setSession} from '../../dist/session-store.js';
+import {matrixFixture} from './matrix-fixture.mjs';
 
 configureStdioTransportLogging();
 let commands = 0;
@@ -62,7 +63,6 @@ const driver = {
     clicked = true;
   },
 };
-await setSession(driver, 'fixture', {platformName: 'Android'});
 const metrics = {
   name: 'fixture-metrics',
   version: '1',
@@ -81,7 +81,10 @@ const metrics = {
     });
   },
 };
+const matrix = process.argv.includes('--matrix');
+const fixture = matrix ? matrixFixture() : {driver, metrics};
+await setSession(fixture.driver, 'fixture', {platformName: 'Android'});
 const server = await createAppiumMcpServer({
-  plugins: [batchMode ? new AgentBatchPlugin() : new AgentUiPlugin(), metrics],
+  plugins: [batchMode || matrix ? new AgentBatchPlugin() : new AgentUiPlugin(), fixture.metrics],
 });
 await server.start({transportType: 'stdio'});
