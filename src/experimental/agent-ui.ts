@@ -2,7 +2,15 @@ import {randomBytes} from 'node:crypto';
 
 import {z} from 'zod';
 
-import {elementClick, execute, findElements, getCurrentContext, getPageSource} from '../command.js';
+import {
+  clearElement,
+  elementClick,
+  execute,
+  setValue,
+  findElements,
+  getCurrentContext,
+  getPageSource,
+} from '../command.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {
@@ -17,6 +25,8 @@ import {controlsFromWda, controlsFromXml, wdaExcludedAttributes, type Control} f
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({...scope, since: z.string().optional().describe('Latest snapshot ID for a diff.')});
 const tapArgs = z.object({...scope, snapshot: z.string(), ref: z.number().int().nonnegative()});
+
+export type AgentAction = {action: 'tap' | 'clear'; ref: number} | {action: 'type'; ref: number; text: string};
 
 interface Snapshot {
   id: string;
@@ -60,12 +70,18 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
         const {sessionId, snapshot, ref} = tapArgs.parse(args);
-        return this.observe(core, sessionId, snapshot, ref);
+        return this.observe(core, sessionId, snapshot, [{action: 'tap', ref}]);
       },
     });
   }
 
-  protected async observe(core: AppiumMcpCore, sessionId?: string, base?: string, request?: number | number[]) {
+  protected async observe(
+    core: AppiumMcpCore,
+    sessionId?: string,
+    base?: string,
+    steps: AgentAction[] = [],
+    progressUnit?: 'taps' | 'actions',
+  ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
       return noActiveDriverSessionResult(sessionId);
@@ -77,13 +93,14 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     if (base !== undefined && previous?.id !== base) {
       return errorResult('Stale snapshot. Request a full snapshot.');
     }
-    const batch = Array.isArray(request);
-    const refs = batch ? request : request === undefined ? [] : [request];
     const targets: Control[] = [];
-    for (const ref of refs) {
-      const target = previous?.controls[ref];
+    for (const step of steps) {
+      const target = previous?.controls[step.ref];
       if (!target) {
         return errorResult('Unknown ref. Check the snapshot rows.');
+      }
+      if (step.action !== 'tap' && !['EditText', 'TextField', 'SecureTextField'].includes(target.row[0])) {
+        return errorResult('Text entry and clear require an editable field ref.');
       }
       targets.push(target);
     }
@@ -101,8 +118,8 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         throw new Error('Session or native context changed');
       }
     };
-    const resolveId = async (control: Control) => {
-      const matches = await findElements(session.driver, 'xpath', control.selector);
+    const resolveId = async (selector: string) => {
+      const matches = await findElements(session.driver, 'xpath', selector);
       const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
       if (!id) {
         throw new Error('Control disappeared or is ambiguous');
@@ -115,23 +132,51 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       await checkScope();
       // Bind all targets before the first mutation. Never substitute a new
       // WebDriver element with the same label after an earlier tap.
-      const ids: string[] = [];
+      const bound = new Map<Control, string>();
+      const edited = new Set<Control>();
       for (const target of targets) {
-        ids.push(await resolveId(target));
+        if (!bound.has(target)) {
+          bound.set(target, await resolveId(target.selector));
+        }
       }
       for (const [i, target] of targets.entries()) {
-        stage = completed ? 'Next tap not dispatched' : 'No action dispatched';
+        const id = bound.get(target);
+        if (!id) {
+          throw new Error('Missing bound element');
+        }
+        const step = steps[i];
+        const name = step.action === 'tap' ? 'Tap' : step.action === 'type' ? 'Text entry' : 'Clear';
+        stage = completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
         if (targets.length > 1) {
           await checkScope();
-          if ((await resolveId(target)) !== ids[i]) {
+          const selector = edited.has(target) ? (target.afterEditSelector ?? target.selector) : target.selector;
+          if ((await resolveId(selector)) !== id) {
             throw new Error('Target was replaced');
           }
         }
         await checkScope();
-        stage = 'Tap outcome unknown';
-        await elementClick(session.driver, ids[i]);
+        stage = `${name} outcome unknown`;
+        switch (step.action) {
+          case 'tap':
+            await elementClick(session.driver, id);
+            break;
+          case 'clear':
+            await clearElement(session.driver, id);
+            break;
+          case 'type':
+            // A driver error may echo sendKeys arguments.
+            try {
+              await setValue(session.driver, id, step.text);
+            } catch {
+              throw new Error('Driver failed to enter text');
+            }
+            break;
+        }
+        if (step.action !== 'tap') {
+          edited.add(target);
+        }
         completed++;
-        stage = 'Tap completed, observation failed';
+        stage = `${name} completed, observation failed`;
       }
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
@@ -159,9 +204,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
             }
           : {snapshot: id, rows};
       this.snapshots.set(session, {id, controls});
-      return textResult(JSON.stringify(batch ? {...result, completed} : result));
+      return textResult(JSON.stringify(progressUnit ? {...result, completed} : result));
     } catch (err) {
-      const progress = batch ? `Confirmed ${completed}/${refs.length} taps. ` : '';
+      const progress = progressUnit ? `Confirmed ${completed}/${steps.length} ${progressUnit}. ` : '';
       return errorResult(`${progress}${stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
     } finally {
       this.busy.delete(session);

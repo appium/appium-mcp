@@ -724,6 +724,40 @@ and tokenization run outside that interval. `stopped` counts confirmed early
 stops, so compare completion counts before comparing latency. The requested
 delay simulates a per-command cost in an in-memory driver.
 
+### Experimental native form actions
+
+Load `--plugin appium-mcp/experimental/agent-actions` to enable the existing
+agent snapshot and tap tools plus `appium_agent_actions`. Use refs from the
+latest snapshot of the same session. For example, if row 0 is the name field
+and row 1 is Submit, a client can send:
+
+```json
+{
+  "snapshot": "<snapshot ID>",
+  "steps": [
+    {"action": "clear", "ref": 0},
+    {"action": "type", "ref": 0, "text": "東京"},
+    {"action": "tap", "ref": 1}
+  ]
+}
+```
+
+Send one step for an immediate diff or up to eight for one final observation.
+`type` uses the element's native text-entry command with the supplied nonempty
+string. To replace existing text, explicitly clear first. Both text operations
+accept EditText, TextField and SecureTextField refs. A diff reports changes in
+the compact rows. The driver can accept input while the projected label stays
+the same, especially for secure fields.
+
+All targets must resolve before the first mutation. A multi-step request
+rechecks the bound WebDriver ID, uniqueness and scope before each action.
+After editing an Android field with a resource ID, revalidation can omit its
+old text while retaining the other selector predicates and bound ID. A field
+identifiable only by its previous text may require a fresh snapshot.
+If a step fails, inspect the confirmed count and take a new snapshot before
+retrying. For a local clear/type/submit comparison, run
+`node evals/agent-ui/benchmark.mjs --form` after the benchmark setup above.
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.

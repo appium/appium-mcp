@@ -47,6 +47,11 @@
       "types": "./dist/experimental/agent-batch.d.ts",
       "import": "./dist/experimental/agent-batch.js",
       "default": "./dist/experimental/agent-batch.js"
+    },
+    "./experimental/agent-actions": {
+      "types": "./dist/experimental/agent-actions.d.ts",
+      "import": "./dist/experimental/agent-actions.js",
+      "default": "./dist/experimental/agent-actions.js"
     }
   },
   "scripts": {
