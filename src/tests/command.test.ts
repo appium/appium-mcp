@@ -1,4 +1,4 @@
-import {describe, test, expect, jest} from '@jest/globals';
+import {afterEach, beforeEach, describe, test, expect, jest} from '@jest/globals';
 
 jest.unstable_mockModule('../session-store', () => ({
   getPlatformName: jest.fn(),
@@ -280,6 +280,215 @@ describe('findElements remote responses', () => {
   test('rethrows swallowed remote errors', async () => {
     const driver = {findElements: jest.fn(async () => REMOTE_COMMAND_ERROR)};
     await expect(findElements(driver as never, 'id', 'items')).rejects.toThrow(/Unsupported execute/);
+  });
+});
+
+describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () => {
+  const W3C_ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf';
+  const HTML = '<html><body><button>Go</button></body></html>';
+
+  // The UiAutomator2 methods below talk to the UiAutomator2 server, which only
+  // sees the native hierarchy. In a Chromedriver context they must not be used.
+  const uia2Methods = () => ({
+    getPageSource: jest.fn(async () => '<hierarchy/>'),
+    findElement: jest.fn(async (_strategy: string, _selector: string) => ({ELEMENT: 'native'})),
+    findElements: jest.fn(async (_strategy: string, _selector: string) => [{ELEMENT: 'native'}]),
+    click: jest.fn(async () => undefined),
+    getText: jest.fn(async () => 'native text'),
+    getAttribute: jest.fn(async () => 'native attr'),
+    setValue: jest.fn(async () => undefined),
+    active: jest.fn(async () => ({ELEMENT: 'native'})),
+    getElementScreenshot: jest.fn(async () => 'native png'),
+    getElementRect: jest.fn(async () => ({x: 1, y: 2, width: 3, height: 4})),
+    performActions: jest.fn(async () => undefined),
+    execute: jest.fn(async () => 'executed'),
+    getScreenshot: jest.fn(async () => 'full png'),
+    getWindowRect: jest.fn(async () => ({x: 0, y: 0, width: 320, height: 640})),
+    getOrientation: jest.fn(async () => 'PORTRAIT'),
+  });
+
+  const proxyResponses: Record<string, unknown> = {
+    '/source': HTML,
+    '/element': {[W3C_ELEMENT_KEY]: 'web-1'},
+    '/element/active': {[W3C_ELEMENT_KEY]: 'web-1'},
+    '/elements': [{[W3C_ELEMENT_KEY]: 'web-1'}, {[W3C_ELEMENT_KEY]: 'web-2'}],
+    '/element/web-1/text': 'Go',
+    '/element/web-1/attribute/type': 'submit',
+    '/element/web-1/screenshot': 'web png',
+  };
+
+  type ProxyCommand = (url: string, method: string, body?: unknown) => Promise<unknown>;
+  type Driver = ReturnType<typeof uia2Methods> & {
+    chromedriver?: object;
+    isWebContext: () => boolean;
+    proxyCommand: jest.Mock<ProxyCommand>;
+  };
+
+  const webviewDriver = (): Driver => ({
+    ...uia2Methods(),
+    chromedriver: {},
+    isWebContext: () => true,
+    proxyCommand: jest.fn<ProxyCommand>(async (url) => proxyResponses[url] ?? null),
+  });
+
+  const nativeDriver = (): Driver => ({
+    ...uia2Methods(),
+    chromedriver: undefined,
+    isWebContext: () => false,
+    proxyCommand: jest.fn<ProxyCommand>(async () => null),
+  });
+
+  beforeEach(async () => {
+    const {isAndroidUiautomator2DriverSession, isRemoteDriverSession} = await import('../session-store.js');
+    jest.mocked(isAndroidUiautomator2DriverSession).mockReturnValue(true);
+    jest.mocked(isRemoteDriverSession).mockReturnValue(false);
+  });
+
+  afterEach(async () => {
+    const {isAndroidUiautomator2DriverSession, isRemoteDriverSession, isXCUITestDriverSession} =
+      await import('../session-store.js');
+    jest.mocked(isAndroidUiautomator2DriverSession).mockReset().mockReturnValue(false);
+    jest.mocked(isRemoteDriverSession).mockReset().mockReturnValue(true);
+    jest.mocked(isXCUITestDriverSession).mockReset().mockReturnValue(false);
+  });
+
+  const cases: {
+    name: string;
+    run: (d: Driver) => Promise<unknown>;
+    route: [url: string, method: string, body: unknown];
+    expected: unknown;
+    uia2: keyof ReturnType<typeof uia2Methods>;
+  }[] = [
+    {
+      name: 'getPageSource',
+      run: (d) => getPageSource(d as never),
+      route: ['/source', 'GET', undefined],
+      expected: HTML,
+      uia2: 'getPageSource',
+    },
+    {
+      name: 'findElement',
+      run: (d) => findElement(d as never, 'css selector', 'button'),
+      route: ['/element', 'POST', {using: 'css selector', value: 'button'}],
+      expected: {[W3C_ELEMENT_KEY]: 'web-1'},
+      uia2: 'findElement',
+    },
+    {
+      name: 'findElements',
+      run: (d) => findElements(d as never, 'xpath', '//button'),
+      route: ['/elements', 'POST', {using: 'xpath', value: '//button'}],
+      expected: [{[W3C_ELEMENT_KEY]: 'web-1'}, {[W3C_ELEMENT_KEY]: 'web-2'}],
+      uia2: 'findElements',
+    },
+    {
+      name: 'elementClick',
+      run: (d) => elementClick(d as never, 'web-1'),
+      route: ['/element/web-1/click', 'POST', {}],
+      expected: undefined,
+      uia2: 'click',
+    },
+    {
+      name: 'getElementText',
+      run: (d) => getElementText(d as never, 'web-1'),
+      route: ['/element/web-1/text', 'GET', undefined],
+      expected: 'Go',
+      uia2: 'getText',
+    },
+    {
+      name: 'getElementAttribute',
+      run: (d) => getElementAttribute(d as never, 'web-1', 'type'),
+      route: ['/element/web-1/attribute/type', 'GET', undefined],
+      expected: 'submit',
+      uia2: 'getAttribute',
+    },
+    {
+      name: 'setValue',
+      run: (d) => setValue(d as never, 'web-1', 'hello'),
+      route: ['/element/web-1/value', 'POST', {text: 'hello'}],
+      expected: null,
+      uia2: 'setValue',
+    },
+    {
+      name: 'getActiveElement',
+      run: (d) => getActiveElement(d as never),
+      route: ['/element/active', 'GET', undefined],
+      expected: {[W3C_ELEMENT_KEY]: 'web-1'},
+      uia2: 'active',
+    },
+    {
+      name: 'getScreenshot(elementId)',
+      run: (d) => getScreenshot(d as never, 'web-1'),
+      route: ['/element/web-1/screenshot', 'GET', undefined],
+      expected: 'web png',
+      uia2: 'getElementScreenshot',
+    },
+  ];
+
+  test.each(cases)('$name goes to Chromedriver in a WebView context', async ({run, route, expected, uia2}) => {
+    const driver = webviewDriver();
+    await expect(run(driver)).resolves.toEqual(expected);
+    expect(driver.proxyCommand).toHaveBeenCalledTimes(1);
+    expect(driver.proxyCommand).toHaveBeenCalledWith(...route);
+    expect(driver[uia2]).not.toHaveBeenCalled();
+  });
+
+  test.each(cases)('$name stays on the UiAutomator2 driver in the native context', async ({run, uia2}) => {
+    const driver = nativeDriver();
+    await run(driver);
+    expect(driver[uia2]).toHaveBeenCalledTimes(1);
+    expect(driver.proxyCommand).not.toHaveBeenCalled();
+  });
+
+  test('stays on the driver when no Chromedriver is attached to the web context', async () => {
+    const driver = {...webviewDriver(), chromedriver: undefined};
+    await expect(getPageSource(driver as never)).resolves.toBe('<hierarchy/>');
+    expect(driver.proxyCommand).not.toHaveBeenCalled();
+  });
+
+  test('URL-encodes element ids and attribute names in proxied routes', async () => {
+    const driver = webviewDriver();
+    await getElementAttribute(driver as never, 'f.1/2', 'data-x y');
+    expect(driver.proxyCommand).toHaveBeenCalledWith('/element/f.1%2F2/attribute/data-x%20y', 'GET', undefined);
+  });
+
+  test('propagates Chromedriver errors such as "no such element"', async () => {
+    const driver = webviewDriver();
+    const err = Object.assign(new Error('no such element: Unable to locate element'), {name: 'NoSuchElementError'});
+    driver.proxyCommand.mockRejectedValueOnce(err);
+    await expect(findElement(driver as never, 'css selector', '#missing')).rejects.toBe(err);
+  });
+
+  test('fails clearly when the WebView proxy is not wired up', async () => {
+    const driver = {...webviewDriver(), proxyCommand: undefined};
+    await expect(getPageSource(driver as never)).rejects.toThrow(/WebView proxy is not active/);
+    expect(driver.getPageSource).not.toHaveBeenCalled();
+  });
+
+  // UiAutomator2 keeps these off Chromedriver (CHROME_NO_PROXY), or Chromedriver
+  // would only see the WebView in CSS pixels and coordinates would be wrong.
+  test.each([
+    {name: 'getElementRect', run: (d: Driver) => getElementRect(d as never, 'web-1'), uia2: 'getElementRect'},
+    {name: 'performActions', run: (d: Driver) => performActions(d as never, []), uia2: 'performActions'},
+    {name: 'execute', run: (d: Driver) => execute(d as never, 'mobile: shell', {}), uia2: 'execute'},
+    {name: 'full-screen getScreenshot', run: (d: Driver) => getScreenshot(d as never), uia2: 'getScreenshot'},
+    {name: 'getWindowRect', run: (d: Driver) => getWindowRect(d as never), uia2: 'getWindowRect'},
+    {name: 'getOrientation', run: (d: Driver) => getOrientation(d as never), uia2: 'getOrientation'},
+  ] as const)('$name stays on the UiAutomator2 driver in a WebView context', async ({run, uia2}) => {
+    const driver = webviewDriver();
+    await run(driver);
+    expect(driver[uia2]).toHaveBeenCalledTimes(1);
+    expect(driver.proxyCommand).not.toHaveBeenCalled();
+  });
+
+  test('leaves XCUITest sessions alone: their proxyCommand targets WebDriverAgent', async () => {
+    const {isAndroidUiautomator2DriverSession, isXCUITestDriverSession} = await import('../session-store.js');
+    jest.mocked(isAndroidUiautomator2DriverSession).mockReturnValue(false);
+    jest.mocked(isXCUITestDriverSession).mockReturnValue(true);
+    const driver = webviewDriver();
+    await expect(getPageSource(driver as never)).resolves.toBe('<hierarchy/>');
+    await findElement(driver as never, 'css selector', 'button');
+    expect(driver.findElement).toHaveBeenCalledWith('css selector', 'button');
+    expect(driver.proxyCommand).not.toHaveBeenCalled();
   });
 });
 

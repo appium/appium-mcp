@@ -1,4 +1,5 @@
-import type {ActionSequence, Element as AppiumElement, Rect, StringRecord} from '@appium/types';
+import type {ActionSequence, Element as AppiumElement, HTTPMethod, Rect, StringRecord} from '@appium/types';
+import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {Client} from 'webdriver';
 
 import {
@@ -11,6 +12,38 @@ import {
 import type {DriverInstance} from './session-store.js';
 import type {IOSRecordingOptions, AndroidRecordingOptions} from './tools/interactions/screen-recording.js';
 import {supportedXcuitestSettings} from './utils/embedded-driver-options.js';
+
+/**
+ * Whether an embedded UiAutomator2 session is in a Chromedriver-backed
+ * context (`WEBVIEW_*` or `CHROMIUM`).
+ *
+ * An Appium server sends most WebDriver requests of such a session to
+ * Chromedriver in its HTTP routing layer (see `getProxyAvoidList()` and
+ * `CHROME_NO_PROXY` in the UiAutomator2 driver). Embedded sessions call the
+ * driver methods directly and skip that layer, and the UiAutomator2 element and
+ * source methods always talk to the UiAutomator2 server. The commands that
+ * Chromedriver answers on a server must therefore be proxied explicitly here.
+ * While `driver.chromedriver` is set, `driver.proxyCommand` targets it.
+ */
+function isChromedriverContext(driver: AndroidUiautomator2Driver): boolean {
+  return Boolean(driver.chromedriver) && driver.isWebContext();
+}
+
+async function proxyToChromedriver<T>(
+  driver: AndroidUiautomator2Driver,
+  url: string,
+  method: HTTPMethod,
+  body?: StringRecord<unknown>,
+): Promise<T> {
+  if (!driver.proxyCommand) {
+    throw new Error(`Cannot send ${method} ${url} to Chromedriver: the WebView proxy is not active`);
+  }
+  return (await driver.proxyCommand(url, method, body)) as T;
+}
+
+function elementRoute(elementUUID: string, suffix = ''): string {
+  return `/element/${encodeURIComponent(elementUUID)}${suffix}`;
+}
 
 /**
  * Execute a driver command.
@@ -198,6 +231,9 @@ export async function setValue(driver: DriverInstance, elementUUID: string, text
     return await performActions(driver, [buildW3cKeyActions(text)]);
   }
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver(driver, elementRoute(elementUUID, '/value'), 'POST', {text});
+    }
     return await driver.setValue(text, elementUUID);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.setValue(text, elementUUID);
@@ -215,6 +251,10 @@ export async function setValue(driver: DriverInstance, elementUUID: string, text
  */
 export async function elementClick(driver: DriverInstance, elementUUID: string): Promise<void> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      await proxyToChromedriver(driver, elementRoute(elementUUID, '/click'), 'POST', {});
+      return;
+    }
     return await driver.click(elementUUID);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.click(elementUUID);
@@ -233,6 +273,9 @@ export async function elementClick(driver: DriverInstance, elementUUID: string):
  */
 export async function findElement(driver: DriverInstance, strategy: string, selector: string): Promise<unknown> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver(driver, '/element', 'POST', {using: strategy, value: selector});
+    }
     return await driver.findElement(strategy, selector);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.findElement(strategy, selector);
@@ -245,6 +288,9 @@ export async function findElement(driver: DriverInstance, strategy: string, sele
 /** Find all matching elements, preserving driver-provided response attributes. */
 export async function findElements(driver: DriverInstance, strategy: string, selector: string): Promise<unknown> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver(driver, '/elements', 'POST', {using: strategy, value: selector});
+    }
     return await driver.findElements(strategy, selector);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.findElements(strategy, selector);
@@ -316,6 +362,9 @@ export async function performActions(
  */
 export async function getPageSource(driver: DriverInstance): Promise<string> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver<string>(driver, '/source', 'GET');
+    }
     return await driver.getPageSource();
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.getPageSource();
@@ -334,6 +383,9 @@ export async function getPageSource(driver: DriverInstance): Promise<string> {
 export async function getScreenshot(driver: DriverInstance, elementId?: string): Promise<string> {
   if (elementId) {
     if (isAndroidUiautomator2DriverSession(driver)) {
+      if (isChromedriverContext(driver)) {
+        return await proxyToChromedriver<string>(driver, elementRoute(elementId, '/screenshot'), 'GET');
+      }
       return await driver.getElementScreenshot(elementId);
     } else if (isXCUITestDriverSession(driver)) {
       return await driver.getElementScreenshot(elementId);
@@ -362,6 +414,9 @@ export async function getScreenshot(driver: DriverInstance, elementId?: string):
  */
 export async function getElementText(driver: DriverInstance, elementUUID: string): Promise<string> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver<string>(driver, elementRoute(elementUUID, '/text'), 'GET');
+    }
     return await driver.getText(elementUUID);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.getText(elementUUID);
@@ -385,6 +440,13 @@ export async function getElementAttribute(
   attribute: string,
 ): Promise<string | null> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver<string | null>(
+        driver,
+        elementRoute(elementUUID, `/attribute/${encodeURIComponent(attribute)}`),
+        'GET',
+      );
+    }
     return await driver.getAttribute(attribute, elementUUID);
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.getAttribute(attribute, elementUUID);
@@ -396,6 +458,9 @@ export async function getElementAttribute(
 
 export async function getActiveElement(driver: DriverInstance): Promise<AppiumElement> {
   if (isAndroidUiautomator2DriverSession(driver)) {
+    if (isChromedriverContext(driver)) {
+      return await proxyToChromedriver<AppiumElement>(driver, '/element/active', 'GET');
+    }
     return await driver.active();
   } else if (isXCUITestDriverSession(driver)) {
     return await driver.active();
