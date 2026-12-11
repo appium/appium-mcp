@@ -692,6 +692,24 @@ npm ci --prefix evals/agent-ui
 node evals/agent-ui/benchmark.mjs
 ```
 
+### Experimental batched taps
+
+Load `appium-mcp/experimental/agent-batch` as the UI plugin to register the
+snapshot and single-tap tools plus `appium_agent_batch_tap`. Choose one UI
+entry point per server. The batch tool accepts 1–8 ordered refs from the same
+initial snapshot, for example `{"snapshot":"…","refs":[0,2]}`.
+
+All refs must exist in that generation and each must resolve to one live
+WebDriver element before the first tap. For a multi-tap batch, before each tap the tool
+checks the original selector and element ID again. Success returns a single
+diff against the input snapshot and a `completed` count. On failure, execution
+stops. Confirmed taps remain applied. A dispatch timeout can leave the next
+tap's outcome unknown. Take a fresh snapshot before deciding what to do next.
+Use single taps when a later target is only discoverable after an earlier tap.
+
+To compare two single taps with a batch in the local fixture, run the benchmark
+setup above and then `node evals/agent-ui/benchmark.mjs --batch`.
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.

@@ -3,12 +3,15 @@ import xpath from 'xpath';
 import {z} from 'zod';
 
 import {configureStdioTransportLogging, createAppiumMcpServer} from '../../dist/core.js';
+import AgentBatchPlugin from '../../dist/experimental/agent-batch.js';
 import AgentUiPlugin from '../../dist/experimental/agent-ui.js';
 import {setSession} from '../../dist/session-store.js';
 
 configureStdioTransportLogging();
 let commands = 0;
 let clicked = false;
+const batchMode = process.argv.includes('--batch');
+let applied = false;
 const elementId = '00000000-0000-4000-8000-000000000001';
 function source() {
   const items = Array.from(
@@ -17,7 +20,10 @@ function source() {
       `<android.widget.TextView class="android.widget.TextView" resource-id="demo:id/label${i}" text="Item ${i}" clickable="false" displayed="true" enabled="true"/>`,
   );
   const button = `<android.widget.Button class="android.widget.Button" resource-id="demo:id/submit" text="${clicked ? 'Done' : 'Submit'}" clickable="true" enabled="true" displayed="true"/>`;
-  return `<hierarchy><android.widget.LinearLayout>${items.join('')}${button}</android.widget.LinearLayout></hierarchy>`;
+  const apply = batchMode
+    ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
+    : '';
+  return `<hierarchy><android.widget.LinearLayout>${items.join('')}${button}${apply}</android.widget.LinearLayout></hierarchy>`;
 }
 const driver = {
   async getPageSource() {
@@ -42,10 +48,14 @@ const driver = {
     }
     return xpath
       .select(selector, new DOMParser().parseFromString(source(), 'application/xml'))
-      .map(() => ({ELEMENT: elementId}));
+      .map((node) => ({ELEMENT: node.getAttribute('resource-id') === 'demo:id/apply' ? 'apply-id' : elementId}));
   },
   async elementClick(id) {
     commands++;
+    if (batchMode && id === 'apply-id' && clicked && !applied) {
+      applied = true;
+      return;
+    }
     if (id !== elementId || clicked) {
       throw new Error('Unexpected click');
     }
@@ -62,13 +72,16 @@ const metrics = {
       description: 'Read counters and reset fixture',
       parameters: z.object({}),
       execute: async () => {
-        const stats = JSON.stringify({commands, clicked});
+        const stats = JSON.stringify({commands, clicked, applied});
         commands = 0;
         clicked = false;
+        applied = false;
         return stats;
       },
     });
   },
 };
-const server = await createAppiumMcpServer({plugins: [new AgentUiPlugin(), metrics]});
+const server = await createAppiumMcpServer({
+  plugins: [batchMode ? new AgentBatchPlugin() : new AgentUiPlugin(), metrics],
+});
 await server.start({transportType: 'stdio'});
