@@ -1,9 +1,16 @@
 import unittest
 from report import summarize
-from run import score_events
+from run import IOS_INITIAL, ios_passed, score_events
 
 
 class MetricsTest(unittest.TestCase):
+    def test_ios_oracle_checks_target_and_other_settings(self):
+        for task, value in [("timeout", "2 minutes"), ("timezone", "off"), ("name", "Cedar Lab")]:
+            target = {**IOS_INITIAL, task: value}
+            self.assertTrue(ios_passed(task, target))
+            self.assertFalse(ios_passed(task, IOS_INITIAL))
+            self.assertFalse(ios_passed(task, dict(target, time="off")))
+
     def test_only_completed_appium_calls_count(self):
         call = {"type": "mcp_tool_call", "server": "appium", "tool": "appium_gesture"}
         usage = {"input_tokens": 200, "cached_input_tokens": 150, "output_tokens": 20}
