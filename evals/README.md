@@ -219,3 +219,50 @@ generalization. No device or account is needed to run the metric checks:
 ```sh
 python3 -m unittest discover -s evals/android-agent-ab -p 'test_*.py'
 ```
+
+### iOS simulator agent A/B
+
+The same Codex runner supports a native UIKit fixture with screen timeout, time
+zone and device name tasks. Each fresh XCUITest session relaunches the fixture
+at its home screen. The runner checks the initial state, then reads the app's
+saved settings from its simulator data container after Codex exits. A pass
+requires exactly the requested change and a completed Appium-only turn.
+The fixture changes only its own state. The UI and starting screens differ from
+Android Settings, so compare arms within each platform.
+
+Use a booted iOS simulator, Xcode, the project Node dependencies and an
+authenticated Codex CLI. Build the project, then install the fixture:
+
+```sh
+npm ci
+npm run build
+export UDID='<booted iOS simulator UDID>'
+bash evals/ios-agent-ab/install.sh "$UDID"
+```
+
+Keep WDA running on this simulator in a separate terminal. Use a free port
+dedicated to this WDA and verify the port in its startup log:
+
+```sh
+USE_PORT=18263 xcodebuild \
+  -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" \
+  -derivedDataPath "${TMPDIR:-/tmp}/agent-ab-wda" -parallel-testing-enabled NO test
+```
+
+```sh
+python3 evals/android-agent-ab/run.py --platform ios --serial "$UDID" --wda-port 18263 \
+  --model gpt-6.2-sol --output test-reports/ios-agent-ab/run-1
+python3 evals/android-agent-ab/report.py test-reports/ios-agent-ab/run-1/results.jsonl
+```
+
+Each arm gets two fresh attempts per task. Each pair has the same prompt, model,
+reasoning effort, timeout and success check. The order reverses across repetitions.
+Elapsed time includes Codex startup, model inference and MCP interactions.
+Fixture installation, session startup and post-turn scoring are outside the timer.
+Token totals include cached input once and output once. Stop WDA and uninstall
+the fixture with `xcrun simctl uninstall "$UDID" io.appium.mcp.AgentABFixture`
+after the run.
+
+The [iOS 27.2 per-attempt results](ios-agent-ab/ios27-results.jsonl) can also
+be passed directly to the report command.

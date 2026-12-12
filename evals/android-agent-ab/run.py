@@ -1,4 +1,4 @@
-"""Paired first-attempt Codex runs on a disposable Android emulator (stdlib only)."""
+"""Paired first-attempt Codex runs on an Android emulator or iOS simulator (stdlib only)."""
 import argparse
 from contextlib import contextmanager
 import json
@@ -22,6 +22,21 @@ TASKS = {
 PROMPT = ("An Android emulator session is already active in the Settings app. "
           "Complete the task using only the available Appium MCP UI tools. "
           "Choose the tools yourself. Do not use shell commands or a different session. Task: ")
+
+
+IOS_INITIAL = {"timeout": "30 seconds", "timezone": "on", "time": "on", "name": "AB-iPhone"}
+
+
+def ios_passed(task, state):
+    target = {"timeout": "2 minutes", "timezone": "off", "name": "Cedar Lab"}[task]
+    return state == {**IOS_INITIAL, task: target}
+
+
+def ios_state(serial):
+    container = subprocess.check_output(
+        ["xcrun", "simctl", "get_app_container", serial, "io.appium.mcp.AgentABFixture", "data"],
+        text=True, timeout=30).strip()
+    return json.loads((Path(container) / "Documents" / "ab-state.json").read_text())
 
 
 def adb(serial, *args):
@@ -50,16 +65,17 @@ def prepare(serial, task):
 
 
 @contextmanager
-def server(arm, serial, port, directory):
+def server(arm, args, directory):
     log = directory / "server.log"
     env = dict(os.environ, NO_UI="true", APPIUM_MCP_EVIDENCE="false",
                APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
     with log.open("w") as output:
-        proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, serial, str(port)],
+        proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, args.serial, str(args.port),
+                                 args.platform, str(args.wda_port)],
                                 env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 100
-            while "ANDROID_AB_READY" not in log.read_text(errors="replace"):
+            while "AGENT_AB_READY" not in log.read_text(errors="replace"):
                 if proc.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError(f"MCP server startup failed. See {log}")
                 time.sleep(.25)
@@ -88,8 +104,15 @@ def score_events(events):
 
 def attempt(args, task, arm, pair, directory):
     directory.mkdir()
-    with server(arm, args.serial, args.port, directory), tempfile.TemporaryDirectory() as cwd:
-        prepare(args.serial, task)
+    with server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
+        if args.platform == "ios":
+            if ios_state(args.serial) != IOS_INITIAL:
+                raise RuntimeError("Fixture did not launch with its initial state")
+            intro = PROMPT.replace("An Android emulator session is already active in the Settings app.",
+                                   "An iOS simulator session is already active in the Device Settings test app.")
+        else:
+            prepare(args.serial, task)
+            intro = PROMPT
         cmd = ["codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules",
                "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "shell_tool",
                "--disable", "unified_exec", "--disable", "plugins", "-C", cwd, "-m", args.model,
@@ -97,7 +120,7 @@ def attempt(args, task, arm, pair, directory):
                "-c", f'mcp_servers.appium.url="http://127.0.0.1:{args.port}/mcp"',
                "-c", "mcp_servers.appium.required=true",
                "-c", 'mcp_servers.appium.default_tools_approval_mode="approve"',
-               PROMPT + TASKS[task][-1]]
+               intro + TASKS[task][-1]]
         env = os.environ.copy()
         for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
             env.pop(name, None)
@@ -116,10 +139,13 @@ def attempt(args, task, arm, pair, directory):
             elapsed = time.monotonic() - start
         events = [json.loads(line) for line in event_file.read_text().splitlines() if line]
         clean, calls, usage = score_events(events)
-        _, table, key, _, target, _ = TASKS[task]
-        achieved = setting(args.serial, table, key) == target
-        if task == "timezone":
-            achieved = achieved and setting(args.serial, "global", "auto_time") == "1"
+        if args.platform == "ios":
+            achieved = ios_passed(task, ios_state(args.serial))
+        else:
+            _, table, key, _, target, _ = TASKS[task]
+            achieved = setting(args.serial, table, key) == target
+            if task == "timezone":
+                achieved = achieved and setting(args.serial, "global", "auto_time") == "1"
         return dict(pair=pair, task=task, arm=arm, model=args.model,
                     passed=achieved and clean and proc.returncode == 0, oracle=achieved,
                     clean=clean, timed_out=timed_out, exit_code=proc.returncode,
@@ -129,6 +155,8 @@ def attempt(args, task, arm, pair, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--platform", choices=("android", "ios"), default="android")
+    parser.add_argument("--wda-port", type=int, default=18263)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--model", default="gpt-6.2-sol")
@@ -136,7 +164,12 @@ def main():
     parser.add_argument("--port", type=int, default=18491)
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
-    if not re.fullmatch(r"emulator-\d+", args.serial) or adb(args.serial, "getprop", "ro.kernel.qemu") != "1":
+    if args.platform == "ios":
+        devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "booted", "-j"]))
+        if not any(d["udid"] == args.serial for runtime, group in devices["devices"].items()
+                   if ".iOS-" in runtime for d in group):
+            parser.error("Select a booted iOS simulator UDID")
+    elif not re.fullmatch(r"emulator-\d+", args.serial) or adb(args.serial, "getprop", "ro.kernel.qemu") != "1":
         parser.error("Select a disposable Android emulator serial")
     if args.repeats < 1:
         parser.error("repeats must be positive")

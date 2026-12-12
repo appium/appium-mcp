@@ -3,15 +3,25 @@ import AgentActionsPlugin from '../../dist/experimental/agent-actions.js';
 import {safeDeleteAllSessions} from '../../dist/session-store.js';
 import {createSessionAction} from '../../dist/tools/session/create-session.js';
 
-const [arm, serial, port] = process.argv.slice(2);
-if (!['existing', 'experimental'].includes(arm) || !/^emulator-\d+$/.test(serial)) {
+const [arm, serial, port, platform = 'android', wdaPort] = process.argv.slice(2);
+const ios = platform === 'ios';
+const validDevice = ios
+  ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
+  : platform === 'android' && /^emulator-\d+$/.test(serial);
+if (!['existing', 'experimental'].includes(arm) || !validDevice) {
   throw new Error('Expected arm and emulator serial');
 }
 const session = await createSessionAction({
-  platform: 'android',
+  platform,
   capabilities: {
     'appium:udid': serial,
     'appium:noReset': true,
+    ...(ios && {
+      'appium:bundleId': 'io.appium.mcp.AgentABFixture',
+      'appium:webDriverAgentUrl': `http://127.0.0.1:${wdaPort}`,
+      'appium:forceAppLaunch': true,
+      'appium:shouldTerminateApp': true,
+    }),
     'appium:newCommandTimeout': 300,
   },
 });
@@ -41,4 +51,4 @@ await server.start({
   transportType: 'httpStream',
   httpStream: {host: '127.0.0.1', port: Number(port), endpoint: '/mcp'},
 });
-console.log('ANDROID_AB_READY');
+console.log('AGENT_AB_READY');
