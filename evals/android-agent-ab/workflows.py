@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 BUNDLE = "io.appium.mcp.workflow"
 INITIAL = {"scrolled": "no", "route": "None", "name": "Guest", "cancelled": "no", "alerts": "off"}
 TASKS = {
+    "pin": ("Open Routes and long-press Route 3 to pin it. Confirm without selecting a route.",
+            {"pinned": "Route 3"}),
     "scroll": ("Open Routes and scroll down to select Route 28.", {"scrolled": "yes", "route": "Route 28"}),
     "edit": ('Open Profile, replace the display name with "Cedar Lab", save and confirm.', {"name": "Cedar Lab"}),
     "cancel": ("Enable Trip alerts in Notifications. Cancel the first Apply confirmation, "

@@ -42,12 +42,13 @@ public class WorkflowActivity extends Activity {
         rows.addView(heading);
     }
 
-    private void button(String title, Runnable action) {
+    private Button button(String title, Runnable action) {
         Button button = new Button(this);
         button.setAllCaps(false);
         button.setText(title);
         button.setOnClickListener(v -> action.run());
         rows.addView(button);
+        return button;
     }
 
     private void home() {
@@ -62,10 +63,17 @@ public class WorkflowActivity extends Activity {
             });
             for (int i = 1; i <= 30; i++) {
                 String route = "Route " + i;
-                button(route, () -> {
+                Button item = button(route, () -> {
                     state.put("route", route);
                     persist();
                     home();
+                });
+                item.setOnLongClickListener(v -> {
+                    confirm("Pin " + route + "?", () -> {
+                        state.put("pinned", route);
+                        home();
+                    });
+                    return true;
                 });
             }
         });

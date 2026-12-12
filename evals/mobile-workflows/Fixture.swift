@@ -70,12 +70,14 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
         stack.addArrangedSubview(heading)
     }
 
-    func button(_ title: String, _ action: @escaping () -> Void) {
+    @discardableResult
+    func button(_ title: String, _ action: @escaping () -> Void) -> UIButton {
         let control = UIButton(type: .system)
         control.setTitle(title, for: .normal)
         control.heightAnchor.constraint(equalToConstant: 48).isActive = true
         control.addAction(UIAction { _ in action() }, for: .touchUpInside)
         stack.addArrangedSubview(control)
+        return control
     }
 
     func home() {
@@ -84,11 +86,12 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
             self.page("Routes")
             for i in 1...30 {
                 let name = "Route " + String(i)
-                self.button(name) {
+                let route = self.button(name) {
                     self.state["route"] = name
                     self.persist()
                     self.home()
                 }
+                route.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(self.pinRoute(_:))))
             }
         }
         button("Profile") {
@@ -122,6 +125,14 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
                 })
             }
         }
+    }
+
+    @objc func pinRoute(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let route = (gesture.view as? UIButton)?.currentTitle else { return }
+        confirm("Pin " + route + "?", apply: {
+            self.state["pinned"] = route
+            self.home()
+        })
     }
 
     func confirm(_ title: String, apply: @escaping () -> Void) {
