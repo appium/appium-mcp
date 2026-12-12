@@ -402,3 +402,15 @@ test('WDA secure fields use element-scoped typing even when their compact row st
   expect(response.content[0].text).not.toContain('4567');
   expect(driver.getPageSource).not.toHaveBeenCalled();
 });
+
+test('reports known iOS switch state and emits state-only changes in tap diffs', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  const toggle = {type: 'Switch', label: 'Automatic Time Zone', isVisible: true, isEnabled: true};
+  driver.executeScript.mockResolvedValueOnce({...toggle, value: '1'}).mockResolvedValueOnce({...toggle, value: '0'});
+  const initial = await full();
+  expect(initial.rows).toEqual([['Switch', toggle.label, true]]);
+  const result = await tap(initial.snapshot);
+  expect(JSON.parse(result.content[0].text).updates).toEqual([[0, ['Switch', toggle.label, false]]]);
+  driver.executeScript.mockResolvedValueOnce({...toggle, value: null});
+  expect((await full()).rows).toEqual([['Switch', toggle.label]]);
+});

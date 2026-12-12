@@ -54,7 +54,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     registry.addTool({
       name: 'appium_agent_snapshot',
       description:
-        'Experimental native controls as [role,label] rows. A ref is its zero-based row index. With since, resize rows to length and apply [ref,row] updates.',
+        'Experimental native controls as [role,label] rows (iOS switches append checked as a boolean when known). A ref is its zero-based row index. With since, resize rows to length and apply [ref,row] updates.',
       parameters: snapshotArgs,
       annotations: {readOnlyHint: true},
       execute: async (args) => {
@@ -199,7 +199,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
               length: rows.length,
               updates: rows.flatMap((row, index) => {
                 const old = previous.controls[index]?.row;
-                return old && old[0] === row[0] && old[1] === row[1] ? [] : [[index, row]];
+                return old && old[0] === row[0] && old[1] === row[1] && old[2] === row[2] ? [] : [[index, row]];
               }),
             }
           : {snapshot: id, rows};
