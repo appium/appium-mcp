@@ -724,6 +724,67 @@ and tokenization run outside that interval. `stopped` counts confirmed early
 stops, so compare completion counts before comparing latency. The requested
 delay simulates a per-command cost in an in-memory driver.
 
+### Experimental compact tool catalog
+
+Use `--plugin appium-mcp/experimental/agent-compact` for three experimental tools:
+`appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`.
+Built-in Appium tools are also available. Choose one native UI plugin per server.
+Use a single action step for a tap or double-tap, or pass multiple steps from
+the same generation. For example:
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
+```
+
+In this profile every observation with a base may return either a full
+`{snapshot, rows}` or a diff `{snapshot, base, length, updates}`. The server
+chooses the shorter serialized UTF-8 response. Replace all rows when `rows`
+is present (including an empty array). Otherwise check `base`, resize and
+apply the indexed updates. Both shapes carry progress when applicable. Always
+use the returned snapshot ID. The agent-ui, agent-batch and agent-actions
+entry points retain their established response shapes.
+
+The ref-based double-tap targets a bound element with `mobile: doubleTap` on
+XCUITest. On Android it uses the center of the element's rectangle and a W3C
+touch sequence. The iOS measurement exercises a native UIKit recognizer.
+JavaScript-bridged recognizers may process the two touch sequences differently.
+
+### Experimental native form actions
+
+Load `--plugin appium-mcp/experimental/agent-actions` to enable the existing
+agent snapshot and tap tools plus `appium_agent_actions` and `appium_agent_scroll`.
+Scroll up or down once, or pass `untilLabel` to look for an exact label across up to four scrolls.
+The response includes a snapshot diff and the number of scrolls performed. Use refs from the
+latest snapshot of the same session. For example, if row 0 is the name field
+and row 1 is Submit, a client can send:
+
+```json
+{
+  "snapshot": "<snapshot ID>",
+  "steps": [
+    {"action": "clear", "ref": 0},
+    {"action": "type", "ref": 0, "text": "東京"},
+    {"action": "tap", "ref": 1}
+  ]
+}
+```
+
+Send one step for an immediate diff or up to eight for one final observation.
+`type` uses the element's native text-entry command with the supplied nonempty
+string. To replace existing text, explicitly clear first. Both text operations
+accept EditText, TextField and SecureTextField refs. A diff reports changes in
+the compact rows. The driver can accept input while the projected label stays
+the same, especially for secure fields.
+
+All targets must resolve before the first mutation. A multi-step request
+rechecks the bound WebDriver ID, uniqueness and scope before each action.
+After editing an Android field with a resource ID, revalidation can omit its
+old text while retaining the other selector predicates and bound ID. A field
+identifiable only by its previous text may require a fresh snapshot.
+If a step fails, inspect the confirmed count and take a new snapshot before
+retrying. For a local clear/type/submit comparison, run
+`node evals/agent-ui/benchmark.mjs --form` after the benchmark setup above.
+
 ### Compose a server programmatically
 
 Use `appium-mcp/core` to compose the default Appium MCP server with custom business logic without maintaining a fork. Plugins can register MCP tools, prompts, resources, and resource templates, and can wrap tool execution with lifecycle hooks. Call hooks are tool-only: prompts, resources, and resource templates are registered with FastMCP but are not wrapped by `beforeCall` or `afterCall`.

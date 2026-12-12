@@ -203,6 +203,19 @@ export async function setValue(driver: DriverInstance, elementUUID: string, text
   return result;
 }
 
+/** Clear the bound element using the native or remote WebDriver command. */
+export async function clearElement(driver: DriverInstance, elementId: string): Promise<void> {
+  if (isAndroidUiautomator2DriverSession(driver)) {
+    await driver.clear(elementId);
+    return;
+  }
+  if (isXCUITestDriverSession(driver)) {
+    await driver.clear(elementId);
+    return;
+  }
+  throwIfSwallowedRemoteError(await driver.elementClear(elementId));
+}
+
 /**
  * Click an element identified by UUID.
  *

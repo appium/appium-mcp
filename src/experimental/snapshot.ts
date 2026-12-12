@@ -4,8 +4,9 @@ import {xpathLiteral} from '../locators/locator-generation.js';
 import {xmlToDOM} from '../locators/source-parsing.js';
 
 export interface Control {
-  row: [role: string, label: string];
+  row: [role: string, label: string, checked?: boolean];
   selector: string;
+  afterEditSelector?: string;
 }
 
 const identityAttributes = ['resource-id', 'content-desc', 'name', 'label', 'text'];
@@ -88,6 +89,9 @@ function* wdaNodes(source: unknown): Generator<SourceNode> {
         attrs[key] = value;
       }
     }
+    if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(fields.value))) {
+      attrs.value = String(fields.value);
+    }
     yield {tag, attr: (key) => attrs[key] ?? null};
   }
 }
@@ -127,15 +131,30 @@ function collectControls(nodes: Iterable<SourceNode>): Control[] {
         predicates.push(`@${key}=${xpathLiteral(value)}`);
       }
     }
+    // Android text can be part of the source selector and change after our own edit.
+    // Only relax that predicate when a resource ID still identifies the field.
+    const mutableText = role === 'EditText' && attr('resource-id') && attr('text');
     // Ancestor visibility can change between observing the source and resolving a ref.
     predicates.push("not(ancestor-or-self::*[@displayed='false' or @visible='false' or @enabled='false'])");
     const selector = `//*[${predicates.join(' and ')}]`;
+    const afterEditSelector =
+      mutableText && !sensitive ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]` : undefined;
     if (seen.has(selector)) {
       ambiguous.add(selector);
     }
     seen.add(selector);
     const state = ['checked', 'selected'].filter((key) => attr(key) === 'true').join(' ');
-    controls.push({row: [role, state ? `${label} (${state})` : label], selector});
+    const row: Control['row'] = [role, state ? `${label} (${state})` : label];
+    if (tag === 'XCUIElementTypeSwitch') {
+      const value = attr('value');
+      if (value === '1' || value === 'true') {
+        row.push(true);
+      }
+      if (value === '0' || value === 'false') {
+        row.push(false);
+      }
+    }
+    controls.push({row, selector, afterEditSelector});
   }
   return controls.filter(({selector}) => !ambiguous.has(selector));
 }
