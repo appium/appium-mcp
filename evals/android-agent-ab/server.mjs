@@ -3,7 +3,7 @@ import AgentActionsPlugin from '../../dist/experimental/agent-actions.js';
 import {safeDeleteAllSessions} from '../../dist/session-store.js';
 import {createSessionAction} from '../../dist/tools/session/create-session.js';
 
-const [arm, serial, port, platform = 'android', wdaPort] = process.argv.slice(2);
+const [arm, serial, port, platform = 'android', wdaPort, suite = 'settings'] = process.argv.slice(2);
 const ios = platform === 'ios';
 const validDevice = ios
   ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
@@ -17,7 +17,7 @@ const session = await createSessionAction({
     'appium:udid': serial,
     'appium:noReset': true,
     ...(ios && {
-      'appium:bundleId': 'io.appium.mcp.AgentABFixture',
+      'appium:bundleId': suite === 'workflows' ? 'io.appium.mcp.workflow' : 'io.appium.mcp.AgentABFixture',
       'appium:webDriverAgentUrl': `http://127.0.0.1:${wdaPort}`,
       'appium:forceAppLaunch': true,
       'appium:shouldTerminateApp': true,

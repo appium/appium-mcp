@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+import workflows
+
 HERE = Path(__file__).resolve().parent
 TASKS = {
     "timeout": ("DISPLAY_SETTINGS", "system", "screen_off_timeout", "30000", "120000",
@@ -71,7 +73,7 @@ def server(arm, args, directory):
                APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
     with log.open("w") as output:
         proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, args.serial, str(args.port),
-                                 args.platform, str(args.wda_port)],
+                                 args.platform, str(args.wda_port), getattr(args, "suite", "settings")],
                                 env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 100
@@ -104,8 +106,14 @@ def score_events(events):
 
 def attempt(args, task, arm, pair, directory):
     directory.mkdir()
+    workflow = getattr(args, "suite", "settings") == "workflows"
     with server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
-        if args.platform == "ios":
+        if workflow:
+            workflows.prepare(args)
+            intro = (f"An {args.platform} session is already active in Travel preferences. "
+                     "Complete the task using only the available Appium MCP UI tools. "
+                     "Choose the tools yourself. Do not use shell commands or a different session. Task: ")
+        elif args.platform == "ios":
             if ios_state(args.serial) != IOS_INITIAL:
                 raise RuntimeError("Fixture did not launch with its initial state")
             intro = PROMPT.replace("An Android emulator session is already active in the Settings app.",
@@ -120,7 +128,7 @@ def attempt(args, task, arm, pair, directory):
                "-c", f'mcp_servers.appium.url="http://127.0.0.1:{args.port}/mcp"',
                "-c", "mcp_servers.appium.required=true",
                "-c", 'mcp_servers.appium.default_tools_approval_mode="approve"',
-               intro + TASKS[task][-1]]
+               intro + (workflows.TASKS[task][0] if workflow else TASKS[task][-1])]
         env = os.environ.copy()
         for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
             env.pop(name, None)
@@ -139,7 +147,9 @@ def attempt(args, task, arm, pair, directory):
             elapsed = time.monotonic() - start
         events = [json.loads(line) for line in event_file.read_text().splitlines() if line]
         clean, calls, usage = score_events(events)
-        if args.platform == "ios":
+        if workflow:
+            achieved = workflows.passed(args, task)
+        elif args.platform == "ios":
             achieved = ios_passed(task, ios_state(args.serial))
         else:
             _, table, key, _, target, _ = TASKS[task]
@@ -153,8 +163,20 @@ def attempt(args, task, arm, pair, directory):
                     total_tokens=usage["input_tokens"] + usage["output_tokens"] if usage else None)
 
 
+def validate_device(parser, args):
+    if args.platform == "ios":
+        devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "booted", "-j"]))
+        if not any(d["udid"] == args.serial for runtime, group in devices["devices"].items()
+                   if ".iOS-" in runtime for d in group):
+            parser.error("Select a booted iOS simulator UDID")
+    elif not re.fullmatch(r"emulator-\d+", args.serial) or adb(args.serial, "getprop", "ro.kernel.qemu") != "1":
+        parser.error("Select a disposable Android emulator serial")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=("settings", "workflows"), default="settings")
+    parser.add_argument("--task", action="append", help="Run only these tasks from the selected suite")
     parser.add_argument("--platform", choices=("android", "ios"), default="android")
     parser.add_argument("--wda-port", type=int, default=18263)
     parser.add_argument("--serial", required=True)
@@ -164,19 +186,16 @@ def main():
     parser.add_argument("--port", type=int, default=18491)
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
-    if args.platform == "ios":
-        devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "booted", "-j"]))
-        if not any(d["udid"] == args.serial for runtime, group in devices["devices"].items()
-                   if ".iOS-" in runtime for d in group):
-            parser.error("Select a booted iOS simulator UDID")
-    elif not re.fullmatch(r"emulator-\d+", args.serial) or adb(args.serial, "getprop", "ro.kernel.qemu") != "1":
-        parser.error("Select a disposable Android emulator serial")
+    validate_device(parser, args)
     if args.repeats < 1:
         parser.error("repeats must be positive")
+    tasks = workflows.TASKS if args.suite == "workflows" else TASKS
+    if args.task and any(task not in tasks for task in args.task):
+        parser.error("Unknown task for selected suite")
     args.output.mkdir(parents=True, exist_ok=False)
     with (args.output / "results.jsonl").open("w") as results:
         for repeat in range(args.repeats):
-            for index, task in enumerate(TASKS):
+            for index, task in enumerate(args.task or tasks):
                 arms = ["existing", "experimental"]
                 if (repeat + index) % 2:
                     arms.reverse()
