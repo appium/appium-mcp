@@ -635,19 +635,42 @@ test('native ref queries check each parent to the application root and repeat id
   expect(controlsFromWda(wdaNode('Application', '', [target, target]), undefined, true)).toEqual([]);
 });
 
-test('only shallow named WDA buttons and text fields with simple predicate literals qualify', () => {
+test('native refs preserve localized identities, class-chain delimiters and available identity attributes', () => {
+  const control = (type: string, name: string | null, label: string | null) =>
+    controlsFromWda(
+      wdaNode('Application', '', [{...wdaNode(type, ''), name, label, value: 'private'}]),
+      undefined,
+      true,
+    )[0];
+  const quoted = control('Button', null, '予約 "`A`" \\50%');
+  expect(quoted.iosClassChain).toContain('label == "予約 \\"``A``\\" \\\\50%"');
+  expect(quoted.iosClassChain).not.toContain('name ==');
+  expect(control('TextField', '検索', null).iosClassChain).toContain('name == "検索" AND enabled');
+  for (const role of ['Switch', 'Cell', 'Link', 'SecureTextField', 'CheckBox', 'RadioButton']) {
+    const target = control(role, '通知', 'お知らせ🔔');
+    expect(target.iosClassChain).toContain(`XCUIElementType${role}[\`name == "通知" AND label == "お知らせ🔔"`);
+    expect(target.iosClassChain).not.toContain('private');
+  }
+});
+
+test('compact iOS resolves a localized switch with just its label in one native lookup', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Switch', '通知🔔')]));
+  const observed = await full();
+  const result = await call('appium_agent_actions', {snapshot: observed.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(result.isError).toBeFalsy();
+  expect(driver.findElements.mock.calls).toEqual([
+    ['-ios class chain', expect.stringContaining('XCUIElementTypeSwitch[`label == "通知🔔"')],
+  ]);
+  expect(driver.elementClick.mock.calls).toEqual([['button-id']]);
+});
+
+test('out-of-bounds depth and unsafe or oversized predicate literals keep their guarded XPath', () => {
   const button = {...wdaNode('Button', 'City search'), name: 'ID'};
-  const candidates = [
-    {...button, label: 'A"`/$ OR TRUEPREDICATE'},
-    {...button, name: '東京'},
-    {...button, label: 'A'.repeat(97)},
-    {...button, name: null},
-    {...button, label: null},
-    {...button, type: 'SecureTextField'},
-    {...button, type: 'Switch'},
-  ];
-  for (const candidate of candidates) {
-    expect(controlsFromWda(wdaNode('Application', '', [candidate]), undefined, true)[0].iosClassChain).toBeUndefined();
+  for (const label of ['A'.repeat(97), 'Line\nbreak', 'Null\u0000', 'Lone\ud800', 'Line\u2028end']) {
+    const [target] = controlsFromWda(wdaNode('Application', '', [{...button, label}]), undefined, true);
+    expect(target.iosClassChain).toBeUndefined();
+    expect(target.selector).toContain('not(ancestor-or-self::');
   }
   let tree = wdaNode('Window', '', [button]);
   for (let i = 0; i < 16; i++) {

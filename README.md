@@ -762,13 +762,16 @@ inside editable fields or the keyboard. A standalone snapshot establishes the
 comparison baseline. The strings describe what was visible in the app at
 observation time.
 
-The compact iOS plugin can resolve a button or text field by a native XCUITest
-class chain. It checks the live type, name, label, visibility and enabled state,
-walks eligible ancestors to the application, and requires one match across the
-app. This path covers controls at depths 1–16 with short ASCII names and labels
-containing letters, digits, spaces or simple punctuation. Other controls use
-the original XPath. A changed hierarchy, ambiguous result or unsupported
-class-chain syntax also falls back to the original ancestor-guarded XPath.
+On iOS, compact refs use a native XCUITest class chain to check the control’s
+type, available name and label, visibility, enabled state, and each ancestor
+up to the application. A ref must resolve to one element across the app. The
+native path covers buttons, text and secure text fields, switches, cells,
+links, checkboxes and radio buttons. Localized labels and punctuation are
+supported. XPath handles out-of-range depth (outside 1–16), identity strings
+over 96 UTF-16 code units or containing control characters, and inconclusive
+or unsupported class-chain queries. The XCUITest driver recommends class
+chain for hierarchical matches and reserves XPath for conditions that other
+strategies cannot express. [Locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
 
 The ref-based double-tap targets a bound element with `mobile: doubleTap` on
 XCUITest. On Android it uses the center of the element's rectangle and a W3C
