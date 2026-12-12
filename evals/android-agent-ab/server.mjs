@@ -8,7 +8,7 @@ const ios = platform === 'ios';
 const validDevice = ios
   ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
   : platform === 'android' && /^emulator-\d+$/.test(serial);
-if (!['existing', 'experimental'].includes(arm) || !validDevice) {
+if (!['existing', 'experimental', 'compact'].includes(arm) || !validDevice) {
   throw new Error('Expected arm and emulator serial');
 }
 const session = await createSessionAction({
@@ -40,9 +40,15 @@ const guard = {
     }
   },
 };
-const server = await createAppiumMcpServer({
-  plugins: arm === 'experimental' ? [guard, new AgentActionsPlugin()] : [guard],
-});
+const plugins = [guard];
+if (arm === 'experimental') {
+  plugins.push(new AgentActionsPlugin());
+}
+if (arm === 'compact') {
+  const {default: AgentCompactPlugin} = await import('../../dist/experimental/agent-compact.js');
+  plugins.push(new AgentCompactPlugin());
+}
+const server = await createAppiumMcpServer({plugins});
 process.on('SIGTERM', async () => {
   await safeDeleteAllSessions();
   process.exit(0);

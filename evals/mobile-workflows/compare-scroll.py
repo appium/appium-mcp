@@ -6,10 +6,13 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "android-agent-ab"))
 import run
+import workflows
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--task", choices=list(workflows.TASKS), action="append", help="Workflow to compare (default: scroll)")
+    parser.add_argument("--compact-after", action="store_true", help="Use the compact plugin in the after arm")
     parser.add_argument("--before", required=True, type=Path, help="Baseline checkout with dist and workflow server")
     parser.add_argument("--after", required=True, type=Path)
     parser.add_argument("--platform", choices=("ios", "android"), required=True)
@@ -24,13 +27,17 @@ def main():
     args.suite = "workflows"
     args.output.mkdir(parents=True)
     with (args.output / "results.jsonl").open("x") as output:
-        for pair, arm in [(1, "before"), (1, "after"), (2, "after"), (2, "before")]:
-            run.HERE = getattr(args, arm).resolve() / "evals/android-agent-ab"
-            attempt = args.output / f"{pair}-scroll-{arm}"
-            row = run.attempt(args, "scroll", "experimental", pair, attempt)
-            row["arm"] = arm
-            print(json.dumps(row), file=output, flush=True)
-            print(pair, arm, row["passed"], row["seconds"], flush=True)
+        for pair in (1, 2):
+            for index, task in enumerate(args.task or ["scroll"]):
+                arms = ("before", "after") if (pair + index) % 2 else ("after", "before")
+                for arm in arms:
+                    run.HERE = getattr(args, arm).resolve() / "evals/android-agent-ab"
+                    attempt = args.output / f"{pair}-{task}-{arm}"
+                    plugin = "compact" if args.compact_after and arm == "after" else "experimental"
+                    row = run.attempt(args, task, plugin, pair, attempt)
+                    row["arm"] = arm
+                    print(json.dumps(row), file=output, flush=True)
+                    print(pair, arm, row["passed"], row["seconds"], flush=True)
 
 
 if __name__ == "__main__":

@@ -52,6 +52,11 @@
       "types": "./dist/experimental/agent-actions.d.ts",
       "import": "./dist/experimental/agent-actions.js",
       "default": "./dist/experimental/agent-actions.js"
+    },
+    "./experimental/agent-compact": {
+      "types": "./dist/experimental/agent-compact.d.ts",
+      "import": "./dist/experimental/agent-compact.js",
+      "default": "./dist/experimental/agent-compact.js"
     }
   },
   "scripts": {

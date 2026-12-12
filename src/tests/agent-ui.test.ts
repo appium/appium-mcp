@@ -2,6 +2,7 @@ import {expect, jest, test} from '@jest/globals';
 
 import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
+import AgentCompactPlugin from '../experimental/agent-compact.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
@@ -452,4 +453,73 @@ test('failed experimental scroll invalidates its snapshot and never retries the 
   expect(result.content[0].text).toContain('Scroll outcome unknown');
   expect(driver.executeScript).toHaveBeenCalledTimes(2);
   expect((await tap(initial.snapshot)).isError).toBe(true);
+});
+
+test('compact exposes three tools and reconstructs replacements and sparse diffs', async () => {
+  const {driver, tools, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  expect([...tools.keys()].sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
+  const first = await full();
+  driver.getPageSource.mockResolvedValueOnce(xml('New'));
+  const replacement = JSON.parse(
+    (
+      await call('appium_agent_actions', {
+        snapshot: first.snapshot,
+        steps: [{action: 'tap', ref: 0}],
+      })
+    ).content[0].text,
+  );
+  expect(replacement).toMatchObject({rows: [['Button', 'New']], completed: 1});
+  expect(replacement.base).toBeUndefined();
+  expect((await snapshot({since: first.snapshot})).isError).toBe(true);
+  const labels = Array.from({length: 20}, (_, index) => String(index));
+  driver.getPageSource.mockResolvedValue(xml(...labels));
+  const large = await full();
+  labels[5] = 'updated';
+  driver.getPageSource.mockResolvedValue(xml(...labels));
+  const patch = JSON.parse((await snapshot({since: large.snapshot})).content[0].text);
+  expect(patch).toMatchObject({base: large.snapshot, length: 20, updates: [[5, ['Button', 'updated']]]});
+});
+
+test('iOS double-tap dispatches once to the bound id and observes a new generation', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const node = {type: 'Button', label: 'Pass', isVisible: true, isEnabled: true};
+  driver.executeScript.mockResolvedValue(node);
+  const first = await full();
+  const args = {snapshot: first.snapshot, steps: [{action: 'double_tap', ref: 0}]};
+  const response = await call('appium_agent_actions', args);
+  expect(JSON.parse(response.content[0].text).completed).toBe(1);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: doubleTap', [{elementId: 'button-id'}]);
+  expect((await call('appium_agent_actions', args)).isError).toBe(true);
+});
+
+test('Android double-tap does not dispatch after native context changes during rectangle lookup', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const performActions = jest.fn();
+  Object.assign(driver, {
+    performActions,
+    getElementRect: async () => {
+      driver.getAppiumContext.mockResolvedValue('WEBVIEW');
+      return {x: 0, y: 0, width: 32, height: 32};
+    },
+  });
+  const first = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'double_tap', ref: 0}],
+  });
+  expect(result.isError).toBe(true);
+  expect(performActions).not.toHaveBeenCalled();
+});
+
+test('an uncertain iOS double-tap invalidates its ref and is never replayed', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Pass', isVisible: true, isEnabled: true});
+  const initial = await full();
+  driver.executeScript.mockClear().mockRejectedValueOnce(new Error('Lost driver response'));
+  const args = {snapshot: initial.snapshot, steps: [{action: 'double_tap', ref: 0}]};
+  const failed = await call('appium_agent_actions', args);
+  expect(failed.isError).toBe(true);
+  expect(failed.content[0].text).toContain('Confirmed 0/1 actions. Double tap outcome unknown');
+  expect((await call('appium_agent_actions', args)).content[0].text).toContain('Stale snapshot');
+  expect(driver.executeScript).toHaveBeenCalledTimes(1);
 });

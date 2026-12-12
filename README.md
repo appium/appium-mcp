@@ -724,6 +724,31 @@ and tokenization run outside that interval. `stopped` counts confirmed early
 stops, so compare completion counts before comparing latency. The requested
 delay simulates a per-command cost in an in-memory driver.
 
+### Experimental compact tool catalog
+
+Use `--plugin appium-mcp/experimental/agent-compact` for three experimental tools:
+`appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`.
+Built-in Appium tools are also available. Choose one native UI plugin per server.
+Use a single action step for a tap or double-tap, or pass multiple steps from
+the same generation. For example:
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
+```
+
+In this profile every observation with a base may return either a full
+`{snapshot, rows}` or a diff `{snapshot, base, length, updates}`. The server
+chooses the shorter serialized UTF-8 response. Replace all rows when `rows`
+is present (including an empty array). Otherwise check `base`, resize and
+apply the indexed updates. Both shapes carry progress when applicable. Always
+use the returned snapshot ID. The agent-ui, agent-batch and agent-actions
+entry points retain their established response shapes.
+
+The ref-based double-tap targets a bound element with `mobile: doubleTap` on
+XCUITest. On Android it uses the center of the element's rectangle and a W3C
+touch sequence. The iOS measurement exercises a native UIKit recognizer.
+JavaScript-bridged recognizers may process the two touch sequences differently.
+
 ### Experimental native form actions
 
 Load `--plugin appium-mcp/experimental/agent-actions` to enable the existing

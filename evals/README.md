@@ -337,3 +337,46 @@ route rows on both platforms. Build and install from the respective revision
 to replay each fixture. The isolated scroll comparison uses the latter fixture,
 `0788888` as the before checkout, and this branch as the after checkout.
 The iOS pilot results record the earlier native-scroll implementation.
+
+### Compact profile and additional native operations
+
+The `double` workflow requires the app's double-tap recognizer to save the
+travel pass as a favorite. The `search` workflow captures both the entered
+query and the selected city after the result list changes. The external oracle
+also checks the other preferences. Install the fixture from this revision on
+both devices for both arms; build a #658 checkout for the before server.
+For the corresponding full comparison, run this once per platform:
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --task double --task search \
+  --before /path/to/built-658 --after "$PWD" --compact-after --platform ios \
+  --serial "$UDID" --port 19822 --wda-port 19792 --output test-reports/ios-compact
+```
+
+Use `--platform android --serial "$SERIAL"` and a free MCP port for Android.
+The two pairs per task alternate which arm runs first. The before arm exposes
+the five experimental actions-profile tools, and the candidate exposes the
+three compact-profile tools. Both expose all standard tools under the same guard.
+
+The [per-attempt records](mobile-workflows/results/compact) include successful
+interaction tool durations in `interaction_ms` as `[tool, milliseconds]` pairs.
+Combined ref actions include their follow-up observation in this time. Agents can
+choose different operations in each arm. The iOS W3C double-tap pilot is in
+`ios-w3c-pilot.jsonl`. After the candidate switched to element-bound
+`mobile: doubleTap`, both iOS double-tap arms were rerun. The iOS search and
+Android records come from the original run, which used the same paths for those
+operations. Each run checks the complete saved application state.
+
+To measure representation costs independently of model choices, install
+`evals/agent-ui` dependencies and run the following from the checkout root:
+
+```sh
+npm ci --prefix evals/agent-ui
+node evals/agent-ui/profile-tokens.mjs /path/to/built-658 "$PWD"
+```
+
+The script counts actual stdio MCP discovery schemas and replays fixed
+scroll/pin observations captured during the #658 simulator and emulator runs.
+It verifies that every full/diff decision reconstructs identical rows, then
+counts the serialized observation texts with o200k_base. These are separate
+measurements from the input and output tokens reported for whole Codex turns.

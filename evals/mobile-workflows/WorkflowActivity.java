@@ -3,6 +3,11 @@ package io.appium.mcp.workflow;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import java.util.Locale;
 import android.widget.*;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +58,21 @@ public class WorkflowActivity extends Activity {
 
     private void home() {
         page("Travel preferences");
+        button("City search", this::citySearch);
+        Button pass = button("Travel pass", () -> {});
+        GestureDetector detector = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onDoubleTapEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    state.put("favorite", "Travel pass");
+                    persist();
+                    page("Favorite saved");
+                    button("Done", WorkflowActivity.this::home);
+                }
+                return true;
+            }
+        });
+        pass.setOnTouchListener((v, event) -> detector.onTouchEvent(event));
         button("Routes", () -> {
             page("Routes");
             scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
@@ -99,6 +119,33 @@ public class WorkflowActivity extends Activity {
                 state.put("alerts", toggle.isChecked() ? "on" : "off");
                 home();
             }));
+        });
+    }
+
+    private void citySearch() {
+        page("City search");
+        EditText input = new EditText(this);
+        input.setContentDescription("Search cities");
+        input.setSingleLine(true);
+        rows.addView(input);
+        input.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void afterTextChanged(Editable e) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s.toString();
+                while (rows.getChildCount() > 2) rows.removeViewAt(2);
+                if (query.isEmpty()) return;
+                for (String city : new String[]{"Oslo Central", "Oslo Airport", "Paris Central", "Berlin Central"}) {
+                    if (city.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))) {
+                        button(city, () -> {
+                            state.put("query", query);
+                            state.put("city", city);
+                            persist();
+                            page(city);
+                        });
+                    }
+                }
+            }
         });
     }
 

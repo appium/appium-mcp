@@ -2,44 +2,28 @@ import {randomBytes} from 'node:crypto';
 
 import {z} from 'zod';
 
-import {
-  clearElement,
-  elementClick,
-  execute,
-  setValue,
-  findElements,
-  getCurrentContext,
-  getPageSource,
-} from '../command.js';
+import {execute, getCurrentContext, getPageSource} from '../command.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
-import {
-  errorResult,
-  noActiveDriverSessionResult,
-  readWebElementId,
-  textResult,
-  toolErrorMessage,
-} from '../tools/tool-response.js';
+import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
+import {performRefActions, ref, snapshotScope, type AgentAction} from './agent-action.js';
+import {snapshotResponse, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, wdaExcludedAttributes, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({...scope, since: z.string().optional().describe('Latest snapshot ID for a diff.')});
-const tapArgs = z.object({...scope, snapshot: z.string(), ref: z.number().int().nonnegative()});
+const tapArgs = z.object({...snapshotScope, ref});
 
-export type AgentAction = {action: 'tap' | 'clear'; ref: number} | {action: 'type'; ref: number; text: string};
+export type {AgentAction} from './agent-action.js';
 
 interface ScrollRequest {
   direction: 'up' | 'down';
   untilLabel?: string;
 }
 
-interface Snapshot {
-  id: string;
-  controls: Control[];
-}
-
 export default class AgentUiPlugin implements AppiumMcpPlugin {
+  protected readonly adaptive: boolean = false;
   readonly name = 'experimental-agent-ui';
   readonly version = '0.1.0';
   private snapshots = new WeakMap<SessionInfo, Snapshot>();
@@ -57,17 +41,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   }
 
   register(registry: McpRegistry, core: AppiumMcpCore) {
-    registry.addTool({
-      name: 'appium_agent_snapshot',
-      description:
-        'Experimental native controls as [role,label] rows (iOS switches append checked as a boolean when known). A ref is its zero-based row index. With since, resize rows to length and apply [ref,row] updates.',
-      parameters: snapshotArgs,
-      annotations: {readOnlyHint: true},
-      execute: async (args) => {
-        const {sessionId, since} = snapshotArgs.parse(args);
-        return this.observe(core, sessionId, since);
-      },
-    });
+    this.registerSnapshot(registry, core);
     registry.addTool({
       name: 'appium_agent_tap',
       description:
@@ -77,6 +51,20 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       execute: async (args) => {
         const {sessionId, snapshot, ref} = tapArgs.parse(args);
         return this.observe(core, sessionId, snapshot, [{action: 'tap', ref}]);
+      },
+    });
+  }
+
+  protected registerSnapshot(registry: McpRegistry, core: AppiumMcpCore) {
+    registry.addTool({
+      name: 'appium_agent_snapshot',
+      description:
+        'Native [role,label,checked?] rows. Ref = row index. Replace rows on a full observation; for a diff verify base, resize to length and apply [ref,row] updates. Pass since for changes.',
+      parameters: snapshotArgs,
+      annotations: {readOnlyHint: true},
+      execute: async (args) => {
+        const {sessionId, since} = snapshotArgs.parse(args);
+        return this.observe(core, sessionId, since);
       },
     });
   }
@@ -106,7 +94,10 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       if (!target) {
         return errorResult('Unknown ref. Check the snapshot rows.');
       }
-      if (step.action !== 'tap' && !['EditText', 'TextField', 'SecureTextField'].includes(target.row[0])) {
+      if (
+        (step.action === 'type' || step.action === 'clear') &&
+        !['EditText', 'TextField', 'SecureTextField'].includes(target.row[0])
+      ) {
         return errorResult('Text entry and clear require an editable field ref.');
       }
       targets.push(target);
@@ -125,66 +116,10 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         throw new Error('Session or native context changed');
       }
     };
-    const resolveId = async (selector: string) => {
-      const matches = await findElements(session.driver, 'xpath', selector);
-      const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
-      if (!id) {
-        throw new Error('Control disappeared or is ambiguous');
-      }
-      return id;
-    };
-    let completed = 0;
-    let stage = 'No action dispatched';
+    const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       await checkScope();
-      // Bind all targets before the first mutation. Never substitute a new
-      // WebDriver element with the same label after an earlier tap.
-      const bound = new Map<Control, string>();
-      const edited = new Set<Control>();
-      for (const target of targets) {
-        if (!bound.has(target)) {
-          bound.set(target, await resolveId(target.selector));
-        }
-      }
-      for (const [i, target] of targets.entries()) {
-        const id = bound.get(target);
-        if (!id) {
-          throw new Error('Missing bound element');
-        }
-        const step = steps[i];
-        const name = step.action === 'tap' ? 'Tap' : step.action === 'type' ? 'Text entry' : 'Clear';
-        stage = completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
-        if (targets.length > 1) {
-          await checkScope();
-          const selector = edited.has(target) ? (target.afterEditSelector ?? target.selector) : target.selector;
-          if ((await resolveId(selector)) !== id) {
-            throw new Error('Target was replaced');
-          }
-        }
-        await checkScope();
-        stage = `${name} outcome unknown`;
-        switch (step.action) {
-          case 'tap':
-            await elementClick(session.driver, id);
-            break;
-          case 'clear':
-            await clearElement(session.driver, id);
-            break;
-          case 'type':
-            // A driver error may echo sendKeys arguments.
-            try {
-              await setValue(session.driver, id, step.text);
-            } catch {
-              throw new Error('Driver failed to enter text');
-            }
-            break;
-        }
-        if (step.action !== 'tap') {
-          edited.add(target);
-        }
-        completed++;
-        stage = `${name} completed, observation failed`;
-      }
+      await performRefActions(session, steps, targets, checkScope, progress);
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
       const readControls = async () =>
@@ -204,7 +139,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         const limit = scroll.untilLabel ? 4 : 1;
         while (scrolls < limit && !controls.some(({row}) => row[1] === scroll.untilLabel)) {
           await checkScope();
-          stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+          progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
           if (xcuitest) {
             // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
             const direction = scroll.direction === 'down' ? 'up' : 'down';
@@ -213,7 +148,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
             await performVerticalScroll(session.driver, {direction: scroll.direction, distance: 1});
           }
           scrolls++;
-          stage = `Scroll completed (${scrolls}), observation failed`;
+          progress.stage = `Scroll completed (${scrolls}), observation failed`;
           controls = await readControls();
         }
       } else {
@@ -221,27 +156,18 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       }
       await checkScope();
       const id = randomBytes(9).toString('base64url');
-      const rows = controls.map(({row}) => row);
-      const result =
-        base !== undefined && previous
-          ? {
-              snapshot: id,
-              base,
-              length: rows.length,
-              updates: rows.flatMap((row, index) => {
-                const old = previous.controls[index]?.row;
-                return old && old[0] === row[0] && old[1] === row[1] && old[2] === row[2] ? [] : [[index, row]];
-              }),
-            }
-          : {snapshot: id, rows};
+      const result = snapshotResponse(
+        id,
+        controls,
+        base ? previous : undefined,
+        this.adaptive,
+        scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {},
+      );
       this.snapshots.set(session, {id, controls});
-      if (scroll) {
-        return textResult(JSON.stringify({...result, scrolls}));
-      }
-      return textResult(JSON.stringify(progressUnit ? {...result, completed} : result));
+      return textResult(result);
     } catch (err) {
-      const progress = progressUnit ? `Confirmed ${completed}/${steps.length} ${progressUnit}. ` : '';
-      return errorResult(`${progress}${stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
+      const prefix = progressUnit ? `Confirmed ${progress.completed}/${steps.length} ${progressUnit}. ` : '';
+      return errorResult(`${prefix}${progress.stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
     } finally {
       this.busy.delete(session);
     }

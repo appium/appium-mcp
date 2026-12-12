@@ -9,6 +9,9 @@ import xml.etree.ElementTree as ET
 BUNDLE = "io.appium.mcp.workflow"
 INITIAL = {"scrolled": "no", "route": "None", "name": "Guest", "cancelled": "no", "alerts": "off"}
 TASKS = {
+    "double": ("Double-tap Travel pass to mark it as a favorite.", {"favorite": "Travel pass"}),
+    "search": ('Open City search, enter "Oslo" and select Oslo Central from the matching results.',
+               {"query": "Oslo", "city": "Oslo Central"}),
     "pin": ("Open Routes and long-press Route 3 to pin it. Confirm without selecting a route.",
             {"pinned": "Route 3"}),
     "scroll": ("Open Routes and scroll down to select Route 28.", {"scrolled": "yes", "route": "Route 28"}),

@@ -73,25 +73,35 @@ export async function handleDoubleTap(driver: DriverInstance, args: GestureArgs)
       return errorResult('double_tap requires either elementUUID, or both x and y coordinates.');
     }
 
-    await performActions(driver, [
-      {
-        type: 'pointer',
-        id: 'finger1',
-        parameters: {pointerType: 'touch'},
-        actions: [
-          {type: 'pointerMove', duration: 10, x, y},
-          {type: 'pointerDown', button: 0},
-          {type: 'pointerUp', button: 0},
-          {type: 'pause', duration: 100},
-          {type: 'pointerDown', button: 0},
-          {type: 'pointerUp', button: 0},
-        ],
-      },
-    ]);
+    await doubleTapAt(driver, x, y);
     return textResult(`Successfully double tapped at (${x}, ${y}).`);
   } catch (err: unknown) {
     return errorResult(`Failed to perform double_tap. ${toolErrorMessage(err)}`);
   }
+}
+
+export async function doubleTapElement(driver: DriverInstance, id: string, checkScope: () => Promise<void>) {
+  const {x, y} = await resolveCoordsFromElement(driver, id);
+  await checkScope();
+  await doubleTapAt(driver, x, y);
+}
+
+async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
+  await performActions(driver, [
+    {
+      type: 'pointer',
+      id: 'finger1',
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', duration: 10, x, y},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerUp', button: 0},
+        {type: 'pause', duration: 100},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerUp', button: 0},
+      ],
+    },
+  ]);
 }
 
 export async function handleLongPress(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {

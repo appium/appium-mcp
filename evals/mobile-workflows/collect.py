@@ -22,6 +22,9 @@ def collect(directory):
         row["proxy_requests"] = len(re.findall(r"Proxying \[(?:GET|POST|DELETE) ", window))
         row["snapshot_ms"] = [int(ms) for ms in re.findall(
             r'"tool":"appium_agent_snapshot","durationMs":(\d+),"isError":false', window)]
+        row["interaction_ms"] = [[tool, int(ms)] for tool, ms in re.findall(
+            r'"tool":"(appium_(?:agent_(?:actions|tap|batch_tap|scroll)|gesture|set_value|perform_actions))",'
+            r'"durationMs":(\d+),"isError":false', window)]
         row["rate_limited"] = "429 Too Many Requests" in (attempt / "stderr.log").read_text(errors="replace")
         yield row
 

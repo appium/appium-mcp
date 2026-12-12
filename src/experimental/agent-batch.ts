@@ -1,12 +1,12 @@
 import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
+import {ref, snapshotScope} from './agent-action.js';
 import AgentUiPlugin from './agent-ui.js';
 
 const batchArgs = z.object({
-  sessionId: z.string().optional(),
-  snapshot: z.string(),
-  refs: z.array(z.number().int().nonnegative()).min(1).max(8).describe('Ordered taps from the same snapshot.'),
+  ...snapshotScope,
+  refs: z.array(ref).min(1).max(8).describe('Ordered taps from the same snapshot.'),
 });
 
 // An alternative entry point for the same plugin. All three tools share one

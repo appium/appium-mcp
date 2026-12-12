@@ -82,6 +82,11 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
 
     func home() {
         page("Travel preferences")
+        button("City search") { self.citySearch() }
+        let pass = button("Travel pass") {}
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(favoritePass))
+        doubleTap.numberOfTapsRequired = 2
+        pass.addGestureRecognizer(doubleTap)
         button("Routes") {
             self.page("Routes")
             for i in 1...30 {
@@ -125,6 +130,36 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
                 })
             }
         }
+    }
+
+    @objc func favoritePass() {
+        state["favorite"] = "Travel pass"
+        persist()
+        page("Favorite saved")
+        button("Done") { self.home() }
+    }
+
+    func citySearch() {
+        page("City search")
+        let input = UITextField()
+        input.borderStyle = .roundedRect
+        input.accessibilityLabel = "Search cities"
+        input.autocorrectionType = .no
+        stack.addArrangedSubview(input)
+        input.addAction(UIAction { [weak self, weak input] _ in
+            guard let self = self, let query = input?.text else { return }
+            for row in self.stack.arrangedSubviews.dropFirst(2) { row.removeFromSuperview() }
+            guard !query.isEmpty else { return }
+            for city in ["Oslo Central", "Oslo Airport", "Paris Central", "Berlin Central"]
+                    where city.localizedCaseInsensitiveContains(query) {
+                self.button(city) {
+                    self.state["query"] = query
+                    self.state["city"] = city
+                    self.persist()
+                    self.page(city)
+                }
+            }
+        }, for: .editingChanged)
     }
 
     @objc func pinRoute(_ gesture: UILongPressGestureRecognizer) {
