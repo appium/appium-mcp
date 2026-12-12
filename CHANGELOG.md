@@ -1,3 +1,45 @@
+## [3.0.0](https://github.com/appium/appium-mcp/compare/v2.1.5...v3.0.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* embedded sessions now use the Appium 4 drivers (UiAutomator2 9, XCUITest 13), and npm 10 is required.
+
+* fix(logger): keep errorStream off stdout in stdio mode
+
+@appium/logger 3 (via @appium/support 8) routes error-level output to a
+separate errorStream, so ensureLoggerWritesToStderr now guards it too.
+
+* fix(caps): drop capabilities removed by Appium 4 and XCUITest 13
+
+Remove appium:eventTimings (no longer an Appium 4 base constraint),
+appium:safariSocketChunkSize (removed in XCUITest 13), and
+appium:useSimpleBuildTest and appium:launchWithIDB (removed in XCUITest 11).
+
+* docs: load sharp via src/utils/image.ts in AI finder design docs
+
+@appium/support 8 no longer exports imageUtil; sharp is now an optional
+dependency loaded by src/utils/image.ts.
+
+* fix: preserve embedded session settings across the Appium 4 migration
+
+* fix: apply initial settings to embedded sessions and normalize prefixed timeouts
+
+### Features
+
+* move to Appium 4 and handle embedded driver compatibility ([#648](https://github.com/appium/appium-mcp/issues/648)) ([d7a882a](https://github.com/appium/appium-mcp/commit/d7a882a851b2fcb8f1ce746f2f086c7bb79bea1d))
+
+## [2.1.5](https://github.com/appium/appium-mcp/compare/v2.1.4...v2.1.5) (2026-12-07)
+
+### Bug Fixes
+
+* **ui:** call registered tools from the session and app list buttons ([#636](https://github.com/appium/appium-mcp/issues/636)) ([ae3ee7f](https://github.com/appium/appium-mcp/commit/ae3ee7f39c93158e2316091b8a8142eec45f7371))
+
+## [2.1.4](https://github.com/appium/appium-mcp/compare/v2.1.3...v2.1.4) (2026-12-02)
+
+### Miscellaneous Chores
+
+* Add 'customActions' to pageSourceExcludedAttributes ([1870f8b](https://github.com/appium/appium-mcp/commit/1870f8bc93fe400e829c27542b265be075c34422))
+
 ## [2.1.3](https://github.com/appium/appium-mcp/compare/v2.1.2...v2.1.3) (2026-12-01)
 
 ### Bug Fixes

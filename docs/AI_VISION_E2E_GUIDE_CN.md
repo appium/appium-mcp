@@ -1,6 +1,6 @@
 # AI 视觉元素查找 — 端到端调试操作手册（新手版）
 
-> 本文档面向完全不了解 MCP 和 Node.js 的新手，手把手带你从零开始，验证 AI 视觉元素查找功能（`appium_find_element` AI 模式 + `appium_click`）的完整端到端流程。
+> 本文档面向完全不了解 MCP 和 Node.js 的新手，手把手带你从零开始，验证 AI 视觉元素查找功能（`appium_ai` action=find_element + `appium_gesture` action=tap）的完整端到端流程。
 
 ---
 
@@ -31,13 +31,13 @@ MCP Inspector 是官方提供的调试工具，它会启动一个网页界面，
 **整体调用链路：**
 ```
 你的描述
-  → appium_find_element (strategy=ai_instruction)
+  → appium_ai (action=find_element)
     → 截图当前手机屏幕
     → 压缩图片
     → 调用视觉大模型 API
     → 解析返回的坐标 bbox
     → 返回 ai-element:x,y:x1,y1,x2,y2 格式的 UUID
-  → appium_click (elementUUID=ai-element:...)
+  → appium_gesture (action=tap, elementUUID=ai-element:...)
     → 用 W3C Actions API 在坐标处点击
 ```
 
@@ -129,25 +129,26 @@ AI 查找功能通过环境变量读取配置。以下是完整的变量说明�
 
 | 变量名 | 是否必填 | 说明 | 示例值 |
 |--------|---------|------|--------|
-| `API_BASE_URL` | **必填** | 视觉模型 API 的基础地址 | example use dashscope, you can also use openrouter, etc.: `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| `API_TOKEN` | **必填** | API 认证密钥 | `sk-xxxxxxxxxxxxxxxx` |
+| `AI_VISION_ENABLED` | **必填** | 必须为 `true`，否则 `appium_ai` 不会注册 | `true` |
+| `AI_VISION_API_BASE_URL` | **必填** | 视觉模型 API 的基础地址 | example use dashscope, you can also use openrouter, etc.: `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `AI_VISION_API_KEY` | **必填** | API 认证密钥 | `sk-xxxxxxxxxxxxxxxx` |
 | `AI_VISION_MODEL` | 选填 | 模型名称，默认 `Qwen3-VL-235B-A22B-Instruct` | `Qwen3-VL-235B-A22B-Instruct` |
 | `AI_VISION_COORD_TYPE` | 选填 | 坐标类型，默认 `normalized`（0-1000 归一化）| `normalized` 或 `absolute` |
 | `AI_VISION_IMAGE_MAX_WIDTH` | 选填 | 图片压缩最大宽度，默认 `1080` | `1080` |
 | `AI_VISION_IMAGE_QUALITY` | 选填 | JPEG 压缩质量 1-100，默认 `80` | `80` |
 | `ANDROID_HOME` | Android 必填 | Android SDK 路径 | `/Users/yourname/Library/Android/sdk` |
 
-**各提供商的 API_BASE_URL：**
+**各提供商的 AI_VISION_API_BASE_URL：**
 
 ```bash
 # 阿里云 DashScope（Qwen 系列）
-API_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+AI_VISION_API_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 
 # Google AI（Gemini）
-API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+AI_VISION_API_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 
 # OpenAI（GPT-4o）
-API_BASE_URL=https://api.openai.com/v1
+AI_VISION_API_BASE_URL=https://api.openai.com/v1
 ```
 
 ---
@@ -162,8 +163,9 @@ API_BASE_URL=https://api.openai.com/v1
 
 ```bash
 # 设置环境变量并启动
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
+AI_VISION_ENABLED="true" \
+AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
+AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
 AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
 ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
 MCP_TOOL_TIMEOUT="180000" \
@@ -201,8 +203,9 @@ npm run inspect:built
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
       "env": {
-        "AI_VISION_API_BASE_URL": "https://xxxxxxx" // 你需要替换为你的 API_BASE_URL,
-        "AI_VISION_API_KEY": "sk-xxxxx" // 你需要替换为你的 API_TOKEN,
+        "AI_VISION_ENABLED": "true",
+        "AI_VISION_API_BASE_URL": "https://xxxxxxx" // 你需要替换为你的 API 地址,
+        "AI_VISION_API_KEY": "sk-xxxxx" // 你需要替换为你的 API Key,
         "AI_VISION_MODEL": "Qwen3-VL-235B-A22B-Instruct" // 你可以替换为任何你希望的VL模型名称，详见 benchmark 测试完成已支持的模型,
         "AI_VISION_COORD_TYPE": "normalized" // 不同模型的坐标类型不同，详见 benchmark 测试完成已支持的坐标类型,
         "AI_VISION_IMAGE_MAX_WIDTH": "1080",
@@ -222,7 +225,7 @@ npm run inspect:built
 **配置文件位置：** `.vscode/launch.json`
 
 **需要修改的地方：**
-- 如果使用 DashScope，需要替换 `API_TOKEN` 为你的真实 token
+- 如果使用 DashScope，需要替换 `AI_VISION_API_KEY` 为你的真实 token
 - 如果 `ANDROID_HOME` 路径不同，需要修改为你的实际路径
 
 ---
@@ -236,8 +239,9 @@ npm run inspect:built
 **方式一：命令行启动**
 
 ```bash
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
+AI_VISION_ENABLED="true" \
+AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
+AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
 AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
 ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
 MCP_TOOL_TIMEOUT="180000" \
@@ -283,13 +287,13 @@ Starting MCP inspector...
 在 Inspector 界面中：
 
 1. 点击左侧的 **"Tools"** 标签
-2. 在工具列表中找到 **`appium_find_element`**
+2. 在工具列表中找到 **`appium_ai`**。只有 `AI_VISION_ENABLED` 为 `true` 时，这个工具才会注册。
 3. 点击它，查看右侧的参数说明
 
 **验证要点：**
-- ✅ `strategy` 参数的枚举值中包含 `ai_instruction`
-- ✅ 存在 `ai_instruction` 参数（自然语言描述）
-- ✅ `appium_click` 工具存在 `elementUUID` 参数
+- ✅ `action` 包含 `find_element`
+- ✅ `instruction` 是自然语言描述，`find_element` 时必填
+- ✅ `appium_gesture` 工具存在 `action` 和 `elementUUID` 参数
 
 **这一步验证了：AI 查找功能已经正确注册到 MCP 服务器中。**
 
@@ -353,9 +357,9 @@ emulator-5554   device
 
 如果 Inspector 还没启动，参考 [第 4 章](#4-启动方式选择) 启动。
 
-### 6.4 步骤一：选择平台
+### 6.4 步骤一：选择设备
 
-在 Inspector 中调用 `select_platform`：
+在 Inspector 中调用 `select_device`：
 
 ```json
 {
@@ -363,23 +367,29 @@ emulator-5554   device
 }
 ```
 
+只连接了一台 Android 设备时，会直接选中它。多于一台时，工具会列出设备，再用 `deviceUdid` 调用一次。
+
 **预期返回：**
 ```
-✅ Android platform selected
-
-Found 1 Android device: d49f6aaf
-
-You can now create an Android session using the create_session tool with platform='android'.
+{
+  "message": "✅ Device selected: d49f6aaf",
+  "instructions": "🚀 You can now create a session by calling appium_session_management with action=create and:",
+  "platform": "android",
+  "capabilities": {
+    "appium:udid": "d49f6aaf"
+  }
+}
 ```
 
 **执行时间：** 约 2-5 秒（首次可能需要初始化 ADB）
 
 ### 6.5 步骤二：创建 Appium Session
 
-调用 `create_session`：
+调用 `appium_session_management`：
 
 ```json
 {
+  "action": "create",
   "platform": "android"
 }
 ```
@@ -412,12 +422,12 @@ Screenshot saved to /Users/yourname/Desktop/code/github/appium-mcp/screenshot_20
 
 ### 6.7 步骤四：使用 AI 查找元素
 
-调用 `appium_find_element`，使用 AI 模式：
+调用 `appium_ai`：
 
 ```json
 {
-  "strategy": "ai_instruction",
-  "ai_instruction": "搜索按钮"
+  "action": "find_element",
+  "instruction": "搜索按钮"
 }
 ```
 
@@ -425,8 +435,8 @@ Screenshot saved to /Users/yourname/Desktop/code/github/appium-mcp/screenshot_20
 
 **预期返回：**
 ```
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 ```
 
 **返回值解析：**
@@ -438,55 +448,60 @@ Element id ai-element:540,156:42,130,1038,182
 
 ### 6.8 步骤五：点击 AI 找到的元素
 
-调用 `appium_click`，传入上一步返回的 UUID：
+调用 `appium_gesture`，`action` 设为 `tap`，并传入上一步返回的 UUID：
 
 ```json
 {
+  "action": "tap",
   "elementUUID": "ai-element:540,156:42,130,1038,182"
 }
 ```
 
 **预期返回：**
 ```
-Successfully clicked at coordinates (540, 156) using AI-found element
+Successfully tapped at AI element coordinates (540, 156).
 ```
 
 **观察设备：** 对应位置的元素应该被点击，UI 应该有相应变化（如搜索框被激活）。
 
 ### 6.9 步骤六：清理 Session
 
-测试完成后，调用 `delete_session` 关闭 Session：
+测试完成后，调用 `appium_session_management` 关闭 Session：
 
 ```json
-{}
+{
+  "action": "delete"
+}
 ```
 
 **预期返回：**
 ```
-Session deleted successfully
+Active session deleted successfully.
 ```
 
 ---
 
 ## 7. 常见错误排查
 
-### 错误 1：`API_BASE_URL environment variable is required`
+### 错误 1：`AI_VISION_ENABLED=true but required env vars are missing`
 
-**原因**：启动 Inspector 时没有设置环境变量。
+**原因**：`AI_VISION_ENABLED` 为 `true`，但没有设置 `AI_VISION_API_BASE_URL` 或 `AI_VISION_API_KEY`，服务器无法启动。
 
-**解决**：确保在 `npm run inspect` 命令前面加上环境变量：
+**解决**：在 `npm run inspect:built` 前面设置这两个变量：
 ```bash
-API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
+AI_VISION_ENABLED="true" AI_VISION_API_BASE_URL="https://..." AI_VISION_API_KEY="sk-..." npm run inspect:built
 ```
+
+如果工具列表里没有 `appium_ai`，也没有报错，说明 `AI_VISION_ENABLED` 没有设为 `true`。
 
 ### 错误 2：`Vision API call failed: HTTP 401`
 
 **原因**：API Token 无效或过期。
 
 **解决**：
-1. 检查 `API_TOKEN` 是否正确复制（注意不要有多余空格）
+1. 检查 `AI_VISION_API_KEY` 是否正确复制（注意不要有多余空格）
 2. 登录对应平台控制台，确认 API Key 状态正常
-3. 确认 `API_BASE_URL` 与 API Key 的提供商匹配
+3. 确认 `AI_VISION_API_BASE_URL` 与 API Key 的提供商匹配
 
 ### 错误 3：`Vision API call failed: HTTP 429`
 
@@ -507,7 +522,7 @@ API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
 
 **原因**：还没有创建 Appium Session，或 Session 已过期。
 
-**解决**：先调用 `create_session` 创建 Session，再调用 AI 查找工具。
+**解决**：先调用 `appium_session_management`，`action` 设为 `create`，再调用 AI 查找工具。
 
 ### 错误 6：`Failed to get image dimensions from screenshot`
 
@@ -597,7 +612,7 @@ npm warn exec The following package was not found and will be installed: tsx@4.2
 MCP error -32001: Request timed out
 ```
 
-**原因**：工具执行时间超过了 MCP Inspector 的默认超时时间（通常是 60 秒）。`select_platform` 工具需要初始化 ADB 并扫描设备，可能需要较长时间。
+**原因**：工具执行时间超过了 MCP Inspector 的默认超时时间（通常是 60 秒）。`select_device` 需要初始化 ADB 并扫描设备，可能需要较长时间。
 
 **解决方案：**
 
@@ -620,8 +635,8 @@ MCP_TOOL_TIMEOUT=180000 npm run inspect
 ```
 
 **推荐超时时间：**
-- `select_platform`: 120 秒（2 分钟）通常足够
-- `create_session`: 180 秒（3 分钟）更安全，因为需要：
+- `select_device`: 120 秒（2 分钟）通常足够
+- `appium_session_management` action=create: 180 秒（3 分钟）更安全，因为需要：
   - 初始化 ADB
   - 安装/验证 Appium Settings APK
   - 安装/验证 UiAutomator2 Server APK
@@ -696,25 +711,25 @@ MCP_TOOL_TIMEOUT=180000 npm run inspect
 ### 第一阶段（MCP Inspector 工具注册验证）成功标准
 
 - [x] `npm run inspect` 命令正常启动，浏览器可以打开 `http://localhost:5173`
-- [x] 工具列表中能看到 `appium_find_element`
-- [x] `appium_find_element` 的 `strategy` 枚举值包含 `ai_instruction`
+- [x] 工具列表中能看到 `appium_ai`
+- [x] `appium_ai` 的 `action` 包含 `find_element`，且该动作需要 `instruction`
 - [x] 调用时返回 `No driver found` 错误（而不是工具未找到的错误）
 
 ### 第二阶段（端到端测试）成功标准
 
-- [x] `create_session` 返回 Session ID，模拟器/真机上的 App 成功打开
-- [x] `appium_find_element` 返回包含 `ai-element:` 前缀的 UUID，且坐标合理
-- [x] `appium_click` 返回 `Successfully clicked at coordinates`
+- [x] `appium_session_management` action=create 返回 Session ID，模拟器或真机上的 App 成功打开
+- [x] `appium_ai` 返回包含 `ai-element:` 前缀的 UUID，且坐标合理
+- [x] `appium_gesture`（action=tap）返回 `Successfully tapped at AI element coordinates`
 - [x] 观察模拟器/真机屏幕，对应位置的元素确实被点击（UI 发生变化）
 
 ### 完整成功的输出示例
 
 ```
-# appium_find_element 成功输出
+# appium_ai 成功输出
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 
-# appium_click 成功输出
+# appium_gesture (action=tap) 成功输出
 Successfully clicked at coordinates (540, 156) using AI-found element
 ```
 
@@ -726,8 +741,9 @@ Successfully clicked at coordinates (540, 156) using AI-found element
 
 ```bash
 # 复制以下内容，替换 YOUR_* 部分，然后在终端执行
-export API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
-export API_TOKEN="YOUR_DASHSCOPE_API_KEY"
+export AI_VISION_ENABLED="true"
+export AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
+export AI_VISION_API_KEY="YOUR_DASHSCOPE_API_KEY"
 export AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct"
 export ANDROID_HOME="YOUR_ANDROID_SDK_PATH"
 export CAPABILITIES_CONFIG="$(pwd)/capabilities.json"
@@ -739,12 +755,12 @@ npm run inspect:built
 ### 工具调用顺序速查
 
 ```
-1. select_platform    → 选择 android 或 ios
-2. create_session     → 创建 Appium Session（打开 App）
+1. select_device      → 选择 android 或 ios
+2. appium_session_management (action=create) → 创建 Appium Session（打开 App）
 3. appium_screenshot  → 截图确认当前屏幕
-4. appium_find_element (strategy=ai_instruction) → AI 查找元素，获取 UUID
-5. appium_click (elementUUID=ai-element:...)    → 点击 AI 找到的元素
-6. delete_session     → 关闭 Session
+4. appium_ai (action=find_element) → AI 查找元素，获取 UUID
+5. appium_gesture (action=tap, elementUUID=ai-element:...) → 点击 AI 找到的元素
+6. appium_session_management (action=delete) → 关闭 Session
 ```
 
 ### AI 查找的 UUID 格式说明

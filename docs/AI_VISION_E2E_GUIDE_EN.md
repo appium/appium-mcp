@@ -1,6 +1,6 @@
 # AI Vision Element Finding — End-to-End Debugging Guide (Beginner's Edition)
 
-> This document is designed for complete beginners who are unfamiliar with MCP and Node.js. It will guide you step-by-step from scratch to verify the complete end-to-end process of AI vision element finding (`appium_find_element` AI mode + `appium_gesture` action=tap).
+> This document is designed for complete beginners who are unfamiliar with MCP and Node.js. It will guide you step-by-step from scratch to verify the complete end-to-end process of AI vision element finding (`appium_ai` action=find_element + `appium_gesture` action=tap).
 
 ---
 
@@ -32,7 +32,7 @@ Traditional methods require writing XPath or ID to locate elements. AI mode only
 **Overall Call Chain:**
 ```
 Your description
-  → appium_find_element (strategy=ai_instruction)
+  → appium_ai (action=find_element)
     → Screenshot current device screen
     → Compress image
     → Call vision model API
@@ -151,9 +151,10 @@ AI vision finding requires calling a vision model API. You need to configure the
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `API_BASE_URL` | Vision model API endpoint | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| `API_TOKEN` | API Key | `sk-xxxxxxxxxxxxxxxx` |
-| `AI_VISION_MODEL` | Model name | `Qwen3-VL-235B-A22B-Instruct` |
+| `AI_VISION_ENABLED` | Must be `true`, otherwise `appium_ai` is not registered | `true` |
+| `AI_VISION_API_BASE_URL` | Vision model API endpoint | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `AI_VISION_API_KEY` | API Key | `sk-xxxxxxxxxxxxxxxx` |
+| `AI_VISION_MODEL` | Model name (optional, default `Qwen3-VL-235B-A22B-Instruct`) | `Qwen3-VL-235B-A22B-Instruct` |
 | `ANDROID_HOME` | Android SDK path | `/Users/yourname/Library/Android/sdk` |
 | `MCP_TOOL_TIMEOUT` | Tool call timeout (milliseconds) | `180000` (3 minutes) |
 
@@ -162,15 +163,15 @@ AI vision finding requires calling a vision model API. You need to configure the
 This project supports any OpenAI-compatible vision model API, including:
 
 - **Alibaba Cloud DashScope** (Qwen series)
-  - API_BASE_URL: `https://dashscope.aliyuncs.com/compatible-mode/v1`
+  - AI_VISION_API_BASE_URL: `https://dashscope.aliyuncs.com/compatible-mode/v1`
   - Models: `Qwen3-VL-235B-A22B-Instruct`, `qwen-vl-max`, etc.
 
 - **OpenAI**
-  - API_BASE_URL: `https://api.openai.com/v1`
+  - AI_VISION_API_BASE_URL: `https://api.openai.com/v1`
   - Models: `gpt-4o`, `gpt-4-vision-preview`
 
 - **Alibaba Internal FAI API**
-  - API_BASE_URL: `https://xxxxxxx` (internal address)
+  - AI_VISION_API_BASE_URL: `https://xxxxxxx` (internal address)
   - Models: Custom internal models
 
 - **Other OpenAI-compatible APIs**
@@ -213,8 +214,9 @@ There are two ways to start MCP Inspector: **Command Line** and **VSCode**. Choo
 npm run build
 
 # Then start Inspector with environment variables
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
+AI_VISION_ENABLED="true" \
+AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
+AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
 AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
 ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
 MCP_TOOL_TIMEOUT="180000" \
@@ -240,6 +242,7 @@ npm run inspect:built
   "cwd": "${workspaceFolder}",
   "console": "integratedTerminal",
   "env": {
+    "AI_VISION_ENABLED": "true",
     "AI_VISION_API_BASE_URL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "AI_VISION_API_KEY": "sk-xxxxx",
     "AI_VISION_MODEL": "Qwen3-VL-235B-A22B-Instruct",
@@ -267,7 +270,7 @@ npm run inspect:built
 **Configuration file location:** `.vscode/launch.json`
 
 **What needs to be modified:**
-- If using DashScope, replace `API_TOKEN` with your actual token
+- If using DashScope, replace `AI_VISION_API_KEY` with your actual token
 - If `ANDROID_HOME` path is different, modify to your actual path
 
 ---
@@ -281,8 +284,9 @@ npm run inspect:built
 **Method 1: Command Line Launch**
 
 ```bash
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
+AI_VISION_ENABLED="true" \
+AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
+AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
 AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
 ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
 MCP_TOOL_TIMEOUT="180000" \
@@ -328,12 +332,12 @@ Starting MCP inspector...
 In the Inspector interface:
 
 1. Click the **"Tools"** tab on the left
-2. Find **`appium_find_element`** in the tool list
+2. Find **`appium_ai`** in the tool list. It is registered only when `AI_VISION_ENABLED` is `true`.
 3. Click it to view parameter descriptions on the right
 
 **Verification points:**
-- ✅ `strategy` parameter enum values include `ai_instruction`
-- ✅ `ai_instruction` parameter exists (natural language description)
+- ✅ `action` includes `find_element`
+- ✅ `instruction` is the natural language description, required for `find_element`
 - ✅ `appium_gesture` tool has `action` and `elementUUID` parameters
 
 **This step verifies: AI finding functionality is correctly registered in the MCP server.**
@@ -398,9 +402,9 @@ If you don't create this file, the system will use default configuration.
 
 If Inspector hasn't started yet, refer to [Chapter 4](#4-launch-method-selection) to start it.
 
-### 6.4 Step 1: Select Platform
+### 6.4 Step 1: Select the device
 
-Call `select_platform` in Inspector:
+Call `select_device` in Inspector:
 
 ```json
 {
@@ -408,23 +412,29 @@ Call `select_platform` in Inspector:
 }
 ```
 
+With one connected Android device, that device is selected. With more than one, the tool lists them and you call it again with `deviceUdid`.
+
 **Expected response:**
 ```
-✅ Android platform selected
-
-Found 1 Android device: d49f6aaf
-
-You can now create an Android session using the create_session tool with platform='android'.
+{
+  "message": "✅ Device selected: d49f6aaf",
+  "instructions": "🚀 You can now create a session by calling appium_session_management with action=create and:",
+  "platform": "android",
+  "capabilities": {
+    "appium:udid": "d49f6aaf"
+  }
+}
 ```
 
 **Execution time:** About 2-5 seconds (first time may need to initialize ADB)
 
 ### 6.5 Step 2: Create Appium Session
 
-Call `create_session`:
+Call `appium_session_management`:
 
 ```json
 {
+  "action": "create",
   "platform": "android"
 }
 ```
@@ -457,12 +467,12 @@ Screenshot saved to /Users/yourname/Desktop/code/github/appium-mcp/screenshot_20
 
 ### 6.7 Step 4: Use AI to Find Element
 
-Call `appium_find_element` using AI mode:
+Call `appium_ai`:
 
 ```json
 {
-  "strategy": "ai_instruction",
-  "ai_instruction": "search button"
+  "action": "find_element",
+  "instruction": "search button"
 }
 ```
 
@@ -470,8 +480,8 @@ Call `appium_find_element` using AI mode:
 
 **Expected response:**
 ```
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 ```
 
 **Response breakdown:**
@@ -501,38 +511,42 @@ Successfully tapped at AI element coordinates (540, 156).
 
 ### 6.9 Step 6: Clean Up Session
 
-After testing, call `delete_session` to close the session:
+After testing, call `appium_session_management` to close the session:
 
 ```json
-{}
+{
+  "action": "delete"
+}
 ```
 
 **Expected response:**
 ```
-Session deleted successfully
+Active session deleted successfully.
 ```
 
 ---
 
 ## 7. Common Error Troubleshooting
 
-### Error 1: `API_BASE_URL environment variable is required`
+### Error 1: `AI_VISION_ENABLED=true but required env vars are missing`
 
-**Cause**: Environment variables not set when starting Inspector.
+**Cause**: `AI_VISION_ENABLED` is `true`, but `AI_VISION_API_BASE_URL` or `AI_VISION_API_KEY` is not set, so the server does not start.
 
-**Solution**: Ensure environment variables are added before `npm run inspect` command:
+**Solution**: Set both before `npm run inspect:built`:
 ```bash
-API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
+AI_VISION_ENABLED="true" AI_VISION_API_BASE_URL="https://..." AI_VISION_API_KEY="sk-..." npm run inspect:built
 ```
+
+If `appium_ai` is missing from the tool list and there is no error, `AI_VISION_ENABLED` is not set to `true`.
 
 ### Error 2: `Vision API call failed: HTTP 401`
 
 **Cause**: API Token is invalid or expired.
 
 **Solution**:
-1. Check if `API_TOKEN` is correctly copied (no extra spaces)
+1. Check if `AI_VISION_API_KEY` is correctly copied (no extra spaces)
 2. Log in to the corresponding platform console to confirm API Key status is normal
-3. Confirm `API_BASE_URL` matches the API Key provider
+3. Confirm `AI_VISION_API_BASE_URL` matches the API Key provider
 
 ### Error 3: `Vision API call failed: HTTP 429`
 
@@ -553,7 +567,7 @@ API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
 
 **Cause**: Appium Session not created yet, or Session has expired.
 
-**Solution**: Call `create_session` to create a Session first, then call AI finding tool.
+**Solution**: Call `appium_session_management` with `action` set to `create` first, then call the AI finding tool.
 
 ### Error 6: `Failed to get image dimensions from screenshot`
 
@@ -643,7 +657,7 @@ npm warn exec The following package was not found and will be installed: tsx@4.2
 MCP error -32001: Request timed out
 ```
 
-**Cause**: Tool execution time exceeds MCP Inspector's default timeout (usually 60 seconds). The `select_platform` tool needs to initialize ADB and scan devices, which may take longer.
+**Cause**: Tool execution time exceeds MCP Inspector's default timeout (usually 60 seconds). `select_device` needs to initialize ADB and scan devices, which may take longer.
 
 **Solution:**
 
@@ -666,8 +680,8 @@ Or add environment variable in VSCode's `launch.json`:
 ```
 
 **Recommended timeout values:**
-- `select_platform`: 120 seconds (2 minutes) usually sufficient
-- `create_session`: 180 seconds (3 minutes) safer, because it needs to:
+- `select_device`: 120 seconds (2 minutes) usually sufficient
+- `appium_session_management` action=create: 180 seconds (3 minutes) safer, because it needs to:
   - Initialize ADB
   - Install/verify Appium Settings APK
   - Install/verify UiAutomator2 Server APK
@@ -742,23 +756,23 @@ Sometimes ADB initialization gets stuck, restarting Inspector can solve it:
 ### Phase 1 (MCP Inspector Tool Registration Verification) Success Criteria
 
 - [x] `npm run inspect:built` command starts normally, browser can open `http://localhost:6274`
-- [x] Can see `appium_find_element` in tool list
-- [x] `appium_find_element`'s `strategy` enum values include `ai_instruction`
+- [x] Can see `appium_ai` in the tool list
+- [x] `appium_ai` `action` includes `find_element`, and `instruction` is required for that action
 - [x] Returns `No driver found` error when called (not tool not found error)
 
 ### Phase 2 (End-to-End Testing) Success Criteria
 
-- [x] `create_session` returns Session ID, app successfully opens on emulator/device
-- [x] `appium_find_element` returns UUID with `ai-element:` prefix, coordinates are reasonable
+- [x] `appium_session_management` action=create returns a session ID, and the app opens on the emulator or device
+- [x] `appium_ai` returns a UUID with the `ai-element:` prefix, and the coordinates are reasonable
 - [x] `appium_gesture` (action=tap) returns `Successfully tapped at AI element coordinates`
 - [x] Observe emulator/device screen, element at corresponding position is indeed tapped (UI changes)
 
 ### Complete Success Output Example
 
 ```
-# appium_find_element success output
+# appium_ai success output
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 
 # appium_gesture (action=tap) success output
 Successfully tapped at AI element coordinates (540, 156).
@@ -772,8 +786,9 @@ Successfully tapped at AI element coordinates (540, 156).
 
 ```bash
 # Copy the following, replace YOUR_* parts, then execute in terminal
-export API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
-export API_TOKEN="YOUR_DASHSCOPE_API_KEY"
+export AI_VISION_ENABLED="true"
+export AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
+export AI_VISION_API_KEY="YOUR_DASHSCOPE_API_KEY"
 export AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct"
 export ANDROID_HOME="YOUR_ANDROID_SDK_PATH"
 export CAPABILITIES_CONFIG="$(pwd)/capabilities.json"
@@ -785,12 +800,12 @@ npm run inspect:built
 ### Tool Call Sequence Quick Reference
 
 ```
-1. select_platform    → Select android or ios
-2. create_session     → Create Appium Session (open app)
+1. select_device      → Select android or ios
+2. appium_session_management (action=create) → Create Appium Session (open app)
 3. appium_screenshot  → Screenshot to confirm current screen
-4. appium_find_element (strategy=ai_instruction) → AI find element, get UUID
+4. appium_ai (action=find_element) → AI find element, get UUID
 5. appium_gesture (action=tap, elementUUID=ai-element:...) → Tap AI-found element
-6. delete_session     → Close session
+6. appium_session_management (action=delete) → Close session
 ```
 
 ### AI Finding UUID Format Explanation
