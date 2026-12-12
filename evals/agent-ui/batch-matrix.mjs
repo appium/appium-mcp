@@ -9,7 +9,12 @@ const client = new Client({name: 'batch-matrix', version: '1'});
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [fileURLToPath(new URL('./fixture.mjs', import.meta.url)), '--matrix'],
-  env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
+  env: {
+    NO_UI: 'true',
+    APPIUM_MCP_EVIDENCE: 'false',
+    APPIUM_MCP_OTEL_ENABLED: 'false',
+    APPIUM_MCP_ON_CLIENT_DISCONNECT: 'skip',
+  },
 });
 const call = (name, args = {}) => client.callTool({name, arguments: args});
 function read(result) {

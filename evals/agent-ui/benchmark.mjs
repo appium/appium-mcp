@@ -15,7 +15,12 @@ const transport = new StdioClientTransport({
     fileURLToPath(new URL('./fixture.mjs', import.meta.url)),
     ...(formMode ? ['--form'] : batchMode ? ['--batch'] : []),
   ],
-  env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
+  env: {
+    NO_UI: 'true',
+    APPIUM_MCP_EVIDENCE: 'false',
+    APPIUM_MCP_OTEL_ENABLED: 'false',
+    APPIUM_MCP_ON_CLIENT_DISCONNECT: 'skip',
+  },
   stderr: 'ignore',
 });
 const reset = async () => JSON.parse((await client.callTool({name: 'fixture_reset', arguments: {}})).content[0].text);

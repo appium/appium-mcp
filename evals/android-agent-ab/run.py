@@ -104,14 +104,15 @@ def score_events(events):
     return clean, [i["tool"] for i in calls], usage
 
 
-def attempt(args, task, arm, pair, directory):
+def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_workflow=workflows.prepare,
+            provider="Appium MCP"):
     directory.mkdir()
     workflow = getattr(args, "suite", "settings") == "workflows"
-    with server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
+    with start_server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
         if workflow:
-            workflows.prepare(args)
+            prepare_workflow(args)
             intro = (f"An {args.platform} session is already active in Travel preferences. "
-                     "Complete the task using only the available Appium MCP UI tools. "
+                     f"Complete the task using only the available {provider} UI tools. "
                      "Choose the tools yourself. Do not use shell commands or a different session. Task: ")
         elif args.platform == "ios":
             if ios_state(args.serial) != IOS_INITIAL:

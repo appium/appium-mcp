@@ -15,6 +15,11 @@ def collect(directory):
         # Measure the JSON visible in the agent transcript, independent of whitespace/encoding in the event file.
         row["result_bytes"] = sum(len(json.dumps(r, separators=(",", ":"), ensure_ascii=False).encode())
                                   for r in results if r is not None)
+        row["rate_limited"] = "429 Too Many Requests" in (attempt / "stderr.log").read_text(errors="replace")
+        if row["arm"] == "agent-device":
+            # The relay has no Appium command log. Backend capture counts are in producer diagnostics.
+            yield row
+            continue
         log = (attempt / "server.log").read_text(errors="replace")
         window = log.split("AGENT_AB_READY", 1)[1].split("retained after MCP disconnect", 1)[0]
         window = window.split("info appium-mcp Deleting session", 1)[0]
@@ -25,7 +30,6 @@ def collect(directory):
         row["interaction_ms"] = [[tool, int(ms)] for tool, ms in re.findall(
             r'"tool":"(appium_(?:agent_(?:actions|tap|batch_tap|scroll)|gesture|set_value|perform_actions))",'
             r'"durationMs":(\d+),"isError":false', window)]
-        row["rate_limited"] = "429 Too Many Requests" in (attempt / "stderr.log").read_text(errors="replace")
         yield row
 
 

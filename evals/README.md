@@ -380,3 +380,65 @@ scroll/pin observations captured during the #658 simulator and emulator runs.
 It verifies that every full/diff decision reconstructs identical rows, then
 counts the serialized observation texts with o200k_base. These are separate
 measurements from the input and output tokens reported for whole Codex turns.
+
+### Same-flow comparison across three MCP providers
+
+Use the travel preferences fixtures to compare the standard Appium catalog, the
+compact plugin, and agent-device 0.22.2. Each provider receives the same prompt,
+model, turn budget, starting screen and complete-state oracle. The runner executes
+two first attempts per provider for both live search and double-tap. It reverses
+the order within each task for the second round. The agent-device relay preserves
+tool discovery and limits execution to UI operations on the selected device.
+The two Appium arms share the same compiled checkout and driver versions.
+
+Install the fixtures as described above. Install the separate agent-device CLI
+in a temporary directory and supply its executable to the runner.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir" agent-device@0.22.2
+cli="$tools_dir/node_modules/.bin/agent-device"
+python3 evals/mobile-workflows/compare-providers.py --platform android \
+  --serial "$SERIAL" --port 19965 --agent-device "$cli" --output test-reports/providers-android
+
+wda_build=$(mktemp -d)
+xcodebuild -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" -derivedDataPath "$wda_build" \
+  -parallel-testing-enabled NO build-for-testing
+python3 evals/mobile-workflows/compare-providers.py --platform ios --serial "$UDID" \
+  --wda-build "$wda_build" --wda-port 19963 --port 19964 --agent-device "$cli" \
+  --output test-reports/providers-ios
+python3 evals/mobile-workflows/collect.py test-reports/providers-ios
+python3 evals/android-agent-ab/report.py test-reports/providers-ios/results.jsonl
+```
+
+Choose free loopback ports and a new output directory for each run. iOS starts WDA
+for each Appium attempt and stops it before agent-device takes control. The runner
+verifies the agent-device home screen before timing. On iOS it also checks that
+the root fills the viewport and an accessibility snapshot increments the simulator
+AX counter. Inspect the before/after producer counters and warnings in each result
+to distinguish AX captures from XCTest fallbacks. The delta includes a final
+post-turn probe. Android launches the same explicit fixture activity for all
+three providers. Agent-device uses its own state directory per run.
+
+[Attempt records](mobile-workflows/results/providers) contain model usage,
+tool sequences, durations, response bytes and the independent oracle result.
+The Appium records also include forwarded backend requests. Agent-device records
+include its snapshot-producer counters, which measure a different operation.
+The timer excludes all setup and probes. Output directories also contain local
+transcripts and diagnostic logs. Use the collector to export the summary records.
+
+The [fixed-input results](agent-ui/results) cover standalone tap, batch tap, form
+actions and the full 960-workflow matrix on the consolidated build. Run
+`node evals/agent-ui/profile-tokens.mjs . .` to compare standard, actions and
+compact tool discovery on that same build. The earlier [compact replay
+results](mobile-workflows/results/compact/tokens.json) used the #658 build for
+the actions catalog.
+
+The earlier [full-screen Settings comparison](ios-agent-ab/agent-device-fullscreen-results.jsonl)
+contains two paired attempts for each of three tasks with Appium experimental
+and agent-device 0.22.2 on iPhone 17. The [snapshot timing
+records](ios-agent-ab/agent-device-fullscreen-snapshots.jsonl) measure repeated
+reads on its initial screen. The [wider switch-state
+pilot](ios-agent-ab/switch-state-wide-results.jsonl) includes timeout attempts
+with missing model usage. Those evaluations used the Appium 3 driver generation.

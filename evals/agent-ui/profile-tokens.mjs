@@ -13,7 +13,7 @@ async function catalog(root, plugin) {
   const transport = new StdioClientTransport({
     command: process.execPath,
     cwd: resolve(root),
-    args: ['dist/index.js', '--plugin', './dist/experimental/' + plugin + '.js'],
+    args: ['dist/index.js', ...(plugin ? ['--plugin', './dist/experimental/' + plugin + '.js'] : [])],
     env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
     stderr: 'ignore',
   });
@@ -27,12 +27,12 @@ async function catalog(root, plugin) {
       cursor = page.nextCursor;
     } while (cursor);
     const agentTools = tools.filter((t) => t.name.startsWith('appium_agent_'));
-    assert.ok(agentTools.length);
+    assert.equal(agentTools.length > 0, Boolean(plugin));
     return {
       tools: tools.length,
       agentTools: agentTools.length,
       tokens: encode(JSON.stringify(tools)).length,
-      agentTokens: encode(JSON.stringify(agentTools)).length,
+      agentTokens: agentTools.length ? encode(JSON.stringify(agentTools)).length : 0,
     };
   } finally {
     await client.close();
@@ -85,6 +85,7 @@ console.log(
   JSON.stringify(
     {
       encoding: 'o200k_base',
+      standard: await catalog(process.argv[3] ?? '.'),
       before: await catalog(process.argv[2], 'agent-actions'),
       after: await catalog(process.argv[3] ?? '.', 'agent-compact'),
       replay,
