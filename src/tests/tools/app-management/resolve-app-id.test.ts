@@ -53,6 +53,21 @@ describe('resolveAppId on a persisted session', () => {
   });
 });
 
+describe('resolveAppId on an iOS simulator', () => {
+  test('finds a System app by name', async () => {
+    mockGetPlatformName.mockReturnValue('iOS');
+    mockIsXCUITestDriverSession.mockReturnValue(true);
+    mockResolveDriver.mockResolvedValue({ok: true, driver: {isSimulator: () => true}});
+    mockListAppsFromDevice.mockImplementation(async (_driver, applicationType) =>
+      applicationType === 'System'
+        ? [{packageName: 'com.apple.Preferences', appName: 'Settings'}]
+        : [{packageName: 'com.example.app', appName: 'Example'}],
+    );
+
+    await expect(resolveAppId('Settings', 'simulator-1')).resolves.toBe('com.apple.Preferences');
+  });
+});
+
 describe('resolveAppId on a real iOS device', () => {
   const deviceDriver = {isSimulator: () => false};
 
