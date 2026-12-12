@@ -523,3 +523,94 @@ test('an uncertain iOS double-tap invalidates its ref and is never replayed', as
   expect((await call('appium_agent_actions', args)).content[0].text).toContain('Stale snapshot');
   expect(driver.executeScript).toHaveBeenCalledTimes(1);
 });
+
+function wdaNode(type: string, label: string, children: unknown[] = []) {
+  return {type, label, children, isVisible: true, isEnabled: true};
+}
+
+test('compact actions report new standalone iOS text without assigning refs or reading a second source', async () => {
+  const {driver, full, call, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const label = (s: string) => wdaNode('StaticText', s);
+  const tree = (...children: unknown[]) => wdaNode('Application', '', children);
+  const select = wdaNode('Button', 'Oslo Central', [label('Oslo Central')]);
+  driver.executeScript.mockResolvedValue(tree(label('City search'), select));
+  const first = await full();
+  expect(first.text).toBeUndefined();
+  expect(first.rows).toEqual([['Button', 'Oslo Central']]);
+  driver.executeScript.mockResolvedValue(tree(label('Oslo Central')));
+  const args = {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]};
+  const result = JSON.parse((await call('appium_agent_actions', args)).content[0].text);
+  expect(result).toMatchObject({rows: [], completed: 1, text: ['Oslo Central']});
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+  expect((await call('appium_agent_actions', {...args, snapshot: result.snapshot})).isError).toBe(true);
+  const followUp = JSON.parse((await snapshot({since: result.snapshot})).content[0].text);
+  expect(followUp.text).toBeUndefined();
+});
+
+test('iOS text in a diff is bounded, deduplicated, and excludes fields, keyboard and control labels', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const label = (s: string) => wdaNode('StaticText', s);
+  const buttons = Array.from({length: 16}, (_, i) => wdaNode('Button', 'Button ' + i));
+  const field = (type: string) => wdaNode(type, 'Input', [wdaNode('Other', '', [label('private content')])]);
+  const tree = (...nodes: unknown[]) => wdaNode('Application', '', [...buttons, label('unchanged'), ...nodes]);
+  driver.executeScript.mockResolvedValue(tree());
+  const first = await full();
+  const changed = tree(
+    wdaNode('Other', '', [{...label('hidden'), isVisible: false}]),
+    {...wdaNode('Other', '', [label('disabled')]), isEnabled: false},
+    field('SecureTextField'),
+    field('TextField'),
+    field('TextView'),
+    field('SearchField'),
+    field('Keyboard'),
+    wdaNode('Button', 'Container', [label('embedded')]),
+    label('Button 1'),
+    label(''),
+    label('x'.repeat(97)),
+    label('Favorite\n saved'),
+    label('Favorite saved'),
+    label('東京'),
+    label('x'.repeat(96)),
+    label('fourth'),
+  );
+  driver.executeScript.mockResolvedValue(changed);
+  const step = {action: 'tap', ref: 1};
+  const act = async (snapshot: string) =>
+    JSON.parse((await call('appium_agent_actions', {snapshot, steps: [step]})).content[0].text);
+  const second = await act(first.snapshot);
+  expect(second.base).toBe(first.snapshot);
+  expect(second.text).toEqual(['Favorite saved', '東京', 'x'.repeat(96)]);
+  expect((await act(second.snapshot)).text).toBeUndefined();
+});
+
+test('legacy iOS observations keep their payload when the title changes', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  driver.executeScript.mockResolvedValue(wdaNode('Button', 'Continue'));
+  const before = await full();
+  driver.executeScript.mockResolvedValue(wdaNode('StaticText', 'Saved'));
+  const after = JSON.parse((await tap(before.snapshot)).content[0].text);
+  expect(after).toEqual({snapshot: after.snapshot, base: before.snapshot, length: 0, updates: []});
+});
+
+test('compact iOS scroll compares the final screen with the base and skips text on a zero-scroll result', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const screen = (title: string, button: string) =>
+    wdaNode('Application', '', [wdaNode('StaticText', title), wdaNode('Button', button)]);
+  const home = screen('Routes', 'First');
+  driver.executeScript.mockResolvedValue(home);
+  const base = await full();
+  const scroll = async (snapshot: string, untilLabel: string) =>
+    JSON.parse((await call('appium_agent_scroll', {snapshot, direction: 'down', untilLabel})).content[0].text);
+  driver.executeScript.mockResolvedValueOnce(screen('Already changed', 'First'));
+  const noop = await scroll(base.snapshot, 'First');
+  expect(noop.scrolls).toBe(0);
+  expect(noop.text).toBeUndefined();
+  driver.executeScript
+    .mockResolvedValueOnce(home)
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce(screen('Intermediate', 'Middle'))
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce(screen('Last page', 'Last'));
+  const result = await scroll(noop.snapshot, 'Last');
+  expect(result).toMatchObject({text: ['Last page'], scrolls: 2});
+});

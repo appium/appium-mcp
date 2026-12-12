@@ -752,6 +752,16 @@ apply the indexed updates. Both shapes carry progress when applicable. Always
 use the returned snapshot ID. The agent-ui, agent-batch and agent-actions
 entry points retain their established response shapes.
 
+On iOS, a compact action or scroll can also return `text`, a list of newly
+visible, standalone static labels since the starting generation. For example,
+a screen with no controls can return `"rows": [], "text": ["Favorite saved"]`.
+These strings are observations without refs. The server returns up to three
+distinct labels in source order, each at most 96 UTF-16 code units after
+whitespace normalization. It skips longer labels, control labels, and text
+inside editable fields or the keyboard. A standalone snapshot establishes the
+comparison baseline. The strings describe what was visible in the app at
+observation time.
+
 The ref-based double-tap targets a bound element with `mobile: doubleTap` on
 XCUITest. On Android it uses the center of the element's rectangle and a W3C
 touch sequence. The iOS measurement exercises a native UIKit recognizer.

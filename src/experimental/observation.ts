@@ -1,8 +1,12 @@
 import type {Control} from './snapshot.js';
 
-export interface Snapshot {
-  id: string;
+export interface Screen {
   controls: Control[];
+  staticText?: ReadonlySet<string>;
+}
+
+export interface Snapshot extends Screen {
+  id: string;
 }
 
 export function snapshotResponse(
@@ -10,7 +14,7 @@ export function snapshotResponse(
   controls: Control[],
   previous: Snapshot | undefined,
   adaptive: boolean,
-  progress: {scrolls?: number; completed?: number},
+  progress: {scrolls?: number; completed?: number; text?: string[]},
 ) {
   const rows = controls.map((control) => control.row);
   const full = () => JSON.stringify({snapshot, rows, ...progress});
@@ -27,4 +31,20 @@ export function snapshotResponse(
   }
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
+}
+
+export function newScreenText(screen: Screen, previous: Snapshot | undefined): {text?: string[]} {
+  if (!screen.staticText || !previous?.staticText) {
+    return {};
+  }
+  const text: string[] = [];
+  for (const label of screen.staticText) {
+    if (!previous.staticText.has(label)) {
+      text.push(label);
+      if (text.length === 3) {
+        break;
+      }
+    }
+  }
+  return text.length ? {text} : {};
 }

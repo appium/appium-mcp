@@ -442,3 +442,29 @@ records](ios-agent-ab/agent-device-fullscreen-snapshots.jsonl) measure repeated
 reads on its initial screen. The [wider switch-state
 pilot](ios-agent-ab/switch-state-wide-results.jsonl) includes timeout attempts
 with missing model usage. Those evaluations used the Appium 3 driver generation.
+
+### iOS compact post-action text A/B
+
+Install the travel-preferences workflow fixture on an iPhone simulator and start
+a dedicated WDA as in the iOS setup above. Build the baseline at `8c40857` and
+the candidate with their respective checkout dependencies. Run the candidate's
+comparison script with the compact profile enabled on **both** checkouts:
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-post-action-text
+python3 evals/mobile-workflows/collect.py test-reports/ios-post-action-text > test-reports/ios-text-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/ios-text-attempts.jsonl
+```
+
+The runner alternates order within each task and uses a fresh MCP session and
+ephemeral agent turn per attempt. Both arms start with the same home screen and
+preferences. The oracle checks the complete persisted state after the agent
+exits. `post_action_reads` lists completed standalone read requests after the
+last UI mutation request. It includes snapshots, page source, screenshots and
+read-only lookups. An action's built-in observation and the host's reset and
+oracle reads are excluded. An empty list means zero rereads. A null means the
+agent issued no mutation request. Wall time is Codex launch to exit and total
+tokens are reported input (including cached input) plus output.

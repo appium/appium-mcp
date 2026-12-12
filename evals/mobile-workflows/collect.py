@@ -5,13 +5,38 @@ from pathlib import Path
 import re
 
 
+# Completed MCP calls in the active-session Appium UI allowlist. A combined
+# action/observation ends the previous read sequence and never counts as a reread.
+ACTIONS = {"appium_agent_actions", "appium_agent_batch_tap", "appium_agent_tap", "appium_agent_scroll",
+           "appium_drag_and_drop", "appium_perform_actions", "appium_gesture", "appium_set_value",
+           "appium_mobile_press_key"}
+READS = {"appium_agent_snapshot", "appium_get_page_source", "appium_screenshot", "generate_locators",
+         "appium_find_element", "appium_find_elements", "appium_get_element_attribute", "appium_get_text",
+         "appium_get_window_size", "appium_get_active_element"}
+
+
+def post_action_reads(calls):
+    """Standalone UI reads following the last mutation request, or None if there was no mutation."""
+    tail = None
+    for call in calls:
+        name = call["tool"]
+        action = (call.get("arguments") or {}).get("action")
+        if (name in ACTIONS or (name == "appium_alert" and action in ("accept", "dismiss"))
+                or (name == "appium_mobile_keyboard" and action == "hide")):
+            tail = []
+        elif tail is not None and (name in READS or (name == "appium_alert" and action == "get_text")
+                                   or (name == "appium_mobile_keyboard" and action == "is_shown")):
+            tail.append(name)
+    return tail
+
+
 def collect(directory):
     for line in (directory / "results.jsonl").read_text().splitlines():
         row = json.loads(line)
         attempt = directory / f"{row['pair']}-{row['task']}-{row['arm']}"
         events = (json.loads(line) for line in (attempt / "events.jsonl").read_text().splitlines())
-        results = [e["item"].get("result") for e in events if e["type"] == "item.completed"
-                   and e["item"]["type"] == "mcp_tool_call"]
+        calls = [e["item"] for e in events if e["type"] == "item.completed" and e["item"]["type"] == "mcp_tool_call"]
+        results = (call.get("result") for call in calls)
         # Measure the JSON visible in the agent transcript, independent of whitespace/encoding in the event file.
         row["result_bytes"] = sum(len(json.dumps(r, separators=(",", ":"), ensure_ascii=False).encode())
                                   for r in results if r is not None)
@@ -20,6 +45,7 @@ def collect(directory):
             # The relay has no Appium command log. Backend capture counts are in producer diagnostics.
             yield row
             continue
+        row["post_action_reads"] = post_action_reads(calls)
         log = (attempt / "server.log").read_text(errors="replace")
         window = log.split("AGENT_AB_READY", 1)[1].split("retained after MCP disconnect", 1)[0]
         window = window.split("info appium-mcp Deleting session", 1)[0]

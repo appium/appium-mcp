@@ -23,6 +23,9 @@ def summarize(rows):
             "mcp_calls": sum(len(r["calls"]) for r in runs),
             "runs_using_agent_tools": sum(any(c.startswith("appium_agent_") for c in r["calls"]) for r in runs),
         }
+        if all("post_action_reads" in r for r in runs):
+            reads = [r["post_action_reads"] for r in runs]
+            result[arm]["post_action_read_calls"] = sum(map(len, reads)) if None not in reads else None
     return result
 
 

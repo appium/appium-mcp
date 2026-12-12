@@ -12,6 +12,8 @@ import workflows
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=list(workflows.TASKS), action="append", help="Workflow to compare (default: scroll)")
+    parser.add_argument("--compact-before", action="store_true", help="Use the compact plugin in the before arm")
+    parser.add_argument("--pairs", type=int, default=2, help="Paired repetitions per workflow")
     parser.add_argument("--compact-after", action="store_true", help="Use the compact plugin in the after arm")
     parser.add_argument("--before", required=True, type=Path, help="Baseline checkout with dist and workflow server")
     parser.add_argument("--after", required=True, type=Path)
@@ -23,17 +25,20 @@ def main():
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if args.pairs < 1:
+        parser.error("--pairs must be positive")
     run.validate_device(parser, args)
     args.suite = "workflows"
     args.output.mkdir(parents=True)
     with (args.output / "results.jsonl").open("x") as output:
-        for pair in (1, 2):
+        for pair in range(1, args.pairs + 1):
             for index, task in enumerate(args.task or ["scroll"]):
                 arms = ("before", "after") if (pair + index) % 2 else ("after", "before")
                 for arm in arms:
                     run.HERE = getattr(args, arm).resolve() / "evals/android-agent-ab"
                     attempt = args.output / f"{pair}-{task}-{arm}"
-                    plugin = "compact" if args.compact_after and arm == "after" else "experimental"
+                    compact = args.compact_before if arm == "before" else args.compact_after
+                    plugin = "compact" if compact else "experimental"
                     row = run.attempt(args, task, plugin, pair, attempt)
                     row["arm"] = arm
                     print(json.dumps(row), file=output, flush=True)

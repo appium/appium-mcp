@@ -9,6 +9,10 @@ export interface Control {
   afterEditSelector?: string;
 }
 
+const interactiveRoles =
+  /^(Button|ImageButton|EditText|CheckBox|Switch|RadioButton|TextField|SecureTextField|Cell|Link)$/;
+const maxStaticTextLength = 96;
+
 const identityAttributes = ['resource-id', 'content-desc', 'name', 'label', 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
@@ -62,10 +66,10 @@ function wdaFlag(value: unknown): boolean {
   throw new Error('WDA JSON source is missing a valid visibility or enabled flag');
 }
 
-function* wdaNodes(source: unknown): Generator<SourceNode> {
-  const pending: unknown[] = [source];
+function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceNode> {
+  const pending = [{node: source, allowText: staticText !== undefined}];
   while (pending.length) {
-    const node = pending.pop();
+    const {node, allowText} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
@@ -73,12 +77,26 @@ function* wdaNodes(source: unknown): Generator<SourceNode> {
     if (!wdaFlag(fields.isVisible) || !wdaFlag(fields.isEnabled)) {
       continue;
     }
+    if (allowText && node.type === 'StaticText' && typeof fields.label === 'string') {
+      const label = fields.label.replace(/\s+/gu, ' ').trim();
+      if (label && label.length <= maxStaticTextLength) {
+        staticText?.add(label);
+      }
+    }
     if (fields.children !== undefined) {
       if (!Array.isArray(fields.children)) {
         throw new Error('Invalid WDA JSON source children');
       }
+      // Button labels, keyboard keys and editable (including secure) field contents
+      // are not independent status text. Still traverse their subtrees for the normal projection.
+      const allowChildText =
+        allowText &&
+        !interactiveRoles.test(node.type) &&
+        node.type !== 'Keyboard' &&
+        node.type !== 'TextView' &&
+        node.type !== 'SearchField';
       for (let i = fields.children.length - 1; i >= 0; i--) {
-        pending.push(fields.children[i]);
+        pending.push({node: fields.children[i], allowText: allowChildText});
       }
     }
     const tag = 'XCUIElementType' + node.type;
@@ -96,8 +114,14 @@ function* wdaNodes(source: unknown): Generator<SourceNode> {
   }
 }
 
-export function controlsFromWda(source: unknown): Control[] {
-  return collectControls(wdaNodes(source));
+export function controlsFromWda(source: unknown, staticText?: Set<string>): Control[] {
+  const controls = collectControls(wdaNodes(source, staticText));
+  if (staticText?.size) {
+    for (const {row} of controls) {
+      staticText.delete(row[1].replace(/\s+/gu, ' ').trim());
+    }
+  }
+  return controls;
 }
 
 export function controlsFromXml(xml: string): Control[] {
@@ -110,10 +134,7 @@ function collectControls(nodes: Iterable<SourceNode>): Control[] {
   const ambiguous = new Set<string>();
   for (const {tag, attr} of nodes) {
     const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
-    if (
-      attr('clickable') !== 'true' &&
-      !/^(Button|ImageButton|EditText|CheckBox|Switch|RadioButton|TextField|SecureTextField|Cell|Link)$/.test(role)
-    ) {
+    if (attr('clickable') !== 'true' && !interactiveRoles.test(role)) {
       continue;
     }
     const sensitive = attr('password') === 'true' || role === 'SecureTextField';

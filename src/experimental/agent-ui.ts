@@ -8,7 +8,7 @@ import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {performRefActions, ref, snapshotScope, type AgentAction} from './agent-action.js';
-import {snapshotResponse, type Snapshot} from './observation.js';
+import {newScreenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, wdaExcludedAttributes, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -122,22 +122,23 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       await performRefActions(session, steps, targets, checkScope, progress);
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
-      const readControls = async () =>
-        xcuitest
-          ? controlsFromWda(
-              await execute(session.driver, 'mobile: source', {
-                format: 'json',
-                excludedAttributes: wdaExcludedAttributes,
-              }),
-            )
-          : controlsFromXml(await getPageSource(session.driver));
-      let controls: Control[];
+      const readScreen = async (): Promise<Screen> => {
+        if (!xcuitest) {
+          return {controls: controlsFromXml(await getPageSource(session.driver))};
+        }
+        const source = await execute(session.driver, 'mobile: source', {
+          format: 'json',
+          excludedAttributes: wdaExcludedAttributes,
+        });
+        const staticText = this.adaptive ? new Set<string>() : undefined;
+        return {controls: controlsFromWda(source, staticText), staticText};
+      };
+      // A targeted scroll first checks the live screen: the app may have moved since the base.
+      let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();
       let scrolls = 0;
       if (scroll) {
-        // Re-read before searching: the app may have moved independently since the base snapshot.
-        controls = scroll.untilLabel ? await readControls() : [];
         const limit = scroll.untilLabel ? 4 : 1;
-        while (scrolls < limit && !controls.some(({row}) => row[1] === scroll.untilLabel)) {
+        while (scrolls < limit && !screen.controls.some(({row}) => row[1] === scroll.untilLabel)) {
           await checkScope();
           progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
           if (xcuitest) {
@@ -149,21 +150,16 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
           }
           scrolls++;
           progress.stage = `Scroll completed (${scrolls}), observation failed`;
-          controls = await readControls();
+          screen = await readScreen();
         }
-      } else {
-        controls = await readControls();
       }
       await checkScope();
       const id = randomBytes(9).toString('base64url');
-      const result = snapshotResponse(
-        id,
-        controls,
-        base ? previous : undefined,
-        this.adaptive,
-        scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {},
-      );
-      this.snapshots.set(session, {id, controls});
+      const result = snapshotResponse(id, screen.controls, base ? previous : undefined, this.adaptive, {
+        ...(scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {}),
+        ...(progress.completed || scrolls ? newScreenText(screen, previous) : {}),
+      });
+      this.snapshots.set(session, {id, ...screen});
       return textResult(result);
     } catch (err) {
       const prefix = progressUnit ? `Confirmed ${progress.completed}/${steps.length} ${progressUnit}. ` : '';

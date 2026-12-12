@@ -27,3 +27,10 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(report["median_success_seconds"], 8)
         self.assertEqual(report["usage_available"], 1)
         self.assertIsNone(report["total_tokens"])
+
+    def test_post_action_read_total_preserves_no_action_as_unknown(self):
+        base = {"arm": "compact", "passed": True, "seconds": 8, "total_tokens": 50, "calls": [],
+                "post_action_reads": []}
+        reported = summarize([base, dict(base, post_action_reads=["appium_agent_snapshot"])])
+        self.assertEqual(reported["compact"]["post_action_read_calls"], 1)
+        self.assertIsNone(summarize([base, dict(base, post_action_reads=None)])["compact"]["post_action_read_calls"])
