@@ -158,7 +158,7 @@ describe('CLI plugin loading', () => {
     );
   });
 
-  test.each(['initialize', 'register', 'beforeCall', 'afterCall', 'destroy'])(
+  test.each(['initialize', 'register', 'beforeCall', 'afterCall', 'destroy', 'getInteractionInstructions'])(
     'rejects an invalid %s hook',
     async (hook) => {
       const filename = `invalid-${hook}.mjs`;

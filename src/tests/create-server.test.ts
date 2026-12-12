@@ -187,6 +187,25 @@ describe('createAppiumMcpServer plugin lifecycle', () => {
     });
   });
 
+  test('only registered plugins can replace the UI guidance, and caller instructions remain last', async () => {
+    const plugin = {name: 'first', version: '1'};
+    const duplicate = {...plugin, getInteractionInstructions: () => 'Skipped duplicate.'};
+    const additionalInstructions = 'Use the active test session.';
+    const defaults = await createAppiumMcpServer({plugins: [plugin, duplicate], additionalInstructions});
+    expect(defaults.options.instructions).toContain('Use appium_gesture for taps and drags');
+    expect(defaults.options.instructions).not.toContain('Skipped duplicate.');
+
+    const preferred = {...duplicate, name: 'compact', getInteractionInstructions: () => 'Use registered ref actions.'};
+    const server = await createAppiumMcpServer({
+      plugins: [plugin, duplicate, preferred, {...duplicate, name: 'later'}],
+      additionalInstructions,
+    });
+    expect(server.options.instructions).toBe(
+      defaults.options.instructions?.replace(/^- Use appium_gesture.*$/m, 'Use registered ref actions.'),
+    );
+    expect(server.options.instructions?.endsWith(additionalInstructions)).toBe(true);
+  });
+
   test('passes the appium logger to FastMCP', async () => {
     await createAppiumMcpServer();
 

@@ -30,7 +30,7 @@ When registering the server in an MCP client with a different working directory,
    {"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
    ```
 
-3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response.
+3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. In compact mode, finish when the resulting controls or newly visible iOS text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
 ### Text entry and scrolling
 

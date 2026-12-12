@@ -9,6 +9,7 @@ import {CLI_OPTIONS, CLI_VALUE_PREFIXES} from './options.js';
 const PLUGIN_FIELD_TYPES = {
   name: 'string',
   version: 'string',
+  getInteractionInstructions: 'function',
   initialize: 'function',
   register: 'function',
   beforeCall: 'function',

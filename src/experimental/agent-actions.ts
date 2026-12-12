@@ -10,6 +10,8 @@ const parameters = z.object({
 });
 
 export default class AgentActionsPlugin extends AgentBatchPlugin {
+  protected readonly actionResultGuidance: string = 'Returns observation and completed count. Inspect after failure.';
+
   override register(registry: McpRegistry, core: AppiumMcpCore) {
     super.register(registry, core);
     this.registerActions(registry, core);
@@ -34,8 +36,7 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
     });
     registry.addTool({
       name: 'appium_agent_actions',
-      description:
-        'Apply 1–8 ordered tap, double_tap, clear or type steps using refs from the latest snapshot. Returns observation and completed count. Inspect after failure.',
+      description: `Apply 1–8 ordered tap, double_tap, clear or type steps using refs from the latest snapshot. ${this.actionResultGuidance}`,
       parameters,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {

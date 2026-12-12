@@ -70,6 +70,8 @@ export interface AppiumMcpPlugin {
    */
   readonly name: string;
   readonly version: string;
+  /** Overrides the default UI interaction guidance. The first registered plugin supplying it wins. */
+  getInteractionInstructions?(): string;
   initialize?(ctx: PluginContext): Promise<void>;
   register?(registry: McpRegistry, core: AppiumMcpCore): void;
   /**
@@ -296,6 +298,12 @@ export class PluginManager {
       log.info(`[PluginManager] Registered plugin "${plugin.name}" v${plugin.version}`);
     }
     this.installAddToolInterceptor();
+  }
+
+  get interactionInstructions(): string | undefined {
+    return Array.from(this.pluginMap.values())
+      .find((plugin) => plugin.getInteractionInstructions)
+      ?.getInteractionInstructions?.();
   }
 
   registerPluginCapabilities(): void {

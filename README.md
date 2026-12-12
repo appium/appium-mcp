@@ -735,6 +735,7 @@ For advanced integrations that need to configure logging explicitly, `configureS
 
 Plugin lifecycle:
 
+- `getInteractionInstructions()` can supply the UI interaction guidance sent to MCP clients. The server uses the first registered plugin that provides this hook and appends any caller-supplied `additionalInstructions`.
 - `register(registry, core)`: called during server construction. Register custom tools, prompts, resources, and resource templates here.
 - `initialize(ctx)`: called lazily on the first MCP client connection. Use it for async setup such as artifact storage or internal service clients.
 - `beforeCall(ctx)`: called before a registered MCP tool executes. Return a `ToolCallResult` to short-circuit the tool. This hook only applies to tools, not prompts, resources, or resource templates.

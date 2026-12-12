@@ -502,3 +502,25 @@ comparison measures a whole turn, with setup and the external oracle outside
 the timer. `element_lookups` counts forwarded find-all requests by strategy
 during the turn. See the [lookup pairs](mobile-workflows/results/ios-ref-lookups.jsonl)
 and [agent attempts](mobile-workflows/results/ios-native-refs.jsonl).
+
+### iOS compact completion guidance A/B
+
+Build the baseline at `4086008` and the candidate, install the workflow fixture,
+and start WDA as in the iOS post-action text experiment above. Both servers use
+compact mode and expose the full tool catalog. The candidate changes the MCP
+server instructions and the action tool description. The actions, observations,
+agent prompt and fixture are identical. Each workflow runs 10 before/after pairs
+on the same iPhone simulator, with the order reversed in successive pairs.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19979 --port 19980 --model gpt-6.2-sol --pairs 10 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-compact-guidance
+python3 evals/mobile-workflows/collect.py test-reports/ios-compact-guidance > test-reports/ios-guidance-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/ios-guidance-attempts.jsonl
+```
+
+The [40 recorded attempts](mobile-workflows/results/ios-compact-guidance.jsonl)
+include the first-attempt oracle verdict, post-action reads, elapsed time, model
+usage, MCP calls and forwarded WDA request counts for each arm and workflow.

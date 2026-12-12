@@ -31,14 +31,22 @@ import {validateConnectionPolicyEnv} from './utils/env.js';
 
 const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
 
-const SERVER_INSTRUCTIONS = [
-  'Appium mobile automation through MCP. Defaults that avoid broken flows:',
-  '- Establish a driver session first: select_device and appium_session_management (action=create) for local/embedded mode, or attach to a remote session when the user supplies a server URL.',
-  '- Call only tools this server actually registers (appium_find_element, appium_gesture, appium_session_management, etc.); do not invent tool names or aliases.',
-  '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
-  '- Use appium_gesture for taps and drags; when something is off-screen, use action=scroll_to_element instead of spamming appium_find_element alone.',
-  '- For local install, doctor, or smoke tests, use appium_skills if registered.',
-].join('\n');
+const DEFAULT_INTERACTION_INSTRUCTIONS =
+  '- Use appium_gesture for taps and drags; when something is off-screen, use action=scroll_to_element instead of spamming appium_find_element alone.';
+
+function serverInstructions(interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
+  return [
+    'Appium mobile automation through MCP. Defaults that avoid broken flows:',
+    '- Establish a driver session first: select_device and appium_session_management (action=create) for local/embedded mode, or attach to a remote session when the user supplies a server URL.',
+    '- Call only tools this server actually registers (appium_find_element, appium_gesture, appium_session_management, etc.); do not invent tool names or aliases.',
+    '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
+    interaction,
+    '- For local install, doctor, or smoke tests, use appium_skills if registered.',
+    additional,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
 
 const FAST_MCP_LOGGER = {
   debug: (...args: unknown[]) => log.debug(...args),
@@ -69,7 +77,7 @@ export interface CreateAppiumMcpServerOptions {
   serverVersion?: `${number}.${number}.${number}`;
 
   /**
-   * Additional instructions appended to the default SERVER_INSTRUCTIONS.
+   * Additional instructions appended to the server instructions.
    */
   additionalInstructions?: string;
 
@@ -108,15 +116,11 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
     policy,
   } = options;
 
-  const instructions = additionalInstructions
-    ? `${SERVER_INSTRUCTIONS}\n${additionalInstructions}`
-    : SERVER_INSTRUCTIONS;
-
   const httpOriginPolicy = createHttpOriginPolicy();
   const server = new FastMCP({
     name: serverName,
     version: serverVersion,
-    instructions,
+    instructions: serverInstructions(undefined, additionalInstructions),
     logger: FAST_MCP_LOGGER,
     authenticate: httpOriginPolicy.authenticate,
     // Appium MCP will not allow client to ask the local workspace/project folders.
@@ -141,6 +145,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   const manager = new PluginManager(server);
   if (plugins.length > 0) {
     manager.register(plugins);
+    server.options.instructions = serverInstructions(manager.interactionInstructions, additionalInstructions);
   }
 
   // -------------------------------------------------------------------------
