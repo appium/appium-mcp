@@ -1,5 +1,6 @@
 """Export de-identified per-attempt metrics from a workflow run directory."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -30,6 +31,11 @@ def post_action_reads(calls):
     return tail
 
 
+def element_lookup_counts(log):
+    """Count WDA/UiAutomator2 find-all HTTP requests by their actual locator strategy."""
+    return dict(Counter(re.findall(r'Proxying \[POST /elements\] [^\n]*?with body: \{"using":"([^"]+)"', log)))
+
+
 def collect(directory):
     for line in (directory / "results.jsonl").read_text().splitlines():
         row = json.loads(line)
@@ -51,6 +57,7 @@ def collect(directory):
         window = window.split("info appium-mcp Deleting session", 1)[0]
         # This counts forwarded WebDriverAgent/UiAutomator2 HTTP requests, not local driver calls or adb.
         row["proxy_requests"] = len(re.findall(r"Proxying \[(?:GET|POST|DELETE) ", window))
+        row["element_lookups"] = element_lookup_counts(window)
         row["snapshot_ms"] = [int(ms) for ms in re.findall(
             r'"tool":"appium_agent_snapshot","durationMs":(\d+),"isError":false', window)]
         row["interaction_ms"] = [[tool, int(ms)] for tool, ms in re.findall(

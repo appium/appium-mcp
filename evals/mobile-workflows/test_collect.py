@@ -1,6 +1,6 @@
 import unittest
 
-from collect import post_action_reads
+from collect import element_lookup_counts, post_action_reads
 
 
 class PostActionReadsTest(unittest.TestCase):
@@ -18,3 +18,10 @@ class PostActionReadsTest(unittest.TestCase):
                  {"tool": "appium_alert", "arguments": {"action": "accept"}},
                  {"tool": "appium_mobile_keyboard", "arguments": {"action": "is_shown"}}]
         self.assertEqual(post_action_reads(calls), ["appium_mobile_keyboard"])
+
+    def test_counts_transmitted_find_all_locators_once(self):
+        def request(path, strategy):
+            return f'Proxying [POST {path}] to [POST http://localhost/session/id{path}] with body: {{"using":"{strategy}"}}'
+        log = "\n".join([request("/elements", "xpath"), request("/elements", "class chain"),
+                         request("/element", "xpath"), request("/elements", "class chain")])
+        self.assertEqual(element_lookup_counts(log), {"xpath": 1, "class chain": 2})

@@ -471,3 +471,34 @@ tokens are reported input (including cached input) plus output.
 
 The [16 recorded attempts](mobile-workflows/results/ios-post-action-text.jsonl)
 include the post-action tool names and actual per-turn model usage.
+
+### iOS compact native ref lookup A/B
+
+Use the same simulator, workflow app, WDA, model, two tasks and four-pair
+comparison as the post-action text experiment above. Both arms include
+post-action text. Build the baseline at `1d34dc2` and build the candidate.
+First compare the production XPath and native selectors for the four controls
+on the same live screens. The probe requires a dedicated WDA with the workflow
+fixture installed. It opens and closes its own WDA session. The recorded run
+used Appium 4.0.0, XCUITest driver 13.8.6 and WDA 17.2.1. WDA added the parent
+axis in 17.1.0. See the [XCUITest class-chain reference](https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-class-chain/#axis-steps).
+
+```sh
+mkdir -p test-reports
+node evals/mobile-workflows/ios-ref-lookups.mjs 19969 > test-reports/ios-lookup-pairs.jsonl
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-native-refs
+python3 evals/mobile-workflows/collect.py test-reports/ios-native-refs > test-reports/ios-native-attempts.jsonl
+```
+
+For each control the probe alternates lookup order for ten pairs and checks
+both the live result count and WebDriver element ID. After timing, it checks
+each parent’s visibility and enabled predicates on the result screen and
+verifies that the last search can reach a sibling result. Timing covers a single
+loopback WDA find-all request including the response. The independent agent
+comparison measures a whole turn, with setup and the external oracle outside
+the timer. `element_lookups` counts forwarded find-all requests by strategy
+during the turn. See the [lookup pairs](mobile-workflows/results/ios-ref-lookups.jsonl)
+and [agent attempts](mobile-workflows/results/ios-native-refs.jsonl).
