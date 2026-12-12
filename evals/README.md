@@ -468,3 +468,6 @@ read-only lookups. An action's built-in observation and the host's reset and
 oracle reads are excluded. An empty list means zero rereads. A null means the
 agent issued no mutation request. Wall time is Codex launch to exit and total
 tokens are reported input (including cached input) plus output.
+
+The [16 recorded attempts](mobile-workflows/results/ios-post-action-text.jsonl)
+include the post-action tool names and actual per-turn model usage.
