@@ -1,0 +1,159 @@
+"""Paired first-attempt Codex runs on a disposable Android emulator (stdlib only)."""
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+TASKS = {
+    "timeout": ("DISPLAY_SETTINGS", "system", "screen_off_timeout", "30000", "120000",
+                "Set the screen timeout to two minutes."),
+    "timezone": ("DATE_SETTINGS", "global", "auto_time_zone", "1", "0",
+                 "Turn off automatic time zone selection. Leave automatic date and time enabled."),
+    "name": ("DEVICE_INFO_SETTINGS", "global", "device_name", "AB-Pixel", "Cedar Lab",
+             'Change the device name to "Cedar Lab" and confirm the change.'),
+}
+PROMPT = ("An Android emulator session is already active in the Settings app. "
+          "Complete the task using only the available Appium MCP UI tools. "
+          "Choose the tools yourself. Do not use shell commands or a different session. Task: ")
+
+
+def adb(serial, *args):
+    return subprocess.check_output(["adb", "-s", serial, "shell", *args],
+                                   text=True, timeout=30).strip()
+
+
+def setting(serial, table, key):
+    return adb(serial, "settings", "get", table, key)
+
+
+def prepare(serial, task):
+    for _, table, key, initial, _, _ in TASKS.values():
+        adb(serial, "settings", "put", table, key, initial)
+        if setting(serial, table, key) != initial:
+            raise RuntimeError(f"Could not reset {key}")
+    adb(serial, "settings", "put", "global", "auto_time", "1")
+    adb(serial, "svc", "power", "stayon", "true")
+    adb(serial, "input", "keyevent", "KEYCODE_WAKEUP")
+    adb(serial, "wm", "dismiss-keyguard")
+    adb(serial, "am", "force-stop", "com.android.settings")
+    launch = adb(serial, "am", "start", "-W", "-a", "android.settings." + TASKS[task][0])
+    if "Status: ok" not in launch or "com.android.settings/" not in launch:
+        raise RuntimeError(f"Unexpected start activity: {launch}")
+    time.sleep(1)
+
+
+@contextmanager
+def server(arm, serial, port, directory):
+    log = directory / "server.log"
+    env = dict(os.environ, NO_UI="true", APPIUM_MCP_EVIDENCE="false",
+               APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
+    with log.open("w") as output:
+        proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, serial, str(port)],
+                                env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            deadline = time.monotonic() + 100
+            while "ANDROID_AB_READY" not in log.read_text(errors="replace"):
+                if proc.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError(f"MCP server startup failed. See {log}")
+                time.sleep(.25)
+            yield
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def score_events(events):
+    turns = [e for e in events if e.get("type") == "turn.completed"]
+    items = [e["item"] for e in events if e.get("type") == "item.completed"]
+    calls = [i for i in items if i["type"] == "mcp_tool_call"]
+    outside = [i["type"] for i in items if i["type"] not in
+               ("mcp_tool_call", "agent_message", "reasoning", "plan", "todo_list")]
+    clean = (len(turns) == 1 and bool(calls) and not outside
+             and all(i.get("server") == "appium" for i in calls)
+             and not any(e.get("type") == "turn.failed" for e in events))
+    usage = turns[0].get("usage") if len(turns) == 1 else None
+    return clean, [i["tool"] for i in calls], usage
+
+
+def attempt(args, task, arm, pair, directory):
+    directory.mkdir()
+    with server(arm, args.serial, args.port, directory), tempfile.TemporaryDirectory() as cwd:
+        prepare(args.serial, task)
+        cmd = ["codex", "exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+               "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "shell_tool",
+               "--disable", "unified_exec", "--disable", "plugins", "-C", cwd, "-m", args.model,
+               "-c", 'model_reasoning_effort="low"', "-c", 'forced_login_method="chatgpt"',
+               "-c", f'mcp_servers.appium.url="http://127.0.0.1:{args.port}/mcp"',
+               "-c", "mcp_servers.appium.required=true",
+               "-c", 'mcp_servers.appium.default_tools_approval_mode="approve"',
+               PROMPT + TASKS[task][-1]]
+        env = os.environ.copy()
+        for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
+            env.pop(name, None)
+        event_file = directory / "events.jsonl"
+        with event_file.open("w") as out, (directory / "stderr.log").open("w") as err:
+            start = time.monotonic()
+            proc = subprocess.Popen(cmd, env=env, stdout=out, stderr=err, stdin=subprocess.DEVNULL,
+                                    start_new_session=True)
+            timed_out = False
+            try:
+                proc.wait(timeout=args.timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+            elapsed = time.monotonic() - start
+        events = [json.loads(line) for line in event_file.read_text().splitlines() if line]
+        clean, calls, usage = score_events(events)
+        _, table, key, _, target, _ = TASKS[task]
+        achieved = setting(args.serial, table, key) == target
+        if task == "timezone":
+            achieved = achieved and setting(args.serial, "global", "auto_time") == "1"
+        return dict(pair=pair, task=task, arm=arm, model=args.model,
+                    passed=achieved and clean and proc.returncode == 0, oracle=achieved,
+                    clean=clean, timed_out=timed_out, exit_code=proc.returncode,
+                    seconds=round(elapsed, 3), calls=calls, usage=usage,
+                    total_tokens=usage["input_tokens"] + usage["output_tokens"] if usage else None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--serial", required=True)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--model", default="gpt-6.2-sol")
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--port", type=int, default=18491)
+    parser.add_argument("--timeout", type=int, default=180)
+    args = parser.parse_args()
+    if not re.fullmatch(r"emulator-\d+", args.serial) or adb(args.serial, "getprop", "ro.kernel.qemu") != "1":
+        parser.error("Select a disposable Android emulator serial")
+    if args.repeats < 1:
+        parser.error("repeats must be positive")
+    args.output.mkdir(parents=True, exist_ok=False)
+    with (args.output / "results.jsonl").open("w") as results:
+        for repeat in range(args.repeats):
+            for index, task in enumerate(TASKS):
+                arms = ["existing", "experimental"]
+                if (repeat + index) % 2:
+                    arms.reverse()
+                for arm in arms:
+                    run = f"{repeat+1}-{task}-{arm}"
+                    print(f"Starting {run}", flush=True)
+                    row = attempt(args, task, arm, repeat+1, args.output / run)
+                    print(json.dumps(row), file=results, flush=True)
+                    print(run, row["passed"], row["seconds"], row["total_tokens"], flush=True)
+
+
+if __name__ == "__main__":
+    main()

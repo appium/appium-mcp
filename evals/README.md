@@ -165,3 +165,57 @@ Run the event-parser regression checks without any model calls:
 ```sh
 python3 -m unittest discover -s evals -p test_codex_eval.py
 ```
+
+### Android emulator agent A/B
+
+The [API 36 sample results](android-agent-ab/api36-results.jsonl) contain the
+12 scored turns from the initial paired run. To reproduce its summary offline,
+run `python3 evals/android-agent-ab/report.py evals/android-agent-ab/api36-results.jsonl`.
+
+Run this benchmark with a disposable, English-language Android API 36 AVD, the
+Android SDK and JDK configured for UiAutomator2, a supported Node version, and a
+Codex CLI logged in with ChatGPT. The benchmark changes Android Settings on the
+selected emulator and uses the account's model quota. The runner defaults to
+two fresh attempts per task per arm (12 total). Each turn has a 180-second cap.
+
+```sh
+npm ci
+npm run build
+# In another terminal, use an unused even port and a local API 36 AVD name.
+emulator -avd YOUR_API_36_AVD -port 5582 -read-only -no-window -no-audio -no-snapshot
+# Once adb reports sys.boot_completed=1:
+python3 evals/android-agent-ab/run.py --serial emulator-5582 --model gpt-6.2-sol \
+  --output test-reports/android-agent-ab/run-1
+python3 evals/android-agent-ab/report.py test-reports/android-agent-ab/run-1/results.jsonl
+adb -s emulator-5582 emu kill
+```
+
+Each attempt starts a fresh embedded UiAutomator2 session and loopback MCP server,
+restores the three target settings, opens the assigned Settings activity and
+starts a new ephemeral Codex process in an empty directory. Both arms use the
+same natural-language prompt for each task, model and low reasoning effort.
+The experimental arm adds the agent-actions plugin from #653. The model chooses
+from the discovered tools. Both arms have the same rule restricting execution to
+on-screen UI work in the active session. Shell and user-configured plugins are
+disabled. Each pair runs sequentially on the same emulator; arm order reverses
+on the second repetition.
+
+The tasks change the display timeout, turn off automatic time zone selection
+while keeping automatic time enabled, and rename the device. Success requires
+the expected Android settings value, a completed model turn and in-scope tool
+use. An attempt may recover from a tool error within the turn. There is no
+second prompt or harness retry. The clock covers the entire Codex process,
+including startup, tool discovery, model inference, tool calls and the final
+response. Device reset, session startup and external scoring are outside that
+interval. The report distinguishes time over all attempts from time to success.
+
+Total tokens per attempt are Codex's reported input plus output tokens across
+the turn. Cached input and reasoning output are already included in those
+counts. Missing usage stays unknown. Results include tool names so adoption of
+the opt-in tools can be checked. Raw Codex events and local logs stay in the
+chosen output directory. The small task set and shared model cache constrain
+generalization. No device or account is needed to run the metric checks:
+
+```sh
+python3 -m unittest discover -s evals/android-agent-ab -p 'test_*.py'
+```
