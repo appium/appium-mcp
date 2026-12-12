@@ -727,7 +727,9 @@ delay simulates a per-command cost in an in-memory driver.
 ### Experimental native form actions
 
 Load `--plugin appium-mcp/experimental/agent-actions` to enable the existing
-agent snapshot and tap tools plus `appium_agent_actions`. Use refs from the
+agent snapshot and tap tools plus `appium_agent_actions` and `appium_agent_scroll`.
+Scroll up or down once, or pass `untilLabel` to look for an exact label across up to four scrolls.
+The response includes a snapshot diff and the number of scrolls performed. Use refs from the
 latest snapshot of the same session. For example, if row 0 is the name field
 and row 1 is Submit, a client can send:
 

@@ -7,10 +7,8 @@ import sys
 
 def summarize(rows):
     result = {}
-    for arm in ("existing", "experimental"):
+    for arm in sorted({r["arm"] for r in rows}):
         runs = [r for r in rows if r["arm"] == arm]
-        if not runs:
-            continue
         passed = [r for r in runs if r["passed"]]
         tokens = [r["total_tokens"] for r in runs if r["total_tokens"] is not None]
         result[arm] = {

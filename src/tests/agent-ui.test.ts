@@ -414,3 +414,42 @@ test('reports known iOS switch state and emits state-only changes in tap diffs',
   driver.executeScript.mockResolvedValueOnce({...toggle, value: null});
   expect((await full()).rows).toEqual([['Switch', toggle.label]]);
 });
+
+test('scroll observes current labels, rotates refs, and stops after revealing a target', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  Object.assign(driver, {isIOS: true});
+  let label = 'Route 1';
+  driver.executeScript.mockImplementation(async (command) => {
+    if (command === 'mobile: swipe') {
+      label = 'Route 28';
+      return null;
+    }
+    return {type: 'Button', label, isVisible: '1', isEnabled: '1'};
+  });
+  const initial = await full();
+  const args = {snapshot: initial.snapshot, direction: 'down', untilLabel: 'Route 28'};
+  const scroll = async (params: object) => call('appium_agent_scroll', params);
+  const result = JSON.parse((await scroll(args)).content[0].text);
+  expect(result).toMatchObject({base: initial.snapshot, updates: [[0, ['Button', 'Route 28']]], scrolls: 1});
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: swipe', [{direction: 'up'}]);
+  expect((await scroll(args)).isError).toBe(true);
+  const alreadyVisible = JSON.parse((await scroll({...args, snapshot: result.snapshot})).content[0].text);
+  expect(alreadyVisible).toMatchObject({updates: [], scrolls: 0});
+  const missing = JSON.parse(
+    (await scroll({...args, snapshot: alreadyVisible.snapshot, untilLabel: 'Absent'})).content[0].text,
+  );
+  expect(missing.scrolls).toBe(4);
+});
+
+test('failed experimental scroll invalidates its snapshot and never retries the gesture', async () => {
+  const {driver, full, call, tap} = fixture('XCUITest', new AgentActionsPlugin());
+  Object.assign(driver, {isIOS: true});
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Start', isVisible: '1', isEnabled: '1'});
+  const initial = await full();
+  driver.executeScript.mockRejectedValueOnce(new Error('interrupted'));
+  const result = await call('appium_agent_scroll', {snapshot: initial.snapshot, direction: 'down'});
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('Scroll outcome unknown');
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+  expect((await tap(initial.snapshot)).isError).toBe(true);
+});

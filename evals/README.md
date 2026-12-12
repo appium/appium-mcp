@@ -266,3 +266,74 @@ after the run.
 
 The [iOS 27.2 per-attempt results](ios-agent-ab/ios27-results.jsonl) can also
 be passed directly to the report command.
+
+### Cross-platform native interaction workflows
+
+The `workflows` suite uses a native travel preferences fixture on each platform.
+Start a disposable Android API 36 emulator or boot an iPhone simulator with a
+dedicated WDA (see the WDA command above). Install the matching fixture. Android
+uses a JDK, SDK platform 36, build tools 36.0.0, and a temporary signing key.
+Use a clean emulator for installation.
+
+```sh
+bash evals/mobile-workflows/install-android.sh "$SERIAL"
+bash evals/ios-agent-ab/install.sh "$UDID" workflows
+```
+
+Choose a platform, serial and free loopback port. For iOS, also supply
+`--wda-port` for the running WDA. Use a new output directory for each run.
+
+```sh
+python3 evals/android-agent-ab/run.py --suite workflows --platform android --serial "$SERIAL" \
+  --port 19811 --output test-reports/android-workflows
+python3 evals/android-agent-ab/run.py --suite workflows --platform ios --serial "$UDID" \
+  --port 19812 --wda-port 19782 --output test-reports/ios-workflows
+python3 evals/android-agent-ab/report.py test-reports/ios-workflows/results.jsonl
+```
+
+Both apps support the same tasks from the home screen. Each attempt starts with
+fresh preferences. Scroll to Route 28 and select it, replace the display name and
+confirm the save, or enable alerts and cancel the first confirmation before
+applying again. A fourth task long-presses Route 3 and confirms pinning while leaving the selected route unchanged. The host reads the app's saved state and checks the requested
+changes as well as the untouched fields. The scroll oracle requires a nonzero
+scroll beyond the fixture threshold and selection of the correct route. Scrolls
+performed by platform automation also count. The cancellation oracle checks a
+cancel event and the final persisted toggle. A timeout counts as a failed turn
+even if the state oracle passes. Missing usage remains unknown.
+
+For a paired test of the scroll tool, use two built checkouts, each with the
+workflow-aware `evals/android-agent-ab/server.mjs`. For an earlier checkout,
+copy that evaluation server from this branch after building. The runner loads
+the plugin from each checkout's own dist directory.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --before /path/to/baseline \
+  --after /path/to/candidate --platform android --serial "$SERIAL" \
+  --port 19811 --output test-reports/android-scroll-comparison
+```
+
+Use `--platform ios --serial "$UDID" --wda-port 19782` for the iPhone run.
+Both arms expose the experimental plugin. The only tool change under test is
+scroll with observation. Each pair reverses the preceding pair's order and the
+model chooses its own tools.
+
+After a run, export per-attempt metrics with:
+
+```sh
+python3 evals/mobile-workflows/collect.py test-reports/android-workflows
+```
+
+`result_bytes` is the UTF-8 size of compact JSON-encoded MCP results present in
+the agent transcript. `proxy_requests` counts logged HTTP requests forwarded to
+WDA or UiAutomator2 after MCP startup and before teardown. In-process driver
+work, direct adb commands and external reset/oracle calls are outside that
+count. `snapshot_ms` lists logged durations for successful standalone compact
+snapshot calls. Cached inputs are included once in reported model usage.
+
+For the recorded measurements in [results](mobile-workflows/results), the
+three-task run used commit `bb339bd` for both catalogs. The subsequent
+`--task pin` run used `0788888`, which adds long-press recognizers to the
+route rows on both platforms. Build and install from the respective revision
+to replay each fixture. The isolated scroll comparison uses the latter fixture,
+`0788888` as the before checkout, and this branch as the after checkout.
+The iOS pilot results record the earlier native-scroll implementation.

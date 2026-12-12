@@ -13,6 +13,7 @@ import {
 } from '../command.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
+import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {
   errorResult,
   noActiveDriverSessionResult,
@@ -27,6 +28,11 @@ const snapshotArgs = z.object({...scope, since: z.string().optional().describe('
 const tapArgs = z.object({...scope, snapshot: z.string(), ref: z.number().int().nonnegative()});
 
 export type AgentAction = {action: 'tap' | 'clear'; ref: number} | {action: 'type'; ref: number; text: string};
+
+interface ScrollRequest {
+  direction: 'up' | 'down';
+  untilLabel?: string;
+}
 
 interface Snapshot {
   id: string;
@@ -81,6 +87,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     base?: string,
     steps: AgentAction[] = [],
     progressUnit?: 'taps' | 'actions',
+    scroll?: ScrollRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -180,14 +187,38 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       }
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
-      const controls = xcuitest
-        ? controlsFromWda(
-            await execute(session.driver, 'mobile: source', {
-              format: 'json',
-              excludedAttributes: wdaExcludedAttributes,
-            }),
-          )
-        : controlsFromXml(await getPageSource(session.driver));
+      const readControls = async () =>
+        xcuitest
+          ? controlsFromWda(
+              await execute(session.driver, 'mobile: source', {
+                format: 'json',
+                excludedAttributes: wdaExcludedAttributes,
+              }),
+            )
+          : controlsFromXml(await getPageSource(session.driver));
+      let controls: Control[];
+      let scrolls = 0;
+      if (scroll) {
+        // Re-read before searching: the app may have moved independently since the base snapshot.
+        controls = scroll.untilLabel ? await readControls() : [];
+        const limit = scroll.untilLabel ? 4 : 1;
+        while (scrolls < limit && !controls.some(({row}) => row[1] === scroll.untilLabel)) {
+          await checkScope();
+          stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+          if (xcuitest) {
+            // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
+            const direction = scroll.direction === 'down' ? 'up' : 'down';
+            await execute(session.driver, 'mobile: swipe', {direction});
+          } else {
+            await performVerticalScroll(session.driver, {direction: scroll.direction, distance: 1});
+          }
+          scrolls++;
+          stage = `Scroll completed (${scrolls}), observation failed`;
+          controls = await readControls();
+        }
+      } else {
+        controls = await readControls();
+      }
       await checkScope();
       const id = randomBytes(9).toString('base64url');
       const rows = controls.map(({row}) => row);
@@ -204,6 +235,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
             }
           : {snapshot: id, rows};
       this.snapshots.set(session, {id, controls});
+      if (scroll) {
+        return textResult(JSON.stringify({...result, scrolls}));
+      }
       return textResult(JSON.stringify(progressUnit ? {...result, completed} : result));
     } catch (err) {
       const progress = progressUnit ? `Confirmed ${completed}/${steps.length} ${progressUnit}. ` : '';
