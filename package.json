@@ -22,6 +22,7 @@
     "!dist/tests",
     "CHANGELOG.md",
     "README.md",
+    "docs/experimental-agent-ui.md",
     "LICENSE",
     "server.json"
   ],

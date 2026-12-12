@@ -15,6 +15,7 @@ MCP Appium is an intelligent MCP (Model Context Protocol) server designed to emp
 - [Remote server security and trust model](#remote-server-security-and-trust-model)
 - [Available Tools](#-available-tools)
 - [Plugin API](#-plugin-api)
+  - [Experimental native UI interactions](#experimental-native-ui-interactions)
 - [Client Support](#-client-support)
 - [Usage Examples](#-usage-examples)
 - [Contributing](#-contributing)
@@ -658,161 +659,15 @@ Plugins execute in the server process, so load only trusted files and packages a
 
 ### Experimental native UI interactions
 
-From a project with this package installed, start the server with
-`appium-mcp --plugin appium-mcp/experimental/agent-ui`. From a built checkout,
-use `node dist/index.js --plugin ./dist/experimental/agent-ui.js`.
-
-1. Call `appium_agent_snapshot` with an optional `sessionId`. The result contains a
-   `snapshot` ID and `rows` of `[role, label]` in source order. The row index is the ref.
-2. Call `appium_agent_tap` with the same session, the snapshot ID and one numeric
-   `ref`. The result observes the UI after the tap. Verify `base` against your
-   cached snapshot, resize the rows to `length`, apply each `[index, row]` in
-   `updates`, and use the new snapshot ID for the next action.
-3. For a fresh observation alone, pass the latest snapshot ID as `since` to
-   `appium_agent_snapshot`. Omit `since` to recover a full snapshot.
-
-The experiment targets named native Android and iOS controls. It omits
-decorative nodes, disabled or hidden subtrees and duplicate selectors.
-XCUITest sessions read WDA's JSON tree using `mobile: source` with per-request
-`excludedAttributes`. WDA skips unused optional attributes such as accessibility,
-frames and traits. The plugin retains visibility and enabled state for filtering,
-walks through layout containers to find controls, and omits unused fields from
-the MCP response. Other drivers use the XML page source. Each
-accepted observation replaces the session's generation. Concurrent experimental
-operations on the same session return a busy error. If a tap reports an unknown
-outcome or a failed observation, take a full snapshot before deciding whether
-another action is appropriate. The device may still be animating when observed.
-
-Run the fixture benchmark from the repository root with a supported Node version:
+To enable compact mode, run this command from a project with `appium-mcp` installed.
 
 ```sh
-npm ci
-npm run build
-npm ci --prefix evals/agent-ui
-node evals/agent-ui/benchmark.mjs
+npx appium-mcp --plugin appium-mcp/experimental/agent-compact
 ```
 
-### Experimental batched taps
-
-Load `appium-mcp/experimental/agent-batch` as the UI plugin to register the
-snapshot and single-tap tools plus `appium_agent_batch_tap`. Choose one UI
-entry point per server. The batch tool accepts 1–8 ordered refs from the same
-initial snapshot, for example `{"snapshot":"…","refs":[0,2]}`.
-
-All refs must exist in that generation and each must resolve to one live
-WebDriver element before the first tap. For a multi-tap batch, before each tap the tool
-checks the original selector and element ID again. Success returns a single
-diff against the input snapshot and a `completed` count. On failure, execution
-stops. Confirmed taps remain applied. A dispatch timeout can leave the next
-tap's outcome unknown. Take a fresh snapshot before deciding what to do next.
-Use single taps when a later target is only discoverable after an earlier tap.
-
-To compare two single taps with a batch in the local fixture, run the benchmark
-setup above and then `node evals/agent-ui/benchmark.mjs --batch`.
-
-To measure how batch size, screen changes and driver latency affect that
-comparison, run `node evals/agent-ui/batch-matrix.mjs` with the same setup.
-The fixture starts with eight named buttons. Each trial requests 1, 2, 4 or
-8 taps and adds either 0 or 2 ms of delay per backend command. The three
-screen behaviors are:
-
-- **Stable** keeps the original layout and element IDs.
-- **Reorder** reverses the visible rows after each tap and preserves IDs.
-- **Replace** gives the second target a new WebDriver ID after the first tap
-  while preserving its label and selector. A multi-tap batch must stop after
-  one confirmed click. Separate tap calls can use their latest snapshot.
-
-The benchmark verifies click IDs and order against the driver, reconstructs the
-final rows for completed workflows, and exits nonzero on an unexpected result.
-Each JSON output line summarizes one scenario and mode over 20 measured trials
-after two warm-ups. Mode order alternates. Metric pairs are nearest-rank
-[p50, p95]. `totalMs` covers the initial snapshot through the last response,
-including client diff application on success. Fixture setup, reading counters
-and tokenization run outside that interval. `stopped` counts confirmed early
-stops, so compare completion counts before comparing latency. The requested
-delay simulates a per-command cost in an in-memory driver.
-
-### Experimental compact tool catalog
-
-Use `--plugin appium-mcp/experimental/agent-compact` for three experimental tools:
-`appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`.
-Built-in Appium tools are also available. Choose one native UI plugin per server.
-Use a single action step for a tap or double-tap, or pass multiple steps from
-the same generation. For example:
-
-```json
-{"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
-```
-
-In this profile every observation with a base may return either a full
-`{snapshot, rows}` or a diff `{snapshot, base, length, updates}`. The server
-chooses the shorter serialized UTF-8 response. Replace all rows when `rows`
-is present (including an empty array). Otherwise check `base`, resize and
-apply the indexed updates. Both shapes carry progress when applicable. Always
-use the returned snapshot ID. The agent-ui, agent-batch and agent-actions
-entry points retain their established response shapes.
-
-On iOS, a compact action or scroll can also return `text`, a list of newly
-visible, standalone static labels since the starting generation. For example,
-a screen with no controls can return `"rows": [], "text": ["Favorite saved"]`.
-These strings are observations without refs. The server returns up to three
-distinct labels in source order, each at most 96 UTF-16 code units after
-whitespace normalization. It skips longer labels, control labels, and text
-inside editable fields or the keyboard. A standalone snapshot establishes the
-comparison baseline. The strings describe what was visible in the app at
-observation time.
-
-On iOS, compact refs use a native XCUITest class chain to check the control’s
-type, available name and label, visibility, enabled state, and each ancestor
-up to the application. A ref must resolve to one element across the app. The
-native path covers buttons, text and secure text fields, switches, cells,
-links, checkboxes and radio buttons. Localized labels and punctuation are
-supported. XPath handles out-of-range depth (outside 1–16), identity strings
-over 96 UTF-16 code units or containing control characters, and inconclusive
-or unsupported class-chain queries. The XCUITest driver recommends class
-chain for hierarchical matches and reserves XPath for conditions that other
-strategies cannot express. [Locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
-
-The ref-based double-tap targets a bound element with `mobile: doubleTap` on
-XCUITest. On Android it uses the center of the element's rectangle and a W3C
-touch sequence. The iOS measurement exercises a native UIKit recognizer.
-JavaScript-bridged recognizers may process the two touch sequences differently.
-
-### Experimental native form actions
-
-Load `--plugin appium-mcp/experimental/agent-actions` to enable the existing
-agent snapshot and tap tools plus `appium_agent_actions` and `appium_agent_scroll`.
-Scroll up or down once, or pass `untilLabel` to look for an exact label across up to four scrolls.
-The response includes a snapshot diff and the number of scrolls performed. Use refs from the
-latest snapshot of the same session. For example, if row 0 is the name field
-and row 1 is Submit, a client can send:
-
-```json
-{
-  "snapshot": "<snapshot ID>",
-  "steps": [
-    {"action": "clear", "ref": 0},
-    {"action": "type", "ref": 0, "text": "東京"},
-    {"action": "tap", "ref": 1}
-  ]
-}
-```
-
-Send one step for an immediate diff or up to eight for one final observation.
-`type` uses the element's native text-entry command with the supplied nonempty
-string. To replace existing text, explicitly clear first. Both text operations
-accept EditText, TextField and SecureTextField refs. A diff reports changes in
-the compact rows. The driver can accept input while the projected label stays
-the same, especially for secure fields.
-
-All targets must resolve before the first mutation. A multi-step request
-rechecks the bound WebDriver ID, uniqueness and scope before each action.
-After editing an Android field with a resource ID, revalidation can omit its
-old text while retaining the other selector predicates and bound ID. A field
-identifiable only by its previous text may require a fresh snapshot.
-If a step fails, inspect the confirmed count and take a new snapshot before
-retrying. For a local clear/type/submit comparison, run
-`node evals/agent-ui/benchmark.mjs --form` after the benchmark setup above.
+On an active native iOS or Android session, the agent can inspect the screen,
+tap, enter text and scroll. Built-in Appium tools handle session setup, app launch
+and additional gestures. [Mode comparison, tool examples and benchmark instructions](docs/experimental-agent-ui.md)
 
 ### Compose a server programmatically
 
