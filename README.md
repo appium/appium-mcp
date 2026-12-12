@@ -762,6 +762,14 @@ inside editable fields or the keyboard. A standalone snapshot establishes the
 comparison baseline. The strings describe what was visible in the app at
 observation time.
 
+The compact iOS plugin can resolve a button or text field by a native XCUITest
+class chain. It checks the live type, name, label, visibility and enabled state,
+walks eligible ancestors to the application, and requires one match across the
+app. This path covers controls at depths 1–16 with short ASCII names and labels
+containing letters, digits, spaces or simple punctuation. Other controls use
+the original XPath. A changed hierarchy, ambiguous result or unsupported
+class-chain syntax also falls back to the original ancestor-guarded XPath.
+
 The ref-based double-tap targets a bound element with `mobile: doubleTap` on
 XCUITest. On Android it uses the center of the element's rectangle and a W3C
 touch sequence. The iOS measurement exercises a native UIKit recognizer.

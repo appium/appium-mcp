@@ -7,6 +7,7 @@ export interface Control {
   row: [role: string, label: string, checked?: boolean];
   selector: string;
   afterEditSelector?: string;
+  iosClassChain?: string;
 }
 
 const interactiveRoles =
@@ -18,6 +19,7 @@ const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', '
 
 interface SourceNode {
   tag: string;
+  wdaDepth?: number;
   attr: (key: string) => string | null;
 }
 
@@ -67,9 +69,9 @@ function wdaFlag(value: unknown): boolean {
 }
 
 function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceNode> {
-  const pending = [{node: source, allowText: staticText !== undefined}];
+  const pending = [{node: source, depth: 0, allowText: staticText !== undefined}];
   while (pending.length) {
-    const {node, allowText} = pending.pop() as (typeof pending)[number];
+    const {node, depth, allowText} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
@@ -96,7 +98,7 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
         node.type !== 'TextView' &&
         node.type !== 'SearchField';
       for (let i = fields.children.length - 1; i >= 0; i--) {
-        pending.push({node: fields.children[i], allowText: allowChildText});
+        pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText});
       }
     }
     const tag = 'XCUIElementType' + node.type;
@@ -110,12 +112,12 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
     if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(fields.value))) {
       attrs.value = String(fields.value);
     }
-    yield {tag, attr: (key) => attrs[key] ?? null};
+    yield {tag, wdaDepth: depth, attr: (key) => attrs[key] ?? null};
   }
 }
 
-export function controlsFromWda(source: unknown, staticText?: Set<string>): Control[] {
-  const controls = collectControls(wdaNodes(source, staticText));
+export function controlsFromWda(source: unknown, staticText?: Set<string>, nativeRefs = false): Control[] {
+  const controls = collectControls(wdaNodes(source, staticText), nativeRefs);
   if (staticText?.size) {
     for (const {row} of controls) {
       staticText.delete(row[1].replace(/\s+/gu, ' ').trim());
@@ -128,11 +130,29 @@ export function controlsFromXml(xml: string): Control[] {
   return collectControls(xmlNodes(xml));
 }
 
-function collectControls(nodes: Iterable<SourceNode>): Control[] {
+// Reach a live target at the observed depth, walk back to the actual search root
+// through eligible parents, then enumerate all matching controls under that root.
+// A singleton proves both ancestry and global uniqueness in one WDA lookup.
+function iosRefClassChain(role: string, depth: number | undefined, name: string | null, label: string | null) {
+  if (!depth || depth > 16 || !['Button', 'TextField'].includes(role) || !name || !label) {
+    return;
+  }
+  // Keep predicate and class-chain quoting out of the experimental subset.
+  if (![name, label].every((s) => s.length <= 96 && !/[^a-zA-Z0-9 .,()_-]/u.test(s))) {
+    return;
+  }
+  const eligible = 'enabled == 1 AND visible == 1';
+  const target = `XCUIElementType${role}[\`name == "${name}" AND label == "${label}" AND ${eligible}\`]`;
+  const parents = `/..[\`${eligible}\`]`.repeat(depth - 1);
+  const root = `/..[\`type == "XCUIElementTypeApplication" AND ${eligible}\`]`;
+  return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
+}
+
+function collectControls(nodes: Iterable<SourceNode>, nativeRefs = false): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
-  for (const {tag, attr} of nodes) {
+  for (const {tag, attr, wdaDepth} of nodes) {
     const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
     if (attr('clickable') !== 'true' && !interactiveRoles.test(role)) {
       continue;
@@ -175,7 +195,8 @@ function collectControls(nodes: Iterable<SourceNode>): Control[] {
         row.push(false);
       }
     }
-    controls.push({row, selector, afterEditSelector});
+    const iosClassChain = nativeRefs ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+    controls.push({row, selector, afterEditSelector, iosClassChain});
   }
   return controls.filter(({selector}) => !ambiguous.has(selector));
 }

@@ -4,7 +4,7 @@ import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
-import {controlsFromXml} from '../experimental/snapshot.js';
+import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
@@ -613,4 +613,108 @@ test('compact iOS scroll compares the final screen with the base and skips text 
     .mockResolvedValueOnce(screen('Last page', 'Last'));
   const result = await scroll(noop.snapshot, 'Last');
   expect(result).toMatchObject({text: ['Last page'], scrolls: 2});
+});
+
+test('native ref queries check each parent to the application root and repeat identity over the entire app', () => {
+  const target = {...wdaNode('TextField', 'Search cities'), name: 'searchInput'};
+  const tree = wdaNode('Application', '', [wdaNode('Window', '', [target])]);
+  const [control] = controlsFromWda(tree, undefined, true);
+  const eligible = 'enabled == 1 AND visible == 1';
+  const field = 'XCUIElementTypeTextField[`name == "searchInput" AND label == "Search cities" AND ' + eligible + '`]';
+  expect(control.iosClassChain).toBe(
+    '*/' +
+      field +
+      '/..[`' +
+      eligible +
+      '`]/..[`type == "XCUIElementTypeApplication" AND ' +
+      eligible +
+      '`]/**/' +
+      field,
+  );
+  expect(controlsFromWda(tree)[0].iosClassChain).toBeUndefined();
+  expect(controlsFromWda(wdaNode('Application', '', [target, target]), undefined, true)).toEqual([]);
+});
+
+test('only shallow named WDA buttons and text fields with simple predicate literals qualify', () => {
+  const button = {...wdaNode('Button', 'City search'), name: 'ID'};
+  const candidates = [
+    {...button, label: 'A"`/$ OR TRUEPREDICATE'},
+    {...button, name: '東京'},
+    {...button, label: 'A'.repeat(97)},
+    {...button, name: null},
+    {...button, label: null},
+    {...button, type: 'SecureTextField'},
+    {...button, type: 'Switch'},
+  ];
+  for (const candidate of candidates) {
+    expect(controlsFromWda(wdaNode('Application', '', [candidate]), undefined, true)[0].iosClassChain).toBeUndefined();
+  }
+  let tree = wdaNode('Window', '', [button]);
+  for (let i = 0; i < 16; i++) {
+    tree = wdaNode('Other', '', [tree]);
+  }
+  expect(controlsFromWda(tree, undefined, true)[0].iosClassChain).toBeUndefined();
+});
+
+function nativeRefFixture() {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(
+    wdaNode('Application', '', [{...wdaNode('Button', 'Travel pass'), name: 'Travel pass'}]),
+  );
+  const act = (snapshot: string, count = 1) =>
+    call('appium_agent_actions', {
+      snapshot,
+      steps: Array.from({length: count}, () => ({action: 'tap', ref: 0})),
+    });
+  return {driver, full, act};
+}
+
+test('a unique native result dispatches once without XPath or another source read', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  const first = await full();
+  expect((await act(first.snapshot)).isError).toBeFalsy();
+  expect(driver.findElements.mock.calls.map(([strategy]) => strategy)).toEqual(['-ios class chain']);
+  expect(driver.elementClick).toHaveBeenCalledWith('button-id');
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+});
+
+test.each(['moved', 'duplicate', 'unsupported'])('falls back to the full guarded XPath for %s', async (reason) => {
+  const {driver, full, act} = nativeRefFixture();
+  if (reason === 'unsupported') {
+    driver.findElements.mockRejectedValueOnce(new Error('invalid selector: unsupported parent axis'));
+  } else {
+    driver.findElements.mockResolvedValueOnce(
+      reason === 'moved' ? [] : [{ELEMENT: 'hidden-ancestor'}, {ELEMENT: 'live'}],
+    );
+  }
+  driver.findElements.mockResolvedValueOnce([{ELEMENT: 'live'}]);
+  expect((await act((await full()).snapshot)).isError).toBeFalsy();
+  expect(driver.findElements.mock.calls.map(([strategy]) => strategy)).toEqual(['-ios class chain', 'xpath']);
+  expect(driver.findElements.mock.calls[1][1]).toContain('not(ancestor-or-self::');
+  expect(driver.elementClick.mock.calls).toEqual([['live']]);
+});
+
+test('ambiguous XPath fallback consumes the ref and native transport failure does not retry', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  const first = await full();
+  driver.findElements.mockResolvedValueOnce([]).mockResolvedValueOnce([{ELEMENT: 'a'}, {ELEMENT: 'b'}]);
+  expect((await act(first.snapshot)).content[0].text).toContain('ambiguous');
+  expect((await act(first.snapshot)).content[0].text).toContain('Stale snapshot');
+  const second = await full();
+  driver.findElements.mockClear().mockRejectedValueOnce(new Error('Connection lost'));
+  expect((await act(second.snapshot)).content[0].text).toContain('No action dispatched');
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('a later native lookup cannot replace the element already bound in a batch', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  driver.findElements
+    .mockResolvedValueOnce(['original'])
+    .mockResolvedValueOnce(['original'])
+    .mockResolvedValueOnce(['new']);
+  expect((await act((await full()).snapshot, 2)).content[0].text).toMatch(
+    /Confirmed 1\/2 actions.*Target was replaced/,
+  );
+  expect(driver.elementClick.mock.calls).toEqual([['original']]);
 });

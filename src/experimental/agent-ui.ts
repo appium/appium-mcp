@@ -131,7 +131,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
           excludedAttributes: wdaExcludedAttributes,
         });
         const staticText = this.adaptive ? new Set<string>() : undefined;
-        return {controls: controlsFromWda(source, staticText), staticText};
+        return {controls: controlsFromWda(source, staticText, this.adaptive), staticText};
       };
       // A targeted scroll first checks the live screen: the app may have moved since the base.
       let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();

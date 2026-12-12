@@ -21,7 +21,22 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
 ) {
-  const resolveId = async (selector: string) => {
+  const resolveId = async (target: Control, selector = target.selector) => {
+    if (target.iosClassChain) {
+      try {
+        const matches = await findElements(session.driver, '-ios class chain', target.iosClassChain);
+        const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
+        if (id) {
+          return id;
+        }
+      } catch (error) {
+        // Older WDA versions cannot parse parent axes. Transport and session
+        // errors still invalidate the generation before any further dispatch.
+        if (!/invalid selector|class chain query parse|unexpected character|unsupported locator/i.test(String(error))) {
+          throw error;
+        }
+      }
+    }
     const matches = await findElements(session.driver, 'xpath', selector);
     const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
     if (!id) {
@@ -35,7 +50,7 @@ export async function performRefActions(
   const edited = new Set<Control>();
   for (const target of targets) {
     if (!bound.has(target)) {
-      bound.set(target, await resolveId(target.selector));
+      bound.set(target, await resolveId(target));
     }
   }
   for (const [i, target] of targets.entries()) {
@@ -49,7 +64,7 @@ export async function performRefActions(
     if (targets.length > 1) {
       await checkScope();
       const selector = edited.has(target) ? (target.afterEditSelector ?? target.selector) : target.selector;
-      if ((await resolveId(selector)) !== id) {
+      if ((await resolveId(target, selector)) !== id) {
         throw new Error('Target was replaced');
       }
     }
