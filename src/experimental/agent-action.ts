@@ -1,18 +1,23 @@
 import {z} from 'zod';
 
 import {clearElement, elementClick, execute, findElements, setValue} from '../command.js';
-import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
-import {doubleTapElement} from '../tools/gestures/handlers/tap.js';
+import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
+import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {Control} from './snapshot.js';
 
 export const ref = z.number().int().nonnegative();
 export const snapshotScope = {sessionId: z.string().optional(), snapshot: z.string()};
-export const step = z.union([
-  z.strictObject({action: z.enum(['tap', 'double_tap', 'clear']), ref}),
-  z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
-]);
-export type AgentAction = z.infer<typeof step>;
+export const refActions = ['tap', 'double_tap', 'clear'] as const;
+export const compactRefActions = [...refActions, 'long_press'] as const;
+
+export function actionStep(actions: typeof refActions | typeof compactRefActions) {
+  return z.union([
+    z.strictObject({action: z.enum(actions), ref}),
+    z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
+  ]);
+}
+export type AgentAction = z.infer<ReturnType<typeof actionStep>>;
 
 export async function performRefActions(
   session: SessionInfo,
@@ -21,6 +26,17 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
 ) {
+  const automation = session.metadata.automationName?.toLowerCase();
+  const ios = isXCUITestDriverSession(session.driver) || automation === 'xcuitest';
+  if (
+    steps.some((step) => step.action === 'long_press') &&
+    !ios &&
+    !isAndroidUiautomator2DriverSession(session.driver) &&
+    automation !== 'uiautomator2'
+  ) {
+    throw new Error('Long press requires XCUITest or UiAutomator2');
+  }
+
   const resolveId = async (target: Control, selector = target.selector) => {
     if (target.iosClassChain) {
       try {
@@ -59,7 +75,9 @@ export async function performRefActions(
       throw new Error('Missing bound element');
     }
     const step = steps[i];
-    const name = {tap: 'Tap', double_tap: 'Double tap', type: 'Text entry', clear: 'Clear'}[step.action];
+    const name = {tap: 'Tap', double_tap: 'Double tap', long_press: 'Long press', type: 'Text entry', clear: 'Clear'}[
+      step.action
+    ];
     progress.stage = progress.completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
     if (targets.length > 1) {
       await checkScope();
@@ -75,10 +93,24 @@ export async function performRefActions(
         await elementClick(session.driver, id);
         break;
       case 'double_tap':
-        if (isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest') {
+        if (ios) {
           await execute(session.driver, 'mobile: doubleTap', {elementId: id});
         } else {
           await doubleTapElement(session.driver, id, checkScope);
+        }
+        break;
+      case 'long_press':
+        // A lost response can follow a successful hold. Propagate it so the caller inspects the new screen.
+        if (ios) {
+          await execute(session.driver, 'mobile: touchAndHold', {
+            elementId: id,
+            duration: DEFAULT_LONG_PRESS_DURATION_MS / 1000,
+          });
+        } else {
+          await execute(session.driver, 'mobile: longClickGesture', {
+            elementId: id,
+            duration: DEFAULT_LONG_PRESS_DURATION_MS,
+          });
         }
         break;
       case 'clear':

@@ -32,9 +32,13 @@ When registering the server in an MCP client with a different working directory,
 
 3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. In compact mode, finish when the resulting controls or newly visible iOS text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
+### Long press
+
+In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. The plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
+
 ### Text entry and scrolling
 
-`appium_agent_actions` accepts one to eight ordered `tap`, `double_tap`, `clear` or `type` steps from the same starting snapshot. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
+`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Both actions and compact modes support `tap`, `double_tap`, `clear` and `type`. Compact mode also supports `long_press`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
 
 ```json
 {

@@ -104,9 +104,11 @@ async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
   ]);
 }
 
+export const DEFAULT_LONG_PRESS_DURATION_MS = 2000;
+
 export async function handleLongPress(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
   try {
-    const duration = args.duration ?? 2000;
+    const duration = args.duration ?? DEFAULT_LONG_PRESS_DURATION_MS;
     if (duration < 500 || duration > 10000) {
       return errorResult('long_press duration must be between 500 and 10000 ms.');
     }

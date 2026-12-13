@@ -1,9 +1,16 @@
 import unittest
 
-from collect import element_lookup_counts, post_action_reads
+from collect import element_lookup_counts, post_action_reads, requests_long_press
 
 
 class PostActionReadsTest(unittest.TestCase):
+    def test_identifies_only_explicit_long_press_calls(self):
+        self.assertTrue(requests_long_press({"tool": "appium_gesture", "arguments": {"action": "long_press"}}))
+        self.assertTrue(requests_long_press({"tool": "appium_agent_actions", "arguments": {
+            "steps": [{"action": "tap"}, {"action": "long_press", "ref": 0}]}}))
+        self.assertFalse(requests_long_press({"tool": "appium_agent_actions", "arguments": {"steps": [{"action": "tap"}]}}))
+        self.assertFalse(requests_long_press({"tool": "appium_find_element"}))
+
     def test_requires_a_mutation_and_counts_only_reads_after_the_last_one(self):
         snapshot = {"tool": "appium_agent_snapshot"}
         action = {"tool": "appium_agent_actions"}

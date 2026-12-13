@@ -524,3 +524,34 @@ python3 evals/android-agent-ab/report.py test-reports/ios-guidance-attempts.json
 The [40 recorded attempts](mobile-workflows/results/ios-compact-guidance.jsonl)
 include the first-attempt oracle verdict, post-action reads, elapsed time, model
 usage, MCP calls and forwarded WDA request counts for each arm and workflow.
+
+### Ref-based long press on iOS and Android
+
+Build baseline `73b6c37` and the candidate. Install the workflow fixture on a
+dedicated iPhone simulator and Android emulator and start WDA on the iPhone
+as described above. The baseline and candidate both run the compact plugin
+alongside the standard tools. Run the two platforms sequentially.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19985 --port 19986 --model gpt-6.2-sol --pairs 10 --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/longpress-ios
+python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
+  --port 19987 --model gpt-6.2-sol --pairs 10 --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/longpress-android
+for platform in ios android; do
+  python3 evals/mobile-workflows/collect.py "test-reports/longpress-$platform" > "test-reports/longpress-$platform.jsonl"
+  python3 evals/android-agent-ab/report.py "test-reports/longpress-$platform.jsonl"
+done
+```
+
+Each agent starts on the Travel preferences home screen and must open Routes,
+long-press Route 3, and confirm. A first-attempt pass requires the persisted
+state to contain `pinned=Route 3`, with `route=None` and every other preference
+at its initial value. The agent selects tools freely. `long_press_tools` lists
+completed MCP requests explicitly asking for a long press, including a press in
+a multi-step request. The oracle verifies the outcome separately. Per-attempt
+records are available for [iOS](mobile-workflows/results/ios-compact-long-press.jsonl)
+and [Android](mobile-workflows/results/android-compact-long-press.jsonl).

@@ -312,6 +312,7 @@ test('rejects malformed steps and non-editable targets before the first mutation
     {action: 'type', ref: 0},
     {action: 'clear', ref: 0, text: 'unused'},
     {action: 'swipe', ref: 0},
+    {action: 'long_press', ref: 0},
   ]) {
     await expect(call('appium_agent_actions', {snapshot, steps: [step]})).rejects.toThrow();
   }
@@ -414,6 +415,67 @@ test('reports known iOS switch state and emits state-only changes in tap diffs',
   expect(JSON.parse(result.content[0].text).updates).toEqual([[0, ['Switch', toggle.label, false]]]);
   driver.executeScript.mockResolvedValueOnce({...toggle, value: null});
   expect((await full()).rows).toEqual([['Switch', toggle.label]]);
+});
+
+test.each([
+  ['XCUITest', 'mobile: touchAndHold', 2],
+  ['UiAutomator2', 'mobile: longClickGesture', 2000],
+] as const)(
+  'compact long press uses the bound element and returns the next observation on %s',
+  async (automation, command, duration) => {
+    const {driver, full, call} = fixture(automation, new AgentCompactPlugin());
+    let label = 'Route 3';
+    driver.getPageSource.mockImplementation(async () => xml(label));
+    driver.executeScript.mockImplementation(async (name) => {
+      if (name === command) {
+        label = 'Confirm';
+        return null;
+      }
+      return {type: 'Button', label, isVisible: true, isEnabled: true};
+    });
+    const {snapshot} = await full();
+    const request = {snapshot, steps: [{action: 'long_press', ref: 0}]};
+    const result = await call('appium_agent_actions', request);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({rows: [['Button', 'Confirm']], completed: 1});
+    expect(driver.executeScript).toHaveBeenCalledWith(command, [{elementId: 'button-id', duration}]);
+    expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/stale/i);
+    expect(driver.executeScript.mock.calls.filter(([name]) => name === command)).toHaveLength(1);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  },
+);
+
+test('an uncertain long press invalidates refs without retrying or issuing the next action', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  driver.executeScript.mockRejectedValueOnce(new Error('response lost'));
+  const request = {
+    snapshot,
+    steps: [
+      {action: 'long_press', ref: 0},
+      {action: 'tap', ref: 1},
+    ],
+  };
+  expect((await call('appium_agent_actions', request)).content[0].text).toMatch(
+    /Confirmed 0\/2 actions.*Long press outcome unknown/,
+  );
+  expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/stale/i);
+  expect(driver.executeScript).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('an unsupported long press rejects the whole request before any mutation', async () => {
+  const {driver, full, call} = fixture('Espresso', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'tap', ref: 0},
+      {action: 'long_press', ref: 1},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/No action dispatched.*requires XCUITest or UiAutomator2/);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.elementClick).not.toHaveBeenCalled();
 });
 
 test('scroll observes current labels, rotates refs, and stops after revealing a target', async () => {

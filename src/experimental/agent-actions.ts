@@ -1,13 +1,8 @@
 import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
-import {step, snapshotScope} from './agent-action.js';
+import {actionStep, type compactRefActions, refActions, snapshotScope} from './agent-action.js';
 import AgentBatchPlugin from './agent-batch.js';
-
-const parameters = z.object({
-  ...snapshotScope,
-  steps: z.array(step).min(1).max(8),
-});
 
 export default class AgentActionsPlugin extends AgentBatchPlugin {
   protected readonly actionResultGuidance: string = 'Returns observation and completed count. Inspect after failure.';
@@ -17,7 +12,12 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
     this.registerActions(registry, core);
   }
 
-  protected registerActions(registry: McpRegistry, core: AppiumMcpCore) {
+  protected registerActions(
+    registry: McpRegistry,
+    core: AppiumMcpCore,
+    actions: typeof refActions | typeof compactRefActions = refActions,
+  ) {
+    const parameters = z.object({...snapshotScope, steps: z.array(actionStep(actions)).min(1).max(8)});
     const scrollArgs = z.object({
       ...snapshotScope,
       direction: z.enum(['up', 'down']),
@@ -36,7 +36,7 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
     });
     registry.addTool({
       name: 'appium_agent_actions',
-      description: `Apply 1–8 ordered tap, double_tap, clear or type steps using refs from the latest snapshot. ${this.actionResultGuidance}`,
+      description: `Apply 1–8 ordered ${actions.join(', ')} or type steps using refs from the latest snapshot. ${this.actionResultGuidance}`,
       parameters,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {

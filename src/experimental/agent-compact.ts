@@ -1,7 +1,8 @@
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
+import {compactRefActions} from './agent-action.js';
 import AgentActionsPlugin from './agent-actions.js';
 
-/** Same generation store and actions; one ref-action schema replaces the two tap aliases. */
+/** Compact observations and a single ref-action tool, including long press. */
 export default class AgentCompactPlugin extends AgentActionsPlugin {
   protected override readonly adaptive = true;
   protected override readonly actionResultGuidance =
@@ -13,6 +14,6 @@ export default class AgentCompactPlugin extends AgentActionsPlugin {
 
   override register(registry: McpRegistry, core: AppiumMcpCore) {
     this.registerSnapshot(registry, core);
-    this.registerActions(registry, core);
+    this.registerActions(registry, core, compactRefActions);
   }
 }

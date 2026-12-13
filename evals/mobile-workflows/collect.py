@@ -31,6 +31,15 @@ def post_action_reads(calls):
     return tail
 
 
+def requests_long_press(call):
+    """Identify explicit long-press requests in a completed MCP tool call."""
+    args = call.get("arguments") or {}
+    if call["tool"] == "appium_agent_actions":
+        return any(isinstance(step, dict) and step.get("action") == "long_press"
+                   for step in (args.get("steps") or []))
+    return call["tool"] == "appium_gesture" and args.get("action") == "long_press"
+
+
 def element_lookup_counts(log):
     """Count WDA/UiAutomator2 find-all HTTP requests by their actual locator strategy."""
     return dict(Counter(re.findall(r'Proxying \[POST /elements\] [^\n]*?with body: \{"using":"([^"]+)"', log)))
@@ -52,6 +61,8 @@ def collect(directory):
             yield row
             continue
         row["post_action_reads"] = post_action_reads(calls)
+        if row["task"] == "pin":
+            row["long_press_tools"] = [c["tool"] for c in calls if requests_long_press(c)]
         log = (attempt / "server.log").read_text(errors="replace")
         window = log.split("AGENT_AB_READY", 1)[1].split("retained after MCP disconnect", 1)[0]
         window = window.split("info appium-mcp Deleting session", 1)[0]
