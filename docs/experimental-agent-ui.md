@@ -48,7 +48,13 @@ can further restrict that list. The same list applies to tools registered by oth
 
 ### Long press
 
-In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. The plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
+In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
+
+To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
+when starting the server with `agent-compact` or `agent-focused`. Test the app’s
+recognizer and the device’s touch-and-hold delay first. On an Android emulator
+with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
+standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 ### Text entry and scrolling
 

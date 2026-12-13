@@ -25,6 +25,7 @@ export async function performRefActions(
   targets: Control[],
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
+  refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
 ) {
   const automation = session.metadata.automationName?.toLowerCase();
   const ios = isXCUITestDriverSession(session.driver) || automation === 'xcuitest';
@@ -104,12 +105,12 @@ export async function performRefActions(
         if (ios) {
           await execute(session.driver, 'mobile: touchAndHold', {
             elementId: id,
-            duration: DEFAULT_LONG_PRESS_DURATION_MS / 1000,
+            duration: refLongPressMs / 1000,
           });
         } else {
           await execute(session.driver, 'mobile: longClickGesture', {
             elementId: id,
-            duration: DEFAULT_LONG_PRESS_DURATION_MS,
+            duration: refLongPressMs,
           });
         }
         break;

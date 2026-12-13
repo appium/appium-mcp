@@ -12,6 +12,8 @@ import workflows
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=list(workflows.TASKS), action="append", help="Workflow to compare (default: scroll)")
+    parser.add_argument("--compare-hold-duration", action="store_true",
+                        help="Use focused in both arms, enabling the 800 ms hold only in the after arm")
     parser.add_argument("--compact-before", action="store_true", help="Use the compact plugin in the before arm")
     parser.add_argument("--pairs", type=int, default=2, help="Paired repetitions per workflow")
     parser.add_argument("--compact-after", action="store_true", help="Use the compact plugin in the after arm")
@@ -27,6 +29,8 @@ def main():
     args = parser.parse_args()
     if args.pairs < 1:
         parser.error("--pairs must be positive")
+    if args.compare_hold_duration and (args.compact_before or args.compact_after):
+        parser.error("--compare-hold-duration selects both catalogs and cannot be combined with the compact flags")
     run.validate_device(parser, args)
     args.suite = "workflows"
     args.output.mkdir(parents=True)
@@ -39,7 +43,12 @@ def main():
                     attempt = args.output / f"{pair}-{task}-{arm}"
                     compact = args.compact_before if arm == "before" else args.compact_after
                     plugin = "compact" if compact else "experimental"
+                    if args.compare_hold_duration:
+                        plugin = "focused"
+                        args.short_hold = arm == "after"
                     row = run.attempt(args, task, plugin, pair, attempt)
+                    if args.compare_hold_duration and task == "pin":
+                        row["final_route"] = workflows.state(args)["route"]
                     row["arm"] = arm
                     print(json.dumps(row), file=output, flush=True)
                     print(pair, arm, row["passed"], row["seconds"], flush=True)

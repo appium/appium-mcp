@@ -418,12 +418,26 @@ test('reports known iOS switch state and emits state-only changes in tap diffs',
 });
 
 test.each([
-  ['XCUITest', 'mobile: touchAndHold', 2],
-  ['UiAutomator2', 'mobile: longClickGesture', 2000],
+  ['XCUITest', 'mobile: touchAndHold', undefined, 2],
+  ['UiAutomator2', 'mobile: longClickGesture', undefined, 2000],
+  ['XCUITest', 'mobile: touchAndHold', 'true', 0.8],
+  ['UiAutomator2', 'mobile: longClickGesture', 'true', 800],
 ] as const)(
-  'compact long press uses the bound element and returns the next observation on %s',
-  async (automation, command, duration) => {
-    const {driver, full, call} = fixture(automation, new AgentCompactPlugin());
+  'compact long press on %s uses %s with short hold %s and duration %d',
+  async (automation, command, shortHold, duration) => {
+    const env = jest.replaceProperty(process, 'env', {...process.env});
+    let plugin;
+    try {
+      if (shortHold === undefined) {
+        delete process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD;
+      } else {
+        process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD = shortHold;
+      }
+      plugin = new AgentCompactPlugin();
+    } finally {
+      env.restore();
+    }
+    const {driver, full, call} = fixture(automation, plugin);
     let label = 'Route 3';
     driver.getPageSource.mockImplementation(async () => xml(label));
     driver.executeScript.mockImplementation(async (name) => {

@@ -45,6 +45,43 @@ def element_lookup_counts(log):
     return dict(Counter(re.findall(r'Proxying \[POST /elements\] [^\n]*?with body: \{"(?:using|strategy)":"([^"]+)"', log)))
 
 
+def pin_hold_metrics(calls, log):
+    """Measure the first standalone ref hold, keeping errors and missing observations distinct."""
+    dispatched = []
+    for path, body in re.findall(r'Proxying \[POST (/wda/element/[^/ ]+/touchAndHold|/appium/gestures/long_click)\]'
+                                 r' [^\n]*?with body: (\{[^\n]+\})', log):
+        duration = json.loads(body)["duration"]
+        dispatched.append(round(duration * 1000) if path.startswith("/wda/") else duration)
+    metrics = {"dispatched_hold_ms": dispatched, "first_hold_dialog": None, "first_hold_ms": None}
+    first = next((c for c in calls if requests_long_press(c)), None)
+    if first is None or first["tool"] != "appium_agent_actions" or len(first["arguments"]["steps"]) != 1:
+        return metrics
+    result = first.get("result") or {}
+    if result.get("isError"):
+        return metrics
+    for block in result.get("content", []):
+        if block.get("type") != "text":
+            continue
+        try:
+            observation = json.loads(block["text"])
+        except (KeyError, ValueError):
+            continue
+        if not isinstance(observation, dict) or observation.get("completed") != 1:
+            continue
+        rows = observation.get("rows", []) + [row for _, row in observation.get("updates", [])]
+        labels = {row[1].casefold() for row in rows}
+        metrics["first_hold_dialog"] = ("Pin Route 3?" in observation.get("text", [])
+                                        and {"confirm", "cancel"} <= labels)
+        break
+    actions = [c for c in calls if c["tool"] == "appium_agent_actions"]
+    times = re.findall(r'"tool":"appium_agent_actions","durationMs":(\d+),"isError":(true|false)', log)
+    if len(actions) == len(times):
+        ms, failed = times[actions.index(first)]
+        if failed == "false":
+            metrics["first_hold_ms"] = int(ms)
+    return metrics
+
+
 def collect(directory):
     for line in (directory / "results.jsonl").read_text().splitlines():
         row = json.loads(line)
@@ -69,6 +106,8 @@ def collect(directory):
         # This counts forwarded WebDriverAgent/UiAutomator2 HTTP requests, not local driver calls or adb.
         row["proxy_requests"] = len(re.findall(r"Proxying \[(?:GET|POST|DELETE) ", window))
         row["element_lookups"] = element_lookup_counts(window)
+        if row["task"] == "pin" and "final_route" in row:
+            row.update(pin_hold_metrics(calls, window))
         row["snapshot_ms"] = [int(ms) for ms in re.findall(
             r'"tool":"appium_agent_snapshot","durationMs":(\d+),"isError":false', window)]
         row["interaction_ms"] = [[tool, int(ms)] for tool, ms in re.findall(

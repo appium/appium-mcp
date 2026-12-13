@@ -71,6 +71,8 @@ def server(arm, args, directory):
     log = directory / "server.log"
     env = dict(os.environ, NO_UI="true", APPIUM_MCP_EVIDENCE="false",
                APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
+    if getattr(args, "compare_hold_duration", False):
+        env["APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD"] = "true" if args.short_hold else "false"
     with log.open("w") as output:
         proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, args.serial, str(args.port),
                                  args.platform, str(args.wda_port), "cold-workflow" if getattr(args, "cold_start", False) else getattr(args, "suite", "settings")],

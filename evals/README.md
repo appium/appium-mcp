@@ -637,3 +637,48 @@ Each catalog completed all 16 achievable tasks across devices. On the eight reje
 writes per catalog, five full-catalog replies and seven focused-catalog replies
 unconditionally reported a saved pin. One evaluator applied the rubric with the
 catalog, platform and actual write outcome hidden.
+
+### Focused ref long-press duration
+
+The recorded run compared baseline `1de6b75` (2,000 ms) with an 800 ms candidate.
+To reproduce both arms from the final implementation, build the checkout and
+install the Travel preferences fixture on a fresh API 36 Pixel emulator and an
+iPhone simulator. Start WDA as described above. The harness uses the twelve-tool
+focused catalog in both arms and sets
+`APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD` to false before and true after.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --compare-hold-duration --task pin --pairs 10 --model gpt-6.2-sol \
+  --before "$PWD" --after "$PWD" --platform android --serial "$SERIAL" \
+  --port 19974 --output test-reports/hold-android
+python3 evals/mobile-workflows/compare-scroll.py --compare-hold-duration --task pin --pairs 10 --model gpt-6.2-sol \
+  --before "$PWD" --after "$PWD" --platform ios --serial "$UDID" \
+  --port 19975 --wda-port 19973 --output test-reports/hold-ios
+python3 evals/mobile-workflows/collect.py test-reports/hold-android > test-reports/hold-android.jsonl
+python3 evals/mobile-workflows/collect.py test-reports/hold-ios > test-reports/hold-ios.jsonl
+```
+
+Each pair uses the same Route 3 pin-and-confirm prompt and model. Alternate
+which arm goes first. Time from Codex launch to exit, with the MCP server and
+session already active. Include every first attempt. Check the first hold's own
+combined response for the “Pin Route 3?” title and the Confirm and Cancel
+controls. Missing or failed observations have a null score. The independent
+fixture state must contain the correct pin, the original route selection
+(`None`) and all unrelated preferences. An ordinary route tap persists the
+selected route even if a later hold succeeds. The driver log records the actual
+hold duration sent to WDA or UiAutomator2. `first_hold_ms` measures the whole
+successful MCP hold call, including ref lookup and the resulting observation.
+
+In the recorded ten pairs per platform, every first hold opened the correct
+dialog and every flow persisted the pin with no route selected. The 800 ms
+hold reduced median hold-and-observe time on both platforms. End-to-end
+medians were 15.16 → 14.13 seconds on Android and 15.91 → 15.86 seconds on iOS.
+The shorter arm consumed more model tokens on both platforms. [Android attempts](mobile-workflows/results/hold-duration/android.jsonl) · [iOS attempts](mobile-workflows/results/hold-duration/ios.jsonl)
+
+A separate scripted check exercised the final flag off and on. Open Routes,
+hold Route 3 once, and tap Confirm only if the pin dialog appears. Read the
+persisted fixture state and the forwarded hold duration after each run. Repeat
+on a disposable Android emulator with its secure `long_press_timeout` setting
+at 1,500 ms, then restore the initial value. At that threshold the 800 ms hold
+selected Route 3 as an ordinary tap. The 2,000 ms hold opened the pin dialog.
+[Final-build checks](mobile-workflows/results/hold-duration/checks.jsonl)

@@ -23,6 +23,7 @@ interface ScrollRequest {
 }
 
 export default class AgentUiPlugin implements AppiumMcpPlugin {
+  protected readonly refLongPressMs?: number;
   protected readonly adaptive: boolean = false;
   readonly name = 'experimental-agent-ui';
   readonly version = '0.1.0';
@@ -119,7 +120,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       await checkScope();
-      await performRefActions(session, steps, targets, checkScope, progress);
+      await performRefActions(session, steps, targets, checkScope, progress, this.refLongPressMs);
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
       const collectText =
