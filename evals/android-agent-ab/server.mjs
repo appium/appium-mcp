@@ -8,25 +8,28 @@ const ios = platform === 'ios';
 const validDevice = ios
   ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
   : platform === 'android' && /^emulator-\d+$/.test(serial);
-if (!['existing', 'experimental', 'compact'].includes(arm) || !validDevice) {
+if (!['existing', 'experimental', 'compact', 'focused'].includes(arm) || !validDevice) {
   throw new Error('Expected arm and emulator serial');
 }
-const session = await createSessionAction({
-  platform,
-  capabilities: {
-    'appium:udid': serial,
-    'appium:noReset': true,
-    ...(ios && {
-      'appium:bundleId': suite === 'workflows' ? 'io.appium.mcp.workflow' : 'io.appium.mcp.AgentABFixture',
-      'appium:webDriverAgentUrl': `http://127.0.0.1:${wdaPort}`,
-      'appium:forceAppLaunch': true,
-      'appium:shouldTerminateApp': true,
-    }),
-    'appium:newCommandTimeout': 300,
-  },
-});
-if (session.isError) {
-  throw new Error(session.content[0].text);
+const cold = suite === 'cold-workflow';
+if (!cold) {
+  const session = await createSessionAction({
+    platform,
+    capabilities: {
+      'appium:udid': serial,
+      'appium:noReset': true,
+      ...(ios && {
+        'appium:bundleId': suite === 'workflows' ? 'io.appium.mcp.workflow' : 'io.appium.mcp.AgentABFixture',
+        'appium:webDriverAgentUrl': `http://127.0.0.1:${wdaPort}`,
+        'appium:forceAppLaunch': true,
+        'appium:shouldTerminateApp': true,
+      }),
+      'appium:newCommandTimeout': 300,
+    },
+  });
+  if (session.isError) {
+    throw new Error(session.content[0].text);
+  }
 }
 // Preserve discovery of the normal catalog. Only UI interaction is in scope.
 const uiTools =
@@ -34,8 +37,43 @@ const uiTools =
 const guard = {
   name: 'android-eval-scope',
   version: '1',
-  async beforeCall({toolName, args}) {
-    if (!uiTools.test(toolName) || args.saveToFile || args.sessionId) {
+  async beforeCall({toolName, args, session}) {
+    if (cold) {
+      if (toolName === 'appium_session_management' && args.action === 'list') {
+        return;
+      }
+      if (toolName === 'appium_session_management' && args.action === 'create' && !session.getSessionId()) {
+        const caps = JSON.parse(args.capabilities || '{}');
+        // The real session tool receives the model's supplied capabilities. Limit it to the disposable device.
+        const allowed = {
+          'appium:udid': serial,
+          'appium:noReset': true,
+          ...(ios && {'appium:webDriverAgentUrl': `http://127.0.0.1:${wdaPort}`}),
+        };
+        if (
+          args.platform === platform &&
+          !args.remoteServerUrl &&
+          caps['appium:udid'] === serial &&
+          (!ios || caps['appium:webDriverAgentUrl'] === allowed['appium:webDriverAgentUrl']) &&
+          Object.entries(caps).every(([key, value]) => Object.hasOwn(allowed, key) && value === allowed[key])
+        ) {
+          return;
+        }
+      }
+      if (
+        toolName === 'appium_app_lifecycle' &&
+        ['activate', 'query_state'].includes(args.action) &&
+        args.id === 'io.appium.mcp.workflow' &&
+        (!args.sessionId || args.sessionId === session.getSessionId())
+      ) {
+        return;
+      }
+    }
+    if (
+      !uiTools.test(toolName) ||
+      args.saveToFile ||
+      (args.sessionId && (!cold || args.sessionId !== session.getSessionId()))
+    ) {
       return {isError: true, content: [{type: 'text', text: 'Use UI tools on the active emulator session.'}]};
     }
   },
@@ -43,6 +81,10 @@ const guard = {
 const plugins = [guard];
 if (arm === 'experimental') {
   plugins.push(new AgentActionsPlugin());
+}
+if (arm === 'focused') {
+  const {default: AgentFocusedPlugin} = await import('../../dist/experimental/agent-focused.js');
+  plugins.push(new AgentFocusedPlugin());
 }
 if (arm === 'compact') {
   const {default: AgentCompactPlugin} = await import('../../dist/experimental/agent-compact.js');

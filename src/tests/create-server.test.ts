@@ -206,6 +206,17 @@ describe('createAppiumMcpServer plugin lifecycle', () => {
     expect(server.options.instructions?.endsWith(additionalInstructions)).toBe(true);
   });
 
+  test('a plugin allowlist intersects the host policy and a skipped duplicate cannot hide tools', async () => {
+    const filter = {name: 'filter', version: '1', getToolAllowlist: () => [/^builtin_tool$/, /^blocked_tool$/]};
+    await createAppiumMcpServer({
+      plugins: [filter, {...filter, getToolAllowlist: () => [/^missing$/]}],
+      policy: {allowTools: [/^builtin_tool$/]},
+    });
+    expect(registeredServers[0].tools.map(({name}) => name)).toEqual(['builtin_tool']);
+    await createAppiumMcpServer({plugins: [{...filter, getToolAllowlist: () => [/^blocked_tool$/]}]});
+    expect(registeredServers[1].tools.map(({name}) => name)).toEqual(['blocked_tool']);
+  });
+
   test('passes the appium logger to FastMCP', async () => {
     await createAppiumMcpServer();
 

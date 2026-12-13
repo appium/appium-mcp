@@ -14,7 +14,9 @@ cat > AndroidManifest.xml <<'MANIFEST'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.appium.mcp.workflow">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />
   <application android:label="Travel preferences" android:debuggable="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name=".WorkflowActivity" android:exported="true"/>
+    <activity android:name=".WorkflowActivity" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
   </application>
 </manifest>
 MANIFEST

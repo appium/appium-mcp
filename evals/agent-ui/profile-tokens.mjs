@@ -8,7 +8,7 @@ import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
 import {snapshotResponse} from '../../dist/experimental/observation.js';
 
-async function catalog(root, plugin) {
+async function listTools(root, plugin) {
   const client = new Client({name: 'catalog-size', version: '1'});
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -26,17 +26,64 @@ async function catalog(root, plugin) {
       tools.push(...page.tools);
       cursor = page.nextCursor;
     } while (cursor);
-    const agentTools = tools.filter((t) => t.name.startsWith('appium_agent_'));
-    assert.equal(agentTools.length > 0, Boolean(plugin));
-    return {
-      tools: tools.length,
-      agentTools: agentTools.length,
-      tokens: encode(JSON.stringify(tools)).length,
-      agentTokens: agentTools.length ? encode(JSON.stringify(agentTools)).length : 0,
-    };
+    return tools;
   } finally {
     await client.close();
   }
+}
+
+function catalogMetrics(tools) {
+  const agentTools = tools.filter((tool) => tool.name.startsWith('appium_agent_'));
+  return {
+    tools: tools.length,
+    agentTools: agentTools.length,
+    tokens: encode(JSON.stringify(tools)).length,
+    agentTokens: agentTools.length ? encode(JSON.stringify(agentTools)).length : 0,
+  };
+}
+
+async function catalog(root, plugin) {
+  const metrics = catalogMetrics(await listTools(root, plugin));
+  assert.equal(metrics.agentTools > 0, Boolean(plugin));
+  return metrics;
+}
+
+if (process.argv[2] === '--focused') {
+  const compact = await listTools('.', 'agent-compact');
+  const focused = await listTools('.', 'agent-focused');
+  const names = new Set(focused.map((tool) => tool.name));
+  const expected = [
+    'agent_actions',
+    'agent_scroll',
+    'agent_snapshot',
+    'alert',
+    'app_lifecycle',
+    'context',
+    'find_element',
+    'gesture',
+    'get_page_source',
+    'mobile_keyboard',
+    'screenshot',
+    'session_management',
+  ].map((name) => 'appium_' + name);
+  assert.deepEqual([...names].sort(), expected.sort());
+  assert.deepEqual(
+    focused,
+    compact.filter((tool) => names.has(tool.name)),
+  );
+  console.log(
+    JSON.stringify(
+      {
+        encoding: 'o200k_base',
+        compact: catalogMetrics(compact),
+        focused: catalogMetrics(focused),
+        focusedNames: [...names],
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(0);
 }
 
 function apply(observation, previous) {

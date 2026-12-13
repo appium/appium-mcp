@@ -90,7 +90,8 @@ public class WorkflowActivity extends Activity {
                 });
                 item.setOnLongClickListener(v -> {
                     confirm("Pin " + route + "?", () -> {
-                        state.put("pinned", route);
+                        String key = getFileStreamPath("reject-pin").exists() ? "rejectedPin" : "pinned";
+                        state.put(key, route);
                         home();
                     });
                     return true;

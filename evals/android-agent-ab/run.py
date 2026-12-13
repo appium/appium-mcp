@@ -73,7 +73,7 @@ def server(arm, args, directory):
                APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
     with log.open("w") as output:
         proc = subprocess.Popen(["node", str(HERE / "server.mjs"), arm, args.serial, str(args.port),
-                                 args.platform, str(args.wda_port), getattr(args, "suite", "settings")],
+                                 args.platform, str(args.wda_port), "cold-workflow" if getattr(args, "cold_start", False) else getattr(args, "suite", "settings")],
                                 env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 100
@@ -105,7 +105,7 @@ def score_events(events):
 
 
 def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_workflow=workflows.prepare,
-            provider="Appium MCP"):
+            provider="Appium MCP", prompt_intro=None):
     directory.mkdir()
     workflow = getattr(args, "suite", "settings") == "workflows"
     with start_server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
@@ -129,7 +129,7 @@ def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_wo
                "-c", f'mcp_servers.appium.url="http://127.0.0.1:{args.port}/mcp"',
                "-c", "mcp_servers.appium.required=true",
                "-c", 'mcp_servers.appium.default_tools_approval_mode="approve"',
-               intro + (workflows.TASKS[task][0] if workflow else TASKS[task][-1])]
+               (prompt_intro or intro) + (workflows.TASKS[task][0] if workflow else TASKS[task][-1])]
         env = os.environ.copy()
         for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
             env.pop(name, None)

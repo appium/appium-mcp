@@ -10,6 +10,7 @@ const PLUGIN_FIELD_TYPES = {
   name: 'string',
   version: 'string',
   getInteractionInstructions: 'function',
+  getToolAllowlist: 'function',
   initialize: 'function',
   register: 'function',
   beforeCall: 'function',

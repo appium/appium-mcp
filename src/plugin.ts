@@ -9,6 +9,7 @@
 import type {ContentResult, FastMCP, FastMCPSessionAuth, Tool, ToolParameters} from 'fastmcp';
 
 import log from './logger.js';
+import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
 import type {DriverInstance, SessionInfo} from './session-store.js';
 import registerTools from './tools/index.js';
@@ -72,6 +73,8 @@ export interface AppiumMcpPlugin {
   readonly version: string;
   /** Overrides the default UI interaction guidance. The first registered plugin supplying it wins. */
   getInteractionInstructions?(): string;
+  /** Experimental. Further restrict tool registration on this server using its allowlist policy semantics. */
+  getToolAllowlist?(): readonly RegExp[];
   initialize?(ctx: PluginContext): Promise<void>;
   register?(registry: McpRegistry, core: AppiumMcpCore): void;
   /**
@@ -293,6 +296,9 @@ export class PluginManager {
       if (this.pluginMap.has(plugin.name)) {
         log.warn(`[PluginManager] Duplicate plugin name "${plugin.name}" – skipping.`);
         continue;
+      }
+      if (plugin.getToolAllowlist) {
+        installPolicy(this.server, {allowTools: plugin.getToolAllowlist()});
       }
       this.pluginMap.set(plugin.name, plugin);
       log.info(`[PluginManager] Registered plugin "${plugin.name}" v${plugin.version}`);

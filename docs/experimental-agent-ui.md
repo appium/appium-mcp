@@ -9,6 +9,7 @@ Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the ta
 | Mode | Tools | When to use it |
 | --- | --- | --- |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | Agent-driven navigation and forms. Returns the smaller of full rows and a diff when a base is available. |
+| `agent-focused` | `snapshot`, `actions`, `scroll` | Compact interactions on a prepared device with a twelve-tool catalog. |
 | `agent-ui` | `snapshot`, `tap` | Observe the screen after a single tap. |
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | Use mixed form actions and scrolling alongside the dedicated tap tools. |
@@ -20,6 +21,19 @@ node dist/index.js --plugin ./dist/experimental/agent-compact.js
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](../README.md#load-plugins-from-the-command-line)
+
+### Focused catalog
+
+Use `npx appium-mcp --plugin appium-mcp/experimental/agent-focused` on a prepared
+device. This profile includes the three compact tools and nine built-ins, all
+with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
+`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element` and
+`gesture`. Supply the selected device and session capabilities to the agent when
+starting a session. For device discovery, simulator preparation, or operations
+outside that list, use the full `agent-compact` catalog.
+
+The profile applies its tool allowlist during server registration. A host policy
+can further restrict that list. The same list applies to tools registered by other plugins.
 
 ## Interact with a screen
 

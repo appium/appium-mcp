@@ -165,7 +165,9 @@ class WorkflowController: UIViewController, UIScrollViewDelegate {
     @objc func pinRoute(_ gesture: UILongPressGestureRecognizer) {
         guard gesture.state == .began, let route = (gesture.view as? UIButton)?.currentTitle else { return }
         confirm("Pin " + route + "?", apply: {
-            self.state["pinned"] = route
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let reject = FileManager.default.fileExists(atPath: docs.appendingPathComponent("reject-pin").path)
+            self.state[reject ? "rejectedPin" : "pinned"] = route
             self.home()
         })
     }
