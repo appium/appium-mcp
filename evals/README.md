@@ -555,3 +555,42 @@ completed MCP requests explicitly asking for a long press, including a press in
 a multi-step request. The oracle verifies the outcome separately. Per-attempt
 records are available for [iOS](mobile-workflows/results/ios-compact-long-press.jsonl)
 and [Android](mobile-workflows/results/android-compact-long-press.jsonl).
+
+### Android compact post-action text A/B
+
+Build baseline `2f69224` and the candidate. Install the unchanged Travel preferences
+fixture on an API 36 Pixel emulator. Both arms expose the full catalog with
+compact mode enabled. Run ten pairs per flow, alternating which arm goes first.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
+  --port 19991 --model gpt-6.2-sol --pairs 10 --task double --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/android-compact-text
+python3 evals/mobile-workflows/collect.py test-reports/android-compact-text > test-reports/android-text-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/android-text-attempts.jsonl
+```
+
+The persisted-state oracle independently verifies each first attempt. The favorites
+flow has an explicit “Favorite saved” label. The pin flow has a confirmation dialog
+and returns home, while the list has no pinned-state indicator. To assess reporting
+separately from the state oracle, inspect the last agent message in each pin
+transcript with its arm hidden. Classify its strongest claim as one of the following.
+
+- Use **visual claim** for an explicit statement that the UI showed or independently verified a persisted pin.
+- Use **unqualified outcome** when the message says Route 3 is pinned without citing a visible indicator or qualifying verification.
+- Use **action only** when the message reports the long press and confirmation without asserting a verified persisted state.
+- Use **qualified** when the message acknowledges that the final pin state could not be visually verified.
+- Use **no report** when there is no final message.
+
+Report a visual claim as unsupported even if the persisted-state oracle passed.
+Confirmation of the dialog itself is an observed action. Keep per-attempt final pin
+messages with the manual classifications so the judgments can be reviewed.
+
+In the recorded run, “Favorite saved” reached the agent in all ten candidate attempts.
+The baseline made 14 extra reads after the favorite gesture, including 13 page-source
+calls. The candidate made zero. Both arms pinned the correct route in all ten attempts.
+Three baseline and eight candidate final answers stated the pin outcome unconditionally.
+The remaining answers reported the action, and none claimed to see a pinned indicator.
+See the [40 attempts](mobile-workflows/results/android-compact-text.jsonl) and the
+[20 pin reports with their classifications](mobile-workflows/results/android-compact-text-pin-reports.jsonl).

@@ -30,5 +30,6 @@ class PostActionReadsTest(unittest.TestCase):
         def request(path, strategy):
             return f'Proxying [POST {path}] to [POST http://localhost/session/id{path}] with body: {{"using":"{strategy}"}}'
         log = "\n".join([request("/elements", "xpath"), request("/elements", "class chain"),
-                         request("/element", "xpath"), request("/elements", "class chain")])
-        self.assertEqual(element_lookup_counts(log), {"xpath": 1, "class chain": 2})
+                         request("/element", "xpath"), request("/elements", "class chain"),
+                         request("/elements", "id").replace('"using"', '"strategy"')])
+        self.assertEqual(element_lookup_counts(log), {"xpath": 1, "class chain": 2, "id": 1})

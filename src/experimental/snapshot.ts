@@ -32,24 +32,48 @@ interface SourceNode {
   attr: (key: string) => string | null;
 }
 
-function* xmlNodes(xml: string): Generator<SourceNode> {
+function addStaticText(labels: Set<string>, value: string) {
+  const label = value.replace(/\s+/gu, ' ').trim();
+  if (label && label.length <= maxStaticTextLength) {
+    labels.add(label);
+  }
+}
+
+function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
     throw new Error('Missing source root');
   }
-  const pending: Element[] = [root];
+  const pending = [{element: root, allowText: staticText !== undefined}];
   for (let node = pending.pop(); node; node = pending.pop()) {
-    const element = node;
+    const {element, allowText} = node;
     const attr = (key: string) => element.getAttribute(key);
     if (['visible', 'displayed', 'enabled'].some((key) => attr(key) === 'false')) {
       continue;
     }
-    for (let child = node.lastChild; child; child = child.previousSibling) {
-      if (child.nodeType === child.ELEMENT_NODE) {
-        pending.push(child as Element);
+    let allowChildText = allowText;
+    if (allowText && staticText) {
+      const className = attr('class') || element.tagName;
+      const role = className.replace(/^android\.widget\./u, '');
+      // Controls can contain TextViews for their captions, input contents or IME candidates.
+      allowChildText =
+        !interactiveRoles.has(role) &&
+        !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
+        !['clickable', 'long-clickable', 'checkable', 'editable', 'password', 'text-entry-key', 'showing-hint'].some(
+          (key) => attr(key) === 'true',
+        ) &&
+        !className.startsWith('android.inputmethodservice.') &&
+        !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '');
+      if (allowChildText && className === 'android.widget.TextView' && attr('displayed') === 'true') {
+        addStaticText(staticText, attr('text') ?? '');
       }
     }
-    yield {tag: node.tagName, attr};
+    for (let child = element.lastChild; child; child = child.previousSibling) {
+      if (child.nodeType === child.ELEMENT_NODE) {
+        pending.push({element: child as Element, allowText: allowChildText});
+      }
+    }
+    yield {tag: element.tagName, attr};
   }
 }
 
@@ -88,11 +112,8 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
     if (!wdaFlag(fields.isVisible) || !wdaFlag(fields.isEnabled)) {
       continue;
     }
-    if (allowText && node.type === 'StaticText' && typeof fields.label === 'string') {
-      const label = fields.label.replace(/\s+/gu, ' ').trim();
-      if (label && label.length <= maxStaticTextLength) {
-        staticText?.add(label);
-      }
+    if (allowText && staticText && node.type === 'StaticText' && typeof fields.label === 'string') {
+      addStaticText(staticText, fields.label);
     }
     if (fields.children !== undefined) {
       if (!Array.isArray(fields.children)) {
@@ -126,17 +147,20 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
 }
 
 export function controlsFromWda(source: unknown, staticText?: Set<string>, nativeRefs = false): Control[] {
-  const controls = collectControls(wdaNodes(source, staticText), nativeRefs);
+  return collectControls(wdaNodes(source, staticText), nativeRefs, staticText);
+}
+
+export function controlsFromXml(xml: string, staticText?: Set<string>): Control[] {
+  return collectControls(xmlNodes(xml, staticText), false, staticText);
+}
+
+function removeControlLabels(controls: Control[], staticText?: Set<string>) {
   if (staticText?.size) {
     for (const {row} of controls) {
       staticText.delete(row[1].replace(/\s+/gu, ' ').trim());
     }
   }
   return controls;
-}
-
-export function controlsFromXml(xml: string): Control[] {
-  return collectControls(xmlNodes(xml));
 }
 
 // Reach a live target at the observed depth, walk back to the actual search root
@@ -168,7 +192,7 @@ function iosRefClassChain(role: string, depth: number | undefined, name: string 
   return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
 }
 
-function collectControls(nodes: Iterable<SourceNode>, nativeRefs = false): Control[] {
+function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, staticText?: Set<string>): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
@@ -218,5 +242,8 @@ function collectControls(nodes: Iterable<SourceNode>, nativeRefs = false): Contr
     const iosClassChain = nativeRefs ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
     controls.push({row, selector, afterEditSelector, iosClassChain});
   }
-  return controls.filter(({selector}) => !ambiguous.has(selector));
+  return removeControlLabels(
+    controls.filter(({selector}) => !ambiguous.has(selector)),
+    staticText,
+  );
 }

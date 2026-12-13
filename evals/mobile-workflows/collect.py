@@ -42,7 +42,7 @@ def requests_long_press(call):
 
 def element_lookup_counts(log):
     """Count WDA/UiAutomator2 find-all HTTP requests by their actual locator strategy."""
-    return dict(Counter(re.findall(r'Proxying \[POST /elements\] [^\n]*?with body: \{"using":"([^"]+)"', log)))
+    return dict(Counter(re.findall(r'Proxying \[POST /elements\] [^\n]*?with body: \{"(?:using|strategy)":"([^"]+)"', log)))
 
 
 def collect(directory):

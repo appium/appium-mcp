@@ -590,6 +590,62 @@ function wdaNode(type: string, label: string, children: unknown[] = []) {
   return {type, label, children, isVisible: true, isEnabled: true};
 }
 
+const androidLabel = (text: string, attrs = '') =>
+  `<node class="android.widget.TextView" displayed="true" text="${text}" ${attrs}/>`;
+
+test('compact UiAutomator2 actions return newly displayed text from the existing source; labels have no refs', async () => {
+  const {driver, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const screen = (name: string, labels: string) => `<hierarchy>${button(name)}${labels}</hierarchy>`;
+  driver.getPageSource.mockResolvedValue(screen('Save', androidLabel('Travel preferences')));
+  const first = await full();
+  expect(first.text).toBeUndefined();
+  driver.getPageSource.mockResolvedValue(
+    screen('Done', androidLabel('Travel preferences') + androidLabel('Favorite saved')),
+  );
+  const act = async (id: string) =>
+    JSON.parse((await call('appium_agent_actions', {snapshot: id, steps: [{action: 'tap', ref: 0}]})).content[0].text);
+  const saved = await act(first.snapshot);
+  expect(saved).toMatchObject({completed: 1, rows: [['Button', 'Done']], text: ['Favorite saved']});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await act(saved.snapshot)).text).toBeUndefined();
+  expect(JSON.parse((await snapshot()).content[0].text).text).toBeUndefined();
+});
+
+test('Android text skips controls, fields, input-method subtrees and ineligible labels without pruning their controls', () => {
+  const labels = new Set<string>();
+  const child = androidLabel('private');
+  const tree = `<hierarchy>
+    <node enabled="false">${child}</node><node displayed="false">${child}</node>
+    <node class="android.widget.EditText">${child}</node><node password="true">${child}</node>
+    <node clickable="true">${child}${button('Child control')}</node>
+    <node resource-id="android:id/candidatesArea">${child}</node><node class="android.inputmethodservice.KeyboardView">${child}</node>
+    ${androidLabel('key', 'text-entry-key="true"')}${androidLabel('hint', 'showing-hint="true"')}
+    <android.widget.TextView text="unknown visibility"/>
+    ${androidLabel('Child control')}${androidLabel('')}${androidLabel('x'.repeat(97))}
+    <android.widget.TextView displayed="true" text="  Favorite   saved "/>${androidLabel('Favorite saved')}
+    ${androidLabel('東京')}${androidLabel('x'.repeat(96))}
+  </hierarchy>`;
+  expect(controlsFromXml(tree, labels).map((c) => c.row)).toContainEqual(['Button', 'Child control']);
+  expect([...labels]).toEqual(['Favorite saved', '東京', 'x'.repeat(96)]);
+});
+
+test('UiAutomator2 text is bounded on a diff and legacy tools keep their original observations', async () => {
+  const screen = (labels: string) =>
+    '<hierarchy>' + Array.from({length: 15}, (_, i) => button('B' + i)).join('') + labels + '</hierarchy>';
+  for (const plugin of [new AgentCompactPlugin(), new AgentActionsPlugin()]) {
+    const {driver, full, call} = fixture('UiAutomator2', plugin);
+    driver.getPageSource
+      .mockResolvedValueOnce(screen(''))
+      .mockResolvedValueOnce(screen(['First', 'Second', 'Third', 'Fourth'].map((x) => androidLabel(x)).join('')));
+    const {snapshot} = await full();
+    const r = JSON.parse(
+      (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}]})).content[0].text,
+    );
+    expect(r).toMatchObject({base: snapshot, updates: [], completed: 1});
+    expect(r.text).toEqual(plugin instanceof AgentCompactPlugin ? ['First', 'Second', 'Third'] : undefined);
+  }
+});
+
 test('compact actions report new standalone iOS text without assigning refs or reading a second source', async () => {
   const {driver, full, call, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
   const label = (s: string) => wdaNode('StaticText', s);

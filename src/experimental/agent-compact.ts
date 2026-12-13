@@ -6,7 +6,7 @@ import AgentActionsPlugin from './agent-actions.js';
 export default class AgentCompactPlugin extends AgentActionsPlugin {
   protected override readonly adaptive = true;
   protected override readonly actionResultGuidance =
-    'Read the returned UI: rows or updates show controls; optional iOS text lists new labels. Finish when the observation shows the requested outcome. Empty rows mean no listed controls. completed counts steps. Inspect after failure.';
+    'Read the returned UI: rows or updates show controls; optional text lists newly visible labels. Finish when the observation shows the requested outcome. Empty rows mean no listed controls. completed counts steps. Inspect after failure.';
 
   getInteractionInstructions() {
     return '- For native UI, prefer the registered compact snapshot, ref actions and scroll tools for supported interactions. Use standard tools for other operations.';

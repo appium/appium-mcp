@@ -4,7 +4,7 @@ import {z} from 'zod';
 
 import {execute, getCurrentContext, getPageSource} from '../command.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
-import {isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
+import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {performRefActions, ref, snapshotScope, type AgentAction} from './agent-action.js';
@@ -122,15 +122,20 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       await performRefActions(session, steps, targets, checkScope, progress);
       const xcuitest =
         isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
+      const collectText =
+        this.adaptive &&
+        (xcuitest ||
+          isAndroidUiautomator2DriverSession(session.driver) ||
+          session.metadata.automationName?.toLowerCase() === 'uiautomator2');
       const readScreen = async (): Promise<Screen> => {
+        const staticText = collectText ? new Set<string>() : undefined;
         if (!xcuitest) {
-          return {controls: controlsFromXml(await getPageSource(session.driver))};
+          return {controls: controlsFromXml(await getPageSource(session.driver), staticText), staticText};
         }
         const source = await execute(session.driver, 'mobile: source', {
           format: 'json',
           excludedAttributes: wdaExcludedAttributes,
         });
-        const staticText = this.adaptive ? new Set<string>() : undefined;
         return {controls: controlsFromWda(source, staticText, this.adaptive), staticText};
       };
       // A targeted scroll first checks the live screen: the app may have moved since the base.
