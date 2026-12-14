@@ -88,7 +88,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@appium/oxc-config": "^1.1.0",
+    "@appium/oxc-config": "^2.0.2",
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
     "@appium/types": "^2.0.0",
