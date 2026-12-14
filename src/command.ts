@@ -14,19 +14,21 @@ import type {IOSRecordingOptions, AndroidRecordingOptions} from './tools/interac
 import {supportedXcuitestSettings} from './utils/embedded-driver-options.js';
 
 /**
- * Whether an embedded UiAutomator2 session is in a Chromedriver-backed
- * context (`WEBVIEW_*` or `CHROMIUM`).
+ * Whether an embedded UiAutomator2 session is in a web context (`WEBVIEW_*` or
+ * `CHROMIUM`).
  *
  * An Appium server sends most WebDriver requests of such a session to
  * Chromedriver in its HTTP routing layer (see `getProxyAvoidList()` and
  * `CHROME_NO_PROXY` in the UiAutomator2 driver). Embedded sessions call the
  * driver methods directly and skip that layer, and the UiAutomator2 element and
  * source methods always talk to the UiAutomator2 server. The commands that
- * Chromedriver answers on a server must therefore be proxied explicitly here.
- * While `driver.chromedriver` is set, `driver.proxyCommand` targets it.
+ * Chromedriver answers on a server must therefore be proxied explicitly here;
+ * `proxyToChromedriver` verifies both `driver.chromedriver` and
+ * `driver.proxyCommand` so a WebView request cannot silently fall back to
+ * native data when Chromedriver is missing.
  */
 function isChromedriverContext(driver: AndroidUiautomator2Driver): boolean {
-  return Boolean(driver.chromedriver) && driver.isWebContext();
+  return driver.isWebContext();
 }
 
 async function proxyToChromedriver<T>(
@@ -35,7 +37,7 @@ async function proxyToChromedriver<T>(
   method: HTTPMethod,
   body?: StringRecord<unknown>,
 ): Promise<T> {
-  if (!driver.proxyCommand) {
+  if (!driver.chromedriver || !driver.proxyCommand) {
     throw new Error(`Cannot send ${method} ${url} to Chromedriver: the WebView proxy is not active`);
   }
   return (await driver.proxyCommand(url, method, body)) as T;
