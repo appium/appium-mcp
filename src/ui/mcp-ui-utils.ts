@@ -732,8 +732,8 @@ export function createLocatorGeneratorUI(
           ${element.displayed ? '<span class="badge badge-displayed">Displayed</span>' : ''}
         </div>
       </div>
-      ${element.text ? `<p class="element-text"><strong>Text:</strong> ${escapeHtml(element.text)}</p>` : ''}
-      ${element.contentDesc ? `<p class="element-text"><strong>Content Desc:</strong> ${escapeHtml(element.contentDesc)}</p>` : ''}
+      ${element.text ? `<p class="element-text"><strong>Text:</strong> ${escapeHtml(showLineBreaks(element.text))}</p>` : ''}
+      ${element.contentDesc ? `<p class="element-text"><strong>Content Desc:</strong> ${escapeHtml(showLineBreaks(element.contentDesc))}</p>` : ''}
       ${element.resourceId ? `<p class="element-text"><strong>Resource ID:</strong> <code>${escapeHtml(element.resourceId)}</code></p>` : ''}
       <div class="locators-list">
         ${Object.entries(element.locators)
@@ -1675,6 +1675,14 @@ function escapeHtml(value: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/**
+ * Shows the line breaks of an element value as `\n`. The values keep their line breaks so that
+ * locators match the element, but HTML would render a line break like a space.
+ */
+function showLineBreaks(value: string): string {
+  return value.replace(/\n/g, '\\n');
 }
 
 function escapeScriptValue(value: unknown): string {
