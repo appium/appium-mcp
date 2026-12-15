@@ -76,6 +76,7 @@ export function createLocatorGeneratorAppUI(): string {
     }
     .selector {
       flex: 1;
+      white-space: pre-wrap;
       overflow-x: auto;
       padding: 4px 8px;
       border-radius: 3px;
