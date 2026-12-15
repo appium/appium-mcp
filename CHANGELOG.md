@@ -1,3 +1,9 @@
+## [3.0.2](https://github.com/appium/appium-mcp/compare/v3.0.1...v3.0.2) (2026-12-15)
+
+### Bug Fixes
+
+* **locators:** keep line breaks in attribute values ([#650](https://github.com/appium/appium-mcp/issues/650)) ([4017237](https://github.com/appium/appium-mcp/commit/4017237f8969cc3e09b4d72e2fd6d4de15048c91))
+
 ## [3.0.1](https://github.com/appium/appium-mcp/compare/v3.0.0...v3.0.1) (2026-12-15)
 
 ### Bug Fixes
