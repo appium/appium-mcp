@@ -6,6 +6,7 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
+import {selectAgentTools} from '../../dist/experimental/agent-tools.js';
 import {snapshotResponse} from '../../dist/experimental/observation.js';
 
 async function listTools(root, plugin) {
@@ -67,16 +68,26 @@ if (process.argv[2] === '--focused') {
     'session_management',
   ].map((name) => 'appium_' + name);
   assert.deepEqual([...names].sort(), expected.sort());
-  assert.deepEqual(
-    focused,
-    compact.filter((tool) => names.has(tool.name)),
-  );
+  const off = selectAgentTools(compact, 'off');
+  const interaction = selectAgentTools(compact, 'interaction');
+  assert.deepEqual(off, await listTools('.'));
+  assert.deepEqual(focused, selectAgentTools(compact, 'focused'));
+  assert.deepEqual(interaction.map(({name}) => name).sort(), [
+    'appium_agent_actions',
+    'appium_agent_scroll',
+    'appium_agent_snapshot',
+    'appium_alert',
+    'appium_mobile_keyboard',
+    'appium_screenshot',
+  ]);
   console.log(
     JSON.stringify(
       {
         encoding: 'o200k_base',
         compact: catalogMetrics(compact),
         focused: catalogMetrics(focused),
+        interaction: catalogMetrics(interaction),
+        off: catalogMetrics(off),
         focusedNames: [...names],
       },
       null,

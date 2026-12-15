@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 import {clearElement, elementClick, execute, findElements, setValue} from '../command.js';
-import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
+import type {DriverInstance} from '../session-store.js';
 import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {Control} from './snapshot.js';
@@ -20,29 +20,25 @@ export function actionStep(actions: typeof refActions | typeof compactRefActions
 export type AgentAction = z.infer<ReturnType<typeof actionStep>>;
 
 export async function performRefActions(
-  session: SessionInfo,
+  {driver, xcuitest, uiautomator2}: {driver: DriverInstance; xcuitest: boolean; uiautomator2: boolean},
   steps: AgentAction[],
   targets: Control[],
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
 ) {
-  const automation = session.metadata.automationName?.toLowerCase();
-  const ios = isXCUITestDriverSession(session.driver) || automation === 'xcuitest';
-  if (
-    steps.some((step) => step.action === 'long_press') &&
-    !ios &&
-    !isAndroidUiautomator2DriverSession(session.driver) &&
-    automation !== 'uiautomator2'
-  ) {
+  if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
     throw new Error('Long press requires XCUITest or UiAutomator2');
   }
 
+  const uniqueId = async (strategy: string, selector: string) => {
+    const matches = await findElements(driver, strategy, selector);
+    return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
+  };
   const resolveId = async (target: Control, selector = target.selector) => {
     if (target.iosClassChain) {
       try {
-        const matches = await findElements(session.driver, '-ios class chain', target.iosClassChain);
-        const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
+        const id = await uniqueId('-ios class chain', target.iosClassChain);
         if (id) {
           return id;
         }
@@ -54,27 +50,22 @@ export async function performRefActions(
         }
       }
     }
-    const matches = await findElements(session.driver, 'xpath', selector);
-    const id = Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
+    const id = await uniqueId('xpath', selector);
     if (!id) {
       throw new Error('Control disappeared or is ambiguous');
     }
     return id;
   };
-  // Bind all targets before the first mutation. Never substitute a new
-  // WebDriver element with the same label after an earlier tap.
+  // Bind the first target last so its lookup also serves as the first dispatch check.
+  // Later steps must still resolve to the IDs bound before any mutation.
   const bound = new Map<Control, string>();
   const edited = new Set<Control>();
-  for (const target of targets) {
-    if (!bound.has(target)) {
+  for (const target of new Set(targets)) {
+    if (target !== targets[0]) {
       bound.set(target, await resolveId(target));
     }
   }
   for (const [i, target] of targets.entries()) {
-    const id = bound.get(target);
-    if (!id) {
-      throw new Error('Missing bound element');
-    }
     const step = steps[i];
     const name = {tap: 'Tap', double_tap: 'Double tap', long_press: 'Long press', type: 'Text entry', clear: 'Clear'}[
       step.action
@@ -82,45 +73,47 @@ export async function performRefActions(
     progress.stage = progress.completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
     if (targets.length > 1) {
       await checkScope();
-      const selector = edited.has(target) ? (target.afterEditSelector ?? target.selector) : target.selector;
-      if ((await resolveId(target, selector)) !== id) {
-        throw new Error('Target was replaced');
-      }
+    }
+    const id = await resolveId(target, edited.has(target) ? target.afterEditSelector : undefined);
+    if (i === 0) {
+      bound.set(target, id);
+    } else if (bound.get(target) !== id) {
+      throw new Error('Target was replaced');
     }
     await checkScope();
     progress.stage = `${name} outcome unknown`;
     switch (step.action) {
       case 'tap':
-        await elementClick(session.driver, id);
+        await elementClick(driver, id);
         break;
       case 'double_tap':
-        if (ios) {
-          await execute(session.driver, 'mobile: doubleTap', {elementId: id});
+        if (xcuitest) {
+          await execute(driver, 'mobile: doubleTap', {elementId: id});
         } else {
-          await doubleTapElement(session.driver, id, checkScope);
+          await doubleTapElement(driver, id, checkScope);
         }
         break;
       case 'long_press':
         // A lost response can follow a successful hold. Propagate it so the caller inspects the new screen.
-        if (ios) {
-          await execute(session.driver, 'mobile: touchAndHold', {
+        if (xcuitest) {
+          await execute(driver, 'mobile: touchAndHold', {
             elementId: id,
             duration: refLongPressMs / 1000,
           });
         } else {
-          await execute(session.driver, 'mobile: longClickGesture', {
+          await execute(driver, 'mobile: longClickGesture', {
             elementId: id,
             duration: refLongPressMs,
           });
         }
         break;
       case 'clear':
-        await clearElement(session.driver, id);
+        await clearElement(driver, id);
         break;
       case 'type':
         // A driver error may echo sendKeys arguments.
         try {
-          await setValue(session.driver, id, step.text);
+          await setValue(driver, id, step.text);
         } catch {
           throw new Error('Driver failed to enter text');
         }

@@ -667,7 +667,8 @@ npx appium-mcp --plugin appium-mcp/experimental/agent-compact
 
 On an active native iOS or Android session, the agent can inspect the screen,
 tap, enter text and scroll. Built-in Appium tools handle session setup, app launch
-and additional gestures. On a prepared device, `agent-focused` exposes twelve tools. [Mode comparison, tool examples and benchmark instructions](docs/experimental-agent-ui.md)
+and additional gestures. On a prepared device, `agent-focused` exposes twelve tools.
+Custom MCP clients can [switch tools between model turns](docs/experimental-agent-ui.md#switch-tools-between-model-turns) without restarting the server. [Mode comparison, tool examples and benchmark instructions](docs/experimental-agent-ui.md)
 
 ### Compose a server programmatically
 

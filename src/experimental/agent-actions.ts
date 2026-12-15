@@ -36,7 +36,7 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
     });
     registry.addTool({
       name: 'appium_agent_actions',
-      description: `Apply 1–8 ordered ${actions.join(', ')} or type steps using refs from the latest snapshot. ${this.actionResultGuidance}`,
+      description: `Run 1–8 steps using latest snapshot refs. ${this.actionResultGuidance}`,
       parameters,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {

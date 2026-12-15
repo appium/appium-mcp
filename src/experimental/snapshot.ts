@@ -10,16 +10,9 @@ export interface Control {
   iosClassChain?: string;
 }
 
-const iosRoles = new Set([
-  'Button',
-  'CheckBox',
-  'Switch',
-  'RadioButton',
-  'TextField',
-  'SecureTextField',
-  'Cell',
-  'Link',
-]);
+const iosInputs = ['TextField', 'SecureTextField', 'SearchField'];
+export const editableRoles = new Set([...iosInputs, 'EditText']);
+const iosRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', ...iosInputs, 'Cell', 'Link']);
 const interactiveRoles = new Set([...iosRoles, 'ImageButton', 'EditText']);
 const maxStaticTextLength = 96;
 
@@ -122,11 +115,7 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       // Button labels, keyboard keys and editable (including secure) field contents
       // are not independent status text. Still traverse their subtrees for the normal projection.
       const allowChildText =
-        allowText &&
-        !interactiveRoles.has(node.type) &&
-        node.type !== 'Keyboard' &&
-        node.type !== 'TextView' &&
-        node.type !== 'SearchField';
+        allowText && !interactiveRoles.has(node.type) && node.type !== 'Keyboard' && node.type !== 'TextView';
       for (let i = fields.children.length - 1; i >= 0; i--) {
         pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText});
       }
@@ -203,9 +192,8 @@ function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, stati
     }
     const sensitive = attr('password') === 'true' || role === 'SecureTextField';
     const keys = sensitive ? ['resource-id', 'content-desc', 'name', 'label'] : identityAttributes;
-    const label = ['label', 'content-desc', ...(sensitive ? [] : ['text']), 'name', 'resource-id']
-      .map(attr)
-      .find(Boolean);
+    const label =
+      attr('label') || attr('content-desc') || (!sensitive && attr('text')) || attr('name') || attr('resource-id');
     if (!label) {
       continue;
     }
@@ -217,13 +205,15 @@ function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, stati
       }
     }
     // Android text can be part of the source selector and change after our own edit.
-    // Only relax that predicate when a resource ID still identifies the field.
-    const mutableText = role === 'EditText' && attr('resource-id') && attr('text');
+    // Keep a stable attribute and recheck the bound WebDriver ID after editing.
+    const mutableText =
+      role === 'EditText' && !sensitive && attr('text') && (attr('resource-id') || attr('content-desc'));
     // Ancestor visibility can change between observing the source and resolving a ref.
     predicates.push("not(ancestor-or-self::*[@displayed='false' or @visible='false' or @enabled='false'])");
     const selector = `//*[${predicates.join(' and ')}]`;
-    const afterEditSelector =
-      mutableText && !sensitive ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]` : undefined;
+    const afterEditSelector = mutableText
+      ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]`
+      : undefined;
     if (seen.has(selector)) {
       ambiguous.add(selector);
     }

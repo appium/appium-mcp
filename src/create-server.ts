@@ -37,7 +37,7 @@ const DEFAULT_INTERACTION_INSTRUCTIONS =
 function serverInstructions(interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
   return [
     'Appium mobile automation through MCP. Defaults that avoid broken flows:',
-    '- Establish a driver session first: select_device and appium_session_management (action=create) for local/embedded mode, or attach to a remote session when the user supplies a server URL.',
+    '- Use an active driver session. To create one locally, use select_device if available, then appium_session_management (action=create). Attach to a remote session when the user supplies a server URL.',
     '- Call only tools this server actually registers (appium_find_element, appium_gesture, appium_session_management, etc.); do not invent tool names or aliases.',
     '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
     interaction,

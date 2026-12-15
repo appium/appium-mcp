@@ -209,11 +209,7 @@ export async function setValue(driver: DriverInstance, elementUUID: string, text
 
 /** Clear the bound element using the native or remote WebDriver command. */
 export async function clearElement(driver: DriverInstance, elementId: string): Promise<void> {
-  if (isAndroidUiautomator2DriverSession(driver)) {
-    await driver.clear(elementId);
-    return;
-  }
-  if (isXCUITestDriverSession(driver)) {
+  if (isAndroidUiautomator2DriverSession(driver) || isXCUITestDriverSession(driver)) {
     await driver.clear(elementId);
     return;
   }

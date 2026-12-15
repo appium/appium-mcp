@@ -241,11 +241,7 @@ test('preflight failure dispatches nothing, and replacement after a tap stops th
   driver.findElements.mockResolvedValueOnce(['a']).mockResolvedValueOnce([]);
   expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 0\/2/);
   expect(driver.elementClick).not.toHaveBeenCalled();
-  driver.findElements
-    .mockResolvedValueOnce(['a'])
-    .mockResolvedValueOnce(['b'])
-    .mockResolvedValueOnce(['a'])
-    .mockResolvedValueOnce(['replacement']);
+  driver.findElements.mockResolvedValueOnce(['b']).mockResolvedValueOnce(['a']).mockResolvedValueOnce(['replacement']);
   expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 1\/2.*replaced/);
   expect(driver.elementClick.mock.calls).toEqual([['a']]);
 });
@@ -350,10 +346,7 @@ test('stops on uncertain input without echoing driver text or replaying the batc
 test('stops before typing when an edited field is replaced', async () => {
   const {driver, full, call} = actionsFixture();
   driver.getPageSource.mockResolvedValue(form('old'));
-  driver.findElements
-    .mockResolvedValueOnce(['field'])
-    .mockResolvedValueOnce(['field'])
-    .mockResolvedValueOnce(['replacement']);
+  driver.findElements.mockResolvedValueOnce(['field']).mockResolvedValueOnce(['replacement']);
   const {snapshot} = await full();
   const result = await call('appium_agent_actions', {
     snapshot,
@@ -382,6 +375,46 @@ test('embedded drivers clear and type into the resolved field ID', async () => {
   }
   const remote = {elementClear: async () => ({error: 'stale element reference', message: 'field disappeared'})};
   await expect(clearElement(remote as never, 'field-id')).rejects.toThrow(/field disappeared/);
+});
+
+test('compact iOS search fields support clear and type using the same native ref', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('SearchField', 'Search cities')]));
+  const {snapshot, rows} = await full();
+  expect(rows).toEqual([['SearchField', 'Search cities']]);
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'Oslo'},
+    ],
+  });
+  expect(JSON.parse(result.content[0].text).completed).toBe(2);
+  expect(driver.elementClear).toHaveBeenCalledWith('button-id');
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('button-id', 'Oslo');
+  expect(driver.findElements).toHaveBeenCalledTimes(2);
+  expect(driver.findElements).toHaveBeenCalledWith(
+    '-ios class chain',
+    expect.stringContaining('XCUIElementTypeSearchField'),
+  );
+});
+
+test('Android rechecks the content description and bound ID after a clear without a resource ID', async () => {
+  const {driver, full, call} = actionsFixture();
+  driver.getPageSource.mockResolvedValue('<android.widget.EditText content-desc="Display name" text="Guest"/>');
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'Alex'},
+    ],
+  });
+  expect(JSON.parse(result.content[0].text).completed).toBe(2);
+  const selectors = driver.findElements.mock.calls.map(([, selector]) => selector);
+  expect(selectors).toHaveLength(2);
+  expect(selectors[0]).toContain('@text="Guest"');
+  expect(selectors[1]).toContain('@content-desc="Display name"');
+  expect(selectors[1]).not.toContain('@text=');
 });
 
 test('WDA secure fields use element-scoped typing even when their compact row stays unchanged', async () => {
@@ -864,10 +897,7 @@ test('ambiguous XPath fallback consumes the ref and native transport failure doe
 
 test('a later native lookup cannot replace the element already bound in a batch', async () => {
   const {driver, full, act} = nativeRefFixture();
-  driver.findElements
-    .mockResolvedValueOnce(['original'])
-    .mockResolvedValueOnce(['original'])
-    .mockResolvedValueOnce(['new']);
+  driver.findElements.mockResolvedValueOnce(['original']).mockResolvedValueOnce(['new']);
   expect((await act((await full()).snapshot, 2)).content[0].text).toMatch(
     /Confirmed 1\/2 actions.*Target was replaced/,
   );

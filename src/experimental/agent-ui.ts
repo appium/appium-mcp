@@ -9,7 +9,7 @@ import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js'
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {performRefActions, ref, snapshotScope, type AgentAction} from './agent-action.js';
 import {newScreenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
-import {controlsFromWda, controlsFromXml, wdaExcludedAttributes, type Control} from './snapshot.js';
+import {controlsFromWda, controlsFromXml, editableRoles, wdaExcludedAttributes, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({...scope, since: z.string().optional().describe('Latest snapshot ID for a diff.')});
@@ -60,7 +60,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     registry.addTool({
       name: 'appium_agent_snapshot',
       description:
-        'Native [role,label,checked?] rows. Ref = row index. Replace rows on a full observation; for a diff verify base, resize to length and apply [ref,row] updates. Pass since for changes.',
+        'Native [role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.',
       parameters: snapshotArgs,
       annotations: {readOnlyHint: true},
       execute: async (args) => {
@@ -95,10 +95,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       if (!target) {
         return errorResult('Unknown ref. Check the snapshot rows.');
       }
-      if (
-        (step.action === 'type' || step.action === 'clear') &&
-        !['EditText', 'TextField', 'SecureTextField'].includes(target.row[0])
-      ) {
+      if ((step.action === 'type' || step.action === 'clear') && !editableRoles.has(target.row[0])) {
         return errorResult('Text entry and clear require an editable field ref.');
       }
       targets.push(target);
@@ -120,14 +117,20 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       await checkScope();
-      await performRefActions(session, steps, targets, checkScope, progress, this.refLongPressMs);
-      const xcuitest =
-        isXCUITestDriverSession(session.driver) || session.metadata.automationName?.toLowerCase() === 'xcuitest';
-      const collectText =
-        this.adaptive &&
-        (xcuitest ||
-          isAndroidUiautomator2DriverSession(session.driver) ||
-          session.metadata.automationName?.toLowerCase() === 'uiautomator2');
+      const automation = session.metadata.automationName?.toLowerCase();
+      const xcuitest = isXCUITestDriverSession(session.driver) || automation === 'xcuitest';
+      const uiautomator2 = isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2';
+      if (steps.length) {
+        await performRefActions(
+          {driver: session.driver, xcuitest, uiautomator2},
+          steps,
+          targets,
+          checkScope,
+          progress,
+          this.refLongPressMs,
+        );
+      }
+      const collectText = this.adaptive && (xcuitest || uiautomator2);
       const readScreen = async (): Promise<Screen> => {
         const staticText = collectText ? new Set<string>() : undefined;
         if (!xcuitest) {
