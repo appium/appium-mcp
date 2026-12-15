@@ -55,7 +55,7 @@ describe('listAppsFromDevice', () => {
       expect(await readFile(temporaryPlistPath, 'utf8')).toBe(plist);
       return {
         stdout: JSON.stringify({
-          'com.example.app': {CFBundleDisplayName: 'Example'},
+          'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
         }),
       };
     });
@@ -75,5 +75,22 @@ describe('listAppsFromDevice', () => {
       throw new Error('plutil was not called with a temporary plist path');
     }
     await expect(access(temporaryPlistPath)).rejects.toThrow();
+  });
+
+  test('keeps only the requested ApplicationType from simctl listapps', async () => {
+    mockRunSimctl.mockResolvedValue({stdout: '<plist/>'});
+    mockExec.mockResolvedValue({
+      stdout: JSON.stringify({
+        'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
+        'com.apple.Preferences': {ApplicationType: 'System', CFBundleDisplayName: 'Settings'},
+      }),
+    });
+
+    await expect(listAppsFromDevice(driver as never)).resolves.toEqual([
+      {packageName: 'com.example.app', appName: 'Example'},
+    ]);
+    await expect(listAppsFromDevice(driver as never, 'System')).resolves.toEqual([
+      {packageName: 'com.apple.Preferences', appName: 'Settings'},
+    ]);
   });
 });
