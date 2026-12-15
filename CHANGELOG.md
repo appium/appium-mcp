@@ -1,3 +1,9 @@
+## [3.0.1](https://github.com/appium/appium-mcp/compare/v3.0.0...v3.0.1) (2026-12-15)
+
+### Bug Fixes
+
+* **command:** proxy WebView commands to Chromedriver in embedded UiAutomator2 sessions ([#654](https://github.com/appium/appium-mcp/issues/654)) ([fbee92e](https://github.com/appium/appium-mcp/commit/fbee92efae2ce169a92cd694e36445bd5a345b2f)), closes [#651](https://github.com/appium/appium-mcp/issues/651)
+
 ## [3.0.0](https://github.com/appium/appium-mcp/compare/v2.1.5...v3.0.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES
