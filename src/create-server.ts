@@ -107,6 +107,14 @@ type DisconnectSessionPolicy = 'delete_all' | 'skip';
  * @returns A promise resolving to a configured `FastMCP` instance ready to be `start()`-ed.
  */
 export async function createAppiumMcpServer(options: CreateAppiumMcpServerOptions = {}): Promise<FastMCP> {
+  return buildServer(options);
+}
+
+/** Internal hook for hosting the experimental catalog below policy and execution wrappers. */
+export async function buildServer(
+  options: CreateAppiumMcpServerOptions,
+  prepareRegistry?: (server: FastMCP) => void,
+): Promise<FastMCP> {
   validateConnectionPolicyEnv();
   const {
     plugins = [],
@@ -130,6 +138,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   });
   wrapTransportStart(server, httpOriginPolicy.cors);
 
+  prepareRegistry?.(server);
   installPolicy(server, policy);
   try {
     await initializeOpenTelemetry();

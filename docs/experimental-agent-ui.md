@@ -71,6 +71,46 @@ permissions unchanged. A client connected to `agent-focused` can only select
 from its restricted catalog. Clients with a fixed tool list can choose the
 startup profiles above.
 
+### Switch the server catalog at runtime
+
+When you control the server host, use `createAgentServer` to change the tools
+available to **all connected clients**. Start in `off` for device setup. Once a
+session exists, the host can call `server.setMode('refs')` for native interaction
+and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
+connection and Appium session open. The host can also select `interaction` or
+`focused` from the table above.
+
+For example, this dedicated Node.js launcher toggles between standard tools
+and the three native tools on `SIGHUP` on macOS or Linux. Save it as
+`agent.mjs` and configure the client to run `node /absolute/path/to/agent.mjs`.
+Send `kill -HUP <launcher-pid>` to this launcher between turns.
+
+```js
+import {configureStdioTransportLogging} from 'appium-mcp/core';
+import {createAgentServer} from 'appium-mcp/experimental/agent-server';
+
+configureStdioTransportLogging();
+const server = await createAgentServer();
+let mode = 'off';
+process.on('SIGHUP', () => {
+  mode = mode === 'off' ? 'refs' : 'off';
+  server.setMode(mode);
+});
+await server.start({transportType: 'stdio'});
+```
+
+The factory includes the compact plugin. Pass host restrictions in `policy`
+at creation time. Every selection uses only tools admitted at startup. Invalid
+or empty selections throw and leave the previous catalog intact. A hidden tool
+cannot be invoked by name. An action already in progress can finish.
+
+Clients must refresh `tools/list` on `notifications/tools/list_changed`. FastMCP
+can send two notifications when a switch both removes and adds tools. Clients
+can coalesce these into one refresh. Switching is a host operation so an MCP
+request cannot change the tool list for other users.
+[Tool discovery rules](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+For independent choices on a shared server, use the client helper above.
+
 ## Interact with a screen
 
 1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Compact and focused modes report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
