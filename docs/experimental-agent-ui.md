@@ -46,21 +46,25 @@ import {selectAgentTools} from 'appium-mcp/experimental/agent-tools';
 
 const {tools} = await client.listTools();
 const setup = selectAgentTools(tools, 'off');
-const navigation = selectAgentTools(tools, 'interaction');
+const navigation = selectAgentTools(tools, 'refs');
 const fallback = selectAgentTools(tools, 'focused');
 ```
 
 | Mode | Tools offered to the model | Use it for |
 | --- | --- | --- |
 | `off` | All discovered tools except `appium_agent_*` | Device setup or standard Appium commands |
+| `refs` | Snapshot, actions and scroll | Native controls in an active session |
 | `interaction` | Snapshot, actions, scroll, alert, mobile keyboard and screenshot | An active native session |
 | `focused` | The twelve tools listed above | Session management, app launch, gestures and inspection |
 
 Pass the selected definitions to your model and dispatch only calls from that
 selection. Use the original list for each switch. Collect all pages if the
 server paginates, and refresh the list when the server reports a change.
-After using standard tools to change the screen, take a fresh snapshot before
-using refs again.
+Start with `refs` when a session already exists. Expand to `interaction` for
+system alerts, keyboard dismissal or a screenshot. After using standard tools
+to change the screen, take a fresh snapshot before using refs again. Built-in
+gestures, text entry, context switches, alert responses and app changes
+invalidate old refs even if the command fails.
 
 This helper filters model input. It leaves the server's registered tools and
 permissions unchanged. A client connected to `agent-focused` can only select
@@ -69,7 +73,7 @@ startup profiles above.
 
 ## Interact with a screen
 
-1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Its zero-based index is the ref.
+1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Compact and focused modes report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
 2. Pass the snapshot ID and ref to the action tool for the same session. For example, if `Travel pass` is row 1, call `appium_agent_actions` with the following arguments.
 
    ```json
@@ -103,9 +107,11 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 }
 ```
 
-`type` sends a nonempty string using the driver's native text-entry command. Both text operations accept `EditText`, `TextField`, `SearchField` and `SecureTextField` refs. The driver can accept input while the projected label stays the same, especially for secure fields.
+`type` sends a nonempty string using the driver's native text-entry command. Both text operations accept `EditText`, `TextField`, `SearchField` and `SecureTextField` refs. The driver can accept input while the projected label stays the same, especially for secure fields. MCP tool start logs and optional argument telemetry redact `text` values. Driver logs and app content can still contain typed text.
 
-`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. The response includes the number of `scrolls` and a new observation.
+`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Compact and focused modes stop early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
+
+On UiAutomator2, compact and focused scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 
 ### Single and batched taps
 
@@ -123,7 +129,7 @@ Execution stops on the first failure. Confirmed actions remain applied. If dispa
 
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames, traits and accessibility flags. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
-On XCUITest and UiAutomator2, a compact action or scroll can also return `text` containing up to three newly visible standalone labels since the starting generation. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
 
 For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
 

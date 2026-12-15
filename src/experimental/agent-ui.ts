@@ -1,4 +1,5 @@
 import {randomBytes} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
 
 import {z} from 'zod';
 
@@ -7,8 +8,8 @@ import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from 
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
-import {performRefActions, ref, snapshotScope, type AgentAction} from './agent-action.js';
-import {newScreenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
+import {performRefActions, ref, snapshotScope, type AgentAction, type AgentDriver} from './agent-action.js';
+import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, editableRoles, wdaExcludedAttributes, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -22,6 +23,32 @@ interface ScrollRequest {
   untilLabel?: string;
 }
 
+// Clients can switch from ref actions to built-ins without starting another session.
+// Invalidate before dispatch because even a failed command may have changed the UI.
+function changesScreen(tool: string, action: unknown) {
+  switch (tool) {
+    case 'appium_context':
+      return action === 'switch';
+    case 'appium_alert':
+      return action === 'accept' || action === 'dismiss';
+    case 'appium_mobile_keyboard':
+      return action === 'hide';
+    case 'appium_orientation':
+      return action === 'set';
+    case 'appium_app_lifecycle':
+      return action !== 'list' && action !== 'is_installed' && action !== 'query_state';
+    case 'appium_gesture':
+    case 'appium_perform_actions':
+    case 'appium_drag_and_drop':
+    case 'appium_set_value':
+    case 'appium_mobile_press_key':
+    case 'appium_mobile_device_control':
+      return true;
+    default:
+      return false;
+  }
+}
+
 export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected readonly refLongPressMs?: number;
   protected readonly adaptive: boolean = false;
@@ -29,14 +56,14 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   readonly version = '0.1.0';
   private snapshots = new WeakMap<SessionInfo, Snapshot>();
   private busy = new WeakSet<SessionInfo>();
-  private contextEpoch = new WeakMap<SessionInfo, number>();
+  private screenEpoch = new WeakMap<SessionInfo, number>();
 
   async beforeCall({toolName, args, session}: ToolCallContext) {
-    if (toolName === 'appium_context' && args.action === 'switch') {
+    if (changesScreen(toolName, args.action)) {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
         this.snapshots.delete(entry);
-        this.contextEpoch.set(entry, (this.contextEpoch.get(entry) ?? 0) + 1);
+        this.screenEpoch.set(entry, (this.screenEpoch.get(entry) ?? 0) + 1);
       }
     }
   }
@@ -103,70 +130,38 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
 
     this.busy.add(session);
     this.snapshots.delete(session);
-    const epoch = this.contextEpoch.get(session);
+    const epoch = this.screenEpoch.get(session);
     const checkScope = async () => {
       if (
         (await getCurrentContext(session.driver)) !== 'NATIVE_APP' ||
         core.getSessionInfo(session.sessionId) !== session ||
         session.isDeletingSession ||
-        this.contextEpoch.get(session) !== epoch
+        this.screenEpoch.get(session) !== epoch
       ) {
-        throw new Error('Session or native context changed');
+        throw new Error('Session, screen or native context changed');
       }
     };
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       await checkScope();
       const automation = session.metadata.automationName?.toLowerCase();
-      const xcuitest = isXCUITestDriverSession(session.driver) || automation === 'xcuitest';
-      const uiautomator2 = isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2';
-      if (steps.length) {
-        await performRefActions(
-          {driver: session.driver, xcuitest, uiautomator2},
-          steps,
-          targets,
-          checkScope,
-          progress,
-          this.refLongPressMs,
-        );
-      }
-      const collectText = this.adaptive && (xcuitest || uiautomator2);
-      const readScreen = async (): Promise<Screen> => {
-        const staticText = collectText ? new Set<string>() : undefined;
-        if (!xcuitest) {
-          return {controls: controlsFromXml(await getPageSource(session.driver), staticText), staticText};
-        }
-        const source = await execute(session.driver, 'mobile: source', {
-          format: 'json',
-          excludedAttributes: wdaExcludedAttributes,
-        });
-        return {controls: controlsFromWda(source, staticText, this.adaptive), staticText};
+      const device = {
+        driver: session.driver,
+        xcuitest: isXCUITestDriverSession(session.driver) || automation === 'xcuitest',
+        uiautomator2: isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2',
       };
-      // A targeted scroll first checks the live screen: the app may have moved since the base.
-      let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();
-      let scrolls = 0;
-      if (scroll) {
-        const limit = scroll.untilLabel ? 4 : 1;
-        while (scrolls < limit && !screen.controls.some(({row}) => row[1] === scroll.untilLabel)) {
-          await checkScope();
-          progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
-          if (xcuitest) {
-            // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
-            const direction = scroll.direction === 'down' ? 'up' : 'down';
-            await execute(session.driver, 'mobile: swipe', {direction});
-          } else {
-            await performVerticalScroll(session.driver, {direction: scroll.direction, distance: 1});
-          }
-          scrolls++;
-          progress.stage = `Scroll completed (${scrolls}), observation failed`;
-          screen = await readScreen();
-        }
+      if (steps.length) {
+        await performRefActions(device, steps, targets, checkScope, progress, this.refLongPressMs);
       }
+      const {screen, scrolls} = await readObservation(device, this.adaptive, scroll, checkScope, progress);
       await checkScope();
       const id = randomBytes(9).toString('base64url');
-      const result = snapshotResponse(id, screen.controls, base ? previous : undefined, this.adaptive, {
+      const baseline = base ? previous : undefined;
+      // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
+      const includeText = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
+      const result = snapshotResponse(id, screen.controls, baseline, this.adaptive, {
         ...(scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {}),
-        ...(progress.completed || scrolls ? newScreenText(screen, previous) : {}),
+        ...(includeText ? screenText(screen, baseline) : {}),
       });
       this.snapshots.set(session, {id, ...screen});
       return textResult(result);
@@ -177,4 +172,62 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       this.busy.delete(session);
     }
   }
+}
+
+async function readObservation(
+  {driver, xcuitest, uiautomator2}: AgentDriver,
+  compact: boolean,
+  scroll: ScrollRequest | undefined,
+  checkScope: () => Promise<void>,
+  progress: {stage: string},
+) {
+  const collectText = compact && (xcuitest || uiautomator2);
+  // Keep source comparisons local to one targeted scroll. Identical rows alone
+  // can hide movement through lists with repeated labels.
+  let lastRead: {source: unknown; screen: Screen} | undefined;
+  let unchanged = 0;
+  const readScreen = async (): Promise<Screen> => {
+    const source = xcuitest
+      ? await execute(driver, 'mobile: source', {format: 'json', excludedAttributes: wdaExcludedAttributes})
+      : await getPageSource(driver);
+    if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
+      unchanged++;
+      return lastRead.screen;
+    }
+    const staticText = collectText ? new Set<string>() : undefined;
+    const controls = xcuitest
+      ? controlsFromWda(source, staticText, compact)
+      : controlsFromXml(source, staticText, compact);
+    const screen = {controls, staticText};
+    if (compact && scroll?.untilLabel) {
+      unchanged = 0;
+      lastRead = {source, screen};
+    }
+    return screen;
+  };
+  // A targeted scroll first checks the live screen: the app may have moved since the base.
+  let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();
+  let scrolls = 0;
+  if (scroll) {
+    const limit = scroll.untilLabel ? 4 : 1;
+    while (scrolls < limit && unchanged < 2 && !screen.controls.some(({row}) => row[1] === scroll.untilLabel)) {
+      await checkScope();
+      progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+      if (xcuitest) {
+        // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
+        const direction = scroll.direction === 'down' ? 'up' : 'down';
+        await execute(driver, 'mobile: swipe', {direction});
+      } else {
+        await performVerticalScroll(driver, {
+          direction: scroll.direction,
+          distance: 1,
+          settleAfterRelease: compact && uiautomator2,
+        });
+      }
+      scrolls++;
+      progress.stage = `Scroll completed (${scrolls}), observation failed`;
+      screen = await readScreen();
+    }
+  }
+  return {screen, scrolls};
 }

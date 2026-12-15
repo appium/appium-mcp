@@ -907,3 +907,95 @@ test('a later native lookup cannot replace the element already bound in a batch'
   );
   expect(driver.elementClick.mock.calls).toEqual([['original']]);
 });
+
+test('compact snapshots can read a text-only result and catch delayed changes without exposing field contents', async () => {
+  const {driver, full, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const screen = (...text: string[]) =>
+    wdaNode('Application', '', [
+      wdaNode('SecureTextField', '', [wdaNode('StaticText', 'private')]),
+      ...text.map((label) => wdaNode('StaticText', label)),
+    ]);
+  driver.executeScript.mockResolvedValue(screen('Pending'));
+  const first = await full();
+  expect(first).toMatchObject({rows: [], text: ['Pending']});
+  driver.executeScript.mockResolvedValue(screen('Pending', 'Saved', 'Saved', 'One', 'Two', 'Three'));
+  const changed = JSON.parse((await snapshot({since: first.snapshot})).content[0].text);
+  expect(changed.text).toEqual(['Saved', 'One', 'Two']);
+  expect(JSON.parse((await snapshot({since: changed.snapshot})).content[0].text).text).toBeUndefined();
+  expect(driver.executeScript).toHaveBeenCalledTimes(3);
+});
+
+test('Android text-only snapshots keep read-only labels separate from refs', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue('<hierarchy>' + androidLabel('Receipt') + '</hierarchy>');
+  const first = await full();
+  expect(first).toMatchObject({rows: [], text: ['Receipt']});
+  const response = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(response.content[0].text).toContain('Unknown ref');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('Android compact checkable rows keep the same label across toggles and expose false explicitly', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const toggle = (on: boolean) => `<hierarchy>
+    <android.widget.Switch text="Alerts" checkable="true" checked="${on}"/>
+    <android.widget.Button text="Apply" checked="false" checkable="false"/>
+  </hierarchy>`;
+  driver.getPageSource.mockResolvedValueOnce(toggle(false)).mockResolvedValue(toggle(true));
+  const first = await full();
+  expect(first.rows).toEqual([
+    ['Switch', 'Alerts', false],
+    ['Button', 'Apply'],
+  ]);
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(JSON.parse(result.content[0].text).rows[0]).toEqual(['Switch', 'Alerts', true]);
+  expect(controlsFromXml(toggle(true))[0].row).toEqual(['Switch', 'Alerts (checked)']);
+  expect(driver.findElements.mock.calls[0][1]).toContain('@checked="false"');
+});
+
+test('compact targeted scroll tolerates a stalled swipe and compares more than projected rows', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const tree = (label: string, page: string) =>
+    wdaNode('Application', '', [wdaNode('Button', label), wdaNode('StaticText', page)]);
+  const first = tree('Repeated', 'Page 1');
+  const second = tree('Repeated', 'Page 2');
+  const last = tree('Target', 'Page 3');
+  const screens = [first, first, first, second, second, last];
+  driver.executeScript.mockImplementation(async (cmd) =>
+    cmd === 'mobile: swipe' ? null : structuredClone(screens.shift() ?? last),
+  );
+  const scroll = async (snapshot: string, untilLabel: string) =>
+    JSON.parse((await call('appium_agent_scroll', {snapshot, direction: 'down', untilLabel})).content[0].text);
+  const found = await scroll((await full()).snapshot, 'Target');
+  expect(found).toMatchObject({scrolls: 4, rows: [['Button', 'Target']]});
+  expect(await scroll(found.snapshot, 'Absent')).toMatchObject({scrolls: 2});
+});
+
+test('switching to a built-in mutation invalidates only the affected session, while reads preserve refs', async () => {
+  const {plugin, core, full, tap, driver} = fixture();
+  const before = (toolName: string, action: string) =>
+    plugin.beforeCall({
+      toolName,
+      args: {sessionId: 'a', action},
+      session: core as unknown as AppiumMcpCore,
+    });
+  const a = await full();
+  const b = await full('b');
+  await before('appium_app_lifecycle', 'query_state');
+  await before('appium_alert', 'get_text');
+  await before('appium_mobile_keyboard', 'is_shown');
+  expect((await tap(a.snapshot)).isError).toBeFalsy();
+  for (const [tool, action] of [
+    ['appium_gesture', 'back'],
+    ['appium_alert', 'accept'],
+    ['appium_mobile_keyboard', 'hide'],
+    ['appium_app_lifecycle', 'activate'],
+  ]) {
+    const {snapshot} = await full();
+    await before(tool, action);
+    expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
+  }
+  expect((await tap(b.snapshot, 0, 'b')).isError).toBeFalsy();
+  expect(driver.elementClick).toHaveBeenCalledTimes(2);
+});

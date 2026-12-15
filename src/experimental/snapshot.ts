@@ -120,6 +120,10 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
         pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText});
       }
     }
+    // Children and static labels are handled above. Only projected roles need selectors.
+    if (!interactiveRoles.has(node.type)) {
+      continue;
+    }
     const tag = 'XCUIElementType' + node.type;
     const attrs: Record<string, string> = {type: tag, visible: 'true', enabled: 'true'};
     for (const key of ['label', 'name']) {
@@ -139,8 +143,8 @@ export function controlsFromWda(source: unknown, staticText?: Set<string>, nativ
   return collectControls(wdaNodes(source, staticText), nativeRefs, staticText);
 }
 
-export function controlsFromXml(xml: string, staticText?: Set<string>): Control[] {
-  return collectControls(xmlNodes(xml, staticText), false, staticText);
+export function controlsFromXml(xml: string, staticText?: Set<string>, compact = false): Control[] {
+  return collectControls(xmlNodes(xml, staticText), compact, staticText);
 }
 
 function removeControlLabels(controls: Control[], staticText?: Set<string>) {
@@ -181,7 +185,7 @@ function iosRefClassChain(role: string, depth: number | undefined, name: string 
   return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
 }
 
-function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, staticText?: Set<string>): Control[] {
+function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticText?: Set<string>): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
@@ -218,10 +222,12 @@ function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, stati
       ambiguous.add(selector);
     }
     seen.add(selector);
-    const state = ['checked', 'selected'].filter((key) => attr(key) === 'true').join(' ');
+    // UiAutomator2 also emits checked=false for ordinary buttons.
+    const checkable = compact && attr('checkable') === 'true';
+    const state = (checkable ? ['selected'] : ['checked', 'selected']).filter((key) => attr(key) === 'true').join(' ');
     const row: Control['row'] = [role, state ? `${label} (${state})` : label];
-    if (tag === 'XCUIElementTypeSwitch') {
-      const value = attr('value');
+    if (checkable || tag === 'XCUIElementTypeSwitch') {
+      const value = attr(checkable ? 'checked' : 'value');
       if (value === '1' || value === 'true') {
         row.push(true);
       }
@@ -229,7 +235,8 @@ function collectControls(nodes: Iterable<SourceNode>, nativeRefs: boolean, stati
         row.push(false);
       }
     }
-    const iosClassChain = nativeRefs ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+    const iosClassChain =
+      compact && wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
     controls.push({row, selector, afterEditSelector, iosClassChain});
   }
   return removeControlLabels(

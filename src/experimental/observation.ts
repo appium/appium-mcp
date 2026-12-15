@@ -33,13 +33,13 @@ export function snapshotResponse(
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }
 
-export function newScreenText(screen: Screen, previous: Snapshot | undefined): {text?: string[]} {
-  if (!screen.staticText || !previous?.staticText) {
+export function screenText(screen: Screen, previous?: Snapshot): {text?: string[]} {
+  if (!screen.staticText) {
     return {};
   }
   const text: string[] = [];
   for (const label of screen.staticText) {
-    if (!previous.staticText.has(label)) {
+    if (!previous?.staticText?.has(label)) {
       text.push(label);
       if (text.length === 3) {
         break;

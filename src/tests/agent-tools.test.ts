@@ -12,6 +12,7 @@ test('each turn selects from the original catalog, preserving order, definitions
   const [snapshot, alert, gesture, device] = catalog;
   expect(selectAgentTools(catalog, 'focused')).toEqual([snapshot, alert, gesture]);
   expect(selectAgentTools(catalog, 'interaction')).toEqual([snapshot, alert]);
+  expect(selectAgentTools(catalog, 'refs')).toEqual([snapshot]);
   expect(selectAgentTools(catalog, 'off')).toEqual([alert, gesture, device]);
   expect(selectAgentTools(catalog, 'interaction')[0]).toBe(snapshot);
 });

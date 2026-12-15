@@ -70,6 +70,11 @@ if (process.argv[2] === '--focused') {
   assert.deepEqual([...names].sort(), expected.sort());
   const off = selectAgentTools(compact, 'off');
   const interaction = selectAgentTools(compact, 'interaction');
+  const refs = selectAgentTools(compact, 'refs');
+  assert.deepEqual(
+    refs,
+    focused.filter(({name}) => name.startsWith('appium_agent_')),
+  );
   assert.deepEqual(off, await listTools('.'));
   assert.deepEqual(focused, selectAgentTools(compact, 'focused'));
   assert.deepEqual(interaction.map(({name}) => name).sort(), [
@@ -87,6 +92,7 @@ if (process.argv[2] === '--focused') {
         compact: catalogMetrics(compact),
         focused: catalogMetrics(focused),
         interaction: catalogMetrics(interaction),
+        refs: catalogMetrics(refs),
         off: catalogMetrics(off),
         focusedNames: [...names],
       },

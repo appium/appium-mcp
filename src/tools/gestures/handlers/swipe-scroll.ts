@@ -1,3 +1,5 @@
+import {setTimeout as sleep} from 'node:timers/promises';
+
 import type {ContentResult} from 'fastmcp';
 
 import {execute, getWindowRect, performActions} from '../../../command.js';
@@ -28,6 +30,7 @@ const VERTICAL_SCROLL_MOVE_MS = 600;
 export type VerticalScrollOptions = {
   direction: 'up' | 'down';
   distance: number;
+  settleAfterRelease?: boolean;
 };
 
 /**
@@ -39,25 +42,17 @@ export async function performVerticalScroll(driver: DriverInstance, options: Ver
     const {width, height} = await getWindowRect(driver);
     const startX = Math.floor(width / 2);
     const {startY, endY} = verticalScrollYs(height, options.direction, options.distance);
-    await performActions(driver, [
-      {
-        type: 'pointer',
-        id: 'finger1',
-        parameters: {pointerType: 'touch'},
-        actions: [
-          {type: 'pointerMove', duration: 0, x: startX, y: startY},
-          {type: 'pointerDown', button: 0},
-          {type: 'pause', duration: SCROLL_INITIAL_PAUSE_MS},
-          {
-            type: 'pointerMove',
-            duration: VERTICAL_SCROLL_MOVE_MS,
-            x: startX,
-            y: endY,
-          },
-          {type: 'pointerUp', button: 0},
-        ],
-      },
-    ]);
+    const coords = {startX, startY, endX: startX, endY};
+    await performW3CDrag(
+      driver,
+      coords,
+      VERTICAL_SCROLL_MOVE_MS,
+      options.settleAfterRelease ? 0 : SCROLL_INITIAL_PAUSE_MS,
+    );
+    // A tap during Android's fling can stop the list instead of activating the row.
+    if (options.settleAfterRelease) {
+      await sleep(300);
+    }
   } else if (getPlatformName(driver) === PLATFORM.ios) {
     await execute(driver, 'mobile: scroll', {
       direction: options.direction,

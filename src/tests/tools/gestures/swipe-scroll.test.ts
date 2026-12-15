@@ -1,5 +1,8 @@
 import {beforeEach, describe, test, expect, jest} from '@jest/globals';
 
+const sleep = jest.fn(async (_ms: number) => {});
+jest.unstable_mockModule('node:timers/promises', () => ({setTimeout: sleep}));
+
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   getPersistenceDir: jest.fn(() => null),
@@ -95,6 +98,16 @@ describe('performVerticalScroll', () => {
     const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{y?: number}>}>;
     const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
     expect(ys).toEqual([520, 280]);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  test('compact Android scroll waits after releasing the pointer without holding the row', async () => {
+    jest.mocked(getPlatformName).mockReturnValue('Android');
+    await performVerticalScroll({} as never, {direction: 'down', distance: 1, settleAfterRelease: true});
+    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{type: string}>}>;
+    expect(sequence.actions.map(({type}) => type)).toEqual(['pointerMove', 'pointerDown', 'pointerMove', 'pointerUp']);
+    expect(sleep).toHaveBeenCalledWith(300);
+    expect(sleep.mock.invocationCallOrder[0]).toBeGreaterThan(jest.mocked(performActions).mock.invocationCallOrder[0]);
   });
 });
 

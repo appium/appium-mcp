@@ -19,8 +19,14 @@ export function actionStep(actions: typeof refActions | typeof compactRefActions
 }
 export type AgentAction = z.infer<ReturnType<typeof actionStep>>;
 
+export interface AgentDriver {
+  driver: DriverInstance;
+  xcuitest: boolean;
+  uiautomator2: boolean;
+}
+
 export async function performRefActions(
-  {driver, xcuitest, uiautomator2}: {driver: DriverInstance; xcuitest: boolean; uiautomator2: boolean},
+  {driver, xcuitest, uiautomator2}: AgentDriver,
   steps: AgentAction[],
   targets: Control[],
   checkScope: () => Promise<void>,
