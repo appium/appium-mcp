@@ -1,3 +1,9 @@
+## [3.0.3](https://github.com/appium/appium-mcp/compare/v3.0.2...v3.0.3) (2026-12-15)
+
+### Bug Fixes
+
+* **ui:** preserve line breaks in locator selectors ([#668](https://github.com/appium/appium-mcp/issues/668)) ([1975e09](https://github.com/appium/appium-mcp/commit/1975e09fbd2e4df8fdc6d09b0264a2fc29f021b2))
+
 ## [3.0.2](https://github.com/appium/appium-mcp/compare/v3.0.1...v3.0.2) (2026-12-15)
 
 ### Bug Fixes
