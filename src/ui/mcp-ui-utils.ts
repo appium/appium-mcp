@@ -856,6 +856,7 @@ export function createLocatorGeneratorUI(
     }
     .selector {
       flex: 1;
+      white-space: pre-wrap;
       font-size: 12px;
       font-family: 'Monaco', 'Menlo', monospace;
       background: white;
