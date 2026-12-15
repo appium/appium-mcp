@@ -436,7 +436,8 @@ export function getOptimalUiAutomatorSelector(doc: XMLDocument, domNode: XMLNode
         continue;
       }
 
-      const xpath = `//${newDomNode.nodeName}[@${attrName}=${xpathLiteral(attrValue)}]`;
+      // UiSelector matches elements of every class, so count them all
+      const xpath = `//*[@${attrName}=${xpathLiteral(attrValue)}]`;
       uiSelector = `new UiSelector().${attrTranslation}(${uiautomatorLiteral(attrValue)})`;
 
       // If the XPath does not parse, move to the next unique attribute
