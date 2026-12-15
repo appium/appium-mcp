@@ -362,3 +362,24 @@ test('Android text and content-desc with a line break are reported as is', () =>
   expect(textView?.contentDesc).toBe('Hello\nWorld');
   expect(textView?.locators['accessibility id']).toBe('Hello\nWorld');
 });
+
+test('an Android text shared with an element of another class is not a unique uiautomator selector', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout class="android.widget.FrameLayout"><android.widget.TextView class="android.widget.TextView" text="Login" displayed="true"/><android.widget.Button class="android.widget.Button" text="Login" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
+    (element) => element.tagName === 'android.widget.Button',
+  );
+  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().className("android.widget.Button")`);
+});
+
+test('the uiautomator instance counts the elements of every class that match the selector', () => {
+  const xml =
+    '<hierarchy><android.widget.FrameLayout class="android.widget.FrameLayout"><android.widget.TextView class="android.widget.TextView" text="OK" displayed="true"/><android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/><android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/><android.widget.Button class="android.widget.Button" text="Cancel" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const buttons = generateAllElementLocators(xml, true, 'uiautomator2').filter(
+    (element) => element.tagName === 'android.widget.Button' && element.text === 'OK',
+  );
+  expect(buttons.map((button) => button.locators['-android uiautomator'])).toEqual([
+    `new UiSelector().text("OK").instance(1)`,
+    `new UiSelector().text("OK").instance(2)`,
+  ]);
+});
