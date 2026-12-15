@@ -366,7 +366,11 @@ test('embedded drivers clear and type into the resolved field ID', async () => {
     setValue = jest.fn(async (_text: string, _id: string) => {});
   }
   class XCUITestDriver extends Embedded {}
-  class AndroidUiautomator2Driver extends Embedded {}
+  class AndroidUiautomator2Driver extends Embedded {
+    isWebContext() {
+      return false;
+    }
+  }
   for (const driver of [new XCUITestDriver(), new AndroidUiautomator2Driver()]) {
     await clearElement(driver as never, 'field-id');
     await setValue(driver as never, 'field-id', '東京');
