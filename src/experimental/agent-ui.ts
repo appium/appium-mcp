@@ -54,6 +54,8 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected readonly adaptive: boolean = false;
   readonly name = 'experimental-agent-ui';
   readonly version = '0.1.0';
+  // The host may opt into expanding discovery after a failed navigation attempt.
+  onObservation?: (session: SessionInfo, screen: Screen, readOnly: boolean, missedLabel: boolean) => void;
   private snapshots = new WeakMap<SessionInfo, Snapshot>();
   private busy = new WeakSet<SessionInfo>();
   private screenEpoch = new WeakMap<SessionInfo, number>();
@@ -131,6 +133,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     this.busy.add(session);
     this.snapshots.delete(session);
     const epoch = this.screenEpoch.get(session);
+    const observer = this.onObservation;
     const checkScope = async () => {
       if (
         (await getCurrentContext(session.driver)) !== 'NATIVE_APP' ||
@@ -164,6 +167,10 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         ...(includeText ? screenText(screen, baseline) : {}),
       });
       this.snapshots.set(session, {id, ...screen});
+      if (observer && observer === this.onObservation) {
+        const missedLabel = !!scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel);
+        observer(session, screen, !steps.length && !scroll, missedLabel);
+      }
       return textResult(result);
     } catch (err) {
       const prefix = progressUnit ? `Confirmed ${progress.completed}/${steps.length} ${progressUnit}. ` : '';

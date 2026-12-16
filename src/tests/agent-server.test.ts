@@ -143,3 +143,77 @@ test('switching between identical selections after policy filtering sends no not
     await client.close();
   }
 });
+
+test('auto expands once for a repeated read or empty screen, respects policy and can be re-armed', async () => {
+  const {setSession, safeDeleteSession} = await import('../session-store.js');
+  const source = jest.fn(async () => '<app><node class="android.widget.Button" text="Continue"/></app>');
+  const driver = {getAppiumContext: async () => 'NATIVE_APP', getPageSource: source, deleteSession: async () => {}};
+  await setSession(driver as never, 'auto-test');
+  const server = await createAgentServer({
+    mode: 'auto',
+    policy: {allowTools: [/^appium_agent_snapshot$/, /^appium_alert$/]},
+  });
+  const {client, names, changed} = await connect(server);
+  const read = async () => {
+    const result = await client.callTool({name: 'appium_agent_snapshot', arguments: {}});
+    expect(result.isError).not.toBe(true);
+  };
+  try {
+    await read();
+    server.setMode('auto');
+    await read();
+    expect(await names()).toEqual(['appium_agent_snapshot']);
+    expect(changed).not.toHaveBeenCalled();
+    await read();
+    expect(await names()).toEqual(['appium_alert', 'appium_agent_snapshot']);
+    expect(changed).toHaveBeenCalledTimes(1);
+    source.mockResolvedValue('<app/>');
+    server.setMode('refs');
+    await read();
+    expect(await names()).toEqual(['appium_agent_snapshot']);
+    server.setMode('auto');
+    await read();
+    expect(await names()).toEqual(['appium_alert', 'appium_agent_snapshot']);
+    server.setMode('off');
+    expect(await names()).toEqual(['appium_alert']);
+  } finally {
+    await client.close();
+    await safeDeleteSession('auto-test');
+  }
+});
+
+test('auto keeps reads separate across sessions and expands on a missed scroll target', async () => {
+  const {setSession, safeDeleteSession} = await import('../session-store.js');
+  const node = {type: 'Button', label: 'Item', isEnabled: true, isVisible: true};
+  const driver = {
+    getAppiumContext: async () => 'NATIVE_APP',
+    executeScript: async () => node,
+    deleteSession: async () => {},
+  };
+  for (const id of ['one', 'two']) {
+    await setSession(driver as never, id, {automationName: 'XCUITest'});
+  }
+  const server = await createAgentServer({mode: 'auto'});
+  const {client, names} = await connect(server);
+  try {
+    const read = async (sessionId: string) => {
+      const result = await client.callTool({name: 'appium_agent_snapshot', arguments: {sessionId}});
+      const [item] = result.content as {text: string}[];
+      return JSON.parse(item.text).snapshot;
+    };
+    await read('one');
+    const snapshot = await read('two');
+    expect(await names()).not.toContain('appium_alert');
+    const scroll = await client.callTool({
+      name: 'appium_agent_scroll',
+      arguments: {sessionId: 'two', snapshot, direction: 'down', untilLabel: 'Missing'},
+    });
+    expect(scroll.isError).not.toBe(true);
+    expect(await names()).toContain('appium_alert');
+    expect(await names()).toContain('appium_agent_actions');
+  } finally {
+    await client.close();
+    await safeDeleteSession('one');
+    await safeDeleteSession('two');
+  }
+});

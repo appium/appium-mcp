@@ -1,14 +1,19 @@
+import {isDeepStrictEqual} from 'node:util';
+
 import type {FastMCP} from 'fastmcp';
 
 import {buildServer, type CreateAppiumMcpServerOptions} from '../create-server.js';
+import type {SessionInfo} from '../session-store.js';
 import AgentCompactPlugin from './agent-compact.js';
 import {selectAgentTools, type AgentMode} from './agent-tools.js';
+import type {Screen} from './observation.js';
 
+type ServerMode = AgentMode | 'auto';
 type RegisteredTool = Parameters<FastMCP['addTool']>[0];
 
 export interface AgentServer extends Pick<FastMCP, 'start' | 'connect' | 'stop'> {
   /** Apply a catalog to every connection. Existing driver sessions stay open. */
-  setMode(mode: AgentMode): void;
+  setMode(mode: ServerMode): void;
 }
 
 /** A host-controlled catalog shared by all clients of this server. */
@@ -16,7 +21,7 @@ export async function createAgentServer({
   mode = 'off',
   plugins = [],
   ...options
-}: CreateAppiumMcpServerOptions & {mode?: AgentMode} = {}): Promise<AgentServer> {
+}: CreateAppiumMcpServerOptions & {mode?: ServerMode} = {}): Promise<AgentServer> {
   const agent = new AgentCompactPlugin();
   const catalog = new Map<string, RegisteredTool>();
   let publish: FastMCP['addTools'];
@@ -41,11 +46,13 @@ export async function createAgentServer({
 
   const tools = [...catalog.values()];
   let active: RegisteredTool[] = [];
-  function setMode(next: AgentMode) {
-    const selected = selectAgentTools(tools, next);
+  function setMode(next: ServerMode) {
+    const selected = selectAgentTools(tools, next === 'auto' ? 'refs' : next);
     if (!selected.length) {
       throw new Error('No tools available for the requested agent mode');
     }
+    // Re-arming auto also clears retry history when the catalog itself is unchanged.
+    agent.onObservation = next === 'auto' ? watchNavigation() : undefined;
     if (selected.length === active.length && selected.every((tool, i) => tool === active[i])) {
       return;
     }
@@ -55,6 +62,19 @@ export async function createAgentServer({
     const visible = new Set(selected);
     publish(tools.map((tool) => (visible.has(tool) ? tool : {...tool, canAccess: () => false})));
     active = selected;
+  }
+
+  function watchNavigation(): NonNullable<AgentCompactPlugin['onObservation']> {
+    const reads = new WeakMap<SessionInfo, Screen>();
+    return (session, screen, readOnly, missedLabel) => {
+      if (missedLabel || (readOnly && (!screen.controls.length || isDeepStrictEqual(reads.get(session), screen)))) {
+        setMode('focused');
+      } else if (readOnly) {
+        reads.set(session, screen);
+      } else {
+        reads.delete(session);
+      }
+    };
   }
 
   setMode(mode);

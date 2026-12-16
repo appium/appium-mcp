@@ -80,6 +80,29 @@ and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
 connection and Appium session open. The host can also select `interaction` or
 `focused` from the table above.
 
+#### Automatic fallback for a dedicated server
+
+Call `server.setMode('auto')` at the start of a task on an active session.
+The server starts with `refs` and expands to `focused` when a snapshot request
+returns no controls, two consecutive snapshot requests on that session
+return the same screen, or a targeted scroll finishes without its label.
+An action followed by one read to verify the outcome does not count as
+two snapshot requests. A repeated read can also be deliberate, so enable
+this behavior only when the wider catalog is appropriate.
+
+The switch sends a tool-list change notification and retains the current
+snapshot and driver session. It never retries a gesture. The wider selection
+stays in effect until the host calls `setMode` again. Call `setMode('auto')`
+to reset retry history and return to three tools, or `setMode('off')` to
+use standard tools. Fixed modes keep their existing behavior.
+
+This opt-in policy applies to **every client** of the server. Use a dedicated
+server per task or trust boundary. Clients that cache discovery for a whole
+turn must refresh before the next turn to use the additional tools.
+`selectAgentTools` on the client continues to select a fixed catalog.
+
+#### Manual switching
+
 For example, this dedicated Node.js launcher toggles between standard tools
 and the three native tools on `SIGHUP` on macOS or Linux. Save it as
 `agent.mjs` and configure the client to run `node /absolute/path/to/agent.mjs`.
@@ -108,7 +131,7 @@ Clients must refresh `tools/list` on `notifications/tools/list_changed`.
 The host publishes the new selection once, including when switching between
 disjoint catalogs. Selecting the same tools after policy filtering sends no
 notification. Each tool keeps its original access checks when it returns.
-Switching is a host operation so an MCP request cannot change the tool list for other users.
+Only the host chooses the switching policy. With automatic fallback enabled, a request from one client can expand discovery for all clients.
 [Tool discovery rules](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
 For independent choices on a shared server, use the client helper above.
 
@@ -171,6 +194,17 @@ Execution stops on the first failure. Confirmed actions remain applied. If dispa
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames, traits and accessibility flags. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
 On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+
+On Android, an unlabeled clickable layout with no resource ID can use a
+displayed, noninteractive TextView as its caption. The TextView must be
+a direct child or one layout below the row. A single `android:id/title`
+takes precedence over a summary. Ambiguous captions are skipped. The ref
+rechecks the caption and taps the parent.
+
+On iOS, a visible, enabled control can sit inside an invisible `Other` or
+`CollectionView` layout. Both snapshot collection and live lookup allow
+these wrappers. Disabled ancestors and hidden controls remain excluded.
+Standalone text in an invisible subtree stays out of status messages.
 
 For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
 
