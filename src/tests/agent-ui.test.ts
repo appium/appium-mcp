@@ -167,7 +167,7 @@ test('requests WDA JSON with source-side exclusions and keeps actionable descend
       children: [
         node('StaticText', 'Heading'),
         node('Other', '', {children: [button]}),
-        node('Other', '', {isVisible: '0', children: [button]}),
+        node('Other', '', {isVisible: '0', children: [node('Button', 'Add')]}),
         node('Button', 'Disabled', {isEnabled: '0'}),
         node('Button', ''),
         node('Button', 'Repeated'),
@@ -179,6 +179,7 @@ test('requests WDA JSON with source-side exclusions and keeps actionable descend
   const initial = await full();
   expect(initial.rows).toEqual([
     ['Button', 'Continue'],
+    ['Button', 'Add'],
     ['Link', 'Details'],
   ]);
   expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
@@ -794,7 +795,7 @@ test('native ref queries check each parent to the application root and repeat id
     '*/' +
       field +
       '/..[`' +
-      eligible +
+      'enabled == 1 AND (visible == 1 OR type == "XCUIElementTypeOther" OR type == "XCUIElementTypeCollectionView")' +
       '`]/..[`type == "XCUIElementTypeApplication" AND ' +
       eligible +
       '`]/**/' +
@@ -998,4 +999,56 @@ test('switching to a built-in mutation invalidates only the affected session, wh
   }
   expect((await tap(b.snapshot, 0, 'b')).isError).toBeFalsy();
   expect(driver.elementClick).toHaveBeenCalledTimes(2);
+});
+
+test('visible iOS controls survive invisible layout wrappers without admitting hidden controls or private text', () => {
+  const hidden = (type: string, children: unknown[]) => ({...wdaNode(type, '', children), isVisible: false});
+  const add = wdaNode('Button', 'Add');
+  const labels = new Set<string>();
+  const tree = wdaNode('Application', '', [
+    hidden('Other', [
+      hidden('CollectionView', [add]),
+      wdaNode('StaticText', 'private'),
+      {...add, label: 'Offscreen', isVisible: false},
+    ]),
+    hidden('Window', [add]),
+    hidden('Cell', [add]),
+    {...hidden('Other', [add]), isEnabled: false},
+  ]);
+  const controls = controlsFromWda(tree, labels, true);
+  expect(controls.map((c) => c.row)).toEqual([['Button', 'Add']]);
+  expect(controls[0].selector).toContain('XCUIElementTypeOther');
+  expect(controls[0].iosClassChain).toContain('XCUIElementTypeOther');
+  expect(labels.size).toBe(0);
+  expect(controlsFromWda(wdaNode('Application', '', [add, hidden('Other', [add])]))).toEqual([]);
+});
+
+test('Android rows bind a passive caption to its clickable parent and disambiguate by title', () => {
+  const row = (body: string) => `<node class="android.view.View" clickable="true">${body}</node>`;
+  const title = androidLabel('Display &amp; touch', 'resource-id="android:id/title"');
+  const nested = `<node class="android.widget.RelativeLayout">${title}${androidLabel('Summary')}</node>`;
+  const contact = row(androidLabel('Kate Bell'));
+  const [settings, card] = controlsFromXml(`<hierarchy>${row(nested)}${contact}</hierarchy>`, undefined, true);
+  expect(settings.row[1]).toBe('Display & touch');
+  expect(settings.selector).toContain('@text="Display & touch"');
+  expect(card.row[1]).toBe('Kate Bell');
+  expect(card.selector).toContain('@clickable="true"');
+  expect(card.selector).toContain('@text="Kate Bell"');
+  expect(controlsFromXml(`<hierarchy>${contact}${contact}</hierarchy>`, undefined, true)).toEqual([]);
+});
+
+test('Android rows skip hidden, sensitive, interactive and ambiguous child captions', () => {
+  for (const body of [
+    androidLabel('One') + androidLabel('Two'),
+    androidLabel('private', 'password="true"'),
+    androidLabel('hint', 'showing-hint="true"'),
+    `<node class="android.widget.EditText">${androidLabel('private')}</node>`,
+    `<node class="android.widget.LinearLayout" displayed="false">${androidLabel('private')}</node>`,
+    `<node class="android.widget.LinearLayout" enabled="false">${androidLabel('private')}</node>`,
+    androidLabel('x'.repeat(97)),
+  ]) {
+    expect(controlsFromXml(`<node class="android.view.View" clickable="true">${body}</node>`, undefined, true)).toEqual(
+      [],
+    );
+  }
 });

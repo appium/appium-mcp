@@ -10,6 +10,10 @@ export interface Control {
   iosClassChain?: string;
 }
 
+// Structural containers may have visible, enabled children even when WDA hides the container.
+const iosContainers = ['Other', 'CollectionView'];
+const containerXPath = iosContainers.map((type) => `self::XCUIElementType${type}`).join(' or ');
+const containerPredicate = iosContainers.map((type) => `type == "XCUIElementType${type}"`).join(' OR ');
 const iosInputs = ['TextField', 'SecureTextField', 'SearchField'];
 export const editableRoles = new Set([...iosInputs, 'EditText']);
 const iosRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', ...iosInputs, 'Cell', 'Link']);
@@ -22,6 +26,7 @@ const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', '
 interface SourceNode {
   tag: string;
   wdaDepth?: number;
+  caption?: {text: string; predicate: string};
   attr: (key: string) => string | null;
 }
 
@@ -32,12 +37,69 @@ function addStaticText(labels: Set<string>, value: string) {
   }
 }
 
+// Android Settings puts the title one layout below the row. Compose lists
+// often put it directly on a child. Bind the caption to the parent on every lookup.
+const androidLayout = /^android\.(?:view\.View(?:Group)?|widget\.(?:LinearLayout|RelativeLayout|FrameLayout))$/u;
+const unsafeCaptionFlags = [
+  'clickable',
+  'long-clickable',
+  'checkable',
+  'editable',
+  'password',
+  'text-entry-key',
+  'showing-hint',
+];
+const passive =
+  "not(@enabled='false' or @displayed='false' or @visible='false' or " +
+  unsafeCaptionFlags.map((key) => `@${key}='true'`).join(' or ') +
+  ')';
+
+function androidCaption(parent: Element) {
+  const candidates: {text: string; predicate: string; title: boolean}[] = [];
+  function visit(element: Element, prefix: string) {
+    for (let child = element.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType !== child.ELEMENT_NODE) {
+        continue;
+      }
+      const node = child as Element;
+      const attr = (key: string) => node.getAttribute(key);
+      if (
+        unsafeCaptionFlags.some((key) => attr(key) === 'true') ||
+        ['enabled', 'displayed', 'visible'].some((key) => attr(key) === 'false')
+      ) {
+        continue;
+      }
+      const role = attr('class') || node.tagName;
+      if (!prefix && androidLayout.test(role)) {
+        visit(node, `*[${passive} and @class=${xpathLiteral(role)}]/`);
+        continue;
+      }
+      const text = attr('text');
+      if (
+        role !== 'android.widget.TextView' ||
+        attr('displayed') !== 'true' ||
+        !text?.trim() ||
+        text.length > maxStaticTextLength
+      ) {
+        continue;
+      }
+      const title = attr('resource-id') === 'android:id/title';
+      const id = title ? " and @resource-id='android:id/title'" : '';
+      const predicate = `${prefix}*[${passive} and @class='android.widget.TextView' and @displayed='true' and @text=${xpathLiteral(text)}${id}]`;
+      candidates.push({text, predicate, title});
+    }
+  }
+  visit(parent, '');
+  const choices = candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
+  return choices.length === 1 ? choices[0] : undefined;
+}
+
 function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
     throw new Error('Missing source root');
   }
-  const pending = [{element: root, allowText: staticText !== undefined}];
+  const pending = [{element: root, allowText: true}];
   for (let node = pending.pop(); node; node = pending.pop()) {
     const {element, allowText} = node;
     const attr = (key: string) => element.getAttribute(key);
@@ -45,19 +107,17 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
       continue;
     }
     let allowChildText = allowText;
-    if (allowText && staticText) {
+    if (allowText) {
       const className = attr('class') || element.tagName;
       const role = className.replace(/^android\.widget\./u, '');
       // Controls can contain TextViews for their captions, input contents or IME candidates.
       allowChildText =
         !interactiveRoles.has(role) &&
         !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
-        !['clickable', 'long-clickable', 'checkable', 'editable', 'password', 'text-entry-key', 'showing-hint'].some(
-          (key) => attr(key) === 'true',
-        ) &&
+        !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
         !className.startsWith('android.inputmethodservice.') &&
         !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '');
-      if (allowChildText && className === 'android.widget.TextView' && attr('displayed') === 'true') {
+      if (staticText && allowChildText && className === 'android.widget.TextView' && attr('displayed') === 'true') {
         addStaticText(staticText, attr('text') ?? '');
       }
     }
@@ -66,7 +126,17 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
         pending.push({element: child as Element, allowText: allowChildText});
       }
     }
-    yield {tag: element.tagName, attr};
+    const caption =
+      allowText &&
+      attr('clickable') === 'true' &&
+      androidLayout.test(attr('class') || element.tagName) &&
+      !attr('text') &&
+      !attr('content-desc') &&
+      !attr('resource-id') &&
+      !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
+        ? androidCaption(element)
+        : undefined;
+    yield {tag: element.tagName, attr, caption};
   }
 }
 
@@ -102,7 +172,9 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       throw new Error('Invalid WDA JSON source node');
     }
     const fields: Record<string, unknown> = node;
-    if (!wdaFlag(fields.isVisible) || !wdaFlag(fields.isEnabled)) {
+    // Traverse it for controls only. Do not surface incidental text from hidden subtrees.
+    const visible = wdaFlag(fields.isVisible);
+    if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(fields.isEnabled)) {
       continue;
     }
     if (allowText && staticText && node.type === 'StaticText' && typeof fields.label === 'string') {
@@ -115,7 +187,11 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       // Button labels, keyboard keys and editable (including secure) field contents
       // are not independent status text. Still traverse their subtrees for the normal projection.
       const allowChildText =
-        allowText && !interactiveRoles.has(node.type) && node.type !== 'Keyboard' && node.type !== 'TextView';
+        visible &&
+        allowText &&
+        !interactiveRoles.has(node.type) &&
+        node.type !== 'Keyboard' &&
+        node.type !== 'TextView';
       for (let i = fields.children.length - 1; i >= 0; i--) {
         pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText});
       }
@@ -180,7 +256,8 @@ function iosRefClassChain(role: string, depth: number | undefined, name: string 
   }
   const eligible = 'enabled == 1 AND visible == 1';
   const target = `XCUIElementType${role}[\`${identity.join(' AND ')} AND ${eligible}\`]`;
-  const parents = `/..[\`${eligible}\`]`.repeat(depth - 1);
+  const parent = `enabled == 1 AND (visible == 1 OR ${containerPredicate})`;
+  const parents = `/..[\`${parent}\`]`.repeat(depth - 1);
   const root = `/..[\`type == "XCUIElementTypeApplication" AND ${eligible}\`]`;
   return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
 }
@@ -189,7 +266,7 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
-  for (const {tag, attr, wdaDepth} of nodes) {
+  for (const {tag, attr, wdaDepth, caption} of nodes) {
     const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
     if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
       continue;
@@ -197,7 +274,12 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
     const sensitive = attr('password') === 'true' || role === 'SecureTextField';
     const keys = sensitive ? ['resource-id', 'content-desc', 'name', 'label'] : identityAttributes;
     const label =
-      attr('label') || attr('content-desc') || (!sensitive && attr('text')) || attr('name') || attr('resource-id');
+      attr('label') ||
+      attr('content-desc') ||
+      (!sensitive && attr('text')) ||
+      attr('name') ||
+      attr('resource-id') ||
+      caption?.text;
     if (!label) {
       continue;
     }
@@ -213,7 +295,14 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
     const mutableText =
       role === 'EditText' && !sensitive && attr('text') && (attr('resource-id') || attr('content-desc'));
     // Ancestor visibility can change between observing the source and resolving a ref.
-    predicates.push("not(ancestor-or-self::*[@displayed='false' or @visible='false' or @enabled='false'])");
+    if (caption) {
+      predicates.push(
+        caption.predicate,
+        "not(@password='true' or @editable='true' or @text-entry-key='true' or @showing-hint='true')",
+      );
+    }
+    const hidden = wdaDepth !== undefined ? `(@visible='false' and not(${containerXPath}))` : "@visible='false'";
+    predicates.push(`not(ancestor-or-self::*[@displayed='false' or ${hidden} or @enabled='false'])`);
     const selector = `//*[${predicates.join(' and ')}]`;
     const afterEditSelector = mutableText
       ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]`
