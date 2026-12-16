@@ -1,3 +1,9 @@
+## [3.1.0](https://github.com/appium/appium-mcp/compare/v3.0.3...v3.1.0) (2026-12-16)
+
+### Features
+
+* **experimental:** agent-oriented compact snapshots and UI interactions ([#652](https://github.com/appium/appium-mcp/issues/652)) ([45c45be](https://github.com/appium/appium-mcp/commit/45c45bef58e7c9a227ba5b3cefee3c1c73045d20))
+
 ## [3.0.3](https://github.com/appium/appium-mcp/compare/v3.0.2...v3.0.3) (2026-12-15)
 
 ### Bug Fixes
