@@ -4,6 +4,8 @@ import {resolve} from 'node:path';
 
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {ToolListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
 import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
 import {selectAgentTools} from '../../dist/experimental/agent-tools.js';
@@ -47,6 +49,41 @@ async function catalog(root, plugin) {
   const metrics = catalogMetrics(await listTools(root, plugin));
   assert.equal(metrics.agentTools > 0, Boolean(plugin));
   return metrics;
+}
+
+// Exercise clients that fetch the catalog on every change, without debouncing.
+async function checkHostCatalog(expected) {
+  Object.assign(process.env, {
+    NO_UI: 'true',
+    APPIUM_MCP_EVIDENCE: 'false',
+    APPIUM_MCP_OTEL_ENABLED: 'false',
+    APPIUM_MCP_ON_CLIENT_DISCONNECT: 'skip',
+  });
+  const {createAgentServer} = await import('../../dist/experimental/agent-server.js');
+  const server = await createAgentServer();
+  const client = new Client({name: 'host-catalog', version: '1'});
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const reads = [];
+  client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
+    reads.push(client.listTools());
+  });
+  try {
+    await Promise.all([client.connect(ct), server.connect(st)]);
+    assert.deepEqual((await client.listTools()).tools, expected.off);
+    const modes = ['refs', 'interaction', 'focused', 'off', 'refs', 'off'];
+    let bytes = 0;
+    for (const mode of modes) {
+      server.setMode(mode);
+      await client.ping();
+      assert.equal(reads.length, 1, 'Expected one refresh for ' + mode);
+      const response = await reads.pop();
+      assert.deepEqual(response.tools, expected[mode]);
+      bytes += Buffer.byteLength(JSON.stringify(response));
+    }
+    return {instructions: encode(client.getInstructions()).length, changes: modes.length, listBytes: bytes};
+  } finally {
+    await client.close();
+  }
 }
 
 if (process.argv[2] === '--focused') {
@@ -94,6 +131,7 @@ if (process.argv[2] === '--focused') {
         interaction: catalogMetrics(interaction),
         refs: catalogMetrics(refs),
         off: catalogMetrics(off),
+        host: await checkHostCatalog({off, refs, interaction, focused}),
         focusedNames: [...names],
       },
       null,

@@ -104,10 +104,11 @@ at creation time. Every selection uses only tools admitted at startup. Invalid
 or empty selections throw and leave the previous catalog intact. A hidden tool
 cannot be invoked by name. An action already in progress can finish.
 
-Clients must refresh `tools/list` on `notifications/tools/list_changed`. FastMCP
-can send two notifications when a switch both removes and adds tools. Clients
-can coalesce these into one refresh. Switching is a host operation so an MCP
-request cannot change the tool list for other users.
+Clients must refresh `tools/list` on `notifications/tools/list_changed`.
+The host publishes the new selection once, including when switching between
+disjoint catalogs. Selecting the same tools after policy filtering sends no
+notification. Each tool keeps its original access checks when it returns.
+Switching is a host operation so an MCP request cannot change the tool list for other users.
 [Tool discovery rules](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
 For independent choices on a shared server, use the client helper above.
 
@@ -187,7 +188,13 @@ node evals/agent-ui/benchmark.mjs
 node evals/agent-ui/benchmark.mjs --batch
 node evals/agent-ui/benchmark.mjs --form
 node evals/agent-ui/batch-matrix.mjs
+node evals/agent-ui/profile-tokens.mjs --focused
 ```
+
+The profile check compares each host selection with the corresponding tools
+from stdio discovery. Its in-memory client fetches the list on every notification.
+It reports initial instruction tokens separately from the bytes returned by six
+catalog refreshes.
 
 The batch matrix starts with eight named buttons and requests 1, 2, 4 or 8 taps, with 0 or 2 ms of simulated delay per backend command. The stable case keeps the layout and IDs. The reorder case reverses the rows after each tap and preserves IDs. The replace case assigns a new WebDriver ID to the second target after the first tap while retaining its label. A multi-tap batch must stop after one confirmed click. Separate calls can use the new snapshot.
 

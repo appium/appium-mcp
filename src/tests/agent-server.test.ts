@@ -12,14 +12,14 @@ jest.unstable_mockModule('../tools/index.js', () => ({
 }));
 const {createAgentServer} = await import('../experimental/agent-server.js');
 
-async function connect(server: AgentServer) {
+async function connect(server: AgentServer, auth?: Record<string, unknown>) {
   const client = new Client({name: 'agent-mode-test', version: '1'});
   const changed = jest.fn();
   client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
     changed();
   });
   const [ct, st] = InMemoryTransport.createLinkedPair();
-  await Promise.all([client.connect(ct), server.connect(st)]);
+  await Promise.all([client.connect(ct), server.connect(st, auth)]);
   const names = async () => (await client.listTools()).tools.map(({name}) => name);
   return {client, names, changed};
 }
@@ -48,7 +48,7 @@ test('host switches discovery and dispatch for all clients without losing policy
     server.setMode('refs');
     for (const {client, names, changed} of [a, b]) {
       expect(await names()).toEqual(['appium_agent_snapshot']);
-      expect(changed).toHaveBeenCalled();
+      expect(changed).toHaveBeenCalledTimes(1);
       changed.mockClear();
       await expect(client.callTool({name: 'custom', arguments: {}})).rejects.toThrow(/unknown tool/i);
     }
@@ -61,6 +61,8 @@ test('host switches discovery and dispatch for all clients without losing policy
     server.setMode('off');
     expect(await a.names()).toEqual(off);
     expect(await b.names()).toEqual(off);
+    expect(a.changed).toHaveBeenCalledTimes(2);
+    expect(b.changed).toHaveBeenCalledTimes(2);
     await expect(a.client.callTool({name: 'appium_agent_snapshot', arguments: {}})).rejects.toThrow(/unknown tool/i);
     expect(await b.client.callTool({name: 'custom', arguments: {}})).toMatchObject({content: [{text: 'ok'}]});
     expect(beforeCall).toHaveBeenCalledTimes(1);
@@ -87,6 +89,56 @@ test('a late client sees the live catalog and an invalid mode cannot expand it',
   const {client, names} = await connect(server);
   try {
     expect((await names()).sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
+  } finally {
+    await client.close();
+  }
+});
+
+test('switching back preserves each client’s access checks and host instructions', async () => {
+  const server = await createAgentServer({
+    additionalInstructions: 'Use the test device.',
+    plugins: [
+      {
+        name: 'restricted',
+        version: '1',
+        register(registry) {
+          registry.addTool({
+            name: 'restricted',
+            description: 'Restricted tool',
+            canAccess: (auth) => auth?.allowed === true,
+            execute: async () => 'ok',
+          });
+        },
+      },
+    ],
+  });
+  const allowed = await connect(server, {allowed: true});
+  const denied = await connect(server, {allowed: false});
+  const restricted = {name: 'restricted', arguments: {}};
+  try {
+    expect(allowed.client.getInstructions()).toMatch(/Use the test device\.$/);
+    expect(await allowed.names()).toContain('restricted');
+    expect(await denied.names()).not.toContain('restricted');
+    server.setMode('refs');
+    await expect(allowed.client.callTool(restricted)).rejects.toThrow(/unknown tool/i);
+    server.setMode('off');
+    expect(await allowed.names()).toContain('restricted');
+    expect(await denied.names()).not.toContain('restricted');
+    await expect(denied.client.callTool(restricted)).rejects.toThrow(/unknown tool/i);
+    expect(await allowed.client.callTool(restricted)).toMatchObject({content: [{text: 'ok'}]});
+  } finally {
+    await Promise.all([allowed.client.close(), denied.client.close()]);
+  }
+});
+
+test('switching between identical selections after policy filtering sends no notification', async () => {
+  const server = await createAgentServer({policy: {allowTools: [/^appium_alert$/]}});
+  const {client, names, changed} = await connect(server);
+  try {
+    server.setMode('interaction');
+    server.setMode('focused');
+    expect(await names()).toEqual(['appium_alert']);
+    expect(changed).not.toHaveBeenCalled();
   } finally {
     await client.close();
   }

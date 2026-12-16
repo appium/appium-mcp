@@ -17,9 +17,10 @@ export async function createAgentServer({
   plugins = [],
   ...options
 }: CreateAppiumMcpServerOptions & {mode?: AgentMode} = {}): Promise<AgentServer> {
+  const agent = new AgentCompactPlugin();
   const catalog = new Map<string, RegisteredTool>();
   let publish: FastMCP['addTools'];
-  const server = await buildServer({...options, plugins: [new AgentCompactPlugin(), ...plugins]}, (registry) => {
+  const server = await buildServer({...options, plugins: [agent, ...plugins]}, (registry) => {
     // Capture only definitions that pass registration policies. They already include
     // logging, telemetry and plugin hooks, so publish them without wrapping again.
     publish = registry.addTools.bind(registry);
@@ -29,23 +30,31 @@ export async function createAgentServer({
     }) as FastMCP['addTool'];
   });
 
+  // Clients receive instructions once, even if the available tools change later.
+  server.options.instructions = [
+    'Use only listed tools. Start or attach an Appium session if needed and available. Prefer stable IDs over XPath.',
+    agent.getInteractionInstructions(),
+    options.additionalInstructions,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   const tools = [...catalog.values()];
-  let active = new Set<string>();
+  let active: RegisteredTool[] = [];
   function setMode(next: AgentMode) {
     const selected = selectAgentTools(tools, next);
     if (!selected.length) {
       throw new Error('No tools available for the requested agent mode');
     }
-    const names = new Set(selected.map(({name}) => name));
-    const removed = [...active].filter((name) => !names.has(name));
-    if (removed.length) {
-      server.removeTools(removed);
+    if (selected.length === active.length && selected.every((tool, i) => tool === active[i])) {
+      return;
     }
-    if (selected.some(({name}) => !active.has(name))) {
-      // Republish the whole selection in registration order, independent of the previous mode.
-      publish(selected);
-    }
-    active = names;
+
+    // Removing and then adding tools sends two change notifications. Publish once,
+    // keeping each visible tool's original access check for discovery and dispatch.
+    const visible = new Set(selected);
+    publish(tools.map((tool) => (visible.has(tool) ? tool : {...tool, canAccess: () => false})));
+    active = selected;
   }
 
   setMode(mode);
