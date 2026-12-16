@@ -2,6 +2,8 @@
 
 These opt-in plugins give an agent short references to controls on a native iOS or Android screen. Choose one UI plugin per server. Use the built-in `appium_session_management` and `appium_app_lifecycle` tools to start the session and activate the app. Built-in tools also provide long press, pinch, drag and drop, and screenshots.
 
+See the [iOS and Android experiment results](experimental-agent-results.md) for measured token usage, execution time, task success and client refresh behavior.
+
 ## Choose a mode
 
 Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the table has the `appium_agent_` prefix.

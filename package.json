@@ -23,6 +23,7 @@
     "CHANGELOG.md",
     "README.md",
     "docs/experimental-agent-ui.md",
+    "docs/experimental-agent-results.md",
     "LICENSE",
     "server.json"
   ],

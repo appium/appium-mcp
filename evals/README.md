@@ -269,6 +269,8 @@ be passed directly to the report command.
 
 ### Cross-platform native interaction workflows
 
+The [agent mode experiment summary](../docs/experimental-agent-results.md) compares the Travel fixture, Settings, Contacts, WebViews and browsers on iOS and Android.
+
 The `workflows` suite uses a native travel preferences fixture on each platform.
 Start a disposable Android API 36 emulator or boot an iPhone simulator with a
 dedicated WDA (see the WDA command above). Install the matching fixture. Android
