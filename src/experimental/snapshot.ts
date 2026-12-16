@@ -169,14 +169,13 @@ function wdaFlag(value: unknown): boolean {
 }
 
 function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceNode> {
-  const pending = [{node: source, depth: 0, allowText: staticText !== undefined}];
+  const pending = [{node: source, depth: 0, allowText: staticText !== undefined, inWebView: false}];
   while (pending.length) {
-    const {node, depth, allowText} = pending.pop() as (typeof pending)[number];
+    const {node, depth, allowText, inWebView} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
     const fields: Record<string, unknown> = node;
-    // Invisible layout wrappers may contain controls but must not contribute status text.
     const visible = wdaFlag(fields.isVisible);
     if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(fields.isEnabled)) {
       continue;
@@ -190,14 +189,19 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       }
       // Button labels, keyboard keys and editable (including secure) field contents
       // are not independent status text. Still traverse their subtrees for the normal projection.
+      // WebKit can mark an anonymous layout wrapper invisible while its status label is visible.
+      // Keep the visibility check on the label itself and never restore text below a field.
+      const webLayout =
+        inWebView && node.type === 'Other' && !fields.name && !fields.label && !fields.value && !fields.traits;
       const allowChildText =
-        visible &&
         allowText &&
+        (visible || webLayout) &&
         !interactiveRoles.has(node.type) &&
         node.type !== 'Keyboard' &&
         node.type !== 'TextView';
+      const web = inWebView || node.type === 'WebView';
       for (let i = fields.children.length - 1; i >= 0; i--) {
-        pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText});
+        pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText, inWebView: web});
       }
     }
     // Children and static labels are handled above. Only projected roles need selectors.

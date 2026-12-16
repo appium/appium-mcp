@@ -717,6 +717,28 @@ test('compact actions report new standalone iOS text without assigning refs or r
   expect(followUp.text).toBeUndefined();
 });
 
+test('WebKit status labels can cross an anonymous layout wrapper but never a hidden or private control', () => {
+  const label = (text: string) => wdaNode('StaticText', text);
+  const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0'});
+  const web = (...children: unknown[]) => wdaNode('WebView', '', children);
+  const source = wdaNode('Application', '', [
+    layout(label('outside WebKit')),
+    web(
+      layout(wdaNode('Other', '', [label('Saved Juniper'), wdaNode('Button', 'Change trail')])),
+      layout({...label('hidden'), isVisible: false}),
+      {...layout(label('disabled')), isEnabled: false},
+      {...layout(label('named')), name: 'hidden group'},
+      {...layout(label('interactive')), traits: 'Button'},
+      wdaNode('SecureTextField', '', [layout(label('private'))]),
+      layout(wdaNode('Keyboard', '', [label('key')])),
+    ),
+    layout(web(label('hidden ancestor'))),
+  ]);
+  const status = new Set<string>();
+  expect(controlsFromWda(source, status, true).map((c) => c.row)).toEqual([['Button', 'Change trail']]);
+  expect([...status]).toEqual(['Saved Juniper']);
+});
+
 test('iOS text in a diff is bounded, deduplicated, and excludes fields, keyboard and control labels', async () => {
   const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
   const label = (s: string) => wdaNode('StaticText', s);
