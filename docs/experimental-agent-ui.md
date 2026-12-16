@@ -83,15 +83,19 @@ connection and Appium session open. The host can also select `interaction` or
 #### Automatic fallback for a dedicated server
 
 Call `server.setMode('auto')` at the start of a task on an active session.
-The server starts with `refs` and expands to `focused` when a snapshot request
-returns no controls, two consecutive snapshot requests on that session
-return the same screen, or a targeted scroll finishes without its label.
-An action followed by one read to verify the outcome does not count as
-two snapshot requests. A repeated read can also be deliberate, so enable
-this behavior only when the wider catalog is appropriate.
+The server starts with `refs` and expands to `focused` when it observes any of the following.
+
+- A plain snapshot has no controls or eligible status text.
+- Three consecutive plain snapshots in the same session show the same screen.
+- A targeted scroll finishes without finding its label.
+- Two attempts fail to resolve the same live selector before any action is dispatched.
+
+A second read can confirm an outcome. Asking for a diff with `since` or
+requesting status with `includeText` resets the read counter. The server
+never automatically repeats an action.
 
 The switch sends a tool-list change notification and retains the current
-snapshot and driver session. It never retries a gesture. The wider selection
+snapshot and driver session. The wider selection
 stays in effect until the host calls `setMode` again. Call `setMode('auto')`
 to reset retry history and return to three tools, or `setMode('off')` to
 use standard tools. Fixed modes keep their existing behavior.
@@ -99,6 +103,10 @@ use standard tools. Fixed modes keep their existing behavior.
 This opt-in policy applies to **every client** of the server. Use a dedicated
 server per task or trust boundary. Clients that cache discovery for a whole
 turn must refresh before the next turn to use the additional tools.
+In testing, Codex CLI 0.172.0 needed a fresh connection to discover the
+extra tools. Keep the Appium session open across disconnects if needed
+with `APPIUM_MCP_ON_CLIENT_DISCONNECT=skip` and clean up the session
+when the task ends.
 `selectAgentTools` on the client continues to select a fixed catalog.
 
 #### Manual switching
@@ -194,6 +202,23 @@ Execution stops on the first failure. Confirmed actions remain applied. If dispa
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames, traits and accessibility flags. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
 On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+
+With compact snapshots, pass `{"includeText":true}` to see up to three
+eligible status labels even when they were present before. This uses the
+same filtering and size limits as the feedback above. It works within the
+three-tool catalog. It does not return raw XML.
+
+After a compact Android tap, a blank result, a fragment of the previous
+screen or a list reduced from four or more controls to at most one can
+indicate an unfinished transition. When there is no new status text,
+the plugin waits 180 ms and reads once more in the same session.
+This happens only after a tap at the end of a batch. Android View and
+FloatingActionButton labels use short class names in compact rows.
+The live selectors retain the original class.
+
+On iOS, compact rows append `(selected)` when the accessibility traits
+report selection. Absence of this suffix does not prove that a control
+is unselected. The button value is never copied into its label.
 
 On Android, an unlabeled clickable layout with no resource ID can use a
 displayed, noninteractive TextView as its caption. The TextView must be

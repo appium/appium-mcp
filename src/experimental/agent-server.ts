@@ -52,7 +52,7 @@ export async function createAgentServer({
       throw new Error('No tools available for the requested agent mode');
     }
     // Re-arming auto also clears retry history when the catalog itself is unchanged.
-    agent.onObservation = next === 'auto' ? watchNavigation() : undefined;
+    agent.onNavigation = next === 'auto' ? watchNavigation() : undefined;
     if (selected.length === active.length && selected.every((tool, i) => tool === active[i])) {
       return;
     }
@@ -64,15 +64,38 @@ export async function createAgentServer({
     active = selected;
   }
 
-  function watchNavigation(): NonNullable<AgentCompactPlugin['onObservation']> {
-    const reads = new WeakMap<SessionInfo, Screen>();
-    return (session, screen, readOnly, missedLabel) => {
-      if (missedLabel || (readOnly && (!screen.controls.length || isDeepStrictEqual(reads.get(session), screen)))) {
-        setMode('focused');
-      } else if (readOnly) {
-        reads.set(session, screen);
-      } else {
-        reads.delete(session);
+  function watchNavigation(): NonNullable<AgentCompactPlugin['onNavigation']> {
+    const reads = new WeakMap<SessionInfo, {screen: Screen; count: number}>();
+    const misses = new WeakMap<SessionInfo, string>();
+    return (session, event) => {
+      switch (event.type) {
+        case 'reset':
+          reads.delete(session);
+          misses.delete(session);
+          break;
+        case 'missed':
+          setMode('focused');
+          break;
+        case 'unresolved':
+          reads.delete(session);
+          if (misses.get(session) === event.selector) {
+            setMode('focused');
+          } else {
+            misses.set(session, event.selector);
+          }
+          break;
+        case 'read': {
+          // A second read may simply confirm an outcome. A new screen breaks
+          // the retry streak, as do explicit verification reads and actions.
+          const {screen} = event;
+          const last = reads.get(session);
+          const count = last && isDeepStrictEqual(last.screen, screen) ? last.count + 1 : 1;
+          if ((!screen.controls.length && !screen.staticText?.size) || count >= 3) {
+            setMode('focused');
+          } else {
+            reads.set(session, {screen, count});
+          }
+        }
       }
     };
   }

@@ -186,7 +186,7 @@ test('requests WDA JSON with source-side exclusions and keeps actionable descend
     {
       format: 'json',
       excludedAttributes:
-        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,traits,customActions,placeholderValue,minValue,maxValue',
+        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,customActions,placeholderValue,minValue,maxValue,traits',
     },
   ]);
   driver.executeScript.mockResolvedValue(node('Application', '', {children: [node('Button', 'Done')]}));
@@ -1051,4 +1051,69 @@ test('Android rows skip hidden, sensitive, interactive and ambiguous child capti
       [],
     );
   }
+});
+
+test('WDA selected traits annotate controls without adding a nonexistent XPath attribute', () => {
+  const [selected, other] = controlsFromWda(
+    wdaNode('Application', '', [
+      {...wdaNode('Button', 'Dark'), traits: 'Selected, Button'},
+      {...wdaNode('Button', 'Light'), value: '1', traits: 'Button'},
+    ]),
+    undefined,
+    true,
+  );
+  expect(selected.row).toEqual(['Button', 'Dark (selected)']);
+  expect(other.row).toEqual(['Button', 'Light']);
+  expect(selected.selector).not.toMatch(/@selected|@traits/);
+  expect(selected.iosClassChain).toContain('label == "Dark"');
+});
+
+test('compact Android tap re-reads the outgoing list once without replaying the tap', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource
+    .mockResolvedValueOnce(xml('A', 'B', 'C'))
+    .mockResolvedValueOnce(xml('A', 'B'))
+    .mockResolvedValue(xml('New'));
+  const first = await full();
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 1}]});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, rows: [['Button', 'New']]});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('explicit compact status reads use the same projection and suppress input content', async () => {
+  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue(
+    `<app>${button('Done')}${androidLabel('Saved')}<node class="android.widget.EditText">${androidLabel('secret')}</node></app>`,
+  );
+  const first = JSON.parse((await snapshot()).content[0].text);
+  expect(first.text).toBeUndefined();
+  const next = await snapshot({since: first.snapshot, includeText: true});
+  expect(JSON.parse(next.content[0].text).text).toEqual(['Saved']);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('compact Android role aliases never change the locator or promote custom editable roles', () => {
+  const classes = [
+    'android.view.View',
+    'com.google.android.material.floatingactionbutton.FloatingActionButton',
+    'custom.EditText',
+  ];
+  const source = '<app>' + classes.map((c) => `<node class="${c}" clickable="true" text="Label"/>`).join('') + '</app>';
+  const compact = controlsFromXml(source, undefined, true);
+  expect(compact.map((c) => c.row[0])).toEqual(['View', 'FloatingActionButton', 'custom.EditText']);
+  expect(compact.map((c) => c.selector)).toEqual(controlsFromXml(source).map((c) => c.selector));
+});
+
+test('a changed session during Android settling prevents any further driver read or tap', async () => {
+  const {driver, full, call, sessions} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const first = await full();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    sessions.delete('a');
+    return xml();
+  });
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(result.isError).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
 });

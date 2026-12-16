@@ -144,7 +144,7 @@ test('switching between identical selections after policy filtering sends no not
   }
 });
 
-test('auto expands once for a repeated read or empty screen, respects policy and can be re-armed', async () => {
+test('auto expands once for three identical reads or an empty screen, respects policy and can be re-armed', async () => {
   const {setSession, safeDeleteSession} = await import('../session-store.js');
   const source = jest.fn(async () => '<app><node class="android.widget.Button" text="Continue"/></app>');
   const driver = {getAppiumContext: async () => 'NATIVE_APP', getPageSource: source, deleteSession: async () => {}};
@@ -164,6 +164,8 @@ test('auto expands once for a repeated read or empty screen, respects policy and
     await read();
     expect(await names()).toEqual(['appium_agent_snapshot']);
     expect(changed).not.toHaveBeenCalled();
+    await read();
+    expect(await names()).toEqual(['appium_agent_snapshot']);
     await read();
     expect(await names()).toEqual(['appium_alert', 'appium_agent_snapshot']);
     expect(changed).toHaveBeenCalledTimes(1);
@@ -215,5 +217,38 @@ test('auto keeps reads separate across sessions and expands on a missed scroll t
     await client.close();
     await safeDeleteSession('one');
     await safeDeleteSession('two');
+  }
+});
+
+test('auto expands only after the same live target fails twice across fresh snapshots', async () => {
+  const {setSession, safeDeleteSession} = await import('../session-store.js');
+  const driver = {
+    getAppiumContext: async () => 'NATIVE_APP',
+    getPageSource: async () =>
+      '<app><node class="android.widget.Button" text="A"/><node class="android.widget.Button" text="B"/></app>',
+    findElements: async () => [],
+    elementClick: jest.fn(),
+    deleteSession: async () => {},
+  };
+  await setSession(driver as never, 'missing');
+  const server = await createAgentServer({mode: 'auto'});
+  const {client, names} = await connect(server);
+  try {
+    for (const ref of [0, 1, 1]) {
+      expect(await names()).not.toContain('appium_alert');
+      const result = await client.callTool({name: 'appium_agent_snapshot', arguments: {}});
+      const [item] = result.content as {text: string}[];
+      const {snapshot} = JSON.parse(item.text);
+      const action = await client.callTool({
+        name: 'appium_agent_actions',
+        arguments: {snapshot, steps: [{action: 'tap', ref}]},
+      });
+      expect(action.isError).toBe(true);
+    }
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    expect(await names()).toContain('appium_alert');
+  } finally {
+    await client.close();
+    await safeDeleteSession('missing');
   }
 });

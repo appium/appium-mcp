@@ -18,6 +18,11 @@ const iosInputs = ['TextField', 'SecureTextField', 'SearchField'];
 export const editableRoles = new Set([...iosInputs, 'EditText']);
 const iosRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', ...iosInputs, 'Cell', 'Link']);
 const interactiveRoles = new Set([...iosRoles, 'ImageButton', 'EditText']);
+// Shorten common display roles only. The locator still uses the full class.
+const compactRoles = new Map([
+  ['android.view.View', 'View'],
+  ['com.google.android.material.floatingactionbutton.FloatingActionButton', 'FloatingActionButton'],
+]);
 const maxStaticTextLength = 96;
 
 const identityAttributes = ['resource-id', 'content-desc', 'name', 'label', 'text'];
@@ -147,7 +152,6 @@ export const wdaExcludedAttributes = [
   'frame',
   'nativeFrame',
   'focused',
-  'traits',
   'customActions',
   'placeholderValue',
   'minValue',
@@ -172,7 +176,7 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       throw new Error('Invalid WDA JSON source node');
     }
     const fields: Record<string, unknown> = node;
-    // Traverse it for controls only. Do not surface incidental text from hidden subtrees.
+    // Invisible layout wrappers may contain controls but must not contribute status text.
     const visible = wdaFlag(fields.isVisible);
     if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(fields.isEnabled)) {
       continue;
@@ -207,6 +211,10 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
       if (typeof value === 'string') {
         attrs[key] = value;
       }
+    }
+    // A button's value can be an app-defined string. Only a trait confirms selection.
+    if (typeof fields.traits === 'string' && /(?:^|,)\s*Selected(?:,|$)/u.test(fields.traits)) {
+      attrs.traits = 'Selected';
     }
     if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(fields.value))) {
       attrs.value = String(fields.value);
@@ -314,7 +322,9 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
     // UiAutomator2 also emits checked=false for ordinary buttons.
     const checkable = compact && attr('checkable') === 'true';
     const state = (checkable ? ['selected'] : ['checked', 'selected']).filter((key) => attr(key) === 'true').join(' ');
-    const row: Control['row'] = [role, state ? `${label} (${state})` : label];
+    const displayRole = compact ? (compactRoles.get(role) ?? role) : role;
+    const status = wdaDepth !== undefined && attr('traits') === 'Selected' ? 'selected' : state;
+    const row: Control['row'] = [displayRole, status ? `${label} (${status})` : label];
     if (checkable || tag === 'XCUIElementTypeSwitch') {
       const value = attr(checkable ? 'checked' : 'value');
       if (value === '1' || value === 'true') {

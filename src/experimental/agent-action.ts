@@ -25,6 +25,13 @@ export interface AgentDriver {
   uiautomator2: boolean;
 }
 
+// Distinguish a failed lookup from an uncertain gesture. Never replay a gesture.
+export class UnresolvedRefError extends Error {
+  constructor(readonly selector: string) {
+    super('Control disappeared or is ambiguous');
+  }
+}
+
 export async function performRefActions(
   {driver, xcuitest, uiautomator2}: AgentDriver,
   steps: AgentAction[],
@@ -58,7 +65,7 @@ export async function performRefActions(
     }
     const id = await uniqueId('xpath', selector);
     if (!id) {
-      throw new Error('Control disappeared or is ambiguous');
+      throw new UnresolvedRefError(selector);
     }
     return id;
   };

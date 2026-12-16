@@ -31,7 +31,7 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
         const {sessionId, snapshot, ...scroll} = scrollArgs.parse(args);
-        return this.observe(core, sessionId, snapshot, [], undefined, scroll);
+        return this.observe(core, sessionId, {base: snapshot, scroll});
       },
     });
     registry.addTool({
@@ -41,7 +41,7 @@ export default class AgentActionsPlugin extends AgentBatchPlugin {
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
         const {sessionId, snapshot, steps} = parameters.parse(args);
-        return this.observe(core, sessionId, snapshot, steps, 'actions');
+        return this.observe(core, sessionId, {base: snapshot, steps, progressUnit: 'actions'});
       },
     });
   }
