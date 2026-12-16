@@ -1,9 +1,25 @@
 import unittest
 from report import summarize
-from run import IOS_INITIAL, ios_passed, score_events
+from run import IOS_INITIAL, arm_order, ios_passed, score_events
 
 
 class MetricsTest(unittest.TestCase):
+    def test_balanced_order_preserves_defaults_and_reverses_all_modes(self):
+        default = ["existing", "experimental"]
+        self.assertEqual(arm_order(default, 1, 1), default)
+        self.assertEqual(arm_order(default, 0, 1), default[::-1])
+        modes = ["off", "refs", "auto"]
+        for index, mode in enumerate(modes):
+            first = arm_order(modes, 0, index)
+            self.assertEqual(first[0], mode)
+            self.assertEqual(arm_order(modes, 1, index), first[::-1])
+
+    def test_snapshot_metric_does_not_cross_attempt_boundaries(self):
+        action, read = "appium_agent_actions", "appium_agent_snapshot"
+        row = {"arm": "refs", "passed": True, "seconds": 5, "total_tokens": 10,
+               "calls": [read, action, read, read, action]}
+        self.assertEqual(summarize([row, row])["refs"]["snapshots_after_actions"], 2)
+
     def test_ios_oracle_checks_target_and_other_settings(self):
         for task, value in [("timeout", "2 minutes"), ("timezone", "off"), ("name", "Cedar Lab")]:
             target = {**IOS_INITIAL, task: value}

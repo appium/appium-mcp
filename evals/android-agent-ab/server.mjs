@@ -8,7 +8,8 @@ const ios = platform === 'ios';
 const validDevice = ios
   ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
   : platform === 'android' && /^emulator-\d+$/.test(serial);
-if (!['existing', 'experimental', 'compact', 'focused'].includes(arm) || !validDevice) {
+const hosted = ['off', 'refs', 'auto'].includes(arm);
+if ((!hosted && !['existing', 'experimental', 'compact', 'focused'].includes(arm)) || !validDevice) {
   throw new Error('Expected arm and emulator serial');
 }
 const cold = suite === 'cold-workflow';
@@ -90,7 +91,14 @@ if (arm === 'compact') {
   const {default: AgentCompactPlugin} = await import('../../dist/experimental/agent-compact.js');
   plugins.push(new AgentCompactPlugin());
 }
-const server = await createAppiumMcpServer({plugins});
+async function createServer() {
+  if (hosted) {
+    const {createAgentServer} = await import('../../dist/experimental/agent-server.js');
+    return createAgentServer({mode: arm, plugins});
+  }
+  return createAppiumMcpServer({plugins});
+}
+const server = await createServer();
 process.on('SIGTERM', async () => {
   await safeDeleteAllSessions();
   process.exit(0);

@@ -291,6 +291,19 @@ python3 evals/android-agent-ab/run.py --suite workflows --platform ios --serial 
 python3 evals/android-agent-ab/report.py test-reports/ios-workflows/results.jsonl
 ```
 
+To benchmark the hosted catalogs, append `--arms off refs auto` to either
+workflow run above. Use a new output directory and `--repeats 2`. The runner
+starts a fresh server per attempt, rotates the starting arm across tasks and
+reverses each task's order on the second pass. Six tasks with three modes and
+two passes use 36 Codex turns per platform. `report.py` groups success, usage,
+elapsed time and MCP calls by arm. `snapshots_after_actions` counts immediate
+snapshot calls following agent actions. It includes intentional verification
+reads, so interpret it alongside task success. Missing usage leaves the
+aggregate token count unknown.
+
+Run `python3 -m unittest discover -s evals/android-agent-ab` to check the
+ordering, metrics and fixture oracles without starting a device or an LLM.
+
 Both apps support the same tasks from the home screen. Each attempt starts with
 fresh preferences. Scroll to Route 28 and select it, replace the display name and
 confirm the save, or enable alerts and cancel the first confirmation before

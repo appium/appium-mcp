@@ -176,9 +176,19 @@ def validate_device(parser, args):
         parser.error("Select a disposable Android emulator serial")
 
 
+def arm_order(arms, repeat, index):
+    # Rotate the first arm across tasks, then reverse each task on the second pass.
+    offset = index % len(arms)
+    order = arms[offset:] + arms[:offset]
+    return order[::-1] if repeat % 2 else order
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("settings", "workflows"), default="settings")
+    parser.add_argument("--arms", nargs="+", default=["existing", "experimental"],
+                        choices=["existing", "experimental", "compact", "focused", "off", "refs", "auto"],
+                        help="Compare these catalogs on each task (for example: off refs auto).")
     parser.add_argument("--task", action="append", help="Run only these tasks from the selected suite")
     parser.add_argument("--platform", choices=("android", "ios"), default="android")
     parser.add_argument("--wda-port", type=int, default=18263)
@@ -189,6 +199,8 @@ def main():
     parser.add_argument("--port", type=int, default=18491)
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
+    if len(set(args.arms)) != len(args.arms):
+        parser.error("Duplicate arm")
     validate_device(parser, args)
     if args.repeats < 1:
         parser.error("repeats must be positive")
@@ -199,10 +211,7 @@ def main():
     with (args.output / "results.jsonl").open("w") as results:
         for repeat in range(args.repeats):
             for index, task in enumerate(args.task or tasks):
-                arms = ["existing", "experimental"]
-                if (repeat + index) % 2:
-                    arms.reverse()
-                for arm in arms:
+                for arm in arm_order(args.arms, repeat, index):
                     run = f"{repeat+1}-{task}-{arm}"
                     print(f"Starting {run}", flush=True)
                     row = attempt(args, task, arm, repeat+1, args.output / run)

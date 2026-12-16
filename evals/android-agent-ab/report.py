@@ -21,6 +21,10 @@ def summarize(rows):
             "total_tokens": sum(tokens) if len(tokens) == len(runs) else None,
             "median_reported_tokens": median(tokens) if tokens else None,
             "mcp_calls": sum(len(r["calls"]) for r in runs),
+            "snapshots_after_actions": sum(
+                first == "appium_agent_actions" and second == "appium_agent_snapshot"
+                for r in runs for first, second in zip(r["calls"], r["calls"][1:])
+            ),
             "runs_using_agent_tools": sum(any(c.startswith("appium_agent_") for c in r["calls"]) for r in runs),
         }
         if all("post_action_reads" in r for r in runs):
