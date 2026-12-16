@@ -31,6 +31,13 @@ describe('sensitive key matching', () => {
     });
   });
 
+  test('redacts typed text at either depth without changing what the driver receives', () => {
+    const step = {action: 'type', ref: 1, text: 'private'};
+    expect(redactForLogging({text: step.text})).toEqual({text: '[REDACTED]'});
+    expect(redactForLogging({steps: [step]})).toEqual({steps: [{...step, text: '[REDACTED]'}]});
+    expect(step.text).toBe('private');
+  });
+
   test('redacts credentials embedded in arbitrary error text', () => {
     expect(redactUrlCredentials('request to https://alice:password@example.test failed')).toBe(
       'request to https://[REDACTED]@example.test failed',

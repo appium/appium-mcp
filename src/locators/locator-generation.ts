@@ -566,7 +566,7 @@ function logLocatorError(strategy: string, error: any): void {
 }
 
 /** XPath 1.0 has no backslash escaping; mixed quotes require concat(). */
-function xpathLiteral(value: string): string {
+export function xpathLiteral(value: string): string {
   if (!value.includes('"')) {
     return `"${value}"`;
   }

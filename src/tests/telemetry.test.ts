@@ -129,6 +129,20 @@ describe('telemetry attributes', () => {
     });
   });
 
+  test('excludes typed text even with argument values enabled', () => {
+    process.env.APPIUM_MCP_OTEL_INCLUDE_ARGUMENT_VALUES = 'true';
+    expect(
+      safeInputValueAttributes({
+        text: 'private',
+        steps: [{action: 'type', ref: 1, text: 'private'}],
+        context: 'NATIVE_APP',
+      }),
+    ).toEqual({
+      'mcp.input.value.steps': '[{"action":"type","ref":1,"text":"[REDACTED]"}]',
+      'mcp.input.value.context': 'NATIVE_APP',
+    });
+  });
+
   test('uses string fallback for circular safe input value attributes', () => {
     process.env.APPIUM_MCP_OTEL_INCLUDE_ARGUMENT_VALUES = 'true';
     const circular: Record<string, unknown> = {};
@@ -143,7 +157,7 @@ describe('telemetry attributes', () => {
     process.env.APPIUM_MCP_OTEL_INCLUDE_ARGUMENT_VALUES = 'true';
 
     const attributes = safeInputValueAttributes({
-      metadata: {text: 'x'.repeat(2100)},
+      metadata: {description: 'x'.repeat(2100)},
     });
     const value = attributes['mcp.input.value.metadata'];
 
@@ -196,7 +210,7 @@ describe('telemetry attributes', () => {
   });
 
   test('truncates long serialized attribute values', () => {
-    const value = safeAttributeValue({text: 'x'.repeat(2100)});
+    const value = safeAttributeValue({description: 'x'.repeat(2100)});
 
     expect(typeof value).toBe('string');
     expect(value).toHaveLength(2051);

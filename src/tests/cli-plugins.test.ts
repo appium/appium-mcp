@@ -158,16 +158,21 @@ describe('CLI plugin loading', () => {
     );
   });
 
-  test.each(['initialize', 'register', 'beforeCall', 'afterCall', 'destroy'])(
-    'rejects an invalid %s hook',
-    async (hook) => {
-      const filename = `invalid-${hook}.mjs`;
-      await writeFile(join(directory, filename), `export default {name: 'invalid', version: '1.0.0', ${hook}: null};`);
-      await expect(loadCliPlugins([`--plugin=./${filename}`], directory)).rejects.toThrow(
-        `Plugin "invalid" has an invalid "${hook}" hook; expected a function.`,
-      );
-    },
-  );
+  test.each([
+    'initialize',
+    'register',
+    'beforeCall',
+    'afterCall',
+    'destroy',
+    'getInteractionInstructions',
+    'getToolAllowlist',
+  ])('rejects an invalid %s hook', async (hook) => {
+    const filename = `invalid-${hook}.mjs`;
+    await writeFile(join(directory, filename), `export default {name: 'invalid', version: '1.0.0', ${hook}: null};`);
+    await expect(loadCliPlugins([`--plugin=./${filename}`], directory)).rejects.toThrow(
+      `Plugin "invalid" has an invalid "${hook}" hook; expected a function.`,
+    );
+  });
 
   test.each([
     ['missing-default', 'export const plugin = {};', 'The default export must be'],

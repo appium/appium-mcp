@@ -1,15 +1,12 @@
 const SENSITIVE_KEY_PARTS = [
-  'access_key',
-  'api_key',
+  'accesskey',
   'apikey',
   'authorization',
-  'client_secret',
   'clientsecret',
   'credential',
   'passphrase',
   'password',
-  'private_key',
-  'remote_server_url',
+  'privatekey',
   'remoteserverurl',
   'secret',
   'token',
@@ -25,7 +22,8 @@ const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
  */
 export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
-  return SENSITIVE_KEY_PARTS.some((part) => normalized.includes(normalizeKey(part)));
+  // Text entry can target secure fields. Match the whole key so "context" stays useful.
+  return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
 /** Removes username/password URL userinfo from text intended for logs or errors. */
