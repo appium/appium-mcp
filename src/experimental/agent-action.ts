@@ -1,7 +1,17 @@
 import {z} from 'zod';
 
-import {clearElement, elementClick, execute, findElements, setValue} from '../command.js';
+import {
+  clearElement,
+  elementClick,
+  execute,
+  findElements,
+  getElementRect,
+  getWindowRect,
+  performActions,
+  setValue,
+} from '../command.js';
 import type {DriverInstance} from '../session-store.js';
+import {buildPinchActions, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
 import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {Control} from './snapshot.js';
@@ -14,6 +24,15 @@ export const compactRefActions = [...refActions, 'long_press'] as const;
 export function actionStep(actions: typeof refActions | typeof compactRefActions) {
   return z.union([
     z.strictObject({action: z.enum(actions), ref}),
+    z.strictObject({
+      action: z.literal('pinch_zoom'),
+      ref,
+      scale: z
+        .number()
+        .positive()
+        .refine((value) => value !== 1)
+        .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
+    }),
     z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
   ]);
 }
@@ -80,9 +99,14 @@ export async function performRefActions(
   }
   for (const [i, target] of targets.entries()) {
     const step = steps[i];
-    const name = {tap: 'Tap', double_tap: 'Double tap', long_press: 'Long press', type: 'Text entry', clear: 'Clear'}[
-      step.action
-    ];
+    const name = {
+      tap: 'Tap',
+      double_tap: 'Double tap',
+      long_press: 'Long press',
+      pinch_zoom: 'Pinch zoom',
+      type: 'Text entry',
+      clear: 'Clear',
+    }[step.action];
     progress.stage = progress.completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
     if (targets.length > 1) {
       await checkScope();
@@ -94,8 +118,29 @@ export async function performRefActions(
       throw new Error('Target was replaced');
     }
     await checkScope();
-    progress.stage = `${name} outcome unknown`;
+    if (step.action !== 'pinch_zoom') {
+      progress.stage = `${name} outcome unknown`;
+    }
     switch (step.action) {
+      case 'pinch_zoom': {
+        const rect = await getElementRect(driver, id);
+        const windowRect = await getWindowRect(driver);
+        const target = resolveElementPinchTarget(rect, windowRect);
+        // Keep both fingers inside the visible portion of the bound control.
+        target.spread = Math.min(
+          target.spread,
+          Math.floor(target.cx - rect.x),
+          Math.floor(rect.x + rect.width - 1 - target.cx),
+        );
+        if (!(target.spread >= 2 && target.cy >= rect.y && target.cy < rect.y + rect.height)) {
+          throw new Error('No space for pinch on the visible target');
+        }
+        const pinch = buildPinchActions(target, step.scale);
+        await checkScope();
+        progress.stage = `${name} outcome unknown`;
+        await performActions(driver, pinch);
+        break;
+      }
       case 'tap':
         await elementClick(driver, id);
         break;

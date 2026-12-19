@@ -16,6 +16,9 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
     getPageSource: jest.fn(async () => xml('One', 'Two')),
     findElements: jest.fn(async (_strategy: string, _selector: string): Promise<unknown[]> => [{ELEMENT: 'button-id'}]),
+    getWindowRect: jest.fn(async () => ({x: 0, y: 0, width: 400, height: 800})),
+    getElementRect: jest.fn(async (_id: string) => ({x: 0, y: 100, width: 400, height: 400})),
+    performActions: jest.fn(async (_actions: unknown[]) => {}),
     elementClear: jest.fn(async (_id: string) => {}),
     elementSendKeys: jest.fn(async (_id: string, _text: string) => {}),
     elementClick: jest.fn(async (_id: string) => {}),
@@ -1138,4 +1141,45 @@ test('a changed session during Android settling prevents any further driver read
   expect(result.isError).toBe(true);
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
   expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [2, 60, 120],
+  [0.5, 120, 60],
+])('pinch zoom at scale %s uses synchronized touch pointers and observes once', async (scale, start, end) => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  const request = {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]};
+  const result = await call('appium_agent_actions', request);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, snapshot: expect.any(String)});
+  expect(driver.getElementRect).toHaveBeenCalledWith('button-id');
+  expect(driver.performActions).toHaveBeenCalledWith(
+    [-1, 1].map((side, index) => ({
+      type: 'pointer',
+      id: `finger${index + 1}`,
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', duration: 0, x: 200 + side * start, y: 300},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerMove', duration: 454, x: 200 + side * end, y: 300},
+        {type: 'pointerUp', button: 0},
+      ],
+    })),
+  );
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await call('appium_agent_actions', request)).isError).toBe(true);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('pinch rejects invalid scales and offscreen refs without sending touch events', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentActionsPlugin());
+  const {snapshot} = await full();
+  const pinch = (scale?: number) =>
+    call('appium_agent_actions', {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]});
+  for (const scale of [undefined, -1, 0, 1]) {
+    await expect(pinch(scale)).rejects.toThrow();
+  }
+  driver.getElementRect.mockResolvedValue({x: 500, y: 100, width: 300, height: 300});
+  expect((await pinch(2)).content[0].text).toMatch(/No action dispatched/);
+  expect(driver.performActions).not.toHaveBeenCalled();
 });
