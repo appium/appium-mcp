@@ -1,3 +1,10 @@
+## [3.2.0](https://github.com/appium/appium-mcp/compare/v3.1.0...v3.2.0) (2026-12-19)
+
+### Features
+
+* **experimental:** expose appium_perform_actions in agent-focused ([#670](https://github.com/appium/appium-mcp/issues/670)) ([16f9084](https://github.com/appium/appium-mcp/commit/16f908438e4059563890941e81daa36159b70174))
+* **experimental:** pinch on a live snapshot ref with W3C touch actions ([#671](https://github.com/appium/appium-mcp/issues/671)) ([7b4fe0d](https://github.com/appium/appium-mcp/commit/7b4fe0de265503b32fac9483429fb9722b21dca5))
+
 ## [3.1.0](https://github.com/appium/appium-mcp/compare/v3.0.3...v3.1.0) (2026-12-16)
 
 ### Features
