@@ -11,7 +11,7 @@ Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the ta
 | Mode | Tools | When to use it |
 | --- | --- | --- |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | Agent-driven navigation and forms. Returns the smaller of full rows and a diff when a base is available. |
-| `agent-focused` | `snapshot`, `actions`, `scroll` | Compact interactions on a prepared device with a twelve-tool catalog. |
+| `agent-focused` | `snapshot`, `actions`, `scroll` | Compact interactions on a prepared device with a 13-tool catalog. |
 | `agent-ui` | `snapshot`, `tap` | Observe the screen after a single tap. |
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | Use mixed form actions and scrolling alongside the dedicated tap tools. |
@@ -27,12 +27,17 @@ When registering the server in an MCP client with a different working directory,
 ### Focused catalog
 
 Use `npx appium-mcp --plugin appium-mcp/experimental/agent-focused` on a prepared
-device. This profile includes the three compact tools and nine built-ins, all
+device. This profile includes the three compact tools and ten built-ins, all
 with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
-`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element` and
-`gesture`. Supply the selected device and session capabilities to the agent when
+`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element`,
+`gesture` and `perform_actions`. Supply the selected device and session capabilities to the agent when
 starting a session. For device discovery, simulator preparation, or operations
 outside that list, use the full `agent-compact` catalog.
+
+Use `appium_gesture` with `pinch_zoom` for a standard pinch. For a rotation or
+three-finger swipe, send one touch pointer per finger in a single
+`appium_perform_actions` call. After either tool, take a fresh
+`appium_agent_snapshot` before using refs again.
 
 The profile applies its tool allowlist during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
@@ -57,7 +62,7 @@ const fallback = selectAgentTools(tools, 'focused');
 | `off` | All discovered tools except `appium_agent_*` | Device setup or standard Appium commands |
 | `refs` | Snapshot, actions and scroll | Native controls in an active session |
 | `interaction` | Snapshot, actions, scroll, alert, mobile keyboard and screenshot | An active native session |
-| `focused` | The twelve tools listed above | Session management, app launch, gestures and inspection |
+| `focused` | The 13 tools listed above | Session management, app launch, gestures and inspection |
 
 Pass the selected definitions to your model and dispatch only calls from that
 selection. Use the original list for each switch. Collect all pages if the

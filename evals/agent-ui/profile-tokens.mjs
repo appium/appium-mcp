@@ -101,6 +101,7 @@ if (process.argv[2] === '--focused') {
     'gesture',
     'get_page_source',
     'mobile_keyboard',
+    'perform_actions',
     'screenshot',
     'session_management',
   ].map((name) => 'appium_' + name);
