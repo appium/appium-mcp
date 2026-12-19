@@ -58,6 +58,23 @@ export function resolveElementPinchTarget(elementRect: RectLike, windowRect: Rec
   };
 }
 
+export function buildPinchActions({cx, cy, spread}: PinchTarget, scale: number, velocity = DEFAULT_VELOCITY) {
+  const start = scale < 1 ? spread : Math.max(1, Math.floor(spread / scale));
+  const end = scale < 1 ? Math.max(1, Math.floor(spread * scale)) : spread;
+  const duration = Math.floor((1 / Math.abs(velocity)) * 1000);
+  return [-1, 1].map((side, index) => ({
+    type: 'pointer',
+    id: `finger${index + 1}`,
+    parameters: {pointerType: 'touch'},
+    actions: [
+      {type: 'pointerMove', duration: 0, x: cx + side * start, y: cy},
+      {type: 'pointerDown', button: 0},
+      {type: 'pointerMove', duration, x: cx + side * end, y: cy},
+      {type: 'pointerUp', button: 0},
+    ],
+  }));
+}
+
 export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
   if (args.scale === undefined) {
     return errorResult('pinch_zoom requires a scale value (e.g. 0.5 to zoom out, 2.0 to zoom in).');
@@ -103,35 +120,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
     }
 
     if (scale < 1) {
-      // Zoom out: W3C Actions on all platforms; fingers move together.
-      const startSpread = spread;
-      const endSpread = Math.max(1, Math.floor(spread * scale));
-      const duration = Math.floor((1 / Math.abs(velocity)) * 1000);
-
-      await performActions(driver, [
-        {
-          type: 'pointer',
-          id: 'finger1',
-          parameters: {pointerType: 'touch'},
-          actions: [
-            {type: 'pointerMove', duration: 0, x: cx - startSpread, y: cy},
-            {type: 'pointerDown', button: 0},
-            {type: 'pointerMove', duration, x: cx - endSpread, y: cy},
-            {type: 'pointerUp', button: 0},
-          ],
-        },
-        {
-          type: 'pointer',
-          id: 'finger2',
-          parameters: {pointerType: 'touch'},
-          actions: [
-            {type: 'pointerMove', duration: 0, x: cx + startSpread, y: cy},
-            {type: 'pointerDown', button: 0},
-            {type: 'pointerMove', duration, x: cx + endSpread, y: cy},
-            {type: 'pointerUp', button: 0},
-          ],
-        },
-      ]);
+      await performActions(driver, buildPinchActions({cx, cy, spread}, scale, velocity));
     } else if (useCoordPath && platform === PLATFORM.android) {
       // Zoom in at a coordinate-driven center on Android: use the native
       // pinchOpenGesture with a region centered at (cx, cy). spread is
@@ -146,37 +135,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
         percent,
       });
     } else if (useCoordPath) {
-      // Zoom in at a coordinate-driven center on iOS using W3C Actions.
-      // Same path is used for ai-element UUIDs because `mobile: pinch`
-      // requires a real elementId we don't have.
-      const startSpread = Math.max(1, Math.floor(spread / scale));
-      const endSpread = spread;
-      const duration = Math.floor((1 / Math.abs(velocity)) * 1000);
-
-      await performActions(driver, [
-        {
-          type: 'pointer',
-          id: 'finger1',
-          parameters: {pointerType: 'touch'},
-          actions: [
-            {type: 'pointerMove', duration: 0, x: cx - startSpread, y: cy},
-            {type: 'pointerDown', button: 0},
-            {type: 'pointerMove', duration, x: cx - endSpread, y: cy},
-            {type: 'pointerUp', button: 0},
-          ],
-        },
-        {
-          type: 'pointer',
-          id: 'finger2',
-          parameters: {pointerType: 'touch'},
-          actions: [
-            {type: 'pointerMove', duration: 0, x: cx + startSpread, y: cy},
-            {type: 'pointerDown', button: 0},
-            {type: 'pointerMove', duration, x: cx + endSpread, y: cy},
-            {type: 'pointerUp', button: 0},
-          ],
-        },
-      ]);
+      await performActions(driver, buildPinchActions({cx, cy, spread}, scale, velocity));
     } else if (platform === PLATFORM.ios) {
       const params: Record<string, unknown> = {
         scale,

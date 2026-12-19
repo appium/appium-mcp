@@ -156,6 +156,15 @@ For independent choices on a shared server, use the client helper above.
 
 3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. In compact mode, finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
+### Pinch zoom
+
+Pass `{"action":"pinch_zoom","ref":0,"scale":2}` in `appium_agent_actions` to spread
+two fingers on a visible control. Use `0.5` to pinch inward. Scale must be positive
+and different from 1. It describes the change in finger separation, so the app
+determines the resulting zoom. The tool resolves the live ref, sends both touch
+pointers in one W3C Actions command and returns the observation after the batch.
+Use `appium_perform_actions` in the full catalog for custom paths or timing.
+
 ### Long press
 
 In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
