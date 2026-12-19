@@ -3,7 +3,7 @@ const refs = /^appium_agent_(snapshot|actions|scroll)$/;
 const interactions = [refs, /^appium_(alert|mobile_keyboard|screenshot)$/];
 export const focusedTools: readonly RegExp[] = [
   ...interactions,
-  /^appium_(session_management|app_lifecycle|context|get_page_source|find_element|gesture)$/,
+  /^appium_(session_management|app_lifecycle|context|get_page_source|find_element|gesture|perform_actions)$/,
 ];
 
 export type AgentMode = 'off' | 'focused' | 'interaction' | 'refs';

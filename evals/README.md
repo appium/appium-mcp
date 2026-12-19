@@ -658,8 +658,8 @@ catalog, platform and actual write outcome hidden.
 The recorded run compared baseline `1de6b75` (2,000 ms) with an 800 ms candidate.
 To reproduce both arms from the final implementation, build the checkout and
 install the Travel preferences fixture on a fresh API 36 Pixel emulator and an
-iPhone simulator. Start WDA as described above. The harness uses the twelve-tool
-focused catalog in both arms and sets
+iPhone simulator. Start WDA as described above. The harness uses the focused
+catalog in both arms and sets
 `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD` to false before and true after.
 
 ```sh
