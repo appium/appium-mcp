@@ -1,12 +1,13 @@
 """Run two native workflows with standard Appium, compact Appium and agent-device on one simulator or emulator."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -35,6 +36,26 @@ def ready_process(command, log, marker, env, stop_signal, timeout=120):
                 proc.wait()
 
 
+@contextmanager
+def agent_device_session(cli, env, platform, launch):
+    """Own the iOS daemon, including any runner retained after session close."""
+    private_state = tempfile.TemporaryDirectory(prefix="ios-agent-device-") if platform == "ios" else nullcontext()
+    with private_state as state:
+        if state:
+            env = dict(env, AGENT_DEVICE_STATE_DIR=state)
+        try:
+            opened = subprocess.check_output([cli, *launch, "--json"], env=env, timeout=120)
+            try:
+                yield env, opened
+            finally:
+                subprocess.run([cli, "close"], env=env, check=True, timeout=90, stdout=subprocess.DEVNULL)
+        finally:
+            if state:
+                # close alone can leave a runner alive and delay later XCTest taps.
+                subprocess.run([cli, "daemon", "stop", "--clean", "--state-dir", state],
+                               env=env, check=True, timeout=60, stdout=subprocess.DEVNULL)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--platform", choices=("android", "ios"), required=True)
@@ -56,11 +77,11 @@ def main():
     env = dict(os.environ, AGENT_DEVICE_SESSION="provider-eval-" + args.platform,
                AGENT_DEVICE_STATE_DIR=str((args.output / "agent-device-state").resolve()))
 
-    def device(*command):
+    def device(env, *command):
         return json.loads(subprocess.check_output([cli, *command, "--json"], env=env, timeout=120))["data"]
 
-    def probe():
-        snap = device("snapshot")
+    def probe(env):
+        snap = device(env, "snapshot")
         stats = snap.get("snapshotDiagnostics", {}).get("stats", {})
         return {"backends": stats.get("backends", {}), "viewport": snap.get("viewport"),
                 "root": snap["nodes"][0].get("rect"), "warnings": snap.get("warnings", [])}, {
@@ -84,25 +105,22 @@ def main():
             return
         selector = "--udid" if args.platform == "ios" else "--serial"
         activity = ["--activity", workflows.BUNDLE + "/.WorkflowActivity"] if args.platform == "android" else []
-        opened = device("open", workflows.BUNDLE, "--relaunch", "--platform", args.platform, selector, args.serial,
-                        *activity)
-        try:
-            before, labels = probe()
+        launch = ["open", workflows.BUNDLE, "--relaunch", "--platform", args.platform, selector, args.serial, *activity]
+        with agent_device_session(cli, env, args.platform, launch) as (session_env, opened):
+            before, labels = probe(session_env)
             if not {"City search", "Routes", "Travel pass"} <= labels:
                 raise RuntimeError("Expected the fixture home screen")
             if args.platform == "ios":
-                initial = opened["snapshot"]["snapshotDiagnostics"]["stats"]["backends"]
+                initial = json.loads(opened)["data"]["snapshot"]["snapshotDiagnostics"]["stats"]["backends"]
                 if (before["backends"].get("simulator-ax-bridge", 0) != initial.get("simulator-ax-bridge", 0) + 1
                         or before["warnings"] or before["root"] != {"x": 0, "y": 0, **before["viewport"]}):
                     raise RuntimeError("Expected a full-screen simulator AX snapshot")
             with ready_process(["node", str(HERE / "agent-device-bridge.mjs"), cli, args.serial,
                                 str(args.port), args.platform],
-                               directory / "server.log", "AGENT_AB_READY", env, signal.SIGTERM):
+                               directory / "server.log", "AGENT_AB_READY", session_env, signal.SIGTERM):
                 yield
-            after, _ = probe()
+            after, _ = probe(session_env)
             (directory / "producer.json").write_text(json.dumps({"before": before, "after": after}))
-        finally:
-            subprocess.run([cli, "close"], env=env, check=True, timeout=90, stdout=subprocess.DEVNULL)
 
     def check_device(args):
         if workflows.state(args) != workflows.INITIAL:

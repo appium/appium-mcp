@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-19",
+  "base_environment": "../five-providers/environment.json",
+  "scope": "Same host, providers, toolchain, runtime and device profiles as Travel. App hashes below supersede the Travel hashes.",
+  "trials_per_cell": 1,
+  "timeout_s": 150,
+  "joplin": {
+    "android": {
+      "release": "android-v3.7.15",
+      "apk_sha256": "9e9f0e3f970f922973b1cbab5e769c7bf5de2fe8088b137f1138647168d65249"
+    },
+    "ios": {
+      "source_tag": "v3.7.24",
+      "commit": "20301fdae662c52eae22ba6b2f008e83a00fd5bf",
+      "build": "Release, simulator, bundled JS, React Native 0.81.6, Yarn 4.16.0",
+      "executable_sha256": "ea297ff5b33ad4e716e89bad6b9c419f125ec58d8511a44825ea825476703fe3",
+      "jsbundle_sha256": "5840008c0089984ff996fb8ea2127588fcf07f54497ab4179358e8e32c02bf32"
+    }
+  },
+  "immich": {
+    "version": "v4.0.0",
+    "android": {
+      "apk_sha256": "a056dd98227ee107b56d888fe07ee829deaee163b46727778a177a50c047adfe"
+    },
+    "ios": {
+      "commit": "5442733f593aea9b5e826e476fc23ec2e21408da",
+      "build": "Debug, ad hoc signed simulator, Flutter 3.47.9, Rust 1.99.1, OpenAPI generator 7.28.0",
+      "executable_sha256": "e576e3c7a38f007ae207efb50a88e30c38058a2335f2b24e6418a556a0b73edc",
+      "kernel_blob_sha256": "7de6bc371d0e038ab79b88db3917fcefac0cfdc6d2225d1067f8cb74f9294190"
+    },
+    "server_image_id": "sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0",
+    "postgres_image_id": "sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3",
+    "redis_image_id": "sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7"
+  },
+  "ruby": "3.4.9",
+  "cocoapods": "1.17.0"
+}
