@@ -4,6 +4,7 @@ const mockDriver = {};
 const mockSetCurrentContext = jest.fn<(context: string, sessionId?: string) => boolean>(() => true);
 
 jest.unstable_mockModule('../../../session-store', () => ({
+  getSessionId: () => 'session-a',
   setCurrentContext: mockSetCurrentContext,
 }));
 

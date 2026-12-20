@@ -1,7 +1,8 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {errorResult, toolErrorMessage} from '../tool-response.js';
+import {getSessionId} from '../../session-store.js';
+import {errorResult, noActiveDriverSessionResult, toolErrorMessage} from '../tool-response.js';
 import {activate} from './activate-app.js';
 import {background, DEFAULT_BACKGROUND_SECONDS} from './background-app.js';
 import {clear} from './clear-app.js';
@@ -75,7 +76,12 @@ export default function app(server: FastMCP): void {
       args: z.infer<typeof schema>,
       _context: Record<string, unknown> | undefined,
     ): Promise<ContentResult> => {
-      const {action, sessionId} = args;
+      const {action} = args;
+      // App lookup and dispatch can span a change of the active session.
+      const sessionId = args.sessionId ?? getSessionId();
+      if (!sessionId) {
+        return noActiveDriverSessionResult();
+      }
 
       if (action === 'list') {
         return list(args.applicationType, sessionId);
