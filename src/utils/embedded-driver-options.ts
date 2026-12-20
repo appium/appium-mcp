@@ -17,7 +17,7 @@ export const defaultDriverSettings = {
   android: {actionAcknowledgmentTimeout: 0, waitForIdleTimeout: 0, waitForSelectorTimeout: 0},
   ios: {
     animationCoolOffTimeout: 0.5,
-    maxTypingFrequency: 45,
+    maxTypingFrequency: 30,
     pageSourceExcludedAttributes: 'visible,accessible,customActions',
   },
 };
@@ -64,7 +64,19 @@ export function prepareEmbeddedDriverOptions(caps: Record<string, unknown>, plat
     }
     capabilities[key] = timeouts;
   }
-  const initialSettings = {...defaultDriverSettings[platform], ...settings, ...Object.fromEntries(individual)};
+  // The driver already forwards the explicit cap to WDA. Do not overwrite it
+  // with our post-session default. Explicit settings still take precedence.
+  const defaults: Record<string, unknown> = {...defaultDriverSettings[platform]};
+  const options = caps['appium:options'];
+  if (
+    platform === 'ios' &&
+    [caps, ...(isRecord(options) ? [options] : [])].some(
+      (source) => source['appium:maxTypingFrequency'] !== undefined || source.maxTypingFrequency !== undefined,
+    )
+  ) {
+    delete defaults.maxTypingFrequency;
+  }
+  const initialSettings = {...defaults, ...settings, ...Object.fromEntries(individual)};
   return {
     capabilities,
     initialSettings: platform === 'ios' ? supportedXcuitestSettings(initialSettings) : initialSettings,

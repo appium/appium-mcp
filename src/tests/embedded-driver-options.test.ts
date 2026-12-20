@@ -20,7 +20,9 @@ describe('embedded Appium 4 session options', () => {
   test.each(['', '-1', '1.5', '1e3', '9007199254740992'])(
     'leaves invalid timeout %j for driver validation',
     (implicit) => {
-      expect(prepareEmbeddedDriverOptions({timeouts: {implicit}}, 'ios').capabilities.timeouts).toEqual({implicit});
+      expect(prepareEmbeddedDriverOptions({timeouts: {implicit}}, 'ios').capabilities.timeouts).toEqual({
+        implicit,
+      });
     },
   );
 
@@ -55,4 +57,15 @@ describe('embedded Appium 4 session options', () => {
       'appium:timeouts': {implicit: 34},
     });
   });
+});
+
+test('explicit typing frequency survives embedded iOS defaults and settings take precedence', () => {
+  const prepare = (caps: Record<string, unknown>) => prepareEmbeddedDriverOptions(caps, 'ios').initialSettings;
+  expect(prepare({})).toHaveProperty('maxTypingFrequency', 30);
+  expect(prepare({'appium:maxTypingFrequency': 15})).not.toHaveProperty('maxTypingFrequency');
+  expect(prepare({'appium:options': {maxTypingFrequency: 15}})).not.toHaveProperty('maxTypingFrequency');
+  expect(prepare({'appium:maxTypingFrequency': 15, 'appium:settings[maxTypingFrequency]': 20})).toHaveProperty(
+    'maxTypingFrequency',
+    20,
+  );
 });
