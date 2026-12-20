@@ -58,7 +58,8 @@ From a project with `appium-mcp` installed, load one plugin at startup.
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-See [plugin choices](experimental-agent-ui.md#choose-a-mode),
+See [tool counts by plugin](experimental-agent-ui.md#plugin-reference),
+[runtime modes](experimental-agent-ui.md#runtime-modes),
 [client-side filtering](experimental-agent-ui.md#switch-tools-between-model-turns) and
 [host-controlled switching](experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
 Host changes affect all connected clients.
