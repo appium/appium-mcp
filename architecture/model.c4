@@ -1,0 +1,272 @@
+// Each arrow permits imports from the source component to the target.
+model {
+  appium-mcp = container 'appium-mcp' {
+    ai-finder = component 'ai-finder' {
+      description 'Find UI elements in screenshots using vision models.'
+      metadata { paths 'src/ai-finder/**' }
+    }
+    cli = component 'cli' {
+      description 'Parse startup options and load server plugins.'
+      metadata { paths 'src/cli/**' }
+    }
+    devicemanager = component 'devicemanager' {
+      description 'Discover and select local Android and Apple devices.'
+      metadata { paths 'src/devicemanager/**' }
+    }
+    drivers = component 'drivers' {
+      description 'Define the driver contract, track driver identity and select adapters.'
+      metadata { paths 'src/drivers/{adapter,apps,identity,types}.ts' }
+    }
+    driver-factory = component 'driver factory' {
+      description 'Dispatch session creation to the embedded or remote implementation.'
+      metadata { paths 'src/drivers/factory.ts' }
+    }
+    embedded = component 'embedded drivers' {
+      description 'Create and control local XCUITest and UiAutomator2 sessions.'
+      metadata { paths 'src/drivers/embedded/**' }
+    }
+    remote = component 'remote drivers' {
+      description 'Create, attach to and control remote WebDriver sessions.'
+      metadata { paths 'src/drivers/remote/**' }
+    }
+    experimental = component 'experimental' {
+      description 'Implement experimental agent catalogs, snapshots and reference actions.'
+      metadata { paths 'src/experimental/**' }
+    }
+    locators = component 'locators' {
+      description 'Generate and rank element locators.'
+      metadata { paths 'src/locators/**' }
+    }
+    resources = component 'resources' {
+      description 'Expose MCP resources and inspector views.'
+      metadata { paths 'src/resources/**' }
+    }
+    session = component 'session' {
+      description 'Select devices, build capabilities and create, attach or resolve sessions.'
+      metadata { paths 'src/session/{attach,capabilities,create,device-selection,resolve}.ts' }
+    }
+    session-types = component 'session types' {
+      description 'Define session metadata, capabilities and ownership types.'
+      metadata { paths 'src/session/types.ts' }
+    }
+    session-state = component 'internal session state' {
+      description 'Own the active session and the in-memory session registry.'
+      metadata { paths 'src/session/store.ts' }
+    }
+    session-manager = component 'session manager' {
+      description 'Coordinate session registration, persistence, detachment and deletion.'
+      metadata { paths 'src/session/manager.ts' }
+    }
+    telemetry = component 'telemetry' {
+      description 'Collect and export server telemetry.'
+      metadata { paths 'src/telemetry/**' }
+    }
+    tests = component 'tests' {
+      description 'Exercise the public API and internal components.'
+      metadata { paths 'src/tests/**' }
+    }
+    tools = component 'tools' {
+      description 'Register MCP tools and implement their handlers.'
+      metadata { paths 'src/tools/**' }
+    }
+    types = component 'types' {
+      description 'Provide ambient declarations for third-party modules.'
+      metadata { paths 'src/types/**' }
+    }
+    ui = component 'ui' {
+      description 'Render MCP app views and inspector interactions.'
+      metadata { paths 'src/ui/**' }
+    }
+    utils = component 'utils' {
+      description 'Share configuration, validation and redaction helpers.'
+      metadata { paths 'src/utils/**' }
+    }
+    command = component 'command.ts' {
+      description 'Translate common commands into driver operations.'
+      metadata { paths 'src/command.ts' }
+    }
+    core = component 'core.ts' {
+      description 'Export the public server and plugin API.'
+      metadata { paths 'src/core.ts' }
+    }
+    create-server = component 'create-server.ts' {
+      description 'Assemble the MCP server and register its capabilities.'
+      metadata { paths 'src/create-server.ts' }
+    }
+    documentation = component 'documentation.ts' {
+      description 'Load the optional Appium documentation plugin.'
+      metadata { paths 'src/documentation.ts' }
+    }
+    http-security = component 'http-security.ts' {
+      description 'Validate incoming HTTP requests and transport settings.'
+      metadata { paths 'src/http-security.ts' }
+    }
+    index = component 'index.ts' {
+      description 'Start the CLI.'
+      metadata { paths 'src/index.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'Route logs without interfering with stdio.'
+      metadata { paths 'src/logger.ts' }
+    }
+    persistence = component 'persistence.ts' {
+      description 'Save and restore remote session records.'
+      metadata { paths 'src/persistence.ts' }
+    }
+    plugin = component 'plugin.ts' {
+      description 'Define plugin registration and lifecycle hooks.'
+      metadata { paths 'src/plugin.ts' }
+    }
+    policy = component 'policy.ts' {
+      description 'Evaluate tool and resource access policies.'
+      metadata { paths 'src/policy.ts' }
+    }
+    schema = component 'schema.ts' {
+      description 'Define shared tool input schemas.'
+      metadata { paths 'src/schema.ts' }
+    }
+    server = component 'server.ts' {
+      description 'Expose the default server.'
+      metadata { paths 'src/server.ts' }
+    }
+    session-store = component 'session-store.ts' {
+      description 'Expose the public session facade and driver identity helpers.'
+      metadata { paths 'src/session-store.ts' }
+    }
+    stdio-logging-state = component 'stdio-logging-state.ts' {
+      description 'Track stdio logging mode.'
+      metadata { paths 'src/stdio-logging-state.ts' }
+    }
+    transport = component 'transport.ts' {
+      description 'Define transport types and server startup options.'
+      metadata { paths 'src/transport.ts' }
+    }
+  }
+
+  appium-mcp.ai-finder -> appium-mcp.logger
+  appium-mcp.ai-finder -> appium-mcp.utils
+  appium-mcp.cli -> appium-mcp.core
+  appium-mcp.cli -> appium-mcp.logger
+  appium-mcp.cli -> appium-mcp.server
+  appium-mcp.cli -> appium-mcp.transport
+  appium-mcp.command -> appium-mcp.drivers
+  appium-mcp.core -> appium-mcp.create-server
+  appium-mcp.core -> appium-mcp.logger
+  appium-mcp.core -> appium-mcp.plugin
+  appium-mcp.core -> appium-mcp.policy
+  appium-mcp.core -> appium-mcp.telemetry
+  appium-mcp.create-server -> appium-mcp.http-security
+  appium-mcp.create-server -> appium-mcp.logger
+  appium-mcp.create-server -> appium-mcp.plugin
+  appium-mcp.create-server -> appium-mcp.policy
+  appium-mcp.create-server -> appium-mcp.resources
+  appium-mcp.create-server -> appium-mcp.session-store
+  appium-mcp.create-server -> appium-mcp.telemetry
+  appium-mcp.create-server -> appium-mcp.tools
+  appium-mcp.create-server -> appium-mcp.transport
+  appium-mcp.create-server -> appium-mcp.utils
+  appium-mcp.devicemanager -> appium-mcp.logger
+  appium-mcp.documentation -> appium-mcp.core
+  appium-mcp.documentation -> appium-mcp.logger
+  appium-mcp.documentation -> appium-mcp.utils
+  appium-mcp.driver-factory -> appium-mcp.embedded
+  appium-mcp.driver-factory -> appium-mcp.remote
+  appium-mcp.driver-factory -> appium-mcp.session-types
+  appium-mcp.drivers -> appium-mcp.embedded
+  appium-mcp.drivers -> appium-mcp.remote
+  appium-mcp.embedded -> appium-mcp.drivers
+  appium-mcp.embedded -> appium-mcp.logger
+  appium-mcp.embedded -> appium-mcp.session-types
+  appium-mcp.embedded -> appium-mcp.utils
+  appium-mcp.experimental -> appium-mcp.command
+  appium-mcp.experimental -> appium-mcp.create-server
+  appium-mcp.experimental -> appium-mcp.drivers
+  appium-mcp.experimental -> appium-mcp.locators
+  appium-mcp.experimental -> appium-mcp.plugin
+  appium-mcp.experimental -> appium-mcp.session-store
+  appium-mcp.experimental -> appium-mcp.tools
+  appium-mcp.experimental -> appium-mcp.utils
+  appium-mcp.http-security -> appium-mcp.transport
+  appium-mcp.index -> appium-mcp.cli
+  appium-mcp.locators -> appium-mcp.logger
+  appium-mcp.locators -> appium-mcp.utils
+  appium-mcp.logger -> appium-mcp.stdio-logging-state
+  appium-mcp.logger -> appium-mcp.utils
+  appium-mcp.persistence -> appium-mcp.logger
+  appium-mcp.persistence -> appium-mcp.session-types
+  appium-mcp.persistence -> appium-mcp.utils
+  appium-mcp.plugin -> appium-mcp.logger
+  appium-mcp.plugin -> appium-mcp.policy
+  appium-mcp.plugin -> appium-mcp.session-store
+  appium-mcp.plugin -> appium-mcp.tools
+  appium-mcp.policy -> appium-mcp.logger
+  appium-mcp.remote -> appium-mcp.drivers
+  appium-mcp.remote -> appium-mcp.logger
+  appium-mcp.remote -> appium-mcp.session-types
+  appium-mcp.remote -> appium-mcp.utils
+  appium-mcp.resources -> appium-mcp.logger
+  appium-mcp.resources -> appium-mcp.ui
+  appium-mcp.server -> appium-mcp.core
+  appium-mcp.server -> appium-mcp.create-server
+  appium-mcp.server -> appium-mcp.documentation
+  appium-mcp.session -> appium-mcp.devicemanager
+  appium-mcp.session -> appium-mcp.driver-factory
+  appium-mcp.session -> appium-mcp.logger
+  appium-mcp.session -> appium-mcp.persistence
+  appium-mcp.session -> appium-mcp.remote
+  appium-mcp.session -> appium-mcp.session-store
+  appium-mcp.session -> appium-mcp.session-types
+  appium-mcp.session -> appium-mcp.utils
+  appium-mcp.session-manager -> appium-mcp.drivers
+  appium-mcp.session-manager -> appium-mcp.logger
+  appium-mcp.session-manager -> appium-mcp.persistence
+  appium-mcp.session-manager -> appium-mcp.session-state
+  appium-mcp.session-manager -> appium-mcp.session-types
+  appium-mcp.session-state -> appium-mcp.session-types
+  appium-mcp.session-store -> appium-mcp.drivers
+  appium-mcp.session-store -> appium-mcp.session-manager
+  appium-mcp.session-store -> appium-mcp.session-state
+  appium-mcp.session-store -> appium-mcp.session-types
+  appium-mcp.session-types -> appium-mcp.drivers
+  appium-mcp.telemetry -> appium-mcp.logger
+  appium-mcp.telemetry -> appium-mcp.session-store
+  appium-mcp.telemetry -> appium-mcp.utils
+  appium-mcp.tests -> appium-mcp.ai-finder
+  appium-mcp.tests -> appium-mcp.cli
+  appium-mcp.tests -> appium-mcp.command
+  appium-mcp.tests -> appium-mcp.core
+  appium-mcp.tests -> appium-mcp.create-server
+  appium-mcp.tests -> appium-mcp.devicemanager
+  appium-mcp.tests -> appium-mcp.documentation
+  appium-mcp.tests -> appium-mcp.drivers
+  appium-mcp.tests -> appium-mcp.embedded
+  appium-mcp.tests -> appium-mcp.experimental
+  appium-mcp.tests -> appium-mcp.http-security
+  appium-mcp.tests -> appium-mcp.locators
+  appium-mcp.tests -> appium-mcp.logger
+  appium-mcp.tests -> appium-mcp.persistence
+  appium-mcp.tests -> appium-mcp.plugin
+  appium-mcp.tests -> appium-mcp.policy
+  appium-mcp.tests -> appium-mcp.resources
+  appium-mcp.tests -> appium-mcp.server
+  appium-mcp.tests -> appium-mcp.session
+  appium-mcp.tests -> appium-mcp.session-store
+  appium-mcp.tests -> appium-mcp.stdio-logging-state
+  appium-mcp.tests -> appium-mcp.telemetry
+  appium-mcp.tests -> appium-mcp.tools
+  appium-mcp.tests -> appium-mcp.ui
+  appium-mcp.tests -> appium-mcp.utils
+  appium-mcp.tools -> appium-mcp.ai-finder
+  appium-mcp.tools -> appium-mcp.command
+  appium-mcp.tools -> appium-mcp.devicemanager
+  appium-mcp.tools -> appium-mcp.drivers
+  appium-mcp.tools -> appium-mcp.locators
+  appium-mcp.tools -> appium-mcp.logger
+  appium-mcp.tools -> appium-mcp.resources
+  appium-mcp.tools -> appium-mcp.schema
+  appium-mcp.tools -> appium-mcp.session
+  appium-mcp.tools -> appium-mcp.session-store
+  appium-mcp.tools -> appium-mcp.ui
+  appium-mcp.tools -> appium-mcp.utils
+  appium-mcp.utils -> appium-mcp.stdio-logging-state
+}

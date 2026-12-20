@@ -2,6 +2,8 @@ import {type AttachRequest, connectToSession} from '../drivers/remote/attach-ses
 import {readAllPersistedSessions} from '../persistence.js';
 import {getSessionOwnership, setSession, type SessionOwnership} from '../session-store.js';
 
+export type {AttachRequest};
+
 export async function attachSession(args: AttachRequest) {
   if (getSessionOwnership(args.sessionId) === 'owned') {
     return 'owned';

@@ -1,7 +1,7 @@
 import WebDriver from 'webdriver';
 
 import log from '../../logger.js';
-import type {Capabilities} from '../../session/capabilities.js';
+import type {Capabilities} from '../../session/types.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {getPortFromUrl} from '../../utils/url.js';
 import {withQuietWebDriverLogging} from '../../utils/webdriver-client-options.js';

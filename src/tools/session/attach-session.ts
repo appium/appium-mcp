@@ -1,6 +1,5 @@
-import type {AttachRequest} from '../../drivers/remote/attach-session.js';
 import {listSessions} from '../../session-store.js';
-import {attachSession} from '../../session/attach.js';
+import {type AttachRequest, attachSession} from '../../session/attach.js';
 import {redactUrlCredentials} from '../../utils/sensitive.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';
 

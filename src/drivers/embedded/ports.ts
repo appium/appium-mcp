@@ -1,5 +1,5 @@
 import log from '../../logger.js';
-import type {Capabilities} from '../../session/capabilities.js';
+import type {Capabilities} from '../../session/types.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 
 /**

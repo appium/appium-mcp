@@ -4,6 +4,13 @@ export type {DriverInstance};
 
 export type {NullableDriverInstance} from '../drivers/types.js';
 
+export interface Capabilities {
+  platformName: string;
+  'appium:automationName': string;
+  'appium:deviceName'?: string;
+  [key: string]: any;
+}
+
 export type SessionCapabilities = Record<string, any>;
 
 export type SessionOwnership = 'owned' | 'attached';
