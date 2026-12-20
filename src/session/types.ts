@@ -1,0 +1,22 @@
+import type {DriverInstance} from '../drivers/types.js';
+export type {DriverInstance};
+export type NullableDriverInstance = DriverInstance | null;
+export type SessionCapabilities = Record<string, any>;
+export type SessionOwnership = 'owned' | 'attached';
+
+export interface SessionInfo {
+  driver: DriverInstance;
+  sessionId: string;
+  currentContext: string | null;
+  isDeletingSession: boolean;
+  ownership: SessionOwnership;
+  metadata: SessionMetadata;
+  remoteServerUrl?: string;
+}
+
+export interface SessionMetadata {
+  platform: string | null;
+  automationName: string | null;
+  deviceName: string | null;
+  capabilities: SessionCapabilities;
+}

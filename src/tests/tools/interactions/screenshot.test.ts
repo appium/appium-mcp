@@ -151,9 +151,7 @@ describe('executeScreenshot resolveDriver', () => {
     const remoteClient = {
       getTimeouts: jest.fn(async () => ({})),
     };
-    mockGetDriver
-      .mockReturnValueOnce(null) // first resolveDriver miss
-      .mockReturnValueOnce({} as any); // after setSession
+    mockGetDriver.mockReturnValue(null);
     mockReadAllPersistedSessions.mockResolvedValue([
       {
         sessionId: 'persisted-1',

@@ -8,6 +8,7 @@ import {releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
 import {toolErrorMessage} from '../../utils/sensitive.js';
 import {adapterFor} from '../adapter.js';
+import {identifyDriver} from '../identity.js';
 import {assignEmbeddedDriverPorts} from './ports.js';
 
 export async function createEmbeddedSession(platform: 'android' | 'ios', finalCapabilities: Capabilities) {
@@ -37,13 +38,13 @@ async function createDriverForPlatform(
     const {AndroidUiautomator2Driver} = await import('appium-uiautomator2-driver');
     const driver = new AndroidUiautomator2Driver({} as any);
     driver.relaxedSecurityEnabled = true;
-    return driver;
+    return identifyDriver(driver, 'uiautomator2');
   }
   if (platform === 'ios') {
     const {XCUITestDriver} = await import('appium-xcuitest-driver');
     const driver = new XCUITestDriver({} as any);
     driver.relaxedSecurityEnabled = true;
-    return driver;
+    return identifyDriver(driver, 'xcuitest');
   }
   throw new Error(`Unsupported platform: ${platform}. Please choose 'android' or 'ios'.`);
 }

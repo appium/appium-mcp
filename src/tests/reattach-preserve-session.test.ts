@@ -88,3 +88,15 @@ test.each([
   await safeDeleteAllSessions();
   expect(deleteSession).toHaveBeenCalledTimes(owned ? 1 : 0);
 });
+
+test('concurrent tool calls restore one shared driver for the same persisted id', async () => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  detachSession(sessionId);
+  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  const client = {sessionId, getTimeouts: jest.fn(async () => ({}))};
+  attachToSession.mockResolvedValue(client);
+  const results = await Promise.all([resolveDriver(sessionId), resolveDriver(sessionId)]);
+  for (const result of results) expect(result).toMatchObject({ok: true, driver: client});
+  expect(attachToSession).toHaveBeenCalledTimes(1);
+  expect(client.getTimeouts).toHaveBeenCalledTimes(1);
+});

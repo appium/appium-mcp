@@ -5,6 +5,7 @@ import type {Capabilities} from '../../session/capabilities.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {getPortFromUrl} from '../../utils/url.js';
 import {withQuietWebDriverLogging} from '../../utils/webdriver-client-options.js';
+import {identifyDriver} from '../identity.js';
 
 export async function createRemoteSession(remoteServerUrl: string, finalCapabilities: Capabilities) {
   const remoteUrl = new URL(remoteServerUrl);
@@ -25,5 +26,5 @@ export async function createRemoteSession(remoteServerUrl: string, finalCapabili
     }),
   );
 
-  return {driver: client, sessionId: client.sessionId, capabilities: finalCapabilities};
+  return {driver: identifyDriver(client, 'remote'), sessionId: client.sessionId, capabilities: finalCapabilities};
 }

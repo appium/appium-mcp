@@ -1,12 +1,8 @@
 import type {ContentResult} from 'fastmcp';
-import {type Client} from 'webdriver';
 
-import log from '../logger.js';
-import {readAllPersistedSessions, removePersistedSession} from '../persistence.js';
-import {getDriver, setSession, type DriverInstance, type SessionCapabilities} from '../session-store.js';
+import type {DriverInstance} from '../drivers/types.js';
+import {resolveSessionDriver} from '../session/resolve.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
-import {attachToRemoteSession, validateRemoteServerUrl} from '../utils/url.js';
-
 const W3C_ELEMENT_ID = 'element-6066-11e4-a52e-4f735466cecf';
 
 export type DriverOrError = {ok: true; driver: DriverInstance} | {ok: false; result: ContentResult};
@@ -83,21 +79,8 @@ export function noActiveDriverSessionResult(sessionId?: string): ContentResult {
  * Does not throw.
  */
 export async function resolveDriver(sessionId?: string): Promise<DriverOrError> {
-  let driver = getDriver(sessionId);
-  if (!driver) {
-    if (!sessionId) {
-      // No active session or no sessionId specified.
-      return {ok: false, result: noActiveDriverSessionResult()};
-    }
-    const rehydrated = await rehydrateAttachedSession(sessionId);
-    if (rehydrated) {
-      driver = getDriver(sessionId ?? rehydrated.sessionId);
-    }
-  }
-  if (!driver) {
-    return {ok: false, result: noActiveDriverSessionResult(sessionId)};
-  }
-  return {ok: true, driver};
+  const driver = await resolveSessionDriver(sessionId);
+  return driver ? {ok: true, driver} : {ok: false, result: noActiveDriverSessionResult(sessionId)};
 }
 
 /**
@@ -106,60 +89,6 @@ export async function resolveDriver(sessionId?: string): Promise<DriverOrError> 
  */
 export function platformMismatch(action: string, expected: string, actual: string): ContentResult {
   return errorResult(`action=${action} is ${expected}-only. Current session platform is '${actual}'.`);
-}
-
-async function rehydrateAttachedSession(sessionId: string): Promise<{sessionId: string} | null> {
-  const persisted = await readAllPersistedSessions();
-  if (persisted.length === 0) {
-    return null;
-  }
-  const candidates = persisted.filter((p) => p.sessionId === sessionId);
-  for (const entry of candidates) {
-    try {
-      validateRemoteServerUrl(entry.remoteServerUrl, process.env.REMOTE_SERVER_URL_ALLOW_REGEX);
-    } catch (err) {
-      log.warn(
-        `Persisted session ${entry.sessionId} has a disallowed remoteServerUrl (${toolErrorMessage(err)}); skipping.`,
-      );
-      continue;
-    }
-
-    try {
-      const client = await attachToRemoteSession({
-        remoteServerUrl: entry.remoteServerUrl,
-        sessionId: entry.sessionId,
-        capabilities: entry.capabilities,
-      });
-      // attachToSession does not verify liveness on the remote server. Issue
-      // a cheap call to confirm the session is still valid before adopting it.
-      try {
-        await (client as Client).getTimeouts();
-      } catch (verifyErr) {
-        log.warn(
-          `Persisted session ${entry.sessionId} failed liveness check (${toolErrorMessage(verifyErr)}); pruning.`,
-        );
-        await removePersistedSession(entry.sessionId);
-        continue;
-      }
-      const seedCaps: SessionCapabilities = {...(entry.capabilities ?? {})};
-      if (entry.platform) {
-        seedCaps.platformName = entry.platform;
-      }
-      if (entry.automationName) {
-        seedCaps['appium:automationName'] = entry.automationName;
-      }
-      if (entry.deviceName) {
-        seedCaps['appium:deviceName'] = entry.deviceName;
-      }
-      await setSession(client, entry.sessionId, seedCaps, entry.ownership, entry.remoteServerUrl);
-      log.info(`Rehydrated attached session ${entry.sessionId} from persisted store.`);
-      return {sessionId: entry.sessionId};
-    } catch (err) {
-      log.warn(`Persisted session ${entry.sessionId} no longer attachable (${toolErrorMessage(err)}); pruning.`);
-      await removePersistedSession(entry.sessionId);
-    }
-  }
-  return null;
 }
 
 function sanitizePrimaryElementIdLine(elementId: string): string {

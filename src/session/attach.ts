@@ -1,0 +1,31 @@
+import {type AttachRequest, connectToSession} from '../drivers/remote/attach-session.js';
+import {readAllPersistedSessions} from '../persistence.js';
+import {getSessionOwnership, setSession, type SessionOwnership} from '../session-store.js';
+
+export async function attachSession(args: AttachRequest) {
+  if (getSessionOwnership(args.sessionId) === 'owned') return 'owned';
+  const connected = await connectToSession(args);
+  if (!connected) return 'unavailable';
+  const {client, capabilities} = connected;
+  // A different Appium server can issue the same session ID. Only transfer
+  // disconnect cleanup ownership when the server and base path also match.
+  let desiredOwnership: SessionOwnership = 'attached';
+  try {
+    const persisted = await readAllPersistedSessions();
+    const prior = persisted.find((p) => p.sessionId === args.sessionId);
+    if (
+      prior?.ownership === 'owned' &&
+      new URL(prior.remoteServerUrl).href.replace(/\/$/, '') === new URL(args.remoteServerUrl).href.replace(/\/$/, '')
+    ) {
+      desiredOwnership = 'owned';
+    }
+  } catch {
+    // ignore — falling back to 'attached' is safe
+  }
+  // Replace an existing attachment only after the new client is ready. Detaching
+  // first would lose a working session on failure and race the persisted write.
+  if (getSessionOwnership(args.sessionId) === 'owned') return 'owned';
+  await setSession(client, args.sessionId, capabilities, desiredOwnership, args.remoteServerUrl);
+
+  return 'attached';
+}
