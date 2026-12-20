@@ -27,7 +27,7 @@ export const appiumDocumentationQueryTool: ToolDef = {
     try {
       const result = await answerAppiumQuery({query});
       return textResult(result.answer);
-    } catch (_docError) {
+    } catch {
       // If documentation query fails, try to initialize and retry once
       try {
         log.info('Documentation not initialized, initializing now...');

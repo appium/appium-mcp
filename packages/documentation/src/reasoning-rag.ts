@@ -184,9 +184,7 @@ export class ReasoningRAG {
     }
 
     try {
-      // Use eval to avoid CommonJS/ESM conflict during compilation
-      const importTransformers = new Function('return import("@xenova/transformers")');
-      this.transformers = await importTransformers();
+      this.transformers = await import('@xenova/transformers');
       this.isInitialized = true;
       log.info('Xenova transformers initialized for reasoning');
     } catch (error) {
@@ -279,7 +277,7 @@ export class ReasoningRAG {
           break;
 
         default:
-          throw new Error(`Unsupported reasoning task: ${config.task}`);
+          throw new Error(`Unsupported reasoning task: ${String(config.task)}`);
       }
 
       return {
