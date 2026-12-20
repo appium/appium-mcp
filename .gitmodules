@@ -1,0 +1,12 @@
+[submodule "packages/documentation/src/resources/submodules/appium"]
+	path = packages/documentation/src/resources/submodules/appium
+	url = https://github.com/appium/appium.git
+[submodule "packages/documentation/src/resources/submodules/appium-uiautomator2-driver"]
+	path = packages/documentation/src/resources/submodules/appium-uiautomator2-driver
+	url = https://github.com/appium/appium-uiautomator2-driver.git
+[submodule "packages/documentation/src/resources/submodules/appium-xcuitest-driver"]
+	path = packages/documentation/src/resources/submodules/appium-xcuitest-driver
+	url = https://github.com/appium/appium-xcuitest-driver.git
+[submodule "packages/documentation/src/resources/submodules/appium-skills"]
+	path = packages/documentation/src/resources/submodules/appium-skills
+	url = https://github.com/appium/skills.git

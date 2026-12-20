@@ -1,0 +1,450 @@
+{
+  "version": 2,
+  "description": "Golden documentation information needs. question is user intent; query is fixed Level 2 input. expectedSources are acceptable alternatives. Optional answerSpans are any-of normalized evidence markers, not answer grading. Optional requiredFacts must all occur in chunks from expected sources.",
+  "matchMode": "answerSpan",
+  "spanMatch": {
+    "normalize": "lowercase+collapse-whitespace",
+    "anyOf": true
+  },
+  "queries": [
+    {
+      "id": "q01",
+      "query": "How do I install Appium?",
+      "expectedSources": ["en/quickstart/install.md"],
+      "answerSpans": ["Appium can be installed globally using `npm`", "npm install -g appium"],
+      "difficulty": "easy",
+      "category": "setup",
+      "question": "How do I install Appium?",
+      "requiredFacts": ["npm install -g appium"]
+    },
+    {
+      "id": "q02",
+      "query": "What capabilities does the XCUITest driver support?",
+      "expectedSources": ["appium-xcuitest-driver/docs/reference/capabilities.md"],
+      "answerSpans": ["platformName", "appium:automationName", "appium:deviceName", "appium:platformVersion"],
+      "difficulty": "easy",
+      "category": "capabilities",
+      "question": "What capabilities does the XCUITest driver support?"
+    },
+    {
+      "id": "q03",
+      "query": "how to run iOS tests in parallel",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/parallel-tests.md"],
+      "answerSpans": [
+        "It is possible to execute tests in parallel using XCUITest driver",
+        "wdaLocalPort` must be a unique port number for each parallel session",
+        "must be a unique device UDID for each parallel session"
+      ],
+      "difficulty": "easy",
+      "category": "ios",
+      "question": "how to run iOS tests in parallel"
+    },
+    {
+      "id": "q04",
+      "query": "push and pull files from an iOS device",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/file-transfer.md"],
+      "answerSpans": ["mobile: pullFile", "mobile: pushFile", "mobile: pullFolder"],
+      "difficulty": "easy",
+      "category": "ios",
+      "question": "push and pull files from an iOS device"
+    },
+    {
+      "id": "q05",
+      "query": "read and write the clipboard on iOS",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/clipboard.md"],
+      "answerSpans": [
+        "WebDriverAgentRunner application must be in foreground",
+        "mobile: getPasteboard",
+        "mobile: setPasteboard",
+        "driver.get_clipboard"
+      ],
+      "difficulty": "easy",
+      "category": "ios",
+      "question": "read and write the clipboard on iOS"
+    },
+    {
+      "id": "q06",
+      "query": "what locator strategies are supported by XCUITest",
+      "expectedSources": ["appium-xcuitest-driver/docs/reference/locator-strategies.md"],
+      "answerSpans": ["-ios predicate string", "-ios class chain", "accessibility id", "className"],
+      "difficulty": "easy",
+      "category": "locators",
+      "question": "what locator strategies are supported by XCUITest"
+    },
+    {
+      "id": "q07",
+      "query": "how do I use iOS predicate strings to find elements",
+      "expectedSources": ["appium-xcuitest-driver/docs/reference/ios-predicate.md"],
+      "answerSpans": [
+        "iOSNsPredicateString",
+        "BEGINSWITH",
+        "CONTAINS",
+        "predicate string example would select all visible elements"
+      ],
+      "difficulty": "easy",
+      "category": "locators",
+      "question": "how do I use iOS predicate strings to find elements"
+    },
+    {
+      "id": "q08",
+      "query": "uiautomator2 driver capabilities",
+      "expectedSources": ["appium-uiautomator2-driver/docs/capability-sets.md", "appium-uiautomator2-driver/README.md"],
+      "answerSpans": [
+        "appium:automationName\": \"uiautomator2",
+        "platformName\": \"Android",
+        "appium:appPackage",
+        "appium:appActivity"
+      ],
+      "difficulty": "easy",
+      "category": "android",
+      "question": "uiautomator2 driver capabilities"
+    },
+    {
+      "id": "q09",
+      "query": "Appium server command line arguments",
+      "expectedSources": ["en/reference/cli/server.md", "en/reference/cli/index.md"],
+      "answerSpans": ["--address", "--allow-cors", "--allow-insecure", "--base-path"],
+      "difficulty": "easy",
+      "category": "cli",
+      "question": "Appium server command line arguments"
+    },
+    {
+      "id": "q10",
+      "query": "install a root certificate on an iOS device",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/install-certificate.md"],
+      "answerSpans": ["mobile: installCertificate", "over-the-air"],
+      "difficulty": "easy",
+      "category": "ios",
+      "question": "install a root certificate on an iOS device"
+    },
+    {
+      "id": "q11",
+      "query": "I'm new to Appium, where should I start?",
+      "expectedSources": ["en/quickstart/index.md", "en/intro/index.md", "en/quickstart/requirements.md"],
+      "answerSpans": ["Quickstart Intro", "install Appium", "install a driver", "first test"],
+      "difficulty": "medium",
+      "category": "intro",
+      "question": "I'm new to Appium, where should I start?"
+    },
+    {
+      "id": "q12",
+      "query": "which driver should I use to automate android",
+      "expectedSources": ["en/quickstart/uiauto2-driver.md", "en/intro/drivers.md", "en/ecosystem/drivers.md"],
+      "answerSpans": ["UiAutomator2", "appium driver install uiautomator2"],
+      "difficulty": "medium",
+      "category": "android",
+      "question": "which driver should I use to automate android"
+    },
+    {
+      "id": "q13",
+      "query": "how do I switch to a webview in an iOS hybrid app",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/hybrid.md", "en/guides/context.md"],
+      "answerSpans": [
+        "WEBVIEW_",
+        "NATIVE_APP",
+        "Retrieve the currently available contexts",
+        "Set the id of the context"
+      ],
+      "difficulty": "medium",
+      "category": "hybrid",
+      "question": "how do I switch to a webview in an iOS hybrid app"
+    },
+    {
+      "id": "q14",
+      "query": "how to set up code signing for real iPhone testing",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/preparation/real-device-config.md",
+        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-auto.md",
+        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-manual.md"
+      ],
+      "answerSpans": ["WDA application must have a valid provisioning profile", "Apple ID", "WebDriverAgent.xcodeproj"],
+      "difficulty": "medium",
+      "category": "ios-real-device",
+      "question": "how to set up code signing for real iPhone testing"
+    },
+    {
+      "id": "q15",
+      "query": "swipe gesture on android",
+      "expectedSources": ["appium-uiautomator2-driver/docs/android-mobile-gestures.md"],
+      "answerSpans": ["mobile: swipeGesture"],
+      "difficulty": "medium",
+      "category": "gestures",
+      "question": "swipe gesture on android"
+    },
+    {
+      "id": "q16",
+      "query": "running tests against an .aab Android App Bundle",
+      "expectedSources": ["appium-uiautomator2-driver/docs/android-appbundle.md"],
+      "answerSpans": ["bundletool", ".apks", ".aab"],
+      "difficulty": "medium",
+      "category": "android",
+      "question": "running tests against an .aab Android App Bundle"
+    },
+    {
+      "id": "q17",
+      "query": "differences between Appium 1 and Appium 2",
+      "expectedSources": ["en/guides/migrating-1-to-2.md"],
+      "answerSpans": ["Drivers Installed Separately", "ecosystem", "uninstall Appium 1 first"],
+      "difficulty": "medium",
+      "category": "migration",
+      "question": "differences between Appium 1 and Appium 2"
+    },
+    {
+      "id": "q18",
+      "query": "enable Touch ID in an iOS simulator test",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/touch-id.md"],
+      "answerSpans": ["appium:allowTouchIdEnroll", "mobile: enrollBiometric", "only supported on simulators"],
+      "difficulty": "medium",
+      "category": "ios",
+      "question": "enable Touch ID in an iOS simulator test"
+    },
+    {
+      "id": "q19",
+      "query": "use a custom WebDriverAgent server",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/guides/wda-custom-server.md",
+        "appium-xcuitest-driver/docs/guides/run-prebuilt-wda.md",
+        "appium-xcuitest-driver/docs/guides/run-preinstalled-wda.md",
+        "appium-xcuitest-driver/docs/guides/attach-to-running-wda.md"
+      ],
+      "answerSpans": ["appium:webDriverAgentUrl", "WebDriverAgent"],
+      "difficulty": "medium",
+      "category": "wda",
+      "question": "use a custom WebDriverAgent server"
+    },
+    {
+      "id": "q20",
+      "query": "setting up Appium on a CI server",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/ci-setup.md"],
+      "answerSpans": ["Keychain", "unlock-keychain", "Continuous Integration"],
+      "difficulty": "medium",
+      "category": "ci",
+      "question": "setting up Appium on a CI server"
+    },
+    {
+      "id": "q21",
+      "query": "my tests are super slow on iOS, what's going on",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/guides/wda-slowness.md",
+        "appium-xcuitest-driver/docs/guides/troubleshooting.md"
+      ],
+      "answerSpans": ["WebDriverAgent", "XCTest", "Proxying [", "snapshotMaxDepth"],
+      "difficulty": "vague",
+      "category": "troubleshooting",
+      "question": "my tests are super slow on iOS, what's going on"
+    },
+    {
+      "id": "q22",
+      "query": "appium can't find my button",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/guides/elements-lookup-troubleshooting.md",
+        "appium-xcuitest-driver/docs/reference/locator-strategies.md"
+      ],
+      "answerSpans": ["accessibility", "page source", "Symptom"],
+      "difficulty": "vague",
+      "category": "troubleshooting",
+      "question": "appium can't find my button"
+    },
+    {
+      "id": "q23",
+      "query": "I switched xcode versions and now nothing works",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/multiple-xcode-versions.md"],
+      "answerSpans": ["xcode-select", "DEVELOPER_DIR"],
+      "difficulty": "vague",
+      "category": "troubleshooting",
+      "question": "I switched xcode versions and now nothing works"
+    },
+    {
+      "id": "q24",
+      "query": "can I reuse a WebDriverAgent that's already running",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/attach-to-running-wda.md"],
+      "answerSpans": ["appium:webDriverAgentUrl", "attach to a running"],
+      "difficulty": "vague",
+      "category": "wda",
+      "question": "can I reuse a WebDriverAgent that's already running"
+    },
+    {
+      "id": "q25",
+      "query": "show me how to write a test in python",
+      "expectedSources": ["en/quickstart/test-py.md"],
+      "answerSpans": ["Appium-Python-Client", "pip install Appium-Python-Client"],
+      "difficulty": "vague",
+      "category": "clients",
+      "question": "show me how to write a test in python"
+    },
+    {
+      "id": "q26",
+      "query": "long press an element on Android",
+      "expectedSources": ["appium-uiautomator2-driver/docs/android-mobile-gestures.md"],
+      "answerSpans": ["mobile: longClickGesture", "long click action"],
+      "difficulty": "easy",
+      "category": "gestures",
+      "question": "long press an element on Android"
+    },
+    {
+      "id": "q27",
+      "query": "how do I list available drivers on my machine",
+      "expectedSources": ["en/reference/cli/extensions.md", "en/guides/managing-exts.md"],
+      "answerSpans": ["appium driver list"],
+      "difficulty": "medium",
+      "category": "cli",
+      "question": "how do I list available drivers on my machine"
+    },
+    {
+      "id": "q28",
+      "query": "what's the difference between appium:app and appium:bundleId",
+      "expectedSources": ["appium-xcuitest-driver/docs/reference/capabilities.md", "en/guides/caps.md"],
+      "answerSpans": ["bundleId", "appium:app"],
+      "difficulty": "medium",
+      "category": "capabilities",
+      "question": "what's the difference between appium:app and appium:bundleId"
+    },
+    {
+      "id": "q29",
+      "query": "configure Appium with a JSON config file instead of CLI flags",
+      "expectedSources": ["en/guides/config.md", "en/reference/cli/server.md"],
+      "answerSpans": ["Configuration File", "--config"],
+      "difficulty": "medium",
+      "category": "cli",
+      "question": "configure Appium with a JSON config file instead of CLI flags"
+    },
+    {
+      "id": "q30",
+      "query": "how to record video of an iOS test run",
+      "expectedSources": ["appium-xcuitest-driver/docs/reference/commands.md"],
+      "answerSpans": ["startRecordingScreen", "stopRecordingScreen"],
+      "difficulty": "medium",
+      "category": "ios",
+      "question": "how to record video of an iOS test run",
+      "requiredFacts": ["Start recording the device screen"]
+    },
+    {
+      "id": "q31",
+      "query": "scroll until an element is visible on android",
+      "expectedSources": [
+        "appium-uiautomator2-driver/docs/android-mobile-gestures.md",
+        "appium-uiautomator2-driver/docs/uiautomator-uiselector.md"
+      ],
+      "answerSpans": ["mobile: scrollGesture", "UiScrollable"],
+      "difficulty": "medium",
+      "category": "gestures",
+      "question": "scroll until an element is visible on android"
+    },
+    {
+      "id": "q32",
+      "query": "deal with iOS permission dialog for camera or location",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/guides/troubleshooting.md",
+        "appium-xcuitest-driver/docs/reference/execute-methods.md"
+      ],
+      "answerSpans": ["alert", "permission"],
+      "difficulty": "vague",
+      "category": "ios",
+      "question": "deal with iOS permission dialog for camera or location"
+    },
+    {
+      "id": "q33",
+      "query": "WebDriverAgent build failed with code signing error",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/preparation/real-device-config.md",
+        "appium-xcuitest-driver/docs/guides/troubleshooting.md",
+        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-manual.md"
+      ],
+      "answerSpans": ["provisioning profile", "code sign", "team"],
+      "difficulty": "vague",
+      "category": "ios-real-device",
+      "question": "WebDriverAgent build failed with code signing error"
+    },
+    {
+      "id": "q34",
+      "query": "what is mobile: activateApp used for",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/reference/execute-methods.md",
+        "appium-uiautomator2-driver/README.md"
+      ],
+      "answerSpans": ["mobile: activateApp", "bundleId"],
+      "difficulty": "medium",
+      "category": "app-management",
+      "question": "what is mobile: activateApp used for"
+    },
+    {
+      "id": "q35",
+      "query": "Appium 2 plugin installation",
+      "expectedSources": ["en/guides/managing-exts.md", "en/reference/cli/extensions.md"],
+      "answerSpans": ["appium plugin install"],
+      "difficulty": "easy",
+      "category": "plugins",
+      "question": "Appium 2 plugin installation"
+    },
+    {
+      "id": "q36",
+      "query": "how do I write a test in java",
+      "expectedSources": ["en/quickstart/test-java.md"],
+      "answerSpans": ["java-client", "AppiumDriver"],
+      "difficulty": "easy",
+      "category": "clients",
+      "question": "how do I write a test in java"
+    },
+    {
+      "id": "q37",
+      "query": "what does the headspin or browserstack driver do",
+      "expectedSources": ["en/ecosystem/drivers.md"],
+      "answerSpans": ["headspin", "BrowserStack"],
+      "difficulty": "vague",
+      "category": "ecosystem",
+      "question": "what does the headspin or browserstack driver do"
+    },
+    {
+      "id": "q38",
+      "query": "how do I capture device or app logs",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/reference/execute-methods.md",
+        "appium-uiautomator2-driver/README.md"
+      ],
+      "answerSpans": ["syslog", "logcat"],
+      "difficulty": "medium",
+      "category": "logging",
+      "question": "how do I capture device or app logs"
+    },
+    {
+      "id": "q39",
+      "query": "tap by x y coordinates on iOS",
+      "expectedSources": [
+        "appium-xcuitest-driver/docs/guides/gestures.md",
+        "appium-xcuitest-driver/docs/reference/execute-methods.md"
+      ],
+      "answerSpans": ["mobile: tap"],
+      "difficulty": "medium",
+      "category": "gestures",
+      "question": "tap by x y coordinates on iOS",
+      "requiredFacts": ["mobile: tap"]
+    },
+    {
+      "id": "q40",
+      "query": "Appium driver doctor command",
+      "expectedSources": ["en/reference/cli/extensions.md", "en/quickstart/uiauto2-driver.md"],
+      "answerSpans": ["appium driver doctor", "required fixes"],
+      "difficulty": "easy",
+      "category": "cli",
+      "question": "Appium driver doctor command"
+    },
+    {
+      "id": "q41",
+      "query": "how to install Appium server arguments documentation",
+      "expectedSources": ["en/reference/cli/server.md", "en/reference/cli/index.md"],
+      "answerSpans": ["appium server", "--port"],
+      "difficulty": "medium",
+      "category": "cli",
+      "question": "how to install Appium server arguments documentation"
+    },
+    {
+      "id": "q42",
+      "query": "what is an Appium plugin",
+      "expectedSources": ["en/intro/index.md", "en/ecosystem/plugins.md", "en/guides/managing-exts.md"],
+      "answerSpans": ["Plugins offer various ways to extend or modify Appium's behaviour"],
+      "difficulty": "easy",
+      "category": "plugins",
+      "question": "what is an Appium plugin"
+    }
+  ]
+}
