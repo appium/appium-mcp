@@ -47,3 +47,18 @@ test('context discovery updates only the session that answered', async () => {
   expect(getCurrentContext('other')).toBe('NATIVE_APP');
   expect(getCurrentContext('queried')).toBe('WEBVIEW_example');
 });
+
+test('late context results cannot update a replacement with the same id', async () => {
+  await setSession(
+    {
+      getAppiumContext: async () => 'WEBVIEW_old',
+      getAppiumContexts: async () => {
+        await setSession({} as never, 'replacement');
+        return ['WEBVIEW_old'];
+      },
+    } as never,
+    'replacement',
+  );
+  await register(context)({action: 'list', sessionId: 'replacement'});
+  expect(getCurrentContext('replacement')).toBe('NATIVE_APP');
+});

@@ -160,14 +160,14 @@ export function setActiveSession(sessionId: string): boolean {
   return true;
 }
 
-export function setCurrentContext(context: string, sessionId?: string): boolean {
+export function setCurrentContext(context: string, sessionId?: string, expectedDriver?: DriverInstance): boolean {
   const id = sessionId ?? activeSessionId;
   if (!id) {
     return false;
   }
 
   const session = sessions.get(id);
-  if (!session) {
+  if (!session || (expectedDriver && session.driver !== expectedDriver)) {
     return false;
   }
 
@@ -265,7 +265,10 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
     log.info(`Deleting session ${id}`);
     await session.driver.deleteSession();
 
-    // Clear the session from store
+    // Attach may have replaced this entry while deletion was pending.
+    if (sessions.get(id) !== session) {
+      return true;
+    }
     sessions.delete(id);
     activeSessionId = selectNextActiveSessionId(id);
     void removePersistedSession(id);
@@ -276,21 +279,17 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
     log.error('Error deleting session:', error);
     throw error;
   } finally {
-    // Always release lock
-    const existingSession = sessions.get(id);
-    if (existingSession) {
-      existingSession.isDeletingSession = false;
-    }
+    session.isDeletingSession = false;
   }
 }
 
 export async function safeDeleteAllSessions(): Promise<number> {
   let deletedCount = 0;
-  const sessionIds = Array.from(sessions.values())
-    .filter((session) => session.ownership === 'owned')
-    .map((session) => session.sessionId);
+  const owned = Array.from(sessions.values()).filter((session) => session.ownership === 'owned');
 
-  for (const sessionId of sessionIds) {
+  for (const session of owned) {
+    const {sessionId} = session;
+    if (sessions.get(sessionId) !== session) continue;
     try {
       const deleted = await safeDeleteSession(sessionId);
       if (deleted) {
