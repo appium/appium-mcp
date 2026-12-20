@@ -1,5 +1,9 @@
 INHERIT: ./node_modules/@appium/docutils/base-mkdocs.yml
 site_name: Appium MCP
+site_url: https://appium.github.io/appium-mcp/
+validation:
+  links:
+    anchors: warn
 site_description: Set up, use and extend the Appium MCP server for Android and iOS.
 repo_name: appium/appium-mcp
 repo_url: https://github.com/appium/appium-mcp

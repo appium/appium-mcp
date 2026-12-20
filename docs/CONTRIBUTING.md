@@ -40,6 +40,11 @@ npm run dev:docs
 The build writes HTML to `site/`. Add new pages to `mkdocs.yml` and link them from the
 [documentation index](README.md). Use relative Markdown links between pages under `docs/`.
 
+The [documentation workflow](https://github.com/appium/appium-mcp/blob/main/.github/workflows/docs.yml)
+runs `mkdocs build --strict` on pull requests to `main`. A successful build on a push to
+`main` publishes the [documentation site](https://appium.github.io/appium-mcp/) through
+GitHub Pages independently of npm releases.
+
 ## Table of Contents
 
 - [MCP Tool Design Principles](#mcp-tool-design-principles)

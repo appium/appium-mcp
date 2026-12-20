@@ -51,4 +51,4 @@ those three tools to the standard catalog when you need device discovery. If you
 server host, switch to [refs](docs/experimental-agent-ui.md#switch-the-server-catalog-at-runtime)
 for just those three tools on an active session.
 
-[Documentation](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [License](LICENSE)
+[Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [License](LICENSE)
