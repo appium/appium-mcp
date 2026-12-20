@@ -56,12 +56,25 @@ Rules cover prefixed, unprefixed, and grouped (`appium:options`) tool input. A n
 
 ### Platform names and "general" mode
 
-- You can pass any platform name to `appium_session_management` (action=create).
-- If the platform is `ios` or `android`, the server builds capabilities for that platform (including selected device info when local).
-- If the platform is any other value, it is treated internally as `general`:
-  - The session will use the provided `capabilities` exactly as given, or
-  - If `CAPABILITIES_CONFIG` is set, it will merge with the `general` section from your capabilities file.
-- This allows custom setups and non-standard platforms to work without changing server logic.
+For `appium_session_management` with `action=create`, `platform` accepts only `ios`, `android`
+or `general`. Use `ios` or `android` for the corresponding platform defaults. For local
+sessions, match the device selected with `select_device`.
+
+For other drivers, set `platform` to `general` and supply `remoteServerUrl`. Put the actual
+W3C `platformName` in the JSON string passed as `capabilities`. For example, to launch
+Safari on a Mac running an Appium server with the Mac2 driver, use
+
+```json
+{
+  "action": "create",
+  "platform": "general",
+  "remoteServerUrl": "http://127.0.0.1:4723",
+  "capabilities": "{\"platformName\":\"mac\",\"appium:automationName\":\"mac2\",\"appium:bundleId\":\"com.apple.Safari\"}"
+}
+```
+
+The `general` section of `CAPABILITIES_CONFIG` can supply shared capabilities. Passing
+`"platform": "mac"` directly fails MCP input validation.
 
 ## Multi-session and `sessionId`
 

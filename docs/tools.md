@@ -14,7 +14,14 @@ The default catalog exposes 32 tools. Vision and documentation tools are opt-in.
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `select_device` | Discover and select a device for a local session. Skip this step for remote sessions. |
 | `prepare_ios_simulator`          | Boot an iOS/tvOS simulator, download WDA (if not cached), and install/launch WDA in a single call. Each step is skipped if already satisfied (iOS/tvOS only). Set `APPIUM_MCP_WDA_APP_PATH` to skip all downloads and use a local `.app` bundle instead.                                                                                                                                                                                                                                                       |
-| `appium_prepare_ios_real_device` | Prepare a real iOS device for Appium testing. **Two-step flow**: (1) call without `provisioningProfileUuid` to list available `.mobileprovision` profiles; (2) call again with the chosen UUID and `isFreeAccount` to download the matching WDA release, package it as an IPA, and resign with the profile. Results are cached per WDA version and profile, so repeat runs are fast. Pass the returned `capabilitiesHint` to `create_session` so Appium installs and launches WDA. macOS + Xcode 16+ required. |
+| `appium_prepare_ios_real_device` | [List provisioning profiles and sign WebDriverAgent](#prepare-a-real-ios-device) for a paired device on macOS with Xcode 16 or newer. |
+
+### Prepare a real iOS device
+
+1. Enable Developer Mode, pair the device with your Mac and use `select_device` to select it.
+2. Call `appium_prepare_ios_real_device` with the device's `udid` to list provisioning profiles. Ask the user to choose a profile, highlighting entries with `recommendedForWda=true`.
+3. Call the same tool with the same `udid` and the chosen `provisioningProfileUuid`. The tool caches the download and unsigned IPA by WDA version and signs the IPA on each run.
+4. Once `ready` is `true`, serialize the returned `capabilitiesHint` object as a JSON string. Pass that string as `capabilities` to `appium_session_management` with `action=create` and `platform=ios` to install and launch WDA.
 
 ## Session Management
 

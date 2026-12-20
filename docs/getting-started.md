@@ -45,7 +45,7 @@ Ask the client to list the server's tools. In the default catalog, call
 | --- | --- |
 | Local Android | Use `select_device`, then create an `android` session. Omit `remoteServerUrl`. |
 | Local iOS simulator | Use `select_device` and `prepare_ios_simulator`, then create an `ios` session. Pass the returned `capabilitiesHint` as a JSON string in `capabilities`. |
-| Local iOS device | Select the device and follow [real device preparation](tools.md#platform-and-device-setup) for signing and WDA setup. |
+| Local iOS device | Use `select_device`, then [prepare signed WDA](tools.md#prepare-a-real-ios-device) with `appium_prepare_ios_real_device`. Create an `ios` session using the returned `capabilitiesHint` as a JSON string in `capabilities`. |
 | New remote session | Skip local selection. Use `action=create` with `remoteServerUrl`, `platform` and the capabilities required by the server. |
 | Existing remote session | Use `action=attach` with `remoteServerUrl` and `sessionId`. Use `action=detach` to stop managing it while leaving it running. |
 
