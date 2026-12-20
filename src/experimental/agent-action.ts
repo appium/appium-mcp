@@ -60,7 +60,7 @@ export async function performRefActions(
     return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
   };
   const resolveId = async (target: Control, selector = target.selector) => {
-    if (target.iosClassChain && adapterFor(driver).supportsClassChainParentAxis !== false) {
+    if (target.iosClassChain) {
       try {
         const id = await uniqueId('-ios class chain', target.iosClassChain);
         if (id) {

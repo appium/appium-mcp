@@ -94,7 +94,6 @@ export interface CommonCommands {
 
 export interface DriverAdapter extends CommonCommands, DeviceCommands {
   readonly kind: DriverKind;
-  readonly supportsClassChainParentAxis?: boolean;
   updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
   setContext(name?: string): Promise<void>;
   getOrientation(): Promise<'LANDSCAPE' | 'PORTRAIT'>;

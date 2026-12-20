@@ -1,7 +1,6 @@
 import {expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
-import {identifyDriver} from '../drivers/identity.js';
 import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
@@ -892,30 +891,6 @@ function nativeRefFixture() {
     });
   return {driver, full, act};
 }
-
-test.each([
-  ['16.15.2', 'xpath'],
-  ['17.0.14', 'xpath'],
-  ['17.1.0', '-ios class chain'],
-  ['18.0.0', '-ios class chain'],
-  ['unknown', '-ios class chain'],
-  [undefined, '-ios class chain'],
-])('uses the running WDA version %s for parent-axis ref lookups', async (version, strategy) => {
-  const {driver, full, act} = nativeRefFixture();
-  Object.assign(driver, {
-    cachedWdaStatus: version ? {build: {version}} : undefined,
-    execute: driver.executeScript,
-    getCurrentContext: driver.getAppiumContext,
-    click: driver.elementClick,
-  });
-  identifyDriver(driver as never, 'xcuitest');
-  expect((await act((await full()).snapshot)).isError).toBeFalsy();
-  expect(driver.findElements.mock.calls.map(([using]) => using)).toEqual([strategy]);
-  if (strategy === 'xpath') {
-    expect(driver.findElements.mock.calls[0][1]).toContain('not(ancestor-or-self::');
-  }
-  expect(driver.elementClick.mock.calls).toEqual([['button-id']]);
-});
 
 test('a unique native result dispatches once without XPath or another source read', async () => {
   const {driver, full, act} = nativeRefFixture();
