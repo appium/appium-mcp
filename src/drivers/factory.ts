@@ -1,4 +1,4 @@
-import type {Capabilities} from '../session/capabilities.js';
+import type {Capabilities} from '../session/types.js';
 import {createEmbeddedSession} from './embedded/create-session.js';
 import {createRemoteSession} from './remote/create-session.js';
 

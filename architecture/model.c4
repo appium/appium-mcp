@@ -14,8 +14,12 @@ model {
       metadata { paths 'src/devicemanager/**' }
     }
     drivers = component 'drivers' {
-      description 'Define the driver contract and select adapters and session factories.'
-      metadata { paths 'src/drivers/*.ts' }
+      description 'Define the driver contract, track driver identity and select adapters.'
+      metadata { paths 'src/drivers/{adapter,apps,identity,types}.ts' }
+    }
+    driver-factory = component 'driver factory' {
+      description 'Dispatch session creation to the embedded or remote implementation.'
+      metadata { paths 'src/drivers/factory.ts' }
     }
     embedded = component 'embedded drivers' {
       description 'Create and control local XCUITest and UiAutomator2 sessions.'
@@ -38,8 +42,20 @@ model {
       metadata { paths 'src/resources/**' }
     }
     session = component 'session' {
-      description 'Manage session capabilities, selection, attachment and cleanup.'
-      metadata { paths 'src/session/**' }
+      description 'Select devices, build capabilities and create, attach or resolve sessions.'
+      metadata { paths 'src/session/{attach,capabilities,create,device-selection,resolve}.ts' }
+    }
+    session-types = component 'session types' {
+      description 'Define session metadata, capabilities and ownership types.'
+      metadata { paths 'src/session/types.ts' }
+    }
+    session-state = component 'internal session state' {
+      description 'Own the active session and the in-memory session registry.'
+      metadata { paths 'src/session/store.ts' }
+    }
+    session-manager = component 'session manager' {
+      description 'Coordinate session registration, persistence, detachment and deletion.'
+      metadata { paths 'src/session/manager.ts' }
     }
     telemetry = component 'telemetry' {
       description 'Collect and export server telemetry.'
@@ -114,7 +130,7 @@ model {
       metadata { paths 'src/server.ts' }
     }
     session-store = component 'session-store.ts' {
-      description 'Expose session state, lifecycle operations and driver identity.'
+      description 'Expose the public session facade and driver identity helpers.'
       metadata { paths 'src/session-store.ts' }
     }
     stdio-logging-state = component 'stdio-logging-state.ts' {
@@ -153,12 +169,14 @@ model {
   appium-mcp.documentation -> appium-mcp.core
   appium-mcp.documentation -> appium-mcp.logger
   appium-mcp.documentation -> appium-mcp.utils
+  appium-mcp.driver-factory -> appium-mcp.embedded
+  appium-mcp.driver-factory -> appium-mcp.remote
+  appium-mcp.driver-factory -> appium-mcp.session-types
   appium-mcp.drivers -> appium-mcp.embedded
   appium-mcp.drivers -> appium-mcp.remote
-  appium-mcp.drivers -> appium-mcp.session
   appium-mcp.embedded -> appium-mcp.drivers
   appium-mcp.embedded -> appium-mcp.logger
-  appium-mcp.embedded -> appium-mcp.session
+  appium-mcp.embedded -> appium-mcp.session-types
   appium-mcp.embedded -> appium-mcp.utils
   appium-mcp.experimental -> appium-mcp.command
   appium-mcp.experimental -> appium-mcp.create-server
@@ -175,7 +193,7 @@ model {
   appium-mcp.logger -> appium-mcp.stdio-logging-state
   appium-mcp.logger -> appium-mcp.utils
   appium-mcp.persistence -> appium-mcp.logger
-  appium-mcp.persistence -> appium-mcp.session
+  appium-mcp.persistence -> appium-mcp.session-types
   appium-mcp.persistence -> appium-mcp.utils
   appium-mcp.plugin -> appium-mcp.logger
   appium-mcp.plugin -> appium-mcp.policy
@@ -184,7 +202,7 @@ model {
   appium-mcp.policy -> appium-mcp.logger
   appium-mcp.remote -> appium-mcp.drivers
   appium-mcp.remote -> appium-mcp.logger
-  appium-mcp.remote -> appium-mcp.session
+  appium-mcp.remote -> appium-mcp.session-types
   appium-mcp.remote -> appium-mcp.utils
   appium-mcp.resources -> appium-mcp.logger
   appium-mcp.resources -> appium-mcp.ui
@@ -192,14 +210,24 @@ model {
   appium-mcp.server -> appium-mcp.create-server
   appium-mcp.server -> appium-mcp.documentation
   appium-mcp.session -> appium-mcp.devicemanager
-  appium-mcp.session -> appium-mcp.drivers
+  appium-mcp.session -> appium-mcp.driver-factory
   appium-mcp.session -> appium-mcp.logger
   appium-mcp.session -> appium-mcp.persistence
   appium-mcp.session -> appium-mcp.remote
   appium-mcp.session -> appium-mcp.session-store
+  appium-mcp.session -> appium-mcp.session-types
   appium-mcp.session -> appium-mcp.utils
+  appium-mcp.session-manager -> appium-mcp.drivers
+  appium-mcp.session-manager -> appium-mcp.logger
+  appium-mcp.session-manager -> appium-mcp.persistence
+  appium-mcp.session-manager -> appium-mcp.session-state
+  appium-mcp.session-manager -> appium-mcp.session-types
+  appium-mcp.session-state -> appium-mcp.session-types
   appium-mcp.session-store -> appium-mcp.drivers
-  appium-mcp.session-store -> appium-mcp.session
+  appium-mcp.session-store -> appium-mcp.session-manager
+  appium-mcp.session-store -> appium-mcp.session-state
+  appium-mcp.session-store -> appium-mcp.session-types
+  appium-mcp.session-types -> appium-mcp.drivers
   appium-mcp.telemetry -> appium-mcp.logger
   appium-mcp.telemetry -> appium-mcp.session-store
   appium-mcp.telemetry -> appium-mcp.utils

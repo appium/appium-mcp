@@ -5,6 +5,9 @@ import log from '../logger.js';
 import {acceptsEmptyRemoteSetting, prepareRemoteDriverOptions} from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
 import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './device-selection.js';
+import type {Capabilities} from './types.js';
+
+export type {Capabilities};
 
 /**
  * What driver should the appium-mcp session management tool create and manage.
@@ -14,13 +17,6 @@ import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './
  *
  */
 export const DRIVER_MODE_PLATFORMS = ['ios', 'android', 'general'] as const;
-
-export interface Capabilities {
-  platformName: string;
-  'appium:automationName': string;
-  'appium:deviceName'?: string;
-  [key: string]: any;
-}
 
 interface CapabilitiesConfig {
   android: Record<string, any> | null;
