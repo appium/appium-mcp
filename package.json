@@ -101,7 +101,8 @@
     "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
-    "check": "npm run lint && npm run format:check",
+    "check:architecture": "archward",
+    "check": "npm run lint && npm run format:check && npm run check:architecture",
     "prepublishOnly": "npm run build",
     "sync-version": "node scripts/sync-version.mjs",
     "version": "npm run sync-version"
@@ -125,6 +126,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@appium/archward": "^1.2.0",
     "@appium/oxc-config": "^1.1.0",
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",

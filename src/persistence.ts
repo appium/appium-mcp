@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fs} from '@appium/support';
 
 import log from './logger.js';
-import type {SessionCapabilities, SessionOwnership} from './session-store.js';
+import type {SessionCapabilities, SessionOwnership} from './session/types.js';
 import {resolveAppiumMcpSessionsDir} from './utils/paths.js';
 
 const PRIVATE_FILE_MODE = 0o600;

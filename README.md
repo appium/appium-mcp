@@ -1050,6 +1050,10 @@ The AI will handle your requests naturally and generate the appropriate test cod
 
 Contributions are welcome! Please feel free to submit a pull request or open an issue to discuss any changes.
 
+Run `npm run check:architecture` to validate imports against the [component model](architecture/model.c4).
+The check also runs in CI and as part of `npm run check`. When adding a component or changing its dependencies,
+update the model alongside the code and explain the change in your PR.
+
 ## 📄 License
 
 This project is licensed under the Apache-2.0. See the [LICENSE](LICENSE) file for details.
