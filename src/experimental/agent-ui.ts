@@ -17,7 +17,7 @@ import {
   type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
-import {enterIosText, type TextEntry} from './ios-text.js';
+import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, editableRoles, wdaExcludedAttributes, type Control} from './snapshot.js';
 
@@ -235,7 +235,8 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         notify({type: 'reset'});
       }
       const prefix = progressUnit ? `Confirmed ${progress.completed}/${steps.length} ${progressUnit}. ` : '';
-      return errorResult(`${prefix}${progress.stage}. ${toolErrorMessage(err)}. Request a full snapshot.`);
+      const reason = err instanceof IosTextEntryError ? `[${err.code}] ${err.message}` : toolErrorMessage(err);
+      return errorResult(`${prefix}${progress.stage}. ${reason}. Request a full snapshot.`);
     } finally {
       this.busy.delete(session);
     }

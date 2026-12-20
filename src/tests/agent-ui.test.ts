@@ -1210,17 +1210,40 @@ test('focused typing fails closed on secure fields, lost focus and uncertain sen
   const active = jest.fn(async () => ({ELEMENT: 'edit'}));
   Object.assign(driver, {getActiveElement: active, getElementAttribute: async () => type});
   const enter = () => call('appium_agent_type', {text: 'private', replace: true});
-  expect((await enter()).isError).toBe(true);
+  expect((await enter()).content[0].text).toContain('[INVALID_INPUT]');
   type = 'XCUIElementTypeTextView';
   active.mockResolvedValueOnce({ELEMENT: 'edit'}).mockResolvedValueOnce({ELEMENT: 'other'});
-  expect((await enter()).isError).toBe(true);
+  expect((await enter()).content[0].text).toContain('[FOCUS_CHANGED]');
   expect(driver.elementClear).not.toHaveBeenCalled();
   driver.elementSendKeys.mockRejectedValueOnce(new Error('private'));
   const error = await enter();
   expect(error.isError).toBe(true);
+  expect(error.content[0].text).toContain('[SEND_FAILED]');
   expect(error.content[0].text).not.toContain('private');
   expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
 });
+
+test.each(['FOCUS_CHECK_FAILED', 'CLEAR_FAILED', 'READBACK_FAILED'])(
+  'focused typing identifies %s without exposing driver text or retrying',
+  async (code) => {
+    const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+    const fail = () => {
+      throw new Error('private driver data');
+    };
+    Object.assign(driver, {
+      getActiveElement: async () => (code === 'FOCUS_CHECK_FAILED' ? fail() : {ELEMENT: 'edit'}),
+      getElementAttribute: async (_id: string, attr: string) => (attr === 'type' ? 'XCUIElementTypeTextField' : fail()),
+    });
+    if (code === 'CLEAR_FAILED') {
+      driver.elementClear.mockRejectedValueOnce(new Error('private driver data'));
+    }
+    const result = await call('appium_agent_type', {text: 'private input', replace: true});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(`[${code}]`);
+    expect(result.content[0].text).not.toContain('private');
+    expect(driver.elementSendKeys).toHaveBeenCalledTimes(code === 'READBACK_FAILED' ? 1 : 0);
+  },
+);
 
 test('opt-in iOS input refs use unique placeholders without publishing values or secure hints', () => {
   const field = (type: string, placeholderValue: string) => ({
