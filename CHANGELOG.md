@@ -1,3 +1,9 @@
+## [3.3.7](https://github.com/appium/appium-mcp/compare/v3.3.6...v3.3.7) (2026-12-20)
+
+### Miscellaneous Chores
+
+* enforce Appium MCP component boundaries with Archward ([#685](https://github.com/appium/appium-mcp/issues/685)) ([4d57630](https://github.com/appium/appium-mcp/commit/4d57630e58b0f3604a5c339d984d4cd189ee5790))
+
 ## [3.3.6](https://github.com/appium/appium-mcp/compare/v3.3.5...v3.3.6) (2026-12-20)
 
 ### Miscellaneous Chores
