@@ -1,5 +1,7 @@
 # AI-Powered Element Finding Design Proposal (Updated)
 
+> Historical design proposal. For the current `appium_ai` tool, follow the [vision guide](AI_VISION_E2E_GUIDE_EN.md). The proposed `ai_instruction` strategy is not part of `appium_find_element`.
+
 ## 1. Overview
 
 **Goal**: Enhance `appium_find_element` to support AI-based element location using natural language instructions, while maintaining backward compatibility with traditional locator strategies.
@@ -494,7 +496,7 @@ export default function clickElement(server: FastMCP): void {
 ```
 
 ### AI Mode (New)
-```json
+```text
 {
   "tool": "appium_find_element",
   "arguments": {

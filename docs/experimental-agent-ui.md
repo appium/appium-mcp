@@ -6,6 +6,12 @@ See the [iOS and Android experiment results](experimental-agent-results.md) for 
 
 ## Choose a mode
 
+**For a fixed three-tool catalog**, start an Appium session and use
+[host-controlled refs](#switch-the-server-catalog-at-runtime).
+The compact plugin adds three tools to the existing catalog.
+For clients that launch a server once and need session management, use
+[focused](#focused-catalog) on a prepared device.
+
 Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the table has the `appium_agent_` prefix.
 
 | Mode | Tools | When to use it |
@@ -22,7 +28,7 @@ From a project with the package installed, run `npx appium-mcp --plugin appium-m
 node dist/index.js --plugin ./dist/experimental/agent-compact.js
 ```
 
-When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](../README.md#load-plugins-from-the-command-line)
+When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
 
 ### Focused catalog
 

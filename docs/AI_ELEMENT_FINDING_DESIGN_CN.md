@@ -1,5 +1,7 @@
 # AI驱动的元素查找设计方案（更新版）
 
+> 本文是历史设计提案。当前版本请使用 [`appium_ai` 视觉查找指南](AI_VISION_E2E_GUIDE_CN.md)。`appium_find_element` 不支持提案中的 `ai_instruction` 策略。
+
 ## 1. 概述
 
 **目标**：增强 `appium_find_element` 工具，支持使用自然语言指令进行AI元素定位，同时保持与传统定位策略的向后兼容性。
@@ -491,7 +493,7 @@ export default function clickElement(server: FastMCP): void {
 ```
 
 ### AI模式（新增）
-```json
+```text
 {
   "tool": "appium_find_element",
   "arguments": {

@@ -1,0 +1,36 @@
+INHERIT: ./node_modules/@appium/docutils/base-mkdocs.yml
+site_name: Appium MCP
+site_url: https://appium.github.io/appium-mcp/
+validation:
+  links:
+    anchors: warn
+site_description: Set up, use and extend the Appium MCP server for Android and iOS.
+repo_name: appium/appium-mcp
+repo_url: https://github.com/appium/appium-mcp
+edit_uri: edit/main/docs/
+docs_dir: docs
+site_dir: site
+nav:
+  - Overview: README.md
+  - Getting started:
+      - Installation and first session: getting-started.md
+      - Devices and clients: setup.md
+  - Agent mode:
+      - Native UI interactions: experimental-agent-ui.md
+      - Benchmark results: experimental-agent-results.md
+  - Guides:
+      - Tool examples: examples.md
+      - Sessions and capabilities: sessions.md
+      - Screen capture, vision and MCP Apps: features.md
+      - HTTP and remote servers: security.md
+      - Plugins: plugins.md
+      - Vision walkthrough: AI_VISION_E2E_GUIDE_EN.md
+      - 视觉查找指南: AI_VISION_E2E_GUIDE_CN.md
+  - Reference:
+      - Tools: tools.md
+      - Configuration and tracing: configuration.md
+  - Contributing:
+      - Development guide: CONTRIBUTING.md
+      - Historical proposals:
+          - Vision design: AI_ELEMENT_FINDING_DESIGN.md
+          - 视觉查找设计: AI_ELEMENT_FINDING_DESIGN_CN.md

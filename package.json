@@ -22,8 +22,7 @@
     "!dist/tests",
     "CHANGELOG.md",
     "README.md",
-    "docs/experimental-agent-ui.md",
-    "docs/experimental-agent-results.md",
+    "docs/*.md",
     "LICENSE",
     "server.json"
   ],
@@ -77,6 +76,9 @@
     }
   },
   "scripts": {
+    "install-docs-deps": "appium-docs init --no-mkdocs",
+    "build:docs": "appium-docs build",
+    "dev:docs": "appium-docs build --serve",
     "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b && chmod +x dist/index.js",
     "start": "node dist/index.js",
     "start:stdio": "node dist/index.js",
@@ -127,6 +129,7 @@
   },
   "devDependencies": {
     "@appium/archward": "^1.2.0",
+    "@appium/docutils": "^4.0.0",
     "@appium/oxc-config": "^1.1.0",
     "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",

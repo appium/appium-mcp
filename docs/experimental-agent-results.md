@@ -2,6 +2,11 @@
 
 [PR #652](https://github.com/appium/appium-mcp/pull/652) compared tool catalogs on an iPhone 17 simulator and an Android API 36 emulator. **For an active native session, start with fixed `refs`.** In Settings and Contacts it completed the same 16 tasks as `off` with 58.7% fewer tokens and 34.8% less total time. Keep standard tools available for setup and recovery. See the [mode and switching guide](experimental-agent-ui.md).
 
+> **Catalog versions.** The tables preserve the tool sets measured in PR #652.
+> The [current focused catalog](experimental-agent-ui.md#focused-catalog) exposes 13 tools,
+> including `appium_perform_actions`. Use the [reproduction steps](experimental-agent-ui.md#reproduce-the-benchmarks)
+> to measure a new build.
+
 ## How to read the results
 
 - **OFF** exposed 32 standard tools. **ON** fixed the catalog at three tools for snapshots, ref actions and scrolling. **AUTO** started with those three and could expand to the 12-tool `focused` catalog. Loading the compact plugin alone also exposes standard tools.

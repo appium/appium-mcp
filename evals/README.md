@@ -1,12 +1,21 @@
 # Appium MCP behavioral evals
 
-`npm test` runs deterministic Jest implementation/unit/contract tests.
-`npm run eval:mcp` runs three model-dependent behavioral evals with the normal
-`mcp-eval` controlled agent. It is separate from Jest and required CI.
+## Choose a check
+
+| Goal | Start here | Requirements |
+| --- | --- | --- |
+| Check implementation and response contracts | `npm test` | Node.js dependencies |
+| Validate the evaluation harness | [Credential-free validation](#credential-free-validation) | Built server and Python dependencies from the setup below |
+| Run three model-driven scenarios using an API provider | [Install and run](#install-and-run) | Python environment, model name and provider credentials |
+| Run the same scenarios using ChatGPT login | [Codex CLI](#codex-with-chatgpt-login) | Built server, Python 3 and authenticated Codex CLI |
+| Exercise native UI workflows | [Travel preferences](#five-provider-travel-preferences-evaluation) or [real apps](mobile-workflows/REAL_APPS.md) | Dedicated simulator or emulator and the selected providers |
+
+The model-driven runs are optional and separate from the required CI checks.
+For deterministic snapshot and action benchmarks, see the [agent benchmark commands](../docs/experimental-agent-ui.md#reproduce-the-benchmarks).
 
 ## Install and run
 
-From the repository root (use a [supported Node.js version](../README.md#-prerequisites) and preferably Python 3.12):
+From the repository root (use a [supported Node.js version](../docs/getting-started.md#prerequisites) and preferably Python 3.12):
 
 ```sh
 npm ci
@@ -14,7 +23,12 @@ npm run build
 python -m venv evals/.venv
 source evals/.venv/bin/activate
 python -m pip install -r evals/requirements.txt
+```
 
+For the smoke test, continue with [credential-free validation](#credential-free-validation).
+For a model run, configure the provider in this shell.
+
+```sh
 export EVAL_PROVIDER=openai
 export EVAL_MODEL=YOUR_MODEL_NAME
 export OPENAI_API_KEY=YOUR_API_KEY
@@ -119,7 +133,7 @@ For local evaluation of **Codex's** tool use, run the same three scenarios with
 Codex CLI instead of the mcp-eval agent:
 
 ```sh
-codex login
+codex login  # Skip if already signed in with ChatGPT
 npm run build
 npm run eval:codex
 ```

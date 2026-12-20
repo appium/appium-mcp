@@ -4,19 +4,6 @@
 
 ---
 
-## 目录
-
-1. [你需要了解的基本概念](#1-你需要了解的基本概念)
-2. [前置准备](#2-前置准备)
-3. [环境变量配置](#3-环境变量配置)
-4. [启动方式选择](#4-启动方式选择)
-5. [第一阶段：用 MCP Inspector 验证工具注册](#5-第一阶段用-mcp-inspector-验证工具注册)
-6. [第二阶段：连接真实设备做端到端测试](#6-第二阶段连接真实设备做端到端测试)
-7. [常见错误排查](#7-常见错误排查)
-8. [验证成功的判断标准](#8-验证成功的判断标准)
-
----
-
 ## 1. 你需要了解的基本概念
 
 **MCP 是什么？**
@@ -47,7 +34,7 @@ MCP Inspector 是官方提供的调试工具，它会启动一个网页界面，
 
 ### 2.1 安装 Node.js
 
-确保你已经安装了 Node.js（v20 或更高版本）：
+请使用[项目支持的 Node.js 版本](getting-started.md#prerequisites)，运行以下命令检查本地版本。
 
 ```bash
 node --version
@@ -63,7 +50,7 @@ git clone https://github.com/appium/appium-mcp.git
 cd appium-mcp
 
 # 安装依赖
-npm install
+npm ci
 
 # 构建项目
 npm run build
@@ -155,140 +142,53 @@ AI_VISION_API_BASE_URL=https://api.openai.com/v1
 
 ## 4. 启动方式选择
 
-本项目提供了两种启动 MCP Inspector 的方式：
+在仓库外创建 `$HOME/.appium-mcp-vision.env`，填入自己的模型服务配置和 SDK 路径。
+请仅允许当前用户读取该文件。Appium MCP 的 Node 进程直接读取此文件，
+无需把密钥写到 Inspector 命令行或 VS Code 配置中。
 
-### 方式一：命令行启动（推荐用于快速测试）
-
-**使用 `npm run inspect:built` 命令：**
-
-```bash
-# 设置环境变量并启动
-AI_VISION_ENABLED="true" \
-AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
-AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
-ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
-MCP_TOOL_TIMEOUT="180000" \
-npm run inspect:built
+```dotenv
+AI_VISION_ENABLED=true
+AI_VISION_API_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+AI_VISION_API_KEY=YOUR_API_KEY
+AI_VISION_MODEL=Qwen3-VL-235B-A22B-Instruct
+ANDROID_HOME=/absolute/path/to/Android/sdk
 ```
 
-**优点：**
-- ✅ 快速启动，无需 IDE
-- ✅ 避免 `tsx` 和 `unicorn-magic` 兼容性问题
-- ✅ 适合快速验证和测试
+### 命令行
 
-**注意事项：**
-- 必须先运行 `npm run build` 构建项目
-- 每次修改代码后需要重新构建
+在仓库根目录执行以下命令。
 
-### 方式二：VSCode 调试启动（推荐用于开发调试）
+```sh
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+```
 
-**使用 VSCode 的 Launch 配置：**
+### VS Code
 
-1. 在 VSCode 中打开项目
-2. 按 `F5` 或点击"运行和调试"
-3. 选择以下配置之一：
-   ```json
-   {
-      "type": "node",
-      "request": "launch",
-      "name": "Run Vision Finder Tests",
-      "runtimeExecutable": "npx",
-      "runtimeArgs": [
-        "--experimental-vm-modules",
-        "jest",
-        "src/tests/vision-finder.test.ts",
-        "--verbose"
-      ],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "env": {
-        "AI_VISION_ENABLED": "true",
-        "AI_VISION_API_BASE_URL": "https://xxxxxxx" // 你需要替换为你的 API 地址,
-        "AI_VISION_API_KEY": "sk-xxxxx" // 你需要替换为你的 API Key,
-        "AI_VISION_MODEL": "Qwen3-VL-235B-A22B-Instruct" // 你可以替换为任何你希望的VL模型名称，详见 benchmark 测试完成已支持的模型,
-        "AI_VISION_COORD_TYPE": "normalized" // 不同模型的坐标类型不同，详见 benchmark 测试完成已支持的坐标类型,
-        "AI_VISION_IMAGE_MAX_WIDTH": "1080",
-        "AI_VISION_IMAGE_QUALITY": "80",
-        "NODE_OPTIONS": "--experimental-vm-modules"
-      }
-    },
-   ```
+把以下配置加入 `.vscode/launch.json` 的 `configurations` 数组。
+在“运行和调试”中选择 **Appium MCP Inspector** 并按 F5。
 
-**优点：**
-- ✅ 自动构建（配置了 `preLaunchTask: "npm: build"`）
-- ✅ 环境变量已预配置
-- ✅ 超时时间已设置为 180 秒
-- ✅ 支持断点调试
-- ✅ 一键启动，无需手动输入命令
-
-**配置文件位置：** `.vscode/launch.json`
-
-**需要修改的地方：**
-- 如果使用 DashScope，需要替换 `AI_VISION_API_KEY` 为你的真实 token
-- 如果 `ANDROID_HOME` 路径不同，需要修改为你的实际路径
-
----
+```json
+{
+  "name": "Appium MCP Inspector",
+  "type": "node",
+  "request": "launch",
+  "runtimeExecutable": "npx",
+  "runtimeArgs": [
+    "@modelcontextprotocol/inspector@2", "--", "node",
+    "--env-file=${userHome}/.appium-mcp-vision.env", "dist/index.js"
+  ],
+  "cwd": "${workspaceFolder}",
+  "console": "integratedTerminal",
+  "preLaunchTask": "npm: build"
+}
+```
 
 ## 5. 第一阶段：用 MCP Inspector 验证工具注册
 
-> **目标**：验证 MCP 服务器正常启动，工具已正确注册。
-
-### 5.1 启动 MCP Inspector
-
-**方式一：命令行启动**
-
-```bash
-AI_VISION_ENABLED="true" \
-AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-AI_VISION_API_KEY="sk-xxxxxxxxxxxxxxxx" \
-AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
-ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
-MCP_TOOL_TIMEOUT="180000" \
-npm run inspect:built
-```
-
-**方式二：VSCode 启动**
-
-按 `F5`，选择 `MCP Inspector (DashScope)` 配置。
-
-**启动成功的标志：**
-
-终端会显示类似以下内容：
-
-```
-npm warn exec The following package was not found and will be installed: @modelcontextprotocol/inspector@0.15.0
-Starting MCP inspector...
-⚙️ Proxy server listening on 127.0.0.1:6277
-🔑 Session token: 275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288
-
-🔗 Open inspector with token pre-filled:
-   http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=275fb57a...
-
-🔍 MCP Inspector is up and running at http://127.0.0.1:6274 🚀
-```
-
-### 5.2 连接到 Inspector
-
-**方式一（推荐）：** 直接点击终端输出的带 token 的完整 URL
-
-**方式二：** 手动访问
-1. 打开浏览器访问 `http://localhost:6274`
-2. 在 **Proxy Session Token** 输入框中粘贴终端输出的 token
-3. 点击 **Connect**
-
-**重要提示：**
-- ✅ **不要**在 Command 或 Arguments 输入框填写任何内容
-- ✅ **只需要**填写 Proxy Session Token
-- ✅ Inspector 会自动连接到已运行的 MCP 服务器
-
-### 5.3 验证工具已注册
-
-在 Inspector 界面中：
-
-1. 点击左侧的 **"Tools"** 标签
-2. 在工具列表中找到 **`appium_ai`**。只有 `AI_VISION_ENABLED` 为 `true` 时，这个工具才会注册。
-3. 点击它，查看右侧的参数说明
+1. 保持终端运行。使用 [Inspector v2](https://github.com/modelcontextprotocol/inspector/blob/main/docs/v1-to-v2-migration.md) 自动打开的页面，或打开终端中 **MCP Inspector Web is up and running at** 下方的完整网址。网页默认使用 `6274` 端口。网址可能包含 `MCP_INSPECTOR_API_TOKEN`，请勿分享。
+2. 选择命令行指定的 `node` 标准输入输出（stdio）服务器。如有提示，点击连接。Inspector 会使用第 4 章的环境文件启动 `dist/index.js`。
+3. 打开 **Tools**，选择 `appium_ai` 并查看输入参数。验证工具注册时无需创建设备会话。
 
 **验证要点：**
 - ✅ `action` 包含 `find_element`
@@ -351,11 +251,11 @@ emulator-5554   device
 
 > **提示**：这里使用 Android 系统自带的"设置"应用作为测试目标，不需要额外安装 APK。
 
-如果不创建此文件，系统会使用默认配置。
+要使用此文件，请在环境文件中将 `CAPABILITIES_CONFIG` 设为该文件的绝对路径，然后重启 Inspector。
 
 ### 6.3 确保 Inspector 正在运行
 
-如果 Inspector 还没启动，参考 [第 4 章](#4-启动方式选择) 启动。
+如果 Inspector 还没启动，请按第 4 章「启动方式选择」中的步骤启动。
 
 ### 6.4 步骤一：选择设备
 
@@ -487,12 +387,7 @@ Active session deleted successfully.
 
 **原因**：`AI_VISION_ENABLED` 为 `true`，但没有设置 `AI_VISION_API_BASE_URL` 或 `AI_VISION_API_KEY`，服务器无法启动。
 
-**解决**：在 `npm run inspect:built` 前面设置这两个变量：
-```bash
-AI_VISION_ENABLED="true" AI_VISION_API_BASE_URL="https://..." AI_VISION_API_KEY="sk-..." npm run inspect:built
-```
-
-如果工具列表里没有 `appium_ai`，也没有报错，说明 `AI_VISION_ENABLED` 没有设为 `true`。
+检查环境文件中的三个必填视觉配置项，然后按照第 4 章的步骤重启 Inspector。
 
 ### 错误 2：`Vision API call failed: HTTP 401`
 
@@ -534,16 +429,9 @@ AI_VISION_ENABLED="true" AI_VISION_API_BASE_URL="https://..." AI_VISION_API_KEY=
 
 ### 错误 7：`Cannot connect to Appium server`
 
-**原因**：Appium 服务器没有启动。
-
-**解决**：
-```bash
-# 在新终端窗口启动 Appium
-appium
-
-# 确认 Appium 正在监听
-curl http://localhost:4723/status
-```
+本地 Android 流程使用内置的 UiAutomator2 驱动。创建会话时请省略 `remoteServerUrl`，
+并通过 `adb devices` 确认目标设备已连接。使用远程会话时，请从运行 MCP 的主机检查
+Appium 服务器的地址、基础路径和网络连接。详见[会话设置](getting-started.md#start-a-session)。
 
 ### 错误 8：`adb: command not found`
 
@@ -559,161 +447,34 @@ export ANDROID_HOME=~/Library/Android/sdk
 export PATH=$PATH:$ANDROID_HOME/platform-tools
 ```
 
-### 错误 9：`ERR_PACKAGE_PATH_NOT_EXPORTED` - unicorn-magic 包错误
+### 错误 9：`ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-**错误信息：**
-```
-Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: No "exports" main defined in 
-/Users/xxx/node_modules/unicorn-magic/package.json
-npm warn exec The following package was not found and will be installed: tsx@4.21.0
-```
+检查 [Node.js 版本要求](getting-started.md#prerequisites)。在仓库根目录重新安装锁定版本的依赖，
+然后通过编译后的入口启动 Inspector。
 
-**原因**：这是 `unicorn-magic` 包在 Node.js v20 环境下与 `tsx` 运行时的兼容性问题。`fastmcp inspect` 命令内部会使用 `tsx` 来运行文件，导致此错误。
-
-**解决方案：**
-
-1. **确保项目已构建：**
-   ```bash
-   npm run build
-   ```
-
-2. **检查 `package.json` 中的 inspect 命令：**
-   
-   应该是：
-   ```json
-   "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
-   ```
-   
-   而不是：
-   ```json
-   "inspect": "npx fastmcp inspect src/index.js"  // ❌ 错误（使用 tsx）
-   "inspect": "npx fastmcp inspect dist/index.js" // ❌ 仍然错误（fastmcp 内部使用 tsx）
-   ```
-
-3. **重新启动 Inspector：**
-   ```bash
-   npm run inspect
-   ```
-
-**为什么这样能解决？**
-- 直接使用 `@modelcontextprotocol/inspector` 而不是 `fastmcp inspect`
-- 使用 `node dist/index.js` 而不是让 fastmcp 内部调用 `tsx`
-- 完全避免 `tsx` 运行时，绕过 `unicorn-magic` 的兼容性问题
-
-**技术细节：**
-- `fastmcp inspect` 会自动使用 `tsx` 来运行任何文件（包括 `.js` 文件）
-- `@modelcontextprotocol/inspector` 允许我们直接指定运行命令（如 `node`）
-- 这样就完全绕过了 `tsx` 和 `unicorn-magic` 的兼容性问题
-
-### 错误 10：`MCP error -32001: Request timed out` - 工具调用超时
-
-**错误信息：**
-```
-MCP error -32001: Request timed out
+```sh
+npm ci
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
 ```
 
-**原因**：工具执行时间超过了 MCP Inspector 的默认超时时间（通常是 60 秒）。`select_device` 需要初始化 ADB 并扫描设备，可能需要较长时间。
+### 错误 10：选择设备超时
 
-**解决方案：**
+执行 `adb devices -l`，确认目标设备已连接且已授权。检查环境文件中的 `ANDROID_HOME`，
+重启 Inspector，再次调用 `select_device`。
 
-**方式一：增加超时时间（推荐）**
+### 错误 11：Inspector 无法连接
 
-在启动 MCP Inspector 时设置更长的超时时间：
-
-```bash
-MCP_TOOL_TIMEOUT=180000 npm run inspect
-```
-
-或者在 VSCode 的 `launch.json` 中添加环境变量：
-```json
-{
-  "env": {
-    "MCP_TOOL_TIMEOUT": "180000",
-    // ... 其他环境变量
-  }
-}
-```
-
-**推荐超时时间：**
-- `select_device`: 120 秒（2 分钟）通常足够
-- `appium_session_management` action=create: 180 秒（3 分钟）更安全，因为需要：
-  - 初始化 ADB
-  - 安装/验证 Appium Settings APK
-  - 安装/验证 UiAutomator2 Server APK
-  - 启动 UiAutomator2 Server
-  - 建立连接
-
-**方式二：确保 ADB 正常工作**
-
-1. 验证 ADB 可以正常访问设备：
-   ```bash
-   adb devices
-   ```
-
-2. 如果设备显示为 `offline` 或 `unauthorized`：
-   ```bash
-   adb kill-server
-   adb start-server
-   adb devices
-   ```
-
-3. 确保 `ANDROID_HOME` 环境变量正确设置：
-   ```bash
-   echo $ANDROID_HOME
-   # 应该输出类似：/Users/yourname/Library/Android/sdk
-   ```
-
-**方式三：重启 MCP Inspector**
-
-有时 ADB 初始化会卡住，重启 Inspector 可以解决：
-1. 停止当前的 Inspector（Ctrl+C）
-2. 重新运行 `npm run inspect`
-
-**为什么会超时？**
-- ADB 初始化需要时间（默认 60 秒超时）
-- 扫描连接的设备需要时间
-- 如果有多个设备或模拟器，扫描时间会更长
-- 网络问题可能导致 ADB 连接缓慢
-
-### 错误 11：MCP Inspector 提示 "Connection Error - Did you add the proxy session token in Configuration?"
-
-**原因**：这是最常见的新手误区！你在 Inspector 界面填写了错误的配置。
-
-**正确做法**：
-1. ✅ **不要**在 Command 输入框填写任何内容（如 `mcp-server-everything`、`appium-mcp` 等）
-2. ✅ **不要**在 Arguments 输入框填写任何内容
-3. ✅ **只需要**填写 **Proxy Session Token**（从终端输出复制）
-4. ✅ 或者直接点击终端输出的带 token 的完整 URL
-
-**为什么会出现这个错误？**
-- `npm run inspect` 已经自动启动了 MCP 服务器和代理
-- Inspector 界面的 Command/Arguments 是用于**手动启动**服务器的（我们不需要）
-- 我们只需要通过 **Session Token** 连接到已经运行的代理服务器
-
-**正确的连接方式（两选一）：**
-
-**方式一（推荐）：** 直接点击终端输出的 URL
-```
-🔗 Open inspector with token pre-filled:
-   http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=275fb57a...
-```
-
-**方式二：** 手动填写 token
-1. 打开 `http://localhost:6274`
-2. 找到 **Configuration** 区域的 **Proxy Session Token** 输入框
-3. 粘贴终端输出的 token（例如：`275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288`）
-4. 点击 **Connect**
-
----
+关闭旧的 Inspector 标签页。检查启动终端的报错，确认 `dist/index.js` 和环境文件都存在，
+然后打开本次启动时输出的完整网址。若页面要求输入代理令牌，请使用第 4 章的 v2 命令重新启动。
 
 ## 8. 验证成功的判断标准
 
 ### 第一阶段（MCP Inspector 工具注册验证）成功标准
 
-- [x] `npm run inspect` 命令正常启动，浏览器可以打开 `http://localhost:5173`
+- [x] Inspector 能打开终端输出的网址。
 - [x] 工具列表中能看到 `appium_ai`
 - [x] `appium_ai` 的 `action` 包含 `find_element`，且该动作需要 `instruction`
-- [x] 调用时返回 `No driver found` 错误（而不是工具未找到的错误）
 
 ### 第二阶段（端到端测试）成功标准
 
@@ -737,19 +498,11 @@ Successfully clicked at coordinates (540, 156) using AI-found element
 
 ## 9. 附录：快速参考
 
-### 环境变量一键设置模板
+### 重启 Inspector
 
-```bash
-# 复制以下内容，替换 YOUR_* 部分，然后在终端执行
-export AI_VISION_ENABLED="true"
-export AI_VISION_API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
-export AI_VISION_API_KEY="YOUR_DASHSCOPE_API_KEY"
-export AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct"
-export ANDROID_HOME="YOUR_ANDROID_SDK_PATH"
-export CAPABILITIES_CONFIG="$(pwd)/capabilities.json"
-
-# 然后启动 Inspector
-npm run inspect:built
+```sh
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
 ```
 
 ### 工具调用顺序速查
