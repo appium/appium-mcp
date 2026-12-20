@@ -1,3 +1,9 @@
+## [3.3.5](https://github.com/appium/appium-mcp/compare/v3.3.4...v3.3.5) (2026-12-20)
+
+### Bug Fixes
+
+* **session:** preserve explicit settings on remote Appium sessions ([#680](https://github.com/appium/appium-mcp/issues/680)) ([9fd776e](https://github.com/appium/appium-mcp/commit/9fd776ec251fa9fd10e6b62a60a0e5fb8491da8a))
+
 ## [3.3.4](https://github.com/appium/appium-mcp/compare/v3.3.3...v3.3.4) (2026-12-20)
 
 ### Bug Fixes
