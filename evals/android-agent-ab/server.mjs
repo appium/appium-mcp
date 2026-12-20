@@ -1,7 +1,7 @@
-import {createAppiumMcpServer} from '../../dist/core.js';
-import AgentActionsPlugin from '../../dist/experimental/agent-actions.js';
-import {safeDeleteAllSessions} from '../../dist/session-store.js';
-import {createSessionAction} from '../../dist/tools/session/create-session.js';
+import {createAppiumMcpServer} from '../../packages/appium-mcp/dist/core.js';
+import AgentActionsPlugin from '../../packages/appium-mcp/dist/experimental/agent-actions.js';
+import {safeDeleteAllSessions} from '../../packages/appium-mcp/dist/session-store.js';
+import {createSessionAction} from '../../packages/appium-mcp/dist/tools/session/create-session.js';
 
 const [arm, serial, port, platform = 'android', wdaPort, suite = 'settings'] = process.argv.slice(2);
 const ios = platform === 'ios';
@@ -135,7 +135,7 @@ if (arm === 'experimental') {
   plugins.push(new AgentActionsPlugin());
 }
 if (arm === 'focused') {
-  const {default: AgentFocusedPlugin} = await import('../../dist/experimental/agent-focused.js');
+  const {default: AgentFocusedPlugin} = await import('../../packages/appium-mcp/dist/experimental/agent-focused.js');
   plugins.push(
     new AgentFocusedPlugin({
       observeGestures: ios && process.env.EVAL_OBSERVE_GESTURES === '1',
@@ -145,12 +145,12 @@ if (arm === 'focused') {
   );
 }
 if (arm === 'compact') {
-  const {default: AgentCompactPlugin} = await import('../../dist/experimental/agent-compact.js');
+  const {default: AgentCompactPlugin} = await import('../../packages/appium-mcp/dist/experimental/agent-compact.js');
   plugins.push(new AgentCompactPlugin());
 }
 async function createServer() {
   if (hosted) {
-    const {createAgentServer} = await import('../../dist/experimental/agent-server.js');
+    const {createAgentServer} = await import('../../packages/appium-mcp/dist/experimental/agent-server.js');
     return createAgentServer({mode: arm, plugins});
   }
   return createAppiumMcpServer({plugins});

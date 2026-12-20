@@ -1,0 +1,76 @@
+{
+  "name": "@appium/mcp-documentation",
+  "version": "1.0.15",
+  "description": "Appium MCP documentation query tools and indexed documentation assets",
+  "keywords": [
+    "appium",
+    "documentation",
+    "mcp",
+    "rag"
+  ],
+  "bugs": {
+    "url": "https://github.com/appium/appium-mcp/issues"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/appium/appium-mcp.git",
+    "directory": "packages/documentation"
+  },
+  "files": [
+    "dist",
+    "scripts/zip-assets.mjs",
+    "src/resources/submodules",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "import": "./dist/tools.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b && npm run copy-assets",
+    "copy-assets": "mkdir -p dist/uploads dist/scripts && cp -f src/uploads/documents.json dist/uploads/documents.json 2>/dev/null || true && cp -f src/uploads/embeddings-*.json dist/uploads/ 2>/dev/null || true && cp -f src/scripts/rag-eval-dataset.json dist/scripts/rag-eval-dataset.json 2>/dev/null || true",
+    "index-docs": "node dist/scripts/simple-index-documentation.js",
+    "query-docs": "node dist/scripts/simple-query-documentation.js",
+    "eval-docs": "node dist/scripts/eval-documentation-rag.js",
+    "generate-cache": "node dist/scripts/generate-embeddings-cache.js",
+    "test": "npm run build && node --test --enable-source-maps dist/tests/*.test.js",
+    "lint": "oxlint -c oxlint.config.mjs .",
+    "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
+    "format": "oxfmt -c oxfmt.config.mjs .",
+    "format:check": "oxfmt -c oxfmt.config.mjs --check .",
+    "setup-submodules": "./scripts/setup-submodules-sparse.sh",
+    "update-submodules": "./scripts/update-submodules.sh",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@appium/support": "^7.2.7",
+    "@langchain/classic": "^1.0.10",
+    "@langchain/core": "^1.1.17",
+    "@langchain/textsplitters": "^1.0.1",
+    "@xenova/transformers": "^2.17.2",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@appium/oxc-config": "^1.1.0",
+    "@appium/tsconfig": "^1.2.0",
+    "@types/node": "^26.0.1",
+    "fastmcp": "^4.0.0",
+    "rimraf": "^6.0.1"
+  }
+}

@@ -7,41 +7,60 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
-  issues: write
-  id-token: write # to enable use of OIDC for trusted publishing and npm provenance
+  id-token: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
 
 jobs:
-  build:
+  release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           fetch-depth: 0
+          submodules: true
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           check-latest: true
+      - run: bash packages/documentation/scripts/setup-submodules-sparse.sh
       - run: npm ci
-        name: Install dependencies
       - run: npm run build
-        name: Build
-      - run: node scripts/semantic-release.mjs
-        id: semantic-release
+      - run: npm run check:packages
+      - name: Version changed workspaces
+        id: version
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        name: Release
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bash scripts/version-workspaces.sh
+
+      - name: Publish documentation plugin
+        if: steps.version.outputs.documentation == 'true'
+        run: npm publish -w @appium/mcp-documentation --access public --provenance
+
+      - name: Publish MCP server
+        if: steps.version.outputs.appium-mcp == 'true'
+        run: npm publish -w appium-mcp --access public --provenance
 
       - name: Install mcp-publisher
-        if: steps.semantic-release.outputs.released == 'true'
+        if: steps.version.outputs.appium-mcp == 'true'
+        working-directory: packages/appium-mcp
         run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          curl -fLsS "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
 
       - name: Authenticate to MCP Registry
-        if: steps.semantic-release.outputs.released == 'true'
+        if: steps.version.outputs.appium-mcp == 'true'
+        working-directory: packages/appium-mcp
         run: ./mcp-publisher login github-oidc
 
       - name: Publish server to MCP Registry
-        if: steps.semantic-release.outputs.released == 'true'
+        if: steps.version.outputs.appium-mcp == 'true'
+        working-directory: packages/appium-mcp
         timeout-minutes: 15
         run: bash scripts/publish-mcp-registry.sh

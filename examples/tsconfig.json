@@ -1,9 +1,9 @@
 {
-  "extends": "../tsconfig.json",
+  "extends": "../packages/appium-mcp/tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".."
   },
-  "include": ["*.ts", "../src/**/*.ts", "../package.json"],
-  "exclude": ["../node_modules", "../dist", "../src/resources/submodules"]
+  "include": ["*.ts", "../packages/appium-mcp/src/**/*.ts", "../packages/appium-mcp/package.json"],
+  "exclude": ["../node_modules", "../packages/appium-mcp/dist", "../packages/appium-mcp/src/resources/submodules"]
 }

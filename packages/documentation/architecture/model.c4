@@ -1,0 +1,94 @@
+// Each arrow permits imports from the source component to the target.
+model {
+  appium-mcp-documentation = container '@appium/mcp-documentation' {
+    scripts = component 'scripts' {
+      description 'Build and evaluate documentation indexes from the command line.'
+      metadata { paths 'src/scripts/**' }
+    }
+    tests = component 'tests' {
+      description 'Verify tool contracts, document selection and retrieval metrics.'
+      metadata { paths 'src/tests/**' }
+    }
+    answer-appium = component 'answer-appium.ts' {
+      description 'Expose the documentation query as an MCP tool.'
+      metadata { paths 'src/answer-appium.ts' }
+    }
+    appium-skills = component 'appium-skills.ts' {
+      description 'Return curated setup and troubleshooting skills.'
+      metadata { paths 'src/appium-skills.ts' }
+    }
+    index = component 'index.ts' {
+      description 'Export the public plugin, tools and query API.'
+      metadata { paths 'src/index.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'Log diagnostics to the server log.'
+      metadata { paths 'src/logger.ts' }
+    }
+    markdown-header-splitter = component 'markdown-header-splitter.ts' {
+      description 'Split source documents at Markdown headings.'
+      metadata { paths 'src/markdown-header-splitter.ts' }
+    }
+    paths = component 'paths.ts' {
+      description 'Resolve installed skills and documentation assets.'
+      metadata { paths 'src/paths.ts' }
+    }
+    plugin = component 'plugin.ts' {
+      description 'Register documentation tools with the host.'
+      metadata { paths 'src/plugin.ts' }
+    }
+    query = component 'query.ts' {
+      description 'Initialize and query the documentation index.'
+      metadata { paths 'src/query.ts' }
+    }
+    reasoning-rag = component 'reasoning-rag.ts' {
+      description 'Rank retrieved documentation for a question.'
+      metadata { paths 'src/reasoning-rag.ts' }
+    }
+    sentence-transformers-embeddings = component 'sentence-transformers-embeddings.ts' {
+      description 'Embed text using a local transformer model.'
+      metadata { paths 'src/sentence-transformers-embeddings.ts' }
+    }
+    simple-pdf-indexer = component 'simple-pdf-indexer.ts' {
+      description 'Index Markdown and search the stored document vectors.'
+      metadata { paths 'src/simple-pdf-indexer.ts' }
+    }
+    tool-response = component 'tool-response.ts' {
+      description 'Format successful and failed tool results.'
+      metadata { paths 'src/tool-response.ts' }
+    }
+    tools = component 'tools.ts' {
+      description 'Export the standalone MCP tool definitions.'
+      metadata { paths 'src/tools.ts' }
+    }
+  }
+
+  appium-mcp-documentation.answer-appium -> appium-mcp-documentation.logger
+  appium-mcp-documentation.answer-appium -> appium-mcp-documentation.query
+  appium-mcp-documentation.answer-appium -> appium-mcp-documentation.tool-response
+  appium-mcp-documentation.appium-skills -> appium-mcp-documentation.logger
+  appium-mcp-documentation.appium-skills -> appium-mcp-documentation.paths
+  appium-mcp-documentation.appium-skills -> appium-mcp-documentation.tool-response
+  appium-mcp-documentation.index -> appium-mcp-documentation.answer-appium
+  appium-mcp-documentation.index -> appium-mcp-documentation.appium-skills
+  appium-mcp-documentation.index -> appium-mcp-documentation.plugin
+  appium-mcp-documentation.index -> appium-mcp-documentation.query
+  appium-mcp-documentation.plugin -> appium-mcp-documentation.tools
+  appium-mcp-documentation.query -> appium-mcp-documentation.logger
+  appium-mcp-documentation.query -> appium-mcp-documentation.paths
+  appium-mcp-documentation.query -> appium-mcp-documentation.simple-pdf-indexer
+  appium-mcp-documentation.reasoning-rag -> appium-mcp-documentation.logger
+  appium-mcp-documentation.reasoning-rag -> appium-mcp-documentation.simple-pdf-indexer
+  appium-mcp-documentation.scripts -> appium-mcp-documentation.index
+  appium-mcp-documentation.scripts -> appium-mcp-documentation.simple-pdf-indexer
+  appium-mcp-documentation.sentence-transformers-embeddings -> appium-mcp-documentation.logger
+  appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.logger
+  appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.markdown-header-splitter
+  appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.sentence-transformers-embeddings
+  appium-mcp-documentation.tests -> appium-mcp-documentation.appium-skills
+  appium-mcp-documentation.tests -> appium-mcp-documentation.index
+  appium-mcp-documentation.tests -> appium-mcp-documentation.scripts
+  appium-mcp-documentation.tests -> appium-mcp-documentation.simple-pdf-indexer
+  appium-mcp-documentation.tools -> appium-mcp-documentation.answer-appium
+  appium-mcp-documentation.tools -> appium-mcp-documentation.appium-skills
+}

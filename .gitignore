@@ -8,9 +8,9 @@ build
 ./test-reports
 ./test-results
 .DS_Store
-src/tools/robot.ts
-src/scripts/eval-results/
-src/tools/documentation/uploads/embeddings-*.json
+packages/appium-mcp/src/tools/robot.ts
+packages/appium-mcp/src/scripts/eval-results/
+packages/appium-mcp/src/tools/documentation/uploads/embeddings-*.json
 .idea
 .vscode
 tsconfig.tsbuildinfo
@@ -21,3 +21,6 @@ evals/.pytest_cache/
 
 /site/
 /.venv-docs/
+/packages/appium-mcp/docs/
+/packages/appium-mcp/README.md
+/packages/appium-mcp/LICENSE

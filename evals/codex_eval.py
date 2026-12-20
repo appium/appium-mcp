@@ -54,7 +54,7 @@ def evaluate(events, tool, expected, forbidden):
 
 
 def main():
-    if not (ROOT / "dist/core.js").exists():
+    if not (ROOT / "packages/appium-mcp/dist/core.js").exists():
         raise SystemExit("Run npm run build first")
     env = os.environ.copy()
     # Use the existing ChatGPT login, never an API-key override.

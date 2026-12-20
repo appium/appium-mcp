@@ -2,11 +2,11 @@ import {DOMParser} from '@xmldom/xmldom';
 import xpath from 'xpath';
 import {z} from 'zod';
 
-import {configureStdioTransportLogging, createAppiumMcpServer} from '../../dist/core.js';
-import AgentActionsPlugin from '../../dist/experimental/agent-actions.js';
-import AgentBatchPlugin from '../../dist/experimental/agent-batch.js';
-import AgentUiPlugin from '../../dist/experimental/agent-ui.js';
-import {setSession} from '../../dist/session-store.js';
+import {configureStdioTransportLogging, createAppiumMcpServer} from '../../packages/appium-mcp/dist/core.js';
+import AgentActionsPlugin from '../../packages/appium-mcp/dist/experimental/agent-actions.js';
+import AgentBatchPlugin from '../../packages/appium-mcp/dist/experimental/agent-batch.js';
+import AgentUiPlugin from '../../packages/appium-mcp/dist/experimental/agent-ui.js';
+import {setSession} from '../../packages/appium-mcp/dist/session-store.js';
 import {matrixFixture} from './matrix-fixture.mjs';
 
 configureStdioTransportLogging();

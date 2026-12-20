@@ -56,13 +56,13 @@ npm ci
 npm run build
 ```
 
-`npm run build` 会把 TypeScript 源码编译到 `dist/` 目录。**每次修改源码后都需要重新 build。**
+`npm run build` 会把 TypeScript 源码编译到 `packages/appium-mcp/dist/` 目录。**每次修改源码后都需要重新 build。**
 
-构建成功的标志：命令正常退出，`dist/index.js` 文件存在。
+构建成功的标志：命令正常退出，`packages/appium-mcp/dist/index.js` 文件存在。
 
 ```bash
 # 验证构建产物存在
-ls dist/index.js
+ls packages/appium-mcp/dist/index.js
 ```
 
 ### 2.3 配置 ADB（Android 必需）
@@ -160,7 +160,7 @@ ANDROID_HOME=/absolute/path/to/Android/sdk
 
 ```sh
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### VS Code
@@ -176,7 +176,7 @@ npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-visi
   "runtimeExecutable": "npx",
   "runtimeArgs": [
     "@modelcontextprotocol/inspector@2", "--", "node",
-    "--env-file=${userHome}/.appium-mcp-vision.env", "dist/index.js"
+    "--env-file=${userHome}/.appium-mcp-vision.env", "packages/appium-mcp/dist/index.js"
   ],
   "cwd": "${workspaceFolder}",
   "console": "integratedTerminal",
@@ -187,7 +187,7 @@ npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-visi
 ## 5. 第一阶段：用 MCP Inspector 验证工具注册
 
 1. 保持终端运行。使用 [Inspector v2](https://github.com/modelcontextprotocol/inspector/blob/main/docs/v1-to-v2-migration.md) 自动打开的页面，或打开终端中 **MCP Inspector Web is up and running at** 下方的完整网址。网页默认使用 `6274` 端口。网址可能包含 `MCP_INSPECTOR_API_TOKEN`，请勿分享。
-2. 选择命令行指定的 `node` 标准输入输出（stdio）服务器。如有提示，点击连接。Inspector 会使用第 4 章的环境文件启动 `dist/index.js`。
+2. 选择命令行指定的 `node` 标准输入输出（stdio）服务器。如有提示，点击连接。Inspector 会使用第 4 章的环境文件启动 `packages/appium-mcp/dist/index.js`。
 3. 打开 **Tools**，选择 `appium_ai` 并查看输入参数。验证工具注册时无需创建设备会话。
 
 **验证要点：**
@@ -455,7 +455,7 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools
 ```sh
 npm ci
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### 错误 10：选择设备超时
@@ -465,7 +465,7 @@ npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-visi
 
 ### 错误 11：Inspector 无法连接
 
-关闭旧的 Inspector 标签页。检查启动终端的报错，确认 `dist/index.js` 和环境文件都存在，
+关闭旧的 Inspector 标签页。检查启动终端的报错，确认 `packages/appium-mcp/dist/index.js` 和环境文件都存在，
 然后打开本次启动时输出的完整网址。若页面要求输入代理令牌，请使用第 4 章的 v2 命令重新启动。
 
 ## 8. 验证成功的判断标准
@@ -502,7 +502,7 @@ Successfully clicked at coordinates (540, 156) using AI-found element
 
 ```sh
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### 工具调用顺序速查

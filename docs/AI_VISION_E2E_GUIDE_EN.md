@@ -70,13 +70,13 @@ npm ci
 npm run build
 ```
 
-`npm run build` compiles TypeScript source code to the `dist/` directory. **You need to rebuild after every source code modification.**
+`npm run build` compiles TypeScript source code to the `packages/appium-mcp/dist/` directory. **You need to rebuild after every source code modification.**
 
-Build success indicator: Command exits normally, `dist/index.js` file exists.
+Build success indicator: Command exits normally, `packages/appium-mcp/dist/index.js` file exists.
 
 ```bash
 # Verify build artifacts exist
-ls dist/index.js
+ls packages/appium-mcp/dist/index.js
 ```
 
 ### 2.3 Configure ADB (Required for Android)
@@ -201,7 +201,7 @@ From the repository root, run
 
 ```sh
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### VS Code
@@ -217,7 +217,7 @@ in Run and Debug and press F5.
   "runtimeExecutable": "npx",
   "runtimeArgs": [
     "@modelcontextprotocol/inspector@2", "--", "node",
-    "--env-file=${userHome}/.appium-mcp-vision.env", "dist/index.js"
+    "--env-file=${userHome}/.appium-mcp-vision.env", "packages/appium-mcp/dist/index.js"
   ],
   "cwd": "${workspaceFolder}",
   "console": "integratedTerminal",
@@ -228,7 +228,7 @@ in Run and Debug and press F5.
 ## 5. Phase 1: Verify Tool Registration with MCP Inspector
 
 1. Leave the terminal running. Use the browser tab opened by [Inspector v2](https://github.com/modelcontextprotocol/inspector/blob/main/docs/v1-to-v2-migration.md) or open the full URL printed under **MCP Inspector Web is up and running at**. The web UI uses port `6274` by default. Keep the URL private because it can contain `MCP_INSPECTOR_API_TOKEN`.
-2. Select the supplied `node` stdio server and connect if prompted. Inspector starts `dist/index.js` with the environment file from section 4.
+2. Select the supplied `node` stdio server and connect if prompted. Inspector starts `packages/appium-mcp/dist/index.js` with the environment file from section 4.
 3. Open **Tools**, select `appium_ai` and inspect its input schema. You can check registration before starting a device session.
 
 **Verification points:**
@@ -495,7 +495,7 @@ reinstall the locked dependencies and start Inspector with the compiled entry po
 ```sh
 npm ci
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### Error 10: Device selection times out
@@ -506,7 +506,7 @@ Run `adb devices -l` and confirm the intended device is online and authorized. C
 ### Error 11: Inspector cannot connect
 
 Close any stale Inspector tab. Check the launch terminal for errors, verify that
-`dist/index.js` and the environment file exist, and open the full URL from the current run.
+`packages/appium-mcp/dist/index.js` and the environment file exist, and open the full URL from the current run.
 If you see a proxy token prompt, restart with the v2 command in section 4.
 
 ## 8. Success Verification Criteria
@@ -543,7 +543,7 @@ Successfully tapped at AI element coordinates (540, 156).
 
 ```sh
 npm run build
-npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" dist/index.js
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### Tool Call Sequence Quick Reference

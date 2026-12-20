@@ -12,17 +12,24 @@ npm run build
 npm test
 ```
 
-Read the [component model](https://github.com/appium/appium-mcp/blob/main/architecture/model.c4) before adding files. Each source file belongs
+Read the [component model](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/architecture/model.c4) before adding files. Each source file belongs
 to one component. An arrow permits imports in its direction. Run `npm run check:architecture`
 to check ownership, dependency boundaries, import cycles and public entry points of `@appium` packages.
 When changing a boundary intentionally, update the model and explain the change in your PR.
 
 | Change | Start here |
 | --- | --- |
-| Add a tool or change its schema | [Tool map](https://github.com/appium/appium-mcp/blob/main/src/tools/README.md) and [registration](https://github.com/appium/appium-mcp/blob/main/src/tools/index.ts) |
-| Issue a driver command | [Driver adapter](https://github.com/appium/appium-mcp/blob/main/src/drivers/adapter.ts) and [contract](https://github.com/appium/appium-mcp/blob/main/src/drivers/types.ts) |
-| Create, attach or resolve a session | [Session operations](https://github.com/appium/appium-mcp/tree/main/src/session) and [public facade](https://github.com/appium/appium-mcp/blob/main/src/session-store.ts) |
+| Add a tool or change its schema | [Tool map](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/README.md) and [registration](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/index.ts) |
+| Issue a driver command | [Driver adapter](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/drivers/adapter.ts) and [contract](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/drivers/types.ts) |
+| Create, attach or resolve a session | [Session operations](https://github.com/appium/appium-mcp/tree/main/packages/appium-mcp/src/session) and [public facade](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/session-store.ts) |
 | Change agent behavior | [Agent modes](experimental-agent-ui.md) and [evaluation guide](https://github.com/appium/appium-mcp/blob/main/evals/README.md) |
+
+## Workspaces
+
+Run npm commands from the repository root. Source paths below such as `src/tools` are
+relative to `packages/appium-mcp`. The optional plugin lives in `packages/documentation`.
+See the [workspace and release guide](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md)
+for submodule setup, package checks and independent releases.
 
 ## Preview the documentation
 
@@ -83,7 +90,7 @@ These principles are grounded in the MCP specification (<https://modelcontextpro
 
 ## Tool Response Contract
 
-Use the [shared response helpers](https://github.com/appium/appium-mcp/blob/main/src/tools/tool-response.ts) for new and existing tools.
+Use the [shared response helpers](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/tool-response.ts) for new and existing tools.
 
 The contract aligns with the MCP spec's distinction between **tool-execution errors** (the tool ran but the outcome is a failure) and **protocol errors** (malformed request, unknown tool).
 
@@ -196,7 +203,7 @@ Tools are the core capabilities of Appium MCP. They define actions that can be p
 ### Quick Start: Simple Tool
 
 This read-only example returns the current window dimensions. It illustrates the structure of
-[appium_get_window_size](https://github.com/appium/appium-mcp/blob/main/src/tools/interactions/window-size.ts). Use the existing tool for
+[appium_get_window_size](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/interactions/window-size.ts). Use the existing tool for
 this operation in production.
 
 ```typescript
@@ -334,12 +341,12 @@ if (platform !== PLATFORM.ios) {
 
 #### 3. Driver-specific commands
 
-Call `adapterFor(driver)` from [drivers/adapter.ts](https://github.com/appium/appium-mcp/blob/main/src/drivers/adapter.ts).
+Call `adapterFor(driver)` from [drivers/adapter.ts](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/drivers/adapter.ts).
 The adapter selects the embedded or remote implementation. Keep implementation-specific
 commands in the corresponding driver component. When adding a shared operation, update the
-[contract](https://github.com/appium/appium-mcp/blob/main/src/drivers/types.ts) and [driver tests](https://github.com/appium/appium-mcp/blob/main/src/tests/driver-contract.test.ts).
+[contract](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/drivers/types.ts) and [driver tests](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tests/driver-contract.test.ts).
 
-Session creation belongs in [session/create.ts](https://github.com/appium/appium-mcp/blob/main/src/session/create.ts). Tools should call the
+Session creation belongs in [session/create.ts](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/session/create.ts). Tools should call the
 session operations or the public facade. Avoid importing the factory, lifecycle manager or
 internal registry directly.
 
@@ -504,11 +511,11 @@ Specifically:
 
 ## Examples
 
-- [App lifecycle](https://github.com/appium/appium-mcp/blob/main/src/tools/app-management/app.ts) dispatches multiple actions from one schema.
-- [Device controls](https://github.com/appium/appium-mcp/blob/main/src/tools/session/device-control.ts) gate actions by platform.
-- [Session creation](https://github.com/appium/appium-mcp/blob/main/src/tools/session/create-session.ts) delegates to session operations.
-- [Gestures](https://github.com/appium/appium-mcp/blob/main/src/tools/gestures/gesture.ts) route actions to handlers.
-- [Test generation](https://github.com/appium/appium-mcp/blob/main/src/tools/test-generation/generate-tests.ts) returns instructions for the client.
+- [App lifecycle](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/app-management/app.ts) dispatches multiple actions from one schema.
+- [Device controls](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/session/device-control.ts) gate actions by platform.
+- [Session creation](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/session/create-session.ts) delegates to session operations.
+- [Gestures](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/gestures/gesture.ts) route actions to handlers.
+- [Test generation](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/test-generation/generate-tests.ts) returns instructions for the client.
 
 ---
 
@@ -527,10 +534,10 @@ The tool-footprint audit starts the built stdio server in headless, UI and UI-wi
 
 ### 2. Unit test the response contract (recommended for non-trivial tools)
 
-See the [alert tests](https://github.com/appium/appium-mcp/blob/main/src/tests/tools/interactions/handle-alert.test.ts) for a session-aware
+See the [alert tests](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tests/tools/interactions/handle-alert.test.ts) for a session-aware
 tool. Mock dependencies before dynamically importing the handler. Exercise at least a missing
 session, a successful command and a driver failure. Check `isError` and the returned content.
-For session recovery, also cover the asynchronous [resolver](https://github.com/appium/appium-mcp/blob/main/src/session/resolve.ts).
+For session recovery, also cover the asynchronous [resolver](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/session/resolve.ts).
 
 Run tests:
 
@@ -552,7 +559,7 @@ npm run inspect:built
 ### 4. Log verification
 
 Look for `[TOOL START]` and the completion record containing `tool`, `durationMs` and `isError`.
-The [registration wrapper](https://github.com/appium/appium-mcp/blob/main/src/tools/index.ts) also logs `[TOOL ERROR]` for thrown exceptions.
+The [registration wrapper](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/index.ts) also logs `[TOOL ERROR]` for thrown exceptions.
 Check that logs omit sensitive inputs.
 
 ---

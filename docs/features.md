@@ -64,7 +64,7 @@ Based on benchmark testing, the following models are recommended:
    - Speed: 17353
    - API: `https://generativelanguage.googleapis.com/v1beta`
 
-More models benchmarked can be found [here](https://github.com/appium/appium-mcp/blob/main/src/tests/benchmark_model/TEST_REPORT.md).
+More models benchmarked can be found [here](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tests/benchmark_model/TEST_REPORT.md).
 
 **Performance Features:**
 
@@ -180,7 +180,11 @@ The following tools return lightweight text-only responses when NO_UI is enabled
 
 ## Documentation Tools (opt-in)
 
-The documentation tools — `appium_documentation_query` (RAG search over the Appium docs) and `appium_skills` — live in a separate package, `@appium/mcp-documentation`, that carries a multi-megabyte embeddings cache and pulls in a heavy ML stack (`@xenova/transformers`, `@langchain/*`). To keep the default install lean, **this package is not a runtime dependency of appium-mcp and is never downloaded unless you opt in.** It is declared as an _optional peer dependency_.
+The [documentation workspace](https://github.com/appium/appium-mcp/tree/main/packages/documentation)
+publishes `appium_documentation_query` and `appium_skills` separately as
+`@appium/mcp-documentation`. It contains indexed documentation, skills and dependencies
+such as `@xenova/transformers` and `@langchain/core`. Installing `appium-mcp` alone
+skips this optional peer. A source checkout links both packages with npm workspaces.
 
 Enabling the tools is a two-step opt-in:
 
