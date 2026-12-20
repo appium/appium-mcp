@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.0.18](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.17...%40appium%2Fmcp-documentation%401.0.18) (2026-12-20)
+
+### Bug Fixes
+
+- **documentation:** refresh recall targets and clarify agent plugin installation ([#693](https://github.com/appium/appium-mcp/issues/693)) ([e07e3ea](https://github.com/appium/appium-mcp/commit/e07e3ea5ebb7e3d0da9db56a751fdfa9de4be7b2))
+
 ## [1.0.17](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.16...%40appium%2Fmcp-documentation%401.0.17) (2026-12-20)
 
 ### Bug Fixes
