@@ -12,7 +12,7 @@ import log from '../../logger.js';
 import {setSession, listSessions} from '../../session-store.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveSessionCapabilities} from '../../utils/embedded-capability-policy.js';
-import {prepareEmbeddedDriverOptions, remoteSettingsCaps} from '../../utils/embedded-driver-options.js';
+import {prepareEmbeddedDriverOptions, prepareRemoteDriverOptions} from '../../utils/embedded-driver-options.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -145,7 +145,6 @@ export function buildAndroidCapabilities(
   };
 
   const capabilities = {
-    ...(isRemoteServer && remoteSettingsCaps('android', givenCaps)),
     ...defaultCaps,
     ...additionalCaps,
     ...configCaps,
@@ -160,7 +159,8 @@ export function buildAndroidCapabilities(
     clearSelectedDevice();
   }
 
-  return filterEmptyCapabilities(capabilities);
+  const filtered = filterEmptyCapabilities(capabilities);
+  return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'android') : filtered;
 }
 
 /**
@@ -229,7 +229,6 @@ export async function buildIOSCapabilities(
   log.debug('Platform version:', platformVersion);
 
   const capabilities = {
-    ...(isRemoteServer && remoteSettingsCaps('ios', givenCaps)),
     ...defaultCaps,
     ...additionalCaps,
     // Auto-detected platform version as fallback (before config)
@@ -247,7 +246,8 @@ export async function buildIOSCapabilities(
     clearSelectedDevice();
   }
 
-  return filterEmptyCapabilities(capabilities);
+  const filtered = filterEmptyCapabilities(capabilities);
+  return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'ios') : filtered;
 }
 
 /**

@@ -1024,13 +1024,43 @@ describe('remote session settings defaults', () => {
     {'appium:maxTypingFrequency': 15},
     {'appium:options': {maxTypingFrequency: 15}},
     {'appium:settings': {maxTypingFrequency: 15}},
-    {'appium:options': {settings: {maxTypingFrequency: 15}}},
-    {'appium:options': {'settings[maxTypingFrequency]': 15}},
   ])('does not inject a competing frequency for %j', async (input) => {
     const caps = await buildIOSCapabilities({}, input, true);
     expect(caps).toMatchObject(input);
     expect(caps).not.toHaveProperty(['appium:settings[maxTypingFrequency]']);
     expect(caps['appium:settings[animationCoolOffTimeout]']).toBe(0.5);
+  });
+
+  test.each(['settings', 'appium:settings'])('promotes nested %s for remote Appium servers', async (prefix) => {
+    const options = Object.freeze({[prefix]: {maxTypingFrequency: 15}, deviceName: 'Simulator'});
+    const caps = await buildIOSCapabilities(
+      {'appium:settings': {animationCoolOffTimeout: 2}},
+      {'appium:options': options},
+      true,
+    );
+    expect(caps['appium:options']).toEqual({deviceName: 'Simulator'});
+    expect(caps['appium:settings']).toEqual({maxTypingFrequency: 15});
+    expect(caps).not.toHaveProperty(['appium:settings[maxTypingFrequency]']);
+    expect(caps['appium:settings[animationCoolOffTimeout]']).toBe(0.5);
+  });
+
+  test.each(['settings', 'appium:settings'])('promotes nested %s[key] over a top-level value', (prefix) => {
+    const key = 'appium:settings[waitForIdleTimeout]';
+    const caps = buildAndroidCapabilities(
+      {[key]: 100},
+      {'appium:options': {[`${prefix}[waitForIdleTimeout]`]: 500}},
+      true,
+    );
+    expect(caps[key]).toBe(500);
+    expect(caps['appium:options']).toEqual({});
+  });
+
+  test.each(['', undefined])('keeps the remote typing fallback for %p', async (value) => {
+    const key = 'appium:settings[maxTypingFrequency]';
+    const caps = await buildIOSCapabilities({}, {'appium:maxTypingFrequency': value}, true);
+    expect(caps[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {'appium:options': {maxTypingFrequency: value}}, true))[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {[key]: value}, true))[key]).toBe(30);
   });
 
   test('respects a configured Android settings map and keeps unrelated defaults', () => {
