@@ -15,6 +15,7 @@ const mockAttachToSession = jest.fn<(options: Record<string, unknown>) => Promis
   }),
 );
 
+const mockClearSelectedDevice = jest.fn();
 let mockSelectedDevicePlatform: 'android' | 'ios' | null = 'ios';
 let mockSelectedDevice: string | null = 'device-udid';
 
@@ -36,7 +37,7 @@ jest.unstable_mockModule('../../../tools/session/select-device', () => ({
           },
         }
       : null,
-  clearSelectedDevice: () => {},
+  clearSelectedDevice: mockClearSelectedDevice,
 }));
 
 jest.unstable_mockModule('../../../devicemanager/ios-manager', () => ({
@@ -802,7 +803,9 @@ describe('buildAndroidCapabilities', () => {
   });
 
   test('does not include udid for remote server', () => {
+    mockClearSelectedDevice.mockClear();
     const caps = buildAndroidCapabilities({}, undefined, true);
+    expect(mockClearSelectedDevice).not.toHaveBeenCalled();
     expect(caps.platformName).toBe('Android');
     expect(caps).not.toHaveProperty('appium:udid');
   });
