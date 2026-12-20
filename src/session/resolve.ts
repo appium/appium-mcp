@@ -1,5 +1,4 @@
-import type {Client} from 'webdriver';
-
+import {checked} from '../drivers/remote/errors.js';
 import log from '../logger.js';
 import {readAllPersistedSessions, removePersistedSession} from '../persistence.js';
 import {getDriver, setSession, type DriverInstance, type SessionCapabilities} from '../session-store.js';
@@ -46,15 +45,7 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
       });
       // attachToSession does not verify liveness on the remote server. Issue
       // a cheap call to confirm the session is still valid before adopting it.
-      try {
-        await (client as Client).getTimeouts();
-      } catch (verifyErr) {
-        log.warn(
-          `Persisted session ${entry.sessionId} failed liveness check (${toolErrorMessage(verifyErr)}); pruning.`,
-        );
-        await removePersistedSession(entry.sessionId);
-        continue;
-      }
+      await checked(client.getTimeouts());
       const seedCaps: SessionCapabilities = {...(entry.capabilities ?? {})};
       if (entry.platform) {
         seedCaps.platformName = entry.platform;
@@ -73,6 +64,11 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
       log.info(`Rehydrated attached session ${entry.sessionId} from persisted store.`);
       return client;
     } catch (err) {
+      // An explicit attach may have won the race while the old client was being verified.
+      const replacement = getDriver(sessionId);
+      if (replacement) {
+        return replacement;
+      }
       log.warn(`Persisted session ${entry.sessionId} no longer attachable (${toolErrorMessage(err)}); pruning.`);
       await removePersistedSession(entry.sessionId);
     }

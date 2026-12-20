@@ -37,6 +37,7 @@ jest.unstable_mockModule('../../../session/device-selection', () => ({
           },
         }
       : null,
+  selectLocalDevice: jest.fn(),
   clearSelectedDevice: mockClearSelectedDevice,
 }));
 

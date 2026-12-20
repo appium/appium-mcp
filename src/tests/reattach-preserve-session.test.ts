@@ -102,3 +102,21 @@ test('concurrent tool calls restore one shared driver for the same persisted id'
   expect(attachToSession).toHaveBeenCalledTimes(1);
   expect(client.getTimeouts).toHaveBeenCalledTimes(1);
 });
+
+test('failed liveness checks leave a newer attachment and its persistence intact', async () => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  detachSession(sessionId);
+  removePersistedSession.mockClear();
+  const replacement = {sessionId};
+  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  attachToSession.mockResolvedValue({
+    sessionId,
+    getTimeouts: async () => {
+      await setSession(replacement as never, sessionId, {}, 'attached', replacementUrl);
+      throw new Error('old connection closed');
+    },
+  });
+  await resolveDriver(sessionId);
+  expect(getSessionInfo(sessionId)?.driver).toBe(replacement);
+  expect(removePersistedSession).not.toHaveBeenCalled();
+});

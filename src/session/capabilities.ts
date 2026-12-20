@@ -4,7 +4,7 @@ import {IOSManager} from '../devicemanager/ios-manager.js';
 import log from '../logger.js';
 import {acceptsEmptyRemoteSetting, prepareRemoteDriverOptions} from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
-import {clearSelectedDevice, getSelectedLocalDevice} from './device-selection.js';
+import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './device-selection.js';
 
 /**
  * What driver should the appium-mcp session management tool create and manage.
@@ -89,7 +89,10 @@ export function buildAndroidCapabilities(
 /**
  * Validate iOS device selection when multiple devices are available
  */
-export async function validateIOSDeviceSelection(deviceType: 'simulator' | 'real' | null): Promise<void> {
+async function validateIOSDeviceSelection(
+  deviceType: 'simulator' | 'real' | null,
+  selectedDevice?: string,
+): Promise<void> {
   if (!deviceType) {
     return;
   }
@@ -98,8 +101,6 @@ export async function validateIOSDeviceSelection(deviceType: 'simulator' | 'real
   const devices = await iosManager.getDevicesByType(deviceType);
 
   if (devices.length > 1) {
-    const selectedLocalDevice = getSelectedLocalDevice();
-    const selectedDevice = selectedLocalDevice?.udid;
     if (!selectedDevice) {
       throw new Error(
         `Multiple iOS ${deviceType === 'simulator' ? 'simulators' : 'devices'} found (${devices.length}). Use select_device with platform=ios and iosDeviceType=${deviceType} to choose one, then call appium_session_management with action=create.`,
@@ -120,7 +121,18 @@ export async function buildIOSCapabilities(
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
 
   const deviceType = selectedIOSDevice?.type || null;
-  await validateIOSDeviceSelection(deviceType);
+  if (selectedIOSDevice) {
+    // Reserve the selection before discovery yields to another create/select call.
+    clearSelectedDevice();
+    try {
+      await validateIOSDeviceSelection(deviceType, selectedIOSDevice.udid);
+    } catch (error) {
+      if (!getSelectedLocalDevice()) {
+        selectLocalDevice(selectedIOSDevice);
+      }
+      throw error;
+    }
+  }
 
   const givenCaps = {...configCaps, ...customCaps};
   const selectedDeviceUdid =
@@ -161,13 +173,6 @@ export async function buildIOSCapabilities(
     // customCaps should override additionalCaps.
     ...customCaps,
   };
-
-  if (selectedIOSDevice) {
-    // clear the selected device since we're now using it to create a session,
-    // so it doesn't affect future session creations that don't specify a device.
-    // Clearing it later would cause race conditions if multiple session creations happen in parallel.
-    clearSelectedDevice();
-  }
 
   const filtered = filterEmptyCapabilities(capabilities, isRemoteServer ? 'ios' : undefined);
   return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'ios') : filtered;
