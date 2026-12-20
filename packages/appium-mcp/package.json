@@ -95,7 +95,7 @@
     "prepack": "npm run build && node scripts/pack-docs.mjs"
   },
   "dependencies": {
-    "@appium/coresim": "^2.1.0",
+    "@appium/coresim": "^2.2.1",
     "@appium/support": "^8.0.0",
     "@modelcontextprotocol/sdk": "^1.22.0",
     "@wdio/logger": "^10.2.0",
