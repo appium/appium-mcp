@@ -79,3 +79,15 @@ describe('resolveAppId on a real iOS device', () => {
     await expect(resolveAppId('Calculator', 'device-2')).resolves.toBe('com.example.calc');
   });
 });
+
+test('rejects equally good matches independent of device listing order', async () => {
+  mockResolveDriver.mockResolvedValue({ok: true, driver: rehydratedDriver});
+  const apps = [
+    {packageName: 'org.example.notes', appName: 'Notes'},
+    {packageName: 'org.example.notes.beta', appName: 'Notes Beta'},
+  ];
+  mockListAppsFromDevice.mockResolvedValueOnce(apps).mockResolvedValueOnce([...apps].reverse());
+  await expect(resolveAppId('Note', 'a')).rejects.toThrow(/ambiguous.*id/i);
+  await expect(resolveAppId('Note', 'b')).rejects.toThrow(/ambiguous.*id/i);
+  await expect(resolveAppId('Notes', 'a')).resolves.toBe('org.example.notes');
+});

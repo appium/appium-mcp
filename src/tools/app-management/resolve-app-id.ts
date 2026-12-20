@@ -25,7 +25,7 @@ export function invalidateAppListCache(sessionId?: string): void {
  *   4. Package name last segment contains query
  *   5. Full package name contains query
  *
- * Throws if no match is found.
+ * Throws if no unique best match is found.
  */
 export async function resolveId(id: string | undefined, name: string | undefined, sessionId?: string): Promise<string> {
   if (id !== undefined) {
@@ -75,7 +75,13 @@ export async function resolveAppId(name: string, sessionId?: string): Promise<st
   }
 
   scored.sort((a, b) => b.score - a.score);
-  return scored[0].packageName;
+  const best = scored[0];
+  if (scored.some((app) => app.score === best.score && app.packageName !== best.packageName)) {
+    throw new Error(
+      `App name "${name}" is ambiguous. Use action=list and pass the exact package or bundle identifier as id.`,
+    );
+  }
+  return best.packageName;
 }
 
 function getCacheKey(sessionId?: string): string {
