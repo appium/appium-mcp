@@ -46,7 +46,9 @@ export async function createSessionAction(args: CreateSessionRequest): Promise<C
       ),
     );
   } catch (error: unknown) {
-    if (error instanceof SessionInputError) return errorResult(error.message);
+    if (error instanceof SessionInputError) {
+      return errorResult(error.message);
+    }
     log.error('Error creating session:', toolErrorMessage(error));
     return errorResult(
       buildCreateSessionFailureMessage(error, {

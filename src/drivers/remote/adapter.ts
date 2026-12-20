@@ -24,15 +24,23 @@ export function remoteAdapter(client: Client): DriverAdapter {
       ),
     async listApps(applicationType) {
       const platform = getPlatformName(client);
-      if (platform === PLATFORM.android) return androidApps(await execute('mobile: listApps', {}));
-      if (platform === PLATFORM.ios) return iosApps((await execute('mobile: listApps', {applicationType})) || {});
+      if (platform === PLATFORM.android) {
+        return androidApps(await execute('mobile: listApps', {}));
+      }
+      if (platform === PLATFORM.ios) {
+        return iosApps((await execute('mobile: listApps', {applicationType})) || {});
+      }
       throw new Error(`listApps is not implemented for platform: ${platform}`);
     },
     async deepLink(url, id, waitForLaunch) {
       const android = getPlatformName(client) === PLATFORM.android;
       const params: Record<string, unknown> = {url};
-      if (id != null) params[android ? 'package' : 'bundleId'] = id;
-      if (android && waitForLaunch != null) params.waitForLaunch = waitForLaunch;
+      if (id != null) {
+        params[android ? 'package' : 'bundleId'] = id;
+      }
+      if (android && waitForLaunch != null) {
+        params.waitForLaunch = waitForLaunch;
+      }
       await execute('mobile: deepLink', params);
     },
     shake: async () => {
@@ -58,7 +66,9 @@ export function remoteAdapter(client: Client): DriverAdapter {
     getCurrentContext: async () => String(await checked(client.getAppiumContext())),
     getContexts: async () => (await checked(client.getAppiumContexts())).map((c) => String(c)),
     async setContext(name) {
-      if (!name) throw new Error('Context name is required');
+      if (!name) {
+        throw new Error('Context name is required');
+      }
       await checked(client.switchAppiumContext(name));
     },
     setValue: (id, text) => checked(client.elementSendKeys(id, text)),

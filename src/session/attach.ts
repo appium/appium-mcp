@@ -3,9 +3,13 @@ import {readAllPersistedSessions} from '../persistence.js';
 import {getSessionOwnership, setSession, type SessionOwnership} from '../session-store.js';
 
 export async function attachSession(args: AttachRequest) {
-  if (getSessionOwnership(args.sessionId) === 'owned') return 'owned';
+  if (getSessionOwnership(args.sessionId) === 'owned') {
+    return 'owned';
+  }
   const connected = await connectToSession(args);
-  if (!connected) return 'unavailable';
+  if (!connected) {
+    return 'unavailable';
+  }
   const {client, capabilities} = connected;
   // A different Appium server can issue the same session ID. Only transfer
   // disconnect cleanup ownership when the server and base path also match.
@@ -24,7 +28,9 @@ export async function attachSession(args: AttachRequest) {
   }
   // Replace an existing attachment only after the new client is ready. Detaching
   // first would lose a working session on failure and race the persisted write.
-  if (getSessionOwnership(args.sessionId) === 'owned') return 'owned';
+  if (getSessionOwnership(args.sessionId) === 'owned') {
+    return 'owned';
+  }
   await setSession(client, args.sessionId, capabilities, desiredOwnership, args.remoteServerUrl);
 
   return 'attached';

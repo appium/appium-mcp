@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName} from '../../session-store.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -56,6 +56,7 @@ export default function fileTransfer(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
         if (args.action === 'push') {
@@ -63,7 +64,7 @@ export default function fileTransfer(server: FastMCP): void {
             return errorResult('payloadBase64 is required when action is push');
           }
 
-          await execute(driver, 'mobile: pushFile', {
+          await commands.execute('mobile: pushFile', {
             remotePath: args.remotePath,
             payload: args.payloadBase64,
           });
@@ -71,7 +72,7 @@ export default function fileTransfer(server: FastMCP): void {
           return textResult(`Successfully pushed file to device path: ${args.remotePath}`);
         }
 
-        const raw = await execute(driver, 'mobile: pullFile', {
+        const raw = await commands.execute('mobile: pullFile', {
           remotePath: args.remotePath,
         });
 

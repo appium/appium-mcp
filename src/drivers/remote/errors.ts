@@ -3,6 +3,7 @@ export async function checked<T>(operation: Promise<T>): Promise<T> {
   throwIfSwallowedRemoteError(result);
   return result;
 }
+
 function throwIfSwallowedRemoteError(result: unknown): void {
   if (
     typeof result === 'object' &&

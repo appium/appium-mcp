@@ -13,8 +13,9 @@ export async function deepLink(
 ): Promise<ContentResult> {
   try {
     const platform = getPlatformName(driver);
-    if (platform !== PLATFORM.android && platform !== PLATFORM.ios)
+    if (platform !== PLATFORM.android && platform !== PLATFORM.ios) {
       return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
+    }
     await adapterFor(driver).deepLink(url, appId, waitForLaunch);
     return textResult(`Successfully opened deep link "${url}"${appId ? ` with app ${appId}` : ''}`);
   } catch (err: unknown) {

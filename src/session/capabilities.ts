@@ -15,7 +15,6 @@ import {clearSelectedDevice, getSelectedLocalDevice} from './device-selection.js
  */
 export const DRIVER_MODE_PLATFORMS = ['ios', 'android', 'general'] as const;
 
-// Define capabilities type
 export interface Capabilities {
   platformName: string;
   'appium:automationName': string;
@@ -23,7 +22,6 @@ export interface Capabilities {
   [key: string]: any;
 }
 
-// Define capabilities config type
 interface CapabilitiesConfig {
   android: Record<string, any> | null;
   ios: Record<string, any> | null;

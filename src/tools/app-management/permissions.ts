@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 import {resolveAppId} from './resolve-app-id.js';
@@ -76,6 +76,7 @@ export default function mobilePermissions(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
         const platform = getPlatformName(driver);
@@ -90,7 +91,7 @@ export default function mobilePermissions(server: FastMCP): void {
             if (appId != null) {
               params.appPackage = appId;
             }
-            const raw = await execute(driver, 'mobile: getPermissions', params);
+            const raw = await commands.execute('mobile: getPermissions', params);
             return textResult(JSON.stringify(raw, null, 2));
           }
           if (platform === PLATFORM.ios) {
@@ -100,7 +101,7 @@ export default function mobilePermissions(server: FastMCP): void {
             if (args.service === undefined || typeof args.service === 'number') {
               return errorResult('iOS get requires service as a string name (e.g. camera, photos).');
             }
-            const raw = await execute(driver, 'mobile: getPermission', {
+            const raw = await commands.execute('mobile: getPermission', {
               bundleId: appId,
               service: args.service,
             });
@@ -126,14 +127,14 @@ export default function mobilePermissions(server: FastMCP): void {
             if (args.target != null) {
               params.target = args.target;
             }
-            await execute(driver, 'mobile: changePermissions', params);
+            await commands.execute('mobile: changePermissions', params);
             return textResult('Permissions updated successfully.');
           }
           if (platform === PLATFORM.ios) {
             if (!appId || !args.access) {
               return errorResult('iOS update requires id or name and access map.');
             }
-            await execute(driver, 'mobile: setPermission', {
+            await commands.execute('mobile: setPermission', {
               bundleId: appId,
               access: args.access,
             });
@@ -149,7 +150,7 @@ export default function mobilePermissions(server: FastMCP): void {
         if (args.service === undefined) {
           return errorResult('iOS reset requires service (name or numeric id).');
         }
-        await execute(driver, 'mobile: resetPermission', {
+        await commands.execute('mobile: resetPermission', {
           service: args.service,
         });
         return textResult('Permission reset successfully.');

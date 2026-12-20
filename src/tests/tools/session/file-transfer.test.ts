@@ -1,5 +1,7 @@
 import {describe, test, expect, jest, beforeEach} from '@jest/globals';
 
+import type {DriverAdapter} from '../../../drivers/types.js';
+
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   readAllPersistedSessions: jest.fn(async () => []),
@@ -15,16 +17,17 @@ jest.unstable_mockModule('../../../session-store', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
-jest.unstable_mockModule('../../../command', () => ({
-  execute: jest.fn(),
-}));
+const commands = {
+  execute: jest.fn<DriverAdapter['execute']>(),
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../logger', () => ({
   default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 const {getDriver, getPlatformName, PLATFORM} = await import('../../../session-store.js');
-const {execute} = await import('../../../command.js');
+const {execute} = commands;
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockGetPlatformName = getPlatformName as jest.MockedFunction<typeof getPlatformName>;
@@ -89,7 +92,7 @@ describe('appium_mobile_file', () => {
       undefined,
     );
 
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pushFile', {
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pushFile', {
       remotePath: '/data/local/tmp/a.txt',
       payload: 'SGVsbG8=',
     });
@@ -110,7 +113,7 @@ describe('appium_mobile_file', () => {
       undefined,
     );
 
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pushFile', {
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pushFile', {
       remotePath: '@com.example.app:documents/x.txt',
       payload: 'QQ==',
     });
@@ -124,7 +127,7 @@ describe('appium_mobile_file', () => {
 
     const result = await tool.execute({action: 'pull', remotePath: '/sdcard/Download/out.bin'}, undefined);
 
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pullFile', {
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pullFile', {
       remotePath: '/sdcard/Download/out.bin',
     });
     const parsed = JSON.parse(result.content[0].text);
@@ -148,7 +151,7 @@ describe('appium_mobile_file', () => {
     );
 
     expect(result.isError).toBeUndefined();
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pushFile', {
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pushFile', {
       remotePath: 'C:\\temp\\a.txt',
       payload: 'QQ==',
     });
@@ -162,7 +165,7 @@ describe('appium_mobile_file', () => {
 
     const result = await tool.execute({action: 'pull', remotePath: '@com.app:documents/f.txt'}, undefined);
 
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pullFile', {
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pullFile', {
       remotePath: '@com.app:documents/f.txt',
     });
     const parsed = JSON.parse(result.content[0].text);

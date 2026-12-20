@@ -2,6 +2,7 @@ import type {Client} from 'webdriver';
 
 import type {SessionCapabilities} from '../../session/types.js';
 import {attachToRemoteSession, getPortFromUrl, validateRemoteServerUrl} from '../../utils/url.js';
+
 /**
  * Normalize capability payloads returned by Appium/WebdriverIO into a flat
  * capability record.
@@ -49,7 +50,9 @@ export async function connectToSession(args: AttachRequest) {
     fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId),
   ]);
 
-  if (sessionCapabilities === undefined && deprecatedSessionCapabilities === undefined) return null;
+  if (sessionCapabilities === undefined && deprecatedSessionCapabilities === undefined) {
+    return null;
+  }
   const sources = [sessionCapabilities, deprecatedSessionCapabilities, args.capabilities];
   const capabilities: SessionCapabilities = Object.assign(
     {},
@@ -80,6 +83,7 @@ export async function connectToSession(args: AttachRequest) {
 
   return {client, capabilities};
 }
+
 /**
  * Fetch session capabilities from the Appium server via a plain HTTP request.
  *

@@ -2,9 +2,15 @@ import type {ActionSequence, Element as AppiumElement, Rect, StringRecord} from 
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {Client} from 'webdriver';
+
 export type EmbeddedDriver = AndroidUiautomator2Driver | XCUITestDriver;
+
 export type DriverInstance = Client | EmbeddedDriver;
+
+export type NullableDriverInstance = DriverInstance | null;
+
 export type DriverKind = 'uiautomator2' | 'xcuitest' | 'remote';
+
 /**
  * iOS-specific options for startRecordingScreen.
  * @see https://github.com/appium/appium-xcuitest-driver/blob/5bdad71/lib/commands/types.ts
@@ -53,7 +59,6 @@ export interface InstalledApp {
 export interface DeviceCommands {
   getCapabilities(): {automationName?: string; 'appium:automationName'?: string; browserName?: string};
   isSimulator(): boolean;
-  installApp(path: string): Promise<void>;
   isAppInstalled(id: string): Promise<boolean>;
   listApps(type: 'User' | 'System'): Promise<InstalledApp[]>;
   deepLink(url: string, appId?: string, waitForLaunch?: boolean): Promise<void>;
@@ -63,16 +68,14 @@ export interface DeviceCommands {
   openNotifications?(): Promise<void>;
 }
 
-export interface DriverAdapter extends DeviceCommands {
-  readonly kind: DriverKind;
+export interface CommonCommands {
+  installApp(path: string): Promise<void>;
   execute(cmd: string, params: any): Promise<any>;
   queryAppState(appId: string): Promise<number>;
   getSessionDriverSettings(): Promise<StringRecord<unknown>>;
-  updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
   activateApp(appId: string): Promise<void>;
   getCurrentContext(): Promise<string>;
   getContexts(): Promise<string[]>;
-  setContext(name?: string): Promise<void>;
   setValue(elementUUID: string, text: string): Promise<unknown>;
   clearElement(elementId: string): Promise<void>;
   elementClick(elementUUID: string): Promise<void>;
@@ -86,9 +89,15 @@ export interface DriverAdapter extends DeviceCommands {
   getElementText(elementUUID: string): Promise<string>;
   getElementAttribute(elementUUID: string, attribute: string): Promise<string | null>;
   getActiveElement(): Promise<AppiumElement>;
+  back(): Promise<void>;
+}
+
+export interface DriverAdapter extends CommonCommands, DeviceCommands {
+  readonly kind: DriverKind;
+  updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
+  setContext(name?: string): Promise<void>;
   getOrientation(): Promise<'LANDSCAPE' | 'PORTRAIT'>;
   setOrientation(orientation: 'LANDSCAPE' | 'PORTRAIT'): Promise<void>;
   startRecordingScreen(options?: IOSRecordingOptions | AndroidRecordingOptions): Promise<string>;
   stopRecordingScreen(): Promise<string>;
-  back(): Promise<void>;
 }

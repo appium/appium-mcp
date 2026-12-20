@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getContexts, getCurrentContext, setContext} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {getSessionId, setCurrentContext} from '../../session-store.js';
 import {createUIResource, createContextSwitcherUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -35,9 +35,13 @@ export default function context(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
-        const [currentContext, availableContexts] = await Promise.all([getCurrentContext(driver), getContexts(driver)]);
+        const [currentContext, availableContexts] = await Promise.all([
+          commands.getCurrentContext(),
+          commands.getContexts(),
+        ]);
 
         if (currentContext) {
           setCurrentContext(currentContext, sessionId, driver);
@@ -78,8 +82,8 @@ export default function context(server: FastMCP): void {
           );
         }
 
-        await setContext(driver, args.context);
-        const newContext = await getCurrentContext(driver);
+        await commands.setContext(args.context);
+        const newContext = await commands.getCurrentContext();
         setCurrentContext(newContext, sessionId, driver);
 
         return textResult(`Successfully switched context from "${currentContext}" to "${newContext}".`);

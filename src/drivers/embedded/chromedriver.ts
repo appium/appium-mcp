@@ -2,6 +2,7 @@ import type {HTTPMethod} from '@appium/types';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 
 import type {DriverAdapter} from '../types.js';
+
 /**
  * Check the current context at call time so a switch takes effect immediately.
  *
@@ -38,11 +39,15 @@ export function withChromedriver(driver: AndroidUiautomator2Driver, native: Driv
     findElements: (using, value) =>
       driver.isWebContext() ? proxy('/elements', 'POST', {using, value}) : native.findElements(using, value),
     async clearElement(id) {
-      if (!driver.isWebContext()) return native.clearElement(id);
+      if (!driver.isWebContext()) {
+        return native.clearElement(id);
+      }
       await proxy(elementRoute(id, '/clear'), 'POST', {});
     },
     async elementClick(id) {
-      if (!driver.isWebContext()) return native.elementClick(id);
+      if (!driver.isWebContext()) {
+        return native.elementClick(id);
+      }
       await proxy(elementRoute(id, '/click'), 'POST', {});
     },
     setValue: (id, text) =>

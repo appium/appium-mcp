@@ -1,6 +1,6 @@
 import type {ContentResult} from 'fastmcp';
 
-import {queryAppState as _queryAppState} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import type {DriverInstance} from '../../drivers/types.js';
 import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -14,7 +14,7 @@ const APP_STATE_LABELS: Record<number, string> = {
 
 export async function queryState(driver: DriverInstance, id: string): Promise<ContentResult> {
   try {
-    const state = await _queryAppState(driver, id);
+    const state = await adapterFor(driver).queryAppState(id);
     const label = APP_STATE_LABELS[state] ?? 'unknown';
     return textResult(`App "${id}" state: ${state} (${label})`);
   } catch (err: unknown) {

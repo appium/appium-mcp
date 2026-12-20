@@ -2,14 +2,14 @@ import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {Client} from 'webdriver';
 
-import type {NullableDriverInstance} from '../session/types.js';
-import type {DriverInstance, DriverKind} from './types.js';
+import type {DriverInstance, DriverKind, NullableDriverInstance} from './types.js';
 
+const kinds = new WeakMap<DriverInstance, DriverKind>();
 const platforms = new WeakMap<DriverInstance, string | null>();
+
 export function registerPlatform(driver: DriverInstance, platform: string | null) {
   platforms.set(driver, platform);
 }
-const kinds = new WeakMap<DriverInstance, DriverKind>();
 
 export function identifyDriver<T extends DriverInstance>(driver: T, kind: DriverKind): T {
   kinds.set(driver, kind);
@@ -17,9 +17,13 @@ export function identifyDriver<T extends DriverInstance>(driver: T, kind: Driver
 }
 
 function driverKind(driver: NullableDriverInstance): DriverKind | undefined {
-  if (!driver) return;
+  if (!driver) {
+    return;
+  }
   const known = kinds.get(driver);
-  if (known) return known;
+  if (known) {
+    return known;
+  }
   // Raw drivers supplied outside the factory retain the legacy detection path.
   switch (driver.constructor?.name) {
     case 'AndroidUiautomator2Driver':
@@ -30,17 +34,21 @@ function driverKind(driver: NullableDriverInstance): DriverKind | undefined {
       return 'remote';
   }
 }
+
 export function isRemoteDriverSession(driver: NullableDriverInstance): driver is Client {
   return driverKind(driver) === 'remote';
 }
+
 export function isAndroidUiautomator2DriverSession(
   driver: NullableDriverInstance,
 ): driver is AndroidUiautomator2Driver {
   return driverKind(driver) === 'uiautomator2';
 }
+
 export function isXCUITestDriverSession(driver: NullableDriverInstance): driver is XCUITestDriver {
   return driverKind(driver) === 'xcuitest';
 }
+
 export const PLATFORM = {
   android: 'Android',
   ios: 'iOS',

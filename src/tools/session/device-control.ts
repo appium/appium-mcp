@@ -1,7 +1,6 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
 import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM, type DriverInstance} from '../../session-store.js';
 import {errorResult, platformMismatch, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
@@ -72,13 +71,13 @@ async function handleLock(driver: DriverInstance, seconds?: number): Promise<Con
   if (seconds !== undefined) {
     params.seconds = seconds;
   }
-  await execute(driver, 'mobile: lock', params);
+  await adapterFor(driver).execute('mobile: lock', params);
   const msg = seconds !== undefined ? `Device locked for ${seconds} second(s).` : 'Device locked.';
   return textResult(msg);
 }
 
 async function handleUnlock(driver: DriverInstance): Promise<ContentResult> {
-  await execute(driver, 'mobile: unlock', {});
+  await adapterFor(driver).execute('mobile: unlock', {});
   return textResult('Device unlocked.');
 }
 
@@ -89,7 +88,9 @@ async function handleShake(driver: DriverInstance): Promise<ContentResult> {
   }
 
   const {shake} = adapterFor(driver);
-  if (!shake) return errorResult('Unsupported iOS driver for shake');
+  if (!shake) {
+    return errorResult('Unsupported iOS driver for shake');
+  }
   await shake();
   return textResult('Shake action performed.');
 }
@@ -101,7 +102,9 @@ async function handleOpenNotifications(driver: DriverInstance): Promise<ContentR
   }
 
   const {openNotifications} = adapterFor(driver);
-  if (!openNotifications) return errorResult('Unsupported Android driver for open notifications');
+  if (!openNotifications) {
+    return errorResult('Unsupported Android driver for open notifications');
+  }
   await openNotifications();
   return textResult('Successfully opened notifications panel.');
 }

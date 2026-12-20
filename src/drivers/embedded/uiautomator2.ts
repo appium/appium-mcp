@@ -4,6 +4,7 @@ import {androidApps} from '../apps.js';
 import type {DriverAdapter, AndroidRecordingOptions} from '../types.js';
 import {withChromedriver} from './chromedriver.js';
 import {embeddedCommands} from './common.js';
+
 export function uiautomator2Adapter(driver: AndroidUiautomator2Driver): DriverAdapter {
   return withChromedriver(driver, {
     ...embeddedCommands(driver, 'appPath'),

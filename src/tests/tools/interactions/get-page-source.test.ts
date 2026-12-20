@@ -17,9 +17,10 @@ const mockAddUIResourceToResponse = jest.fn((response: any, factory: () => unkno
   content: [...response.content, factory()],
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
+const commands = {
   getPageSource: mockGetPageSource,
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../ui/mcp-apps.js', () => ({
   MCP_APP_MIME_TYPE: 'text/html;profile=mcp-app',

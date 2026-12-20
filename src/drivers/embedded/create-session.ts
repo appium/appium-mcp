@@ -28,6 +28,7 @@ export async function createEmbeddedSession(platform: 'android' | 'ios', finalCa
     releaseReservedPorts(allocation.allocatedPorts);
   }
 }
+
 /**
  * Create the appropriate driver instance for the given platform
  */

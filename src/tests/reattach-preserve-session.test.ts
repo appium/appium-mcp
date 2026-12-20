@@ -96,7 +96,9 @@ test('concurrent tool calls restore one shared driver for the same persisted id'
   const client = {sessionId, getTimeouts: jest.fn(async () => ({}))};
   attachToSession.mockResolvedValue(client);
   const results = await Promise.all([resolveDriver(sessionId), resolveDriver(sessionId)]);
-  for (const result of results) expect(result).toMatchObject({ok: true, driver: client});
+  for (const result of results) {
+    expect(result).toMatchObject({ok: true, driver: client});
+  }
   expect(attachToSession).toHaveBeenCalledTimes(1);
   expect(client.getTimeouts).toHaveBeenCalledTimes(1);
 });

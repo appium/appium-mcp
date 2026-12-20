@@ -1,15 +1,7 @@
 import {z} from 'zod';
 
-import {
-  clearElement,
-  elementClick,
-  execute,
-  findElements,
-  getElementRect,
-  getWindowRect,
-  performActions,
-  setValue,
-} from '../command.js';
+import {setValue} from '../command.js';
+import {adapterFor} from '../drivers/adapter.js';
 import type {DriverInstance} from '../session-store.js';
 import {buildPinchActions, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
 import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
@@ -64,7 +56,7 @@ export async function performRefActions(
   }
 
   const uniqueId = async (strategy: string, selector: string) => {
-    const matches = await findElements(driver, strategy, selector);
+    const matches = await adapterFor(driver).findElements(strategy, selector);
     return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
   };
   const resolveId = async (target: Control, selector = target.selector) => {
@@ -123,8 +115,8 @@ export async function performRefActions(
     }
     switch (step.action) {
       case 'pinch_zoom': {
-        const rect = await getElementRect(driver, id);
-        const windowRect = await getWindowRect(driver);
+        const rect = await adapterFor(driver).getElementRect(id);
+        const windowRect = await adapterFor(driver).getWindowRect();
         const target = resolveElementPinchTarget(rect, windowRect);
         // Keep both fingers inside the visible portion of the bound control.
         target.spread = Math.min(
@@ -138,15 +130,15 @@ export async function performRefActions(
         const pinch = buildPinchActions(target, step.scale);
         await checkScope();
         progress.stage = `${name} outcome unknown`;
-        await performActions(driver, pinch);
+        await adapterFor(driver).performActions(pinch);
         break;
       }
       case 'tap':
-        await elementClick(driver, id);
+        await adapterFor(driver).elementClick(id);
         break;
       case 'double_tap':
         if (xcuitest) {
-          await execute(driver, 'mobile: doubleTap', {elementId: id});
+          await adapterFor(driver).execute('mobile: doubleTap', {elementId: id});
         } else {
           await doubleTapElement(driver, id, checkScope);
         }
@@ -154,19 +146,19 @@ export async function performRefActions(
       case 'long_press':
         // A lost response can follow a successful hold. Propagate it so the caller inspects the new screen.
         if (xcuitest) {
-          await execute(driver, 'mobile: touchAndHold', {
+          await adapterFor(driver).execute('mobile: touchAndHold', {
             elementId: id,
             duration: refLongPressMs / 1000,
           });
         } else {
-          await execute(driver, 'mobile: longClickGesture', {
+          await adapterFor(driver).execute('mobile: longClickGesture', {
             elementId: id,
             duration: refLongPressMs,
           });
         }
         break;
       case 'clear':
-        await clearElement(driver, id);
+        await adapterFor(driver).clearElement(id);
         break;
       case 'type':
         // A driver error may echo sendKeys arguments.

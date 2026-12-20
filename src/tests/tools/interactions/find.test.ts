@@ -4,7 +4,8 @@ const mockFind = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const driver = {};
 const mockFindAll = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockGetDriver = jest.fn<() => unknown>(() => driver);
-jest.unstable_mockModule('../../../command.js', () => ({findElement: mockFind, findElements: mockFindAll}));
+const commands = {findElement: mockFind, findElements: mockFindAll};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 jest.unstable_mockModule('../../../session-store.js', () => ({
   getDriver: mockGetDriver,
   setSession: jest.fn(),
@@ -58,7 +59,7 @@ describe('find response attributes', () => {
     expect(result.content).toHaveLength(2);
     expect(JSON.parse(result.content[1].text)).toEqual({elementId: id, attributes});
     expect(mockFind).toHaveBeenCalledTimes(1);
-    expect(mockFind).toHaveBeenCalledWith(driver, args.strategy, args.selector);
+    expect(mockFind).toHaveBeenCalledWith(args.strategy, args.selector);
     expect(element).toEqual({ELEMENT: id, [w3c]: id, ...attributes});
   });
 
@@ -103,7 +104,7 @@ describe('find multiple elements', () => {
       ],
     });
     expect(mockFindAll).toHaveBeenCalledTimes(1);
-    expect(mockFindAll).toHaveBeenCalledWith(driver, args.strategy, args.selector);
+    expect(mockFindAll).toHaveBeenCalledWith(args.strategy, args.selector);
   });
   test('returns an empty array successfully for no matches', async () => {
     mockFindAll.mockResolvedValue([]);

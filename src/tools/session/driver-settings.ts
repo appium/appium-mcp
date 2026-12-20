@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getSessionDriverSettings, updateSessionDriverSettings} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {errorResult, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
 
 const schema = z.object({
@@ -65,7 +65,7 @@ async function handleGet(sessionId?: string): Promise<ContentResult> {
   }
   const {driver} = resolved;
 
-  const settings = await getSessionDriverSettings(driver);
+  const settings = await adapterFor(driver).getSessionDriverSettings();
   return textResult(JSON.stringify(settings, null, 2));
 }
 
@@ -76,6 +76,6 @@ async function handleUpdate(sessionId: string | undefined, settings: Record<stri
   }
   const {driver} = resolved;
 
-  await updateSessionDriverSettings(driver, settings);
+  await adapterFor(driver).updateSessionDriverSettings(settings);
   return textResult('Successfully updated driver settings.');
 }

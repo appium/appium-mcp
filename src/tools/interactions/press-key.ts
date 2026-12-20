@@ -79,6 +79,7 @@ export default function pressKey(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       const platform = getPlatformName(driver);
       const {key, keyCode, isLongPress} = args;
@@ -91,8 +92,10 @@ export default function pressKey(server: FastMCP): void {
             return errorResult(`For Android, provide either keyCode or key in [${ANDROID_KEYS_DESCRIPTION}].`);
           }
 
-          const {pressKey} = adapterFor(driver);
-          if (!pressKey) return errorResult('Unsupported Android driver for press_key');
+          const {pressKey} = commands;
+          if (!pressKey) {
+            return errorResult('Unsupported Android driver for press_key');
+          }
           await pressKey(resolvedKeyCode, isLongPress ?? false);
         } else if (platform === PLATFORM.ios) {
           if (!key) {
@@ -104,8 +107,10 @@ export default function pressKey(server: FastMCP): void {
             return errorResult(`For iOS/tvOS, key must be one of ${IOS_BUTTONS_DESCRIPTION}.`);
           }
 
-          const {pressButton} = adapterFor(driver);
-          if (!pressButton) return errorResult('Unsupported iOS/tvOS driver for press_key');
+          const {pressButton} = commands;
+          if (!pressButton) {
+            return errorResult('Unsupported iOS/tvOS driver for press_key');
+          }
           await pressButton(buttonName);
         } else {
           return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);

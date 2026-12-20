@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getElementAttribute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {elementUUIDScheme} from '../../schema.js';
 import {aiElementWebDriverRejectionIfNeeded} from '../gestures/handlers/ai-element.js';
 import {resolveDriver, textResultWithPrimaryElementId, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -42,7 +42,7 @@ export default function getElementAttributeTool(server: FastMCP): void {
       }
 
       try {
-        const value = await getElementAttribute(driver, args.elementUUID, args.attribute);
+        const value = await adapterFor(driver).getElementAttribute(args.elementUUID, args.attribute);
         const detail =
           value !== null
             ? `Attribute "${args.attribute}" of element ${args.elementUUID}: ${value}`

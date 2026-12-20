@@ -8,7 +8,9 @@ import {exec} from 'teen_process';
 import {iosApps} from '../apps.js';
 
 export async function simulatorApps(driver: XCUITestDriver) {
-  if (!driver.caps?.udid) throw new Error('Could not determine simulator UDID from session capabilities');
+  if (!driver.caps?.udid) {
+    throw new Error('Could not determine simulator UDID from session capabilities');
+  }
   const {stdout} = await driver.mobileSimctl('listapps', [], 5000);
   return iosApps(JSON.parse(await convertPlistToJson(stdout)) || {});
 }

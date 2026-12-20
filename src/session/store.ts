@@ -5,10 +5,12 @@ import type {
   SessionOwnership,
   SessionCapabilities,
 } from './types.js';
+
 /**
  * In-memory store for active Appium sessions and their associated drivers.
  */
 const sessions = new Map<string, SessionInfo>();
+
 /**
  * The ID of the currently active session, or `null` if no session is active.
  */
@@ -120,8 +122,12 @@ export function ownedSessions() {
 
 export function removeSession(session: SessionInfo): boolean {
   const id = session.sessionId;
-  if (sessions.get(id) !== session) return false;
+  if (sessions.get(id) !== session) {
+    return false;
+  }
   sessions.delete(id);
-  if (activeSessionId === id) activeSessionId = sessions.keys().next().value ?? null;
+  if (activeSessionId === id) {
+    activeSessionId = sessions.keys().next().value ?? null;
+  }
   return true;
 }

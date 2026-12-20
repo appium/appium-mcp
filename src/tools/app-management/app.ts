@@ -76,17 +76,23 @@ export default function app(server: FastMCP): void {
       args: z.infer<typeof schema>,
       _context: Record<string, unknown> | undefined,
     ): Promise<ContentResult> => {
-      const {action} = args;
+      const {action, path = '', url = ''} = args;
       // App lookup and dispatch can span a change of the active session.
       const sessionId = args.sessionId ?? getSessionId();
       if (!sessionId) {
         return noActiveDriverSessionResult();
       }
 
-      if (action === 'install' && !args.path) return errorResult('path is required for install');
-      if (action === 'deep_link' && !args.url) return errorResult('url is required for deep_link');
+      if (action === 'install' && !path) {
+        return errorResult('path is required for install');
+      }
+      if (action === 'deep_link' && !url) {
+        return errorResult('url is required for deep_link');
+      }
       const resolved = await resolveDriver(sessionId);
-      if (!resolved.ok) return resolved.result;
+      if (!resolved.ok) {
+        return resolved.result;
+      }
       const {driver} = resolved;
 
       if (action === 'list') {
@@ -96,7 +102,7 @@ export default function app(server: FastMCP): void {
         return background(driver, args.seconds ?? DEFAULT_BACKGROUND_SECONDS);
       }
       if (action === 'install') {
-        return install(driver, args.path!);
+        return install(driver, path);
       }
 
       if (action === 'deep_link') {
@@ -112,7 +118,7 @@ export default function app(server: FastMCP): void {
         } else {
           appId = undefined;
         }
-        return deepLink(driver, args.url!, appId, args.waitForLaunch);
+        return deepLink(driver, url, appId, args.waitForLaunch);
       }
 
       // activate, terminate, uninstall, is_installed, query_state, clear — all require id or name

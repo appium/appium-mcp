@@ -1,7 +1,11 @@
 import type {DriverInstance} from '../drivers/types.js';
+
 export type {DriverInstance};
-export type NullableDriverInstance = DriverInstance | null;
+
+export type {NullableDriverInstance} from '../drivers/types.js';
+
 export type SessionCapabilities = Record<string, any>;
+
 export type SessionOwnership = 'owned' | 'attached';
 
 export interface SessionInfo {

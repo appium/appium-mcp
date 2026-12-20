@@ -3,6 +3,7 @@ import log from '../logger.js';
 import {removePersistedSession, writePersistedSession} from '../persistence.js';
 import {clearActiveSession, getSessionId, getSessionInfo, ownedSessions, putSession, removeSession} from './store.js';
 import type {DriverInstance, SessionCapabilities, SessionOwnership, SessionMetadata} from './types.js';
+
 export async function setSession(
   driver: DriverInstance,
   id: string | null,
@@ -30,7 +31,9 @@ export async function setSession(
     capabilities,
   };
 
-  if (remoteServerUrl) identifyDriver(driver, 'remote');
+  if (remoteServerUrl) {
+    identifyDriver(driver, 'remote');
+  }
   registerPlatform(driver, metadata.platform);
   putSession({
     driver,
@@ -113,7 +116,9 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
     await session.driver.deleteSession();
 
     // Attach may have replaced this entry while deletion was pending.
-    if (removeSession(session)) void removePersistedSession(id);
+    if (removeSession(session)) {
+      void removePersistedSession(id);
+    }
 
     log.info(`Session ${id} deleted successfully.`);
     return true;
@@ -131,7 +136,9 @@ export async function safeDeleteAllSessions(): Promise<number> {
 
   for (const session of owned) {
     const {sessionId} = session;
-    if (getSessionInfo(sessionId) !== session) continue;
+    if (getSessionInfo(sessionId) !== session) {
+      continue;
+    }
     try {
       const deleted = await safeDeleteSession(sessionId);
       if (deleted) {

@@ -5,7 +5,7 @@ import {fs} from '@appium/support';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {startRecordingScreen as cmdStartRecording, stopRecordingScreen as cmdStopRecording} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import type {IOSRecordingOptions, AndroidRecordingOptions} from '../../drivers/types.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveScreenshotDir} from '../../utils/paths.js';
@@ -82,10 +82,11 @@ export default function screenRecording(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
         if (args.action === 'stop') {
-          const base64Video = await cmdStopRecording(driver);
+          const base64Video = await commands.stopRecordingScreen();
           if (!base64Video) {
             return textResult('No active screen recording to stop.');
           }
@@ -144,7 +145,7 @@ export default function screenRecording(server: FastMCP): void {
           options = androidOptions;
         }
 
-        await cmdStartRecording(driver, options);
+        await commands.startRecordingScreen(options);
         return textResult('Screen recording started.');
       } catch (err: unknown) {
         return errorResult(`Failed screen recording action ${args.action}. Error: ${toolErrorMessage(err)}`);

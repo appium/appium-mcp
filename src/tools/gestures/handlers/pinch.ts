@@ -1,6 +1,6 @@
 import type {ContentResult} from 'fastmcp';
 
-import {execute, getWindowRect, performActions} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import {isAIEnabled} from '../../ai/config.js';
@@ -76,6 +76,7 @@ export function buildPinchActions({cx, cy, spread}: PinchTarget, scale: number, 
 }
 
 export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
+  const commands = adapterFor(driver);
   if (args.scale === undefined) {
     return errorResult('pinch_zoom requires a scale value (e.g. 0.5 to zoom out, 2.0 to zoom in).');
   }
@@ -101,7 +102,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
     let cx: number;
     let cy: number;
     let spread: number;
-    const windowRect = await getWindowRect(driver);
+    const windowRect = await commands.getWindowRect();
 
     if (args.elementUUID) {
       const rect = await resolveTargetRect(driver, args.elementUUID);
@@ -120,14 +121,14 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
     }
 
     if (scale < 1) {
-      await performActions(driver, buildPinchActions({cx, cy, spread}, scale, velocity));
+      await commands.performActions(buildPinchActions({cx, cy, spread}, scale, velocity));
     } else if (useCoordPath && platform === PLATFORM.android) {
       // Zoom in at a coordinate-driven center on Android: use the native
       // pinchOpenGesture with a region centered at (cx, cy). spread is
       // pre-clamped so the region fits within the window. Also covers
       // ai-element UUIDs, whose synthetic rect is used to pick the region.
       const percent = Math.min(0.99, 1 - 1 / scale);
-      await execute(driver, 'mobile: pinchOpenGesture', {
+      await commands.execute('mobile: pinchOpenGesture', {
         left: cx - spread,
         top: cy - spread,
         width: 2 * spread,
@@ -135,7 +136,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
         percent,
       });
     } else if (useCoordPath) {
-      await performActions(driver, buildPinchActions({cx, cy, spread}, scale, velocity));
+      await commands.performActions(buildPinchActions({cx, cy, spread}, scale, velocity));
     } else if (platform === PLATFORM.ios) {
       const params: Record<string, unknown> = {
         scale,
@@ -144,7 +145,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
       if (args.elementUUID) {
         params.elementId = args.elementUUID;
       }
-      await execute(driver, 'mobile: pinch', params);
+      await commands.execute('mobile: pinch', params);
     } else if (platform === PLATFORM.android) {
       // Convert scale factor to percent (0-1) for pinchOpenGesture.
       // scale=2 -> 0.5, scale=4 -> 0.75, scale=10 -> 0.9. Capped at 0.99.
@@ -158,7 +159,7 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
         params.width = windowRect.width;
         params.height = windowRect.height;
       }
-      await execute(driver, 'mobile: pinchOpenGesture', params);
+      await commands.execute('mobile: pinchOpenGesture', params);
     } else {
       return errorResult(`pinch_zoom is not supported on platform '${platform}'. Supported: iOS, Android.`);
     }

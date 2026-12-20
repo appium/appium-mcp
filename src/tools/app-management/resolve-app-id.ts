@@ -91,13 +91,17 @@ async function getInstalledApps(target: DriverInstance | string): Promise<{packa
   let driver: DriverInstance;
   if (typeof target === 'string') {
     const resolved = await resolveDriver(target);
-    if (!resolved.ok) throw new Error(noActiveDriverSessionMessage(target));
+    if (!resolved.ok) {
+      throw new Error(noActiveDriverSessionMessage(target));
+    }
     driver = resolved.driver;
   } else {
     driver = target;
   }
   const cached = appListCache.get(driver);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.apps;
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return cached.apps;
+  }
   const platform = getPlatformName(driver);
 
   let apps: {packageName: string; appName: string}[];

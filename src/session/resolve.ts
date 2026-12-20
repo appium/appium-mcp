@@ -10,9 +10,13 @@ const pending = new Map<string, Promise<DriverInstance | null>>();
 
 export async function resolveSessionDriver(sessionId?: string): Promise<DriverInstance | null> {
   const driver = getDriver(sessionId);
-  if (driver || !sessionId) return driver;
+  if (driver || !sessionId) {
+    return driver;
+  }
   const existing = pending.get(sessionId);
-  if (existing) return existing;
+  if (existing) {
+    return existing;
+  }
   const request = rehydrateAttachedSession(sessionId).finally(() => pending.delete(sessionId));
   pending.set(sessionId, request);
   return request;
@@ -62,7 +66,9 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
         seedCaps['appium:deviceName'] = entry.deviceName;
       }
       const existing = getDriver(sessionId);
-      if (existing) return existing;
+      if (existing) {
+        return existing;
+      }
       await setSession(client, entry.sessionId, seedCaps, entry.ownership, entry.remoteServerUrl);
       log.info(`Rehydrated attached session ${entry.sessionId} from persisted store.`);
       return client;

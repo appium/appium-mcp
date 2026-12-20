@@ -5,6 +5,7 @@ import {iosApps} from '../apps.js';
 import type {DriverAdapter, IOSRecordingOptions} from '../types.js';
 import {embeddedCommands} from './common.js';
 import {simulatorApps} from './simulator-apps.js';
+
 export function xcuitestAdapter(driver: XCUITestDriver): DriverAdapter {
   return {
     ...embeddedCommands(driver, 'app'),
@@ -26,7 +27,9 @@ export function xcuitestAdapter(driver: XCUITestDriver): DriverAdapter {
 
     async updateSessionDriverSettings(settings) {
       const supported = supportedXcuitestSettings(settings);
-      if (Object.keys(supported).length) await driver.updateSettings(supported);
+      if (Object.keys(supported).length) {
+        await driver.updateSettings(supported);
+      }
     },
     setContext: (name) => driver.setContext(name || null),
     getOrientation: async () => (await driver.proxyCommand('/orientation', 'GET')) as 'LANDSCAPE' | 'PORTRAIT',

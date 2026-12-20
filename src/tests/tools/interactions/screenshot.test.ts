@@ -33,9 +33,10 @@ jest.unstable_mockModule('../../../utils/url.js', () => ({
   validateRemoteServerUrl: mockValidateRemoteServerUrl,
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
+const commands = {
   getScreenshot: mockGetScreenshot,
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../logger.js', () => ({
   default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},

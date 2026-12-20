@@ -5,7 +5,7 @@ import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 const mockRunSimctl = jest.fn<(...args: any[]) => Promise<{stdout: string} | undefined>>();
 const mockExec = jest.fn<(...args: any[]) => Promise<{stdout: string}>>();
 
-jest.unstable_mockModule('../../../session-store', () => ({
+jest.unstable_mockModule('../../../drivers/identity', () => ({
   getPlatformName: jest.fn(() => 'iOS'),
   isRemoteDriverSession: jest.fn(() => false),
   isAndroidUiautomator2DriverSession: jest.fn(() => false),

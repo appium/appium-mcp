@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getActiveElement as _getActiveElement} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {
   resolveDriver,
   textResultWithPrimaryElementId,
@@ -32,7 +32,7 @@ export default function getActiveElement(server: FastMCP): void {
       const {driver} = resolved;
 
       try {
-        const element = await _getActiveElement(driver);
+        const element = await adapterFor(driver).getActiveElement();
         const elementId = readWebElementId(element);
 
         if (!elementId) {

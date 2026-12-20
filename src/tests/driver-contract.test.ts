@@ -1,7 +1,8 @@
 import {afterEach, expect, jest, test} from '@jest/globals';
 import type {FastMCP} from 'fastmcp';
 
-import {getPageSource, getScreenshot, setValue} from '../command.js';
+import {setValue} from '../command.js';
+import {adapterFor} from '../drivers/adapter.js';
 import {getSessionId, safeDeleteAllSessions, setSession} from '../session-store.js';
 import orientation from '../tools/interactions/orientation.js';
 
@@ -32,7 +33,7 @@ test('the same embedded Android session follows context changes on every command
   const android = new AndroidUiautomator2Driver();
   for (const web of [false, true, false]) {
     android.web = web;
-    expect(await getPageSource(android as never)).toBe(web ? 'web' : 'native');
+    expect(await adapterFor(android as never).getPageSource()).toBe(web ? 'web' : 'native');
   }
   expect(android.proxyCommand).toHaveBeenCalledTimes(1);
   expect(android.getPageSource).toHaveBeenCalledTimes(2);
@@ -42,7 +43,7 @@ test.each([new AndroidUiautomator2Driver(), new XCUITestDriver()])(
   'embedded element commands preserve native argument order (%#)',
   async (driver) => {
     await setValue(driver as never, 'element', 'hello');
-    await getScreenshot(driver as never, 'element');
+    await adapterFor(driver as never).getScreenshot('element');
     expect(driver.setValue).toHaveBeenCalledWith('hello', 'element');
     expect(driver.getElementScreenshot).toHaveBeenCalledWith('element');
   },
@@ -80,18 +81,16 @@ test('MCP operations target mixed sessions independently and retain the active d
 });
 
 test('Android WebView clears the web element rather than the native view', async () => {
-  const {clearElement} = await import('../command.js');
   const android = new AndroidUiautomator2Driver();
   android.web = true;
-  await clearElement(android as never, 'web/field');
+  await adapterFor(android as never).clearElement('web/field');
   expect(android.proxyCommand).toHaveBeenCalledWith('/element/web%2Ffield/clear', 'POST', {});
 });
 
 test('remote context and app commands propagate resolved protocol errors', async () => {
-  const {getCurrentContext, setContext, activateApp} = await import('../command.js');
   const fail = async () => ({error: 'invalid session id', message: 'expired'});
   const driver = {getAppiumContext: fail, switchAppiumContext: fail, activateApp: fail} as never;
-  await expect(getCurrentContext(driver)).rejects.toThrow('expired');
-  await expect(setContext(driver, 'NATIVE_APP')).rejects.toThrow('expired');
-  await expect(activateApp(driver, 'example')).rejects.toThrow('expired');
+  await expect(adapterFor(driver).getCurrentContext()).rejects.toThrow('expired');
+  await expect(adapterFor(driver).setContext('NATIVE_APP')).rejects.toThrow('expired');
+  await expect(adapterFor(driver).activateApp('example')).rejects.toThrow('expired');
 });

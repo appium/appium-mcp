@@ -8,11 +8,12 @@ jest.unstable_mockModule('../../../session-store', () => ({
   setCurrentContext: mockSetCurrentContext,
 }));
 
-jest.unstable_mockModule('../../../command', () => ({
+const commands = {
   getContexts: jest.fn(async () => ['NATIVE_APP', 'WEBVIEW_com.example']),
   getCurrentContext: jest.fn(async () => 'NATIVE_APP'),
   setContext: jest.fn(async () => undefined),
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../tools/tool-response', () => ({
   resolveDriver: jest.fn(async () => ({ok: true, driver: mockDriver})),
@@ -30,7 +31,7 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils', () => ({
   addUIResourceToResponse: jest.fn((_result: unknown) => _result),
 }));
 
-const {getCurrentContext, getContexts} = await import('../../../command.js');
+const {getCurrentContext, getContexts} = commands;
 
 const mockGetCurrentContext = getCurrentContext as jest.MockedFunction<typeof getCurrentContext>;
 const mockGetContexts = getContexts as jest.MockedFunction<typeof getContexts>;

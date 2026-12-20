@@ -1,5 +1,7 @@
 import {describe, test, expect, jest} from '@jest/globals';
 
+import type {DriverAdapter} from '../../../drivers/types.js';
+
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   readAllPersistedSessions: jest.fn(async () => []),
@@ -15,16 +17,17 @@ jest.unstable_mockModule('../../../session-store', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
-jest.unstable_mockModule('../../../command', () => ({
-  execute: jest.fn(),
-}));
+const commands = {
+  execute: jest.fn<DriverAdapter['execute']>(),
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../logger', () => ({
   default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 const {getDriver, getPlatformName, PLATFORM} = await import('../../../session-store.js');
-const {execute} = await import('../../../command.js');
+const {execute} = commands;
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockGetPlatformName = getPlatformName as jest.MockedFunction<typeof getPlatformName>;
@@ -164,7 +167,7 @@ describe('appium_mobile_device_info tool', () => {
 
       expect(result.isError).toBeUndefined();
       expect(result.content[0].text).toBe('15/01/2024');
-      expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: getDeviceTime', {format: 'DD/MM/YYYY'});
+      expect(mockExecute).toHaveBeenCalledWith('mobile: getDeviceTime', {format: 'DD/MM/YYYY'});
     });
 
     test('returns error when execute rejects', async () => {

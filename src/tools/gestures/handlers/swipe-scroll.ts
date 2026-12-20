@@ -2,7 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 
 import type {ContentResult} from 'fastmcp';
 
-import {execute, getWindowRect, performActions} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import {isAIEnabled} from '../../ai/config.js';
@@ -38,8 +38,9 @@ export type VerticalScrollOptions = {
  * Used by `appium_gesture` `scroll_to_element`; matches legacy scroll distances.
  */
 export async function performVerticalScroll(driver: DriverInstance, options: VerticalScrollOptions): Promise<void> {
+  const commands = adapterFor(driver);
   if (getPlatformName(driver) === PLATFORM.android) {
-    const {width, height} = await getWindowRect(driver);
+    const {width, height} = await commands.getWindowRect();
     const startX = Math.floor(width / 2);
     const {startY, endY} = verticalScrollYs(height, options.direction, options.distance);
     const coords = {startX, startY, endX: startX, endY};
@@ -54,7 +55,7 @@ export async function performVerticalScroll(driver: DriverInstance, options: Ver
       await sleep(300);
     }
   } else if (getPlatformName(driver) === PLATFORM.ios) {
-    await execute(driver, 'mobile: scroll', {
+    await commands.execute('mobile: scroll', {
       direction: options.direction,
       distance: options.distance,
     });
@@ -98,7 +99,7 @@ export async function handleScroll(driver: DriverInstance, args: GestureArgs): P
     }
     const platform = getPlatformName(driver);
     if (platform === PLATFORM.ios && args.direction && !args.elementUUID) {
-      await execute(driver, 'mobile: scroll', {
+      await adapterFor(driver).execute('mobile: scroll', {
         direction: args.direction,
         distance: IOS_SCREEN_SCROLL_DISTANCE,
       });
@@ -130,6 +131,7 @@ export async function handleScroll(driver: DriverInstance, args: GestureArgs): P
 }
 
 export async function handleSwipe(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
+  const commands = adapterFor(driver);
   try {
     if (isAiElementUUID(args.elementUUID) && !isAIEnabled()) {
       return aiDisabledResult();
@@ -148,10 +150,10 @@ export async function handleSwipe(driver: DriverInstance, args: GestureArgs): Pr
     // speed=fast preserves raw-velocity behavior (pull-to-refresh etc.) — skip iOS native paths.
     if (platform === PLATFORM.ios && args.direction && !args.elementUUID && speed !== 'fast') {
       try {
-        await execute(driver, 'mobile: swipe', {direction: args.direction});
+        await commands.execute('mobile: swipe', {direction: args.direction});
       } catch {
         try {
-          await execute(driver, 'mobile: dragFromToForDuration', {
+          await commands.execute('mobile: dragFromToForDuration', {
             fromX: coords.startX,
             fromY: coords.startY,
             toX: coords.endX,
@@ -256,6 +258,7 @@ function coordsForDirection(direction: Direction, rect: Rect): Coords {
 }
 
 async function resolveCoords(driver: DriverInstance, args: GestureArgs): Promise<Coords | {error: string}> {
+  const commands = adapterFor(driver);
   if (args.direction) {
     if (args.elementUUID) {
       // ai-element UUIDs are coordinate UUIDs, not real element ids; their
@@ -274,7 +277,7 @@ async function resolveCoords(driver: DriverInstance, args: GestureArgs): Promise
       if (!isAiElementUUID(args.elementUUID)) {
         return coordsForDirection(args.direction, targetRect);
       }
-      const window = await getWindowRect(driver);
+      const window = await commands.getWindowRect();
       const clippedRect = rectVisibleWithinWindow(targetRect, {
         x: 0,
         y: 0,
@@ -284,7 +287,7 @@ async function resolveCoords(driver: DriverInstance, args: GestureArgs): Promise
       const coords = coordsForDirection(args.direction, clippedRect);
       return clampDirectionCoordsToWindow(coords, window);
     }
-    const window = await getWindowRect(driver);
+    const window = await commands.getWindowRect();
     return coordsForDirection(args.direction, {
       x: 0,
       y: 0,
@@ -319,7 +322,7 @@ async function performW3CDrag(
     {type: 'pointerMove', duration, x: coords.endX, y: coords.endY},
     {type: 'pointerUp', button: 0},
   ];
-  await performActions(driver, [
+  await adapterFor(driver).performActions([
     {
       type: 'pointer',
       id: 'finger1',

@@ -1,5 +1,7 @@
 import {beforeEach, describe, test, expect, jest} from '@jest/globals';
 
+import type {DriverAdapter} from '../../../drivers/types.js';
+
 const sleep = jest.fn(async (_ms: number) => {});
 jest.unstable_mockModule('node:timers/promises', () => ({setTimeout: sleep}));
 
@@ -17,18 +19,19 @@ jest.unstable_mockModule('../../../session-store', () => ({
   setSession: jest.fn(),
 }));
 
-jest.unstable_mockModule('../../../command', () => ({
-  execute: jest.fn(),
-  getElementRect: jest.fn(),
-  getWindowRect: jest.fn(),
-  performActions: jest.fn(),
-}));
+const commands = {
+  execute: jest.fn<DriverAdapter['execute']>(),
+  getElementRect: jest.fn<DriverAdapter['getElementRect']>(),
+  getWindowRect: jest.fn<DriverAdapter['getWindowRect']>(),
+  performActions: jest.fn<DriverAdapter['performActions']>(),
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../tools/ai/config', () => ({
   isAIEnabled: jest.fn(() => false),
 }));
 
-const {execute, getElementRect, getWindowRect, performActions} = await import('../../../command.js');
+const {execute, getElementRect, getWindowRect, performActions} = commands;
 const {getPlatformName} = await import('../../../session-store.js');
 const {parseAiElement} = await import('../../../tools/gestures/handlers/ai-element.js');
 const {clampDirectionCoordsToWindow, handleScroll, performVerticalScroll, rectVisibleWithinWindow} =
@@ -86,7 +89,7 @@ describe('performVerticalScroll', () => {
   test('iOS passes direction and distance through to mobile: scroll', async () => {
     jest.mocked(getPlatformName).mockReturnValue('iOS');
     await performVerticalScroll({} as never, {direction: 'down', distance: 0.5});
-    expect(execute).toHaveBeenCalledWith(expect.anything(), 'mobile: scroll', {direction: 'down', distance: 0.5});
+    expect(execute).toHaveBeenCalledWith('mobile: scroll', {direction: 'down', distance: 0.5});
     expect(getWindowRect).not.toHaveBeenCalled();
     expect(performActions).not.toHaveBeenCalled();
   });
@@ -95,7 +98,7 @@ describe('performVerticalScroll', () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
     await performVerticalScroll({} as never, {direction: 'down', distance: 0.5});
     expect(execute).not.toHaveBeenCalled();
-    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{y?: number}>}>;
+    const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{y?: number}>}>;
     const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
     expect(ys).toEqual([520, 280]);
     expect(sleep).not.toHaveBeenCalled();
@@ -104,7 +107,7 @@ describe('performVerticalScroll', () => {
   test('compact Android scroll waits after releasing the pointer without holding the row', async () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
     await performVerticalScroll({} as never, {direction: 'down', distance: 1, settleAfterRelease: true});
-    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{type: string}>}>;
+    const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{type: string}>}>;
     expect(sequence.actions.map(({type}) => type)).toEqual(['pointerMove', 'pointerDown', 'pointerMove', 'pointerUp']);
     expect(sleep).toHaveBeenCalledWith(300);
     expect(sleep.mock.invocationCallOrder[0]).toBeGreaterThan(jest.mocked(performActions).mock.invocationCallOrder[0]);
@@ -120,7 +123,7 @@ describe('handleScroll', () => {
   test('iOS screen scroll passes distance to mobile: scroll', async () => {
     jest.mocked(getPlatformName).mockReturnValue('iOS');
     const result = await handleScroll({} as never, {action: 'scroll', direction: 'down', maxScrollAttempts: 10});
-    expect(execute).toHaveBeenCalledWith(expect.anything(), 'mobile: scroll', {direction: 'down', distance: 0.6});
+    expect(execute).toHaveBeenCalledWith('mobile: scroll', {direction: 'down', distance: 0.6});
     expect(performActions).not.toHaveBeenCalled();
     expect(getWindowRect).not.toHaveBeenCalled();
     expect(result.isError).toBeFalsy();
@@ -136,7 +139,7 @@ describe('handleScroll', () => {
       maxScrollAttempts: 10,
     });
     expect(execute).not.toHaveBeenCalled();
-    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{y?: number}>}>;
+    const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{y?: number}>}>;
     const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
     expect(ys).toEqual([640, 160]);
   });
@@ -145,7 +148,7 @@ describe('handleScroll', () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
     await handleScroll({} as never, {action: 'scroll', direction: 'down', maxScrollAttempts: 10});
     expect(execute).not.toHaveBeenCalled();
-    const [sequence] = jest.mocked(performActions).mock.calls[0][1] as Array<{actions: Array<{y?: number}>}>;
+    const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{y?: number}>}>;
     const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
     expect(ys).toEqual([640, 160]);
   });

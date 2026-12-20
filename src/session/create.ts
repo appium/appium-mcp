@@ -18,17 +18,23 @@ export interface CreateSessionRequest {
   capabilities?: Record<string, any>;
   remoteServerUrl?: string;
 }
+
 export class SessionInputError extends Error {}
 
 export function resolveTarget(platform: CreateSessionRequest['platform'], remoteServerUrl?: string) {
-  if (remoteServerUrl) return {mode: 'remote', remoteServerUrl} as const;
-  if (platform === 'general') throw new SessionInputError('platform=general requires remoteServerUrl.');
+  if (remoteServerUrl) {
+    return {mode: 'remote', remoteServerUrl} as const;
+  }
+  if (platform === 'general') {
+    throw new SessionInputError('platform=general requires remoteServerUrl.');
+  }
   const selectedPlatform = getSelectedLocalDevice()?.platform;
   if (selectedPlatform && selectedPlatform !== platform) {
     throw new SessionInputError(`platform=${platform} does not match select_device (platform=${selectedPlatform}).`);
   }
   return {mode: 'embedded', platform} as const;
 }
+
 export async function createSession(args: CreateSessionRequest) {
   const {platform, capabilities: customCapabilities, remoteServerUrl} = args;
   const target = resolveTarget(platform, remoteServerUrl);
@@ -81,6 +87,7 @@ export async function createSession(args: CreateSessionRequest) {
     throw new SessionCreationError(error, finalCapabilities);
   }
 }
+
 export class SessionCreationError extends Error {
   constructor(
     cause: unknown,

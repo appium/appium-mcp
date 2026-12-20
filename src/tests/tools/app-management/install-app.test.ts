@@ -1,13 +1,15 @@
 import {afterEach, beforeEach, expect, jest, test} from '@jest/globals';
 
+import {identifyDriver} from '../../../drivers/identity.js';
+
 const mockExecute = jest.fn<(...args: any[]) => Promise<void>>();
 let remote = false;
 let platform = 'Android';
-const driver = () => ({isAndroid: platform === 'Android', execute: mockExecute, executeScript: mockExecute}) as never;
-jest.unstable_mockModule('../../../session-store.js', () => ({
-  isAndroidUiautomator2DriverSession: () => !remote && platform === 'Android',
-  isXCUITestDriverSession: () => !remote && platform === 'iOS',
-}));
+const driver = () =>
+  identifyDriver(
+    {isAndroid: platform === 'Android', execute: mockExecute, executeScript: mockExecute} as never,
+    remote ? 'remote' : platform === 'Android' ? 'uiautomator2' : 'xcuitest',
+  );
 jest.unstable_mockModule('../../../tools/tool-response.js', () => ({
   textResult: (text: string) => ({content: [{type: 'text', text}]}),
   errorResult: (text: string) => ({isError: true, content: [{type: 'text', text}]}),

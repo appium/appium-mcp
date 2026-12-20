@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -71,14 +71,15 @@ async function handleGet(args: GeolocationArgs): Promise<ContentResult> {
     return resolved.result;
   }
   const {driver} = resolved;
+  const commands = adapterFor(driver);
 
   const platform = getPlatformName(driver);
   let result: Record<string, any>;
 
   if (platform === PLATFORM.ios) {
-    result = await execute(driver, 'mobile: getSimulatedLocation', {});
+    result = await commands.execute('mobile: getSimulatedLocation', {});
   } else if (platform === PLATFORM.android) {
-    result = await execute(driver, 'mobile: getGeolocation', {});
+    result = await commands.execute('mobile: getGeolocation', {});
   } else {
     return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
   }
@@ -97,17 +98,18 @@ async function handleSet(args: GeolocationArgs): Promise<ContentResult> {
     return resolved.result;
   }
   const {driver} = resolved;
+  const commands = adapterFor(driver);
 
   const platform = getPlatformName(driver);
   const {latitude, longitude, altitude} = args;
 
   if (platform === PLATFORM.ios) {
-    await execute(driver, 'mobile: setSimulatedLocation', {
+    await commands.execute('mobile: setSimulatedLocation', {
       latitude,
       longitude,
     });
   } else if (platform === PLATFORM.android) {
-    await execute(driver, 'mobile: setGeolocation', {
+    await commands.execute('mobile: setGeolocation', {
       latitude,
       longitude,
       ...(altitude !== undefined && {altitude}),
@@ -126,15 +128,16 @@ async function handleReset(args: GeolocationArgs): Promise<ContentResult> {
     return resolved.result;
   }
   const {driver} = resolved;
+  const commands = adapterFor(driver);
 
   const platform = getPlatformName(driver);
 
   if (platform === PLATFORM.ios) {
-    await execute(driver, 'mobile: resetSimulatedLocation', {});
+    await commands.execute('mobile: resetSimulatedLocation', {});
   } else if (platform === PLATFORM.android) {
-    await execute(driver, 'mobile: resetGeolocation', {});
+    await commands.execute('mobile: resetGeolocation', {});
     // Refresh GPS cache
-    await execute(driver, 'mobile: refreshGpsCache', {});
+    await commands.execute('mobile: refreshGpsCache', {});
   } else {
     return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
   }

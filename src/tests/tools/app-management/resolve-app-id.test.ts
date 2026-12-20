@@ -5,15 +5,12 @@ const rehydratedDriver = {rehydrated: true};
 const mockResolveDriver = jest.fn<(sessionId?: string) => Promise<any>>();
 const mockListAppsFromDevice = jest.fn<(...args: any[]) => Promise<{packageName: string; appName: string}[]>>();
 const mockGetPlatformName = jest.fn<() => string>();
-const mockIsXCUITestDriverSession = jest.fn<() => boolean>();
 
 jest.unstable_mockModule('../../../session-store', () => ({
   // The in-memory cache is empty after an MCP process recycle.
   getDriver: jest.fn(() => null),
   getSessionId: jest.fn(() => undefined),
   getPlatformName: mockGetPlatformName,
-  isAndroidUiautomator2DriverSession: () => false,
-  isXCUITestDriverSession: mockIsXCUITestDriverSession,
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
@@ -32,7 +29,6 @@ const {resolveAppId} = await import('../../../tools/app-management/resolve-app-i
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetPlatformName.mockReturnValue('Android');
-  mockIsXCUITestDriverSession.mockReturnValue(false);
   mockListAppsFromDevice.mockResolvedValue([{packageName: 'com.example.calc', appName: 'Calculator'}]);
 });
 
@@ -57,7 +53,6 @@ describe('resolveAppId on a persisted session', () => {
 describe('resolveAppId on a real iOS device', () => {
   beforeEach(() => {
     mockGetPlatformName.mockReturnValue('iOS');
-    mockIsXCUITestDriverSession.mockReturnValue(true);
     mockResolveDriver.mockResolvedValue({ok: true, driver: {isSimulator: () => false}});
   });
 

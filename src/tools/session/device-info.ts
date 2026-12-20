@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -54,10 +54,11 @@ export default function deviceInfo(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       if (args.action === 'info') {
         try {
-          const result = await execute(driver, 'mobile: deviceInfo', {});
+          const result = await commands.execute('mobile: deviceInfo', {});
           return textResult(JSON.stringify(result, null, 2));
         } catch (err: unknown) {
           return errorResult(`Failed to get device info: ${toolErrorMessage(err)}`);
@@ -67,7 +68,7 @@ export default function deviceInfo(server: FastMCP): void {
       if (args.action === 'battery') {
         try {
           const platform = getPlatformName(driver);
-          const raw = await execute(driver, 'mobile: batteryInfo', {});
+          const raw = await commands.execute('mobile: batteryInfo', {});
           const formatted = formatBatteryInfo(platform, raw);
           return textResult(JSON.stringify(formatted, null, 2));
         } catch (err: unknown) {
@@ -81,7 +82,7 @@ export default function deviceInfo(server: FastMCP): void {
           if (args.format != null) {
             params.format = args.format;
           }
-          const time = await execute(driver, 'mobile: getDeviceTime', params);
+          const time = await commands.execute('mobile: getDeviceTime', params);
           return textResult(String(time));
         } catch (err: unknown) {
           return errorResult(`Failed to get device time: ${toolErrorMessage(err)}`);
