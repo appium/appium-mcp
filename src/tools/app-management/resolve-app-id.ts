@@ -26,23 +26,6 @@ export function invalidateAppListCache(driver: DriverInstance): void {
  *
  * Throws if no unique best match is found.
  */
-export async function resolveId(
-  id: string | undefined,
-  name: string | undefined,
-  target: DriverInstance | string,
-): Promise<string> {
-  if (id !== undefined) {
-    if (!id.trim()) {
-      throw new Error('App id must not be empty or whitespace.');
-    }
-    return id;
-  }
-  if (name) {
-    return resolveAppId(name, target);
-  }
-  throw new Error('Either id or name must be provided');
-}
-
 export async function resolveAppId(name: string, target: DriverInstance | string): Promise<string> {
   const query = name.toLowerCase().trim();
   if (!query) {

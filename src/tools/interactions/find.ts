@@ -67,7 +67,7 @@ export default function findElement(server: FastMCP): void {
 
       const startedAt = Date.now();
       const locator = {strategy: args.strategy, selector: args.selector};
-      const context = await evidenceContext(args.sessionId);
+      const context = await evidenceContext(args.sessionId, resolved.driver);
       try {
         const element = await adapterFor(driver).findElement(args.strategy, args.selector);
         const elementId = readWebElementId(element);

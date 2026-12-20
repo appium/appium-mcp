@@ -32,7 +32,7 @@ export default function gesture(server: FastMCP): void {
       const {driver} = resolved;
 
       const startedAt = Date.now();
-      const context = await evidenceContext(args.sessionId);
+      const context = await evidenceContext(args.sessionId, resolved.driver);
       const result = await dispatchGesture(driver, args);
       return withEvidence(result, {
         name: 'appium_gesture',

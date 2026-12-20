@@ -34,7 +34,7 @@ export default function findElements(server: FastMCP): void {
         stage: 'locate' as const,
         startedAt: Date.now(),
         locator: {strategy: args.strategy, selector: args.selector},
-        context: await evidenceContext(args.sessionId),
+        context: await evidenceContext(args.sessionId, resolved.driver),
       };
       try {
         const result = await adapterFor(resolved.driver).findElements(args.strategy, args.selector);

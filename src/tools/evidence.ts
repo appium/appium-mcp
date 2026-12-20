@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import type {ContentResult} from 'fastmcp';
 
 import pkg from '../../package.json' with {type: 'json'};
+import type {DriverInstance} from '../drivers/types.js';
 
 /**
  * Structured, machine-readable trace of a single tool action, so CI and agents
@@ -93,18 +94,21 @@ export function withEvidence(result: ContentResult, input: EvidenceInput): Conte
 }
 
 /**
- * Snapshot the active session's platform and current context for the evidence
+ * Snapshot the resolved driver's platform and current context for the evidence
  * record. Returns undefined when there is no session to read, so the field is
  * simply omitted. The session-store import is deferred until evidence is
  * enabled so the disabled path pulls in no driver dependencies.
  */
-export async function evidenceContext(sessionId?: string): Promise<ActionEvidenceRecord['context'] | undefined> {
+export async function evidenceContext(
+  sessionId: string | undefined,
+  driver: DriverInstance,
+): Promise<ActionEvidenceRecord['context'] | undefined> {
   if (!isEvidenceEnabled()) {
     return undefined;
   }
   const {getSessionInfo} = await import('../session-store.js');
-  const info = getSessionInfo(sessionId);
-  if (!info) {
+  const info = getSessionInfo(sessionId ?? driver.sessionId ?? undefined);
+  if (!info || info.driver !== driver) {
     return undefined;
   }
   return {
