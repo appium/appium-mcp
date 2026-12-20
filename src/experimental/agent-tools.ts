@@ -6,6 +6,8 @@ export const focusedTools: readonly RegExp[] = [
   /^appium_(session_management|app_lifecycle|context|get_page_source|find_element|gesture|perform_actions)$/,
 ];
 
+export const focusedToolsWithTyping: readonly RegExp[] = [...focusedTools, /^appium_agent_type$/];
+
 export type AgentMode = 'off' | 'focused' | 'interaction' | 'refs';
 
 /** Choose which discovered tools to offer the model for one turn. Server policy still applies. */
@@ -19,6 +21,6 @@ export function selectAgentTools<T extends {name: string}>(tools: readonly T[], 
   if (mode !== 'focused' && mode !== 'interaction') {
     throw new TypeError('Unknown agent mode');
   }
-  const rules = mode === 'focused' ? focusedTools : interactions;
+  const rules = mode === 'focused' ? focusedToolsWithTyping : interactions;
   return tools.filter(({name}) => rules.some((rule) => rule.test(name)));
 }

@@ -168,7 +168,7 @@ function wdaFlag(value: unknown): boolean {
   throw new Error('WDA JSON source is missing a valid visibility or enabled flag');
 }
 
-function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceNode> {
+function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
   const pending = [{node: source, depth: 0, allowText: staticText !== undefined, inWebView: false}];
   while (pending.length) {
     const {node, depth, allowText, inWebView} = pending.pop() as (typeof pending)[number];
@@ -216,6 +216,16 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
         attrs[key] = value;
       }
     }
+    // A placeholder is a stable hint. Never promote editable values to labels.
+    if (
+      inputRefs &&
+      (node.type === 'TextField' || node.type === 'SearchField') &&
+      !attrs.name &&
+      !attrs.label &&
+      typeof fields.placeholderValue === 'string'
+    ) {
+      attrs.placeholderValue = fields.placeholderValue;
+    }
     // A button's value can be an app-defined string. Only a trait confirms selection.
     if (typeof fields.traits === 'string' && /(?:^|,)\s*Selected(?:,|$)/u.test(fields.traits)) {
       attrs.traits = 'Selected';
@@ -227,8 +237,13 @@ function* wdaNodes(source: unknown, staticText?: Set<string>): Generator<SourceN
   }
 }
 
-export function controlsFromWda(source: unknown, staticText?: Set<string>, nativeRefs = false): Control[] {
-  return collectControls(wdaNodes(source, staticText), nativeRefs, staticText);
+export function controlsFromWda(
+  source: unknown,
+  staticText?: Set<string>,
+  nativeRefs = false,
+  inputRefs = false,
+): Control[] {
+  return collectControls(wdaNodes(source, staticText, inputRefs), nativeRefs, staticText);
 }
 
 export function controlsFromXml(xml: string, staticText?: Set<string>, compact = false): Control[] {
@@ -291,11 +306,15 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
       (!sensitive && attr('text')) ||
       attr('name') ||
       attr('resource-id') ||
-      caption?.text;
+      caption?.text ||
+      (wdaDepth !== undefined && attr('placeholderValue'));
     if (!label) {
       continue;
     }
     const predicates = [`name()=${xpathLiteral(tag)}`];
+    if (wdaDepth !== undefined && attr('placeholderValue')) {
+      predicates.push(`@placeholderValue=${xpathLiteral(label)}`);
+    }
     for (const key of [...keys, ...stateAttributes]) {
       const value = attr(key);
       if (value) {
