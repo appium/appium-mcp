@@ -1,7 +1,8 @@
 ## Architecture
 
-Read [the component model](architecture/model.c4) before adding or moving source files.
-Each file under `src` must match exactly one component's `metadata.paths`. Arrows
+Read the [documentation plugin model](packages/documentation/architecture/model.c4) or
+[the server model](packages/appium-mcp/architecture/model.c4) before adding or moving source files.
+Server source paths are relative to `packages/appium-mcp`. Each file under `src` must match exactly one component's `metadata.paths`. Arrows
 show which components may import one another. Tools use driver adapters and the public session
 operations. Only the session component calls the driver factory. Access the
 registry and lifecycle manager through `src/session-store.ts`. Driver code

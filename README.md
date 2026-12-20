@@ -52,4 +52,4 @@ Use `agent-compact` if the agent needs to discover or prepare devices. If your h
 manages the session, consider `refs` to minimize tool definitions.
 [Compare success rates, time and token usage](docs/experimental-agent-ui.md#performance-comparison).
 
-[Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [License](LICENSE)
+[Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [Workspaces](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md) · [License](LICENSE)

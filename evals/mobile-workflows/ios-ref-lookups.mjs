@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
 
-import {controlsFromWda, wdaExcludedAttributes} from '../../dist/experimental/snapshot.js';
+import {controlsFromWda, wdaExcludedAttributes} from '../../packages/appium-mcp/dist/experimental/snapshot.js';
 
 // Compare the exact production selectors directly on the already running fixture WDA.
 const port = Number(process.argv[2]);

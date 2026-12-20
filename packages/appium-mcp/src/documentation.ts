@@ -2,7 +2,7 @@
  * Optional Appium documentation plugin (RAG docs query + skills tools).
  *
  * The documentation feature lives in a separate package, `@appium/mcp-documentation`,
- * which carries a multi-megabyte embeddings cache and pulls in a heavy ML stack
+ * which carries indexed documentation and pulls in a heavy ML stack
  * (`@xenova/transformers`, `@langchain/*`). To keep the default install lean, that
  * package is declared as an OPTIONAL peer dependency: it is not installed by
  * default, and nothing related to it is downloaded unless the user opts in.

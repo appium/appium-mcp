@@ -9,12 +9,13 @@
     "rag"
   ],
   "bugs": {
-    "url": "https://github.com/appium/appium-mcp-documentation/issues"
+    "url": "https://github.com/appium/appium-mcp/issues"
   },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/appium/appium-mcp-documentation.git"
+    "url": "git+https://github.com/appium/appium-mcp.git",
+    "directory": "packages/documentation"
   },
   "files": [
     "dist",
@@ -54,7 +55,8 @@
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "setup-submodules": "./scripts/setup-submodules-sparse.sh",
-    "update-submodules": "./scripts/update-submodules.sh"
+    "update-submodules": "./scripts/update-submodules.sh",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@appium/support": "^7.2.7",
@@ -66,7 +68,6 @@
   },
   "devDependencies": {
     "@appium/oxc-config": "^1.1.0",
-    "@appium/semantic-release-config": "^1.1.0",
     "@appium/tsconfig": "^1.2.0",
     "@types/node": "^26.0.1",
     "fastmcp": "^4.0.0",

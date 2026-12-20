@@ -2,6 +2,7 @@
 # Update Git submodules to latest commits and reapply sparse-checkout
 
 set -e
+cd "$(dirname "$0")/.."
 
 echo "Updating Git submodules..."
 git submodule update --remote --recursive

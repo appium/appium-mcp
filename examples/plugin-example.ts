@@ -18,7 +18,7 @@ import {
   type PluginContext,
   type ToolCallContext,
   type ToolCallResult,
-} from '../dist/core.js';
+} from '../packages/appium-mcp/dist/core.js';
 
 const text = (value: string) => ({type: 'text' as const, text: value});
 const checkoutSummaryParameters = z.object({

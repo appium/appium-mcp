@@ -100,7 +100,7 @@ export EVAL_SERVER_ARGS='["/absolute/path/to/custom-fixture-server.mjs"]'
 
 A replacement server must honor `APPIUM_EVAL_STATE=selected|native` or otherwise
 establish the same preconditions before accepting requests. Pointing at an
-unprepared `dist/index.js` does not seed a selected device or active session.
+unprepared `packages/appium-mcp/dist/index.js` does not seed a selected device or active session.
 Additional server configuration can be set in `appium_mcp_eval/configuration.py`.
 Runs are sequential; do not add pytest-xdist with this shared settings fixture.
 

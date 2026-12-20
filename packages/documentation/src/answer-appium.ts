@@ -4,8 +4,8 @@
 import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {answerAppiumQuery, initializeAppiumDocumentation} from './index.js';
 import log from './logger.js';
+import {answerAppiumQuery, initializeAppiumDocumentation} from './query.js';
 import {errorResult, textResult} from './tool-response.js';
 
 type ToolDef = Parameters<FastMCP['addTool']>[0];

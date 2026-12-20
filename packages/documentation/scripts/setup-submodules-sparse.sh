@@ -2,6 +2,7 @@
 # Setup sparse-checkout for Git submodules to only checkout .md and image files
 
 set -e
+cd "$(dirname "$0")/.."
 
 SUBMODULES=(
   "src/resources/submodules/appium"

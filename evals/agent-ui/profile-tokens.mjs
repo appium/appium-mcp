@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
@@ -8,14 +9,14 @@ import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {ToolListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
 import {encode} from 'gpt-tokenizer/encoding/o200k_base';
 
-import {selectAgentTools} from '../../dist/experimental/agent-tools.js';
-import {snapshotResponse} from '../../dist/experimental/observation.js';
+import {selectAgentTools} from '../../packages/appium-mcp/dist/experimental/agent-tools.js';
+import {snapshotResponse} from '../../packages/appium-mcp/dist/experimental/observation.js';
 
 async function listTools(root, plugin) {
   const client = new Client({name: 'catalog-size', version: '1'});
   const transport = new StdioClientTransport({
     command: process.execPath,
-    cwd: resolve(root),
+    cwd: existsSync(resolve(root, 'packages/appium-mcp')) ? resolve(root, 'packages/appium-mcp') : resolve(root),
     args: ['dist/index.js', ...(plugin ? ['--plugin', './dist/experimental/' + plugin + '.js'] : [])],
     env: {NO_UI: 'true', APPIUM_MCP_EVIDENCE: 'false', APPIUM_MCP_OTEL_ENABLED: 'false'},
     stderr: 'ignore',
@@ -59,7 +60,7 @@ async function checkHostCatalog(expected) {
     APPIUM_MCP_OTEL_ENABLED: 'false',
     APPIUM_MCP_ON_CLIENT_DISCONNECT: 'skip',
   });
-  const {createAgentServer} = await import('../../dist/experimental/agent-server.js');
+  const {createAgentServer} = await import('../../packages/appium-mcp/dist/experimental/agent-server.js');
   const server = await createAgentServer();
   const client = new Client({name: 'host-catalog', version: '1'});
   const [ct, st] = InMemoryTransport.createLinkedPair();

@@ -18,7 +18,7 @@ http://127.0.0.1:16686
 
 ## Run appium-mcp With Tracing
 
-Build first if you want to run `dist/index.js`:
+Build first if you want to run `packages/appium-mcp/dist/index.js`:
 
 ```bash
 npm run build

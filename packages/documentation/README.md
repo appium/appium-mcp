@@ -26,12 +26,14 @@ When developing against a local checkout, build this package first and install
 it by path from the appium-mcp server project:
 
 ```bash
-cd /path/to/appium-mcp-documentation
-npm install
+cd /path/to/appium-mcp
+git submodule update --init --depth 1
+npm ci
+npm run setup-submodules -w @appium/mcp-documentation
 npm run build
 
 cd /path/to/your-appium-mcp-server
-npm install /path/to/appium-mcp-documentation
+npm install /path/to/appium-mcp/packages/documentation
 ```
 
 Register the documentation plugin when creating the Appium MCP server:
@@ -40,7 +42,7 @@ Register the documentation plugin when creating the Appium MCP server:
 import { createAppiumMcpServer } from 'appium-mcp/core';
 import { AppiumDocumentation } from '@appium/mcp-documentation';
 
-const server = createAppiumMcpServer({
+const server = await createAppiumMcpServer({
   plugins: [new AppiumDocumentation()],
 });
 
@@ -64,7 +66,7 @@ await server.start({
 Once registered, the Appium MCP server exposes the normal Appium automation
 tools plus `appium_documentation_query` and `appium_skills`.
 
-Note that the default appium-mcp server enables the documentation plugin if available, so you may not need to explicitly register it.
+For the standard CLI, set `APPIUM_MCP_DOCS_ENABLED=true` to load the installed plugin.
 
 ## Direct API
 
@@ -87,10 +89,13 @@ console.log(result.answer);
 
 ## Development
 
-Install dependencies:
+From the repository root, install the workspaces and fetch their pinned assets.
 
 ```bash
-npm install
+npm ci
+git submodule update --init --depth 1
+npm run setup-submodules -w @appium/mcp-documentation
+cd packages/documentation
 ```
 
 Build the package:

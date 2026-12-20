@@ -48,4 +48,4 @@ describe an earlier proposal. Use the opt-in `appium_ai` tool for vision request
 
 Use the [plugin API](plugins.md) to extend an installation.
 For repository changes, start with [contributor setup](CONTRIBUTING.md#development-setup),
-the [component model](https://github.com/appium/appium-mcp/blob/main/architecture/model.c4) and the [tool implementation map](https://github.com/appium/appium-mcp/blob/main/src/tools/README.md).
+the [component model](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/architecture/model.c4) and the [tool implementation map](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/tools/README.md).

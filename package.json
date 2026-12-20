@@ -1,182 +1,72 @@
 {
-  "name": "appium-mcp",
-  "version": "3.3.7",
-  "description": "Intelligent MCP server providing AI assistants with powerful tools and resources for Appium mobile automation",
-  "bugs": {
-    "url": "https://github.com/appium/appium-mcp/issues"
-  },
+  "name": "appium-mcp-monorepo",
+  "private": true,
   "license": "Apache-2.0",
-  "author": "",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/appium/appium-mcp.git"
   },
-  "bin": {
-    "appium-mcp": "dist/index.js"
-  },
-  "files": [
-    "scripts",
-    "src",
-    "!src/tests",
-    "dist",
-    "!dist/tests",
-    "CHANGELOG.md",
-    "README.md",
-    "docs/*.md",
-    "LICENSE",
-    "server.json"
+  "workspaces": [
+    "packages/*"
   ],
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
-    },
-    "./core": {
-      "types": "./dist/core.d.ts",
-      "import": "./dist/core.js"
-    },
-    "./package.json": "./package.json",
-    "./experimental/agent-ui": {
-      "types": "./dist/experimental/agent-ui.d.ts",
-      "import": "./dist/experimental/agent-ui.js",
-      "default": "./dist/experimental/agent-ui.js"
-    },
-    "./experimental/agent-batch": {
-      "types": "./dist/experimental/agent-batch.d.ts",
-      "import": "./dist/experimental/agent-batch.js",
-      "default": "./dist/experimental/agent-batch.js"
-    },
-    "./experimental/agent-actions": {
-      "types": "./dist/experimental/agent-actions.d.ts",
-      "import": "./dist/experimental/agent-actions.js",
-      "default": "./dist/experimental/agent-actions.js"
-    },
-    "./experimental/agent-compact": {
-      "types": "./dist/experimental/agent-compact.d.ts",
-      "import": "./dist/experimental/agent-compact.js",
-      "default": "./dist/experimental/agent-compact.js"
-    },
-    "./experimental/agent-server": {
-      "types": "./dist/experimental/agent-server.d.ts",
-      "import": "./dist/experimental/agent-server.js",
-      "default": "./dist/experimental/agent-server.js"
-    },
-    "./experimental/agent-tools": {
-      "types": "./dist/experimental/agent-tools.d.ts",
-      "import": "./dist/experimental/agent-tools.js",
-      "default": "./dist/experimental/agent-tools.js"
-    },
-    "./experimental/agent-focused": {
-      "types": "./dist/experimental/agent-focused.d.ts",
-      "import": "./dist/experimental/agent-focused.js",
-      "default": "./dist/experimental/agent-focused.js"
-    }
-  },
   "scripts": {
     "install-docs-deps": "appium-docs init --no-mkdocs",
     "build:docs": "appium-docs build",
     "dev:docs": "appium-docs build --serve",
-    "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b && chmod +x dist/index.js",
-    "start": "node dist/index.js",
-    "start:stdio": "node dist/index.js",
-    "start:httpStream": "node dist/index.js --httpStream",
-    "start:httpStream:port": "node dist/index.js --httpStream --port=",
     "telemetry:jaeger:start": "sh tools/telemetry/jaeger.sh start",
     "telemetry:jaeger:stop": "sh tools/telemetry/jaeger.sh stop",
     "telemetry:jaeger:logs": "sh tools/telemetry/jaeger.sh logs",
     "telemetry:jaeger:config": "sh tools/telemetry/jaeger.sh config",
     "telemetry:appium:start:httpStream": "APPIUM_MCP_OTEL_ENABLED=true OTEL_SERVICE_NAME=appium-mcp-local OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:4318/v1/traces OTEL_TRACES_SAMPLER=parentbased_always_on npm run start:httpStream",
-    "dev": "npx fastmcp dev src/index.js",
-    "inspect": "npx fastmcp inspect src/index.js",
-    "dev:built": "node dist/index.js",
-    "inspect:built": "npx @modelcontextprotocol/inspector node dist/index.js",
-    "audit:tools": "node scripts/audit-tool-footprint.mjs",
-    "verify:names": "node scripts/verify-names.mjs",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "eval:mcp": "python -m pytest -c evals/pytest.ini evals/appium_mcp_eval",
     "eval:codex": "python3 evals/codex_eval.py",
-    "test:locators": "NODE_OPTIONS=--experimental-vm-modules jest src/tests/generate-all-locators.test.ts",
-    "lint": "oxlint -c oxlint.config.mjs .",
-    "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
-    "format": "oxfmt -c oxfmt.config.mjs .",
-    "format:check": "oxfmt -c oxfmt.config.mjs --check .",
-    "check:architecture": "archward",
+    "lint": "oxlint -c oxlint.config.mjs . && npm run lint -w @appium/mcp-documentation",
+    "lint:fix": "oxlint -c oxlint.config.mjs --fix . && npm run lint:fix -w @appium/mcp-documentation",
+    "format": "oxfmt -c oxfmt.config.mjs . && npm run format -w @appium/mcp-documentation",
+    "format:check": "oxfmt -c oxfmt.config.mjs --check . && npm run format:check -w @appium/mcp-documentation",
+    "check:architecture": "archward --workspaces .",
     "check": "npm run lint && npm run format:check && npm run check:architecture",
-    "prepublishOnly": "npm run build",
-    "sync-version": "node scripts/sync-version.mjs",
-    "version": "npm run sync-version"
-  },
-  "dependencies": {
-    "@appium/coresim": "^2.1.0",
-    "@appium/support": "^8.0.0",
-    "@modelcontextprotocol/sdk": "^1.22.0",
-    "@wdio/logger": "^10.2.0",
-    "@xmldom/xmldom": "^0.9.8",
-    "appium-adb": "^17.0.4",
-    "appium-ios-device": "^3.1.24",
-    "appium-uiautomator2-driver": "^9.3.0",
-    "appium-xcuitest-driver": "^13.11.1",
-    "fastmcp": "^4.22.4",
-    "ios-mobileprovision-finder": "^1.2.1",
-    "lru-cache": "^11.5.0",
-    "teen_process": "^5.0.2",
-    "webdriver": "^10.2.0",
-    "xpath": "^0.1.0",
-    "zod": "^4.3.6"
+    "start": "npm run start -w appium-mcp --",
+    "start:stdio": "npm run start:stdio -w appium-mcp --",
+    "start:httpStream": "npm run start:httpStream -w appium-mcp --",
+    "start:httpStream:port": "npm run start:httpStream:port -w appium-mcp --",
+    "dev": "npm run dev -w appium-mcp --",
+    "inspect": "npm run inspect -w appium-mcp --",
+    "dev:built": "npm run dev:built -w appium-mcp --",
+    "inspect:built": "npm run inspect:built -w appium-mcp --",
+    "audit:tools": "npm run audit:tools -w appium-mcp --",
+    "verify:names": "npm run verify:names -w appium-mcp --",
+    "test": "npm run test -w appium-mcp --",
+    "test:locators": "npm run test:locators -w appium-mcp --",
+    "build": "npm run build --workspaces",
+    "test:documentation": "npm test -w @appium/mcp-documentation",
+    "version:packages": "lerna version",
+    "check:packages": "node scripts/check-packages.mjs"
   },
   "devDependencies": {
     "@appium/archward": "^1.2.0",
     "@appium/docutils": "^4.0.0",
     "@appium/oxc-config": "^1.1.0",
-    "@appium/semantic-release-config": "^1.1.0",
-    "@appium/tsconfig": "^1.2.0",
-    "@appium/types": "^2.0.0",
-    "@jest/globals": "^30.2.0",
-    "@types/jest": "^30.0.0",
-    "@types/node": "^26.0.0",
+    "@modelcontextprotocol/sdk": "^1.22.0",
+    "conventional-changelog-conventionalcommits": "^10.4.3",
     "husky": "^9.1.7",
-    "jest": "^30.2.0",
+    "lerna": "10.1.3",
     "lint-staged": "^17.0.2",
-    "prettier": "^3.5.3",
-    "rimraf": "^6.0.1",
-    "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
-  },
-  "peerDependencies": {
-    "@appium/mcp-documentation": "^1.0.1"
-  },
-  "peerDependenciesMeta": {
-    "@appium/mcp-documentation": {
-      "optional": true
-    }
-  },
-  "optionalDependencies": {
-    "@opentelemetry/api": "^1.9.1",
-    "@opentelemetry/exporter-trace-otlp-grpc": "^0.302.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
-    "@opentelemetry/sdk-node": "^0.302.0",
-    "applesign": "^7.1.0",
-    "sharp": "^0.35.5"
+    "prettier": "^3.5.3"
   },
   "overrides": {
     "@puppeteer/browsers": "^3.2.1",
     "deepmerge-ts": "^8.0.2"
   },
   "lint-staged": {
-    "src/**/*.ts": [
-      "eslint src --fix",
-      "prettier --write"
-    ],
-    "src/**/*.{js,json}": [
-      "prettier --write"
+    "packages/*/src/**/*.ts": [
+      "oxlint --fix",
+      "oxfmt --write"
     ]
   },
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1",
     "npm": ">=10"
-  },
-  "mcpName": "io.github.appium/appium-mcp"
+  }
 }

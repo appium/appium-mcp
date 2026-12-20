@@ -57,7 +57,7 @@ For an active session managed by your host, see [runtime modes](#runtime-modes) 
 From the root of a built checkout, start the recommended plugin with
 
 ```sh
-node dist/index.js --plugin ./dist/experimental/agent-focused.js
+node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-focused.js
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)

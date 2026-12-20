@@ -1,66 +1,15 @@
-name: Code Quality and Unit Tests
+name: Documentation retrieval
 
 on:
   push:
     branches: [main]
+    paths: ['packages/documentation/**', '.gitmodules', 'package-lock.json', '.github/workflows/documentation.yml']
   pull_request:
     branches: [main]
+    paths: ['packages/documentation/**', '.gitmodules', 'package-lock.json', '.github/workflows/documentation.yml']
   workflow_dispatch:
 
 jobs:
-  node_matrix:
-    uses: appium/appium-workflows/.github/workflows/node-lts-matrix.yml@main
-
-  lint-format-build-test:
-    name: ESLint, Format, Build, and Tests
-    runs-on: ubuntu-latest
-    needs:
-      - node_matrix
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version: ${{ fromJSON(needs.node_matrix.outputs.versions) }}
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          fetch-depth: 0
-
-      - name: Setup submodules sparse-checkout
-        run: |
-          chmod +x scripts/setup-submodules-sparse.sh
-          ./scripts/setup-submodules-sparse.sh
-
-      - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: npm
-
-      - uses: SocketDev/action@v1
-        with:
-          mode: firewall-free
-
-      - name: Install dependencies
-        run: sfw npm ci
-
-      - name: List installed packages
-        run: npm list --depth=0
-
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Run Format check
-        run: npm run format:check
-
-      - name: Build
-        run: npm run build
-
-      - name: Run Unit Tests
-        run: npm test
-
   retrieval-evaluation:
     name: Retrieval evaluation (${{ matrix.corpus }})
     runs-on: ubuntu-latest
@@ -76,11 +25,12 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: packages/documentation
     steps:
       - uses: actions/checkout@v7
         with:
           # Test the commits in this PR, never floating upstream documentation.
-          submodules: recursive
+          submodules: true
 
       - name: Setup submodules sparse-checkout
         run: bash scripts/setup-submodules-sparse.sh
@@ -95,6 +45,7 @@ jobs:
           mode: firewall-free
 
       - name: Install dependencies
+        working-directory: .
         run: sfw npm ci
 
       - name: Cache local embedding model weights
@@ -114,7 +65,7 @@ jobs:
             git submodule status
             node --version
             npm --version
-            sha256sum package-lock.json
+            sha256sum ../../package-lock.json
           } > src/scripts/eval-results/environment.txt
           # Recompute document vectors so dependency changes exercise embeddings.
           # Only model weights are cached, never corpus or document embeddings.
@@ -173,6 +124,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: retrieval-evaluation-${{ matrix.corpus }}
-          path: src/scripts/eval-results/
+          path: packages/documentation/src/scripts/eval-results/
           retention-days: 14
           if-no-files-found: warn
