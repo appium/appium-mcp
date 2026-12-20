@@ -103,6 +103,21 @@ def server(arm, args, directory):
                 proc.wait()
 
 
+def read_events(path, timed_out):
+    # SIGKILL can interrupt a large JSON write, even in the middle of a UTF-8
+    # character. Keep the fragment separately so later exporters can read JSONL.
+    data = path.read_bytes()
+    if timed_out and data and not data.endswith(b"\n"):
+        offset = data.rfind(b"\n") + 1
+        try:
+            json.loads(data[offset:])
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            path.with_suffix(".partial").write_bytes(data[offset:])
+            data = data[:offset]
+            path.write_bytes(data)
+    return [json.loads(line) for line in data.split(b"\n") if line]
+
+
 def score_events(events):
     turns = [e for e in events if e.get("type") == "turn.completed"]
     items = [e["item"] for e in events if e.get("type") == "item.completed"]
@@ -158,7 +173,7 @@ def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_wo
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
             elapsed = time.monotonic() - start
-        events = [json.loads(line) for line in event_file.read_text().splitlines() if line]
+        events = read_events(event_file, timed_out)
         clean, calls, usage = score_events(events)
         if workflow:
             achieved = verify(args, task)
@@ -170,7 +185,7 @@ def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_wo
             if task == "timezone":
                 achieved = achieved and setting(args.serial, "global", "auto_time") == "1"
         return dict(pair=pair, task=task, arm=arm, model=args.model,
-                    passed=achieved and clean and proc.returncode == 0, oracle=achieved,
+                    passed=achieved and clean and not timed_out and proc.returncode == 0, oracle=achieved,
                     clean=clean, timed_out=timed_out, exit_code=proc.returncode,
                     seconds=round(elapsed, 3), calls=calls, usage=usage,
                     total_tokens=usage["input_tokens"] + usage["output_tokens"] if usage else None)
