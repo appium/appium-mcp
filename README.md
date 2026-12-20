@@ -1,54 +1,37 @@
-# MCP Appium - MCP server for Mobile Development and Automation | iOS, Android, Simulator, Emulator, and Real Devices
+# Appium MCP
 
-[![npm version](http://img.shields.io/npm/v/appium-mcp.svg)](https://npmjs.org/package/appium-mcp)
+[![npm version](https://img.shields.io/npm/v/appium-mcp.svg)](https://npmjs.org/package/appium-mcp)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+Appium MCP connects an MCP client to Android and iOS devices. An assistant can inspect the screen,
+interact with an app, capture screenshots and generate tests. Run the bundled drivers locally or
+connect to an existing Appium server.
 
-MCP Appium is an intelligent MCP (Model Context Protocol) server designed to empower AI assistants with a robust suite of tools for mobile automation. It streamlines mobile app testing by enabling natural language interactions, intelligent locator generation, and automated test creation for both Android and iOS platforms.
+## Start here
 
-## Table of Contents
-
-- [Features](#-features)
-- [Prerequisites](#-prerequisites)
-- [Installation](#️-installation)
-- [Configuration](#️-configuration)
-- [Remote server security and trust model](#remote-server-security-and-trust-model)
-- [Available Tools](#-available-tools)
-- [Plugin API](#-plugin-api)
-  - [Experimental native UI interactions](#experimental-native-ui-interactions)
-- [Client Support](#-client-support)
-- [Usage Examples](#-usage-examples)
-- [Contributing](#-contributing)
-- [License](#-license)
-
-## 🚀 Features
-
-- **Cross-Platform Support**: Automate tests for both Android (UiAutomator2) and iOS (XCUITest).
-- **AI-Powered Element Finding**: Locate UI elements using natural language descriptions powered by vision models - no need for complex XPath or selectors.
-- **Intelligent Locator Generation**: AI-powered element identification using priority-based strategies.
-- **Interactive Session Management**: Easily create and manage sessions on local mobile devices.
-- **Smart Element Interactions**: Perform actions like clicks, text input, screenshots, and element finding.
-- **Automated Test Generation**: Generate Java/TestNG test code from natural language descriptions.
-- **Page Object Model Support**: Utilize built-in templates that follow industry best practices.
-- **Flexible Configuration**: Customize capabilities and settings for different environments.
-- **Multilingual Support**: Use your native language - AI handles all interactions naturally in any language (English, Spanish, Chinese, Japanese, Korean, etc.).
+| Goal | Guide |
+| --- | --- |
+| Connect a local device | [Prerequisites](#-prerequisites) · [Install the server](#installation) · [Start a session](#start-a-session) |
+| Use a remote server or device farm | [Session ownership](#start-a-session) · [Remote server security](#remote-server-security-and-trust-model) |
+| Choose an agent catalog | [Catalog options](#experimental-native-ui-interactions) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmark results](docs/experimental-agent-results.md) |
+| Interact with a screen | [Available tools](#-available-tools) · [Examples](#-usage-examples) · [Page source filters](#page-source-file-output-and-filtered-summaries) |
+| Configure a deployment | [Environment variables](#environment-variables) · [Capabilities](#capabilities) · [HTTP security](#http-transport-security) · [Tracing](#opentelemetry-tracing) |
+| Extend or evaluate the server | [Plugin API](#-plugin-api) · [Contributing](#-contributing) · [Documentation index](docs/README.md) |
 
 ## 📋 Prerequisites
 
-Before you begin, ensure you have the following installed:
+Use Node.js 22.23.4 or later on the 22.x line, 24.22.1 or later on the 24.x line,
+or 26.12.1 or newer. Use npm 10 or newer.
 
-### System Requirements
+| Session | What to install on the MCP host |
+| --- | --- |
+| Local Android | JDK, Android SDK and platform tools. The package includes UiAutomator2. |
+| Local iOS | macOS and Xcode with the target simulator runtime or a connected device. The package includes XCUITest. |
+| Remote Appium | Node.js and npm. The remote server supplies the drivers and platform tools. |
 
-- **Node.js** (22.x from 22.23.4, 24.x from 24.22.1, or 26.12.1 and newer)
-- **npm** (10 or newer) or **yarn**
-- **Java Development Kit (JDK)** (8 or higher)
-- **Android SDK** (for Android testing)
-- **Xcode** (for iOS testing on macOS)
-
-MCP Appium supports two driver modes:
-
-- **Embedded local drivers**: when `appium_session_management` creates an `android` or `ios` session without `remoteServerUrl`, MCP Appium uses the bundled `appium-uiautomator2-driver` or `appium-xcuitest-driver` dependency directly. You still need the platform toolchains below, but you do not need to install a global Appium server or run `appium driver install uiautomator2` / `appium driver install xcuitest` for this mode.
-- **Remote WebDriver/Appium server**: when `remoteServerUrl` is provided to `action=create` or `action=attach`, MCP Appium uses the `webdriver` client to talk to that existing server. In this mode the remote server is responsible for its installed drivers, plugins, device access, and capability handling. Use this mode for `platform=general`; embedded local creation is available only for Android and iOS.
+For local sessions, the MCP server starts drivers directly. You can skip installing a global Appium
+server and running `appium driver install`. For remote sessions, provide `remoteServerUrl` to
+`appium_session_management` when creating or attaching to a session.
 
 ### Upgrading embedded sessions to Appium 4
 
@@ -64,38 +47,58 @@ Plugins that call the embedded XCUITest driver through `ctx.session.getDriver()`
 
 1.  Install Android Studio and the Android SDK.
 2.  Set the `ANDROID_HOME` environment variable.
-3.  Add the Android SDK tools to your system's PATH.
-4.  Enable USB debugging on your Android device.
-5.  Install the Android platform tools/build tools and keep `adb` available on `PATH`.
+3.  Install the Android SDK platform tools and build tools. Add the `platform-tools` directory to `PATH`.
+4.  Start an emulator or connect a physical device with USB debugging enabled.
+5.  Run `adb devices` and confirm that your target appears with status `device`.
 
 #### iOS (macOS only)
 
 1.  Install Xcode from the App Store.
 2.  Install the Xcode Command Line Tools: `xcode-select --install`.
 3.  Install iOS simulators through Xcode.
-4.  For real device testing, enable Developer Mode on the device and sign in to your Apple ID in Xcode (Settings → Accounts). Use `appium_prepare_ios_real_device` to download and sign WebDriverAgent in a single call - it will guide you through provisioning profile selection and return capabilities for session startup.
+4.  For real device testing, enable Developer Mode on the device and sign in to your Apple ID in Xcode (Settings → Accounts). Use `appium_prepare_ios_real_device` to list provisioning profiles, then call it again with the selected profile to sign WebDriverAgent. Pass the returned capabilities to session creation.
 
-## 🛠️ Installation
+## Installation
 
-Standard config works in most of the tools::
+For a client that uses an `mcpServers` configuration, add this server entry and reload the client.
 
 ```json
 {
   "mcpServers": {
     "appium-mcp": {
-      "disabled": false,
-      "timeout": 100,
-      "type": "stdio",
       "command": "npx",
-      "args": ["appium-mcp@latest"],
-      "env": {
-        "ANDROID_HOME": "/path/to/android/sdk",
-        "CAPABILITIES_CONFIG": "/path/to/your/capabilities.json"
-      }
+      "args": ["-y", "appium-mcp@latest"]
     }
   }
 }
 ```
+
+If your client does not inherit your shell environment, pass platform settings such as
+`ANDROID_HOME` in the server entry's `env` object. Set `CAPABILITIES_CONFIG` only when using
+a [capabilities file](#capabilities).
+
+### Start a session
+
+Ask the client to list the server's tools. In the default catalog, call
+`appium_session_management` with `{"action":"list"}` to check connectivity without starting a driver.
+
+| Target | First steps with the default catalog |
+| --- | --- |
+| Local Android | Use `select_device`, then create an `android` session. Omit `remoteServerUrl`. |
+| Local iOS simulator | Use `select_device` and `prepare_ios_simulator`, then create an `ios` session. Pass the returned `capabilitiesHint` as a JSON string in `capabilities`. |
+| Local iOS device | Select the device and follow [real device preparation](#platform--device-setup) for signing and WDA setup. |
+| New remote session | Skip local selection. Use `action=create` with `remoteServerUrl`, `platform` and the capabilities required by the server. |
+| Existing remote session | Use `action=attach` with `remoteServerUrl` and `sessionId`. Use `action=detach` to stop managing it while leaving it running. |
+
+For example, after selecting a local Android device, send these arguments to `appium_session_management`.
+
+```json
+{"action": "create", "platform": "android"}
+```
+
+Use `appium_get_window_size` to check the active session. When finished, use `action=delete` for
+a session you created. Pass the intended `sessionId` when managing multiple devices.
+Review [disconnect behavior](#client-disconnect) before sharing a server.
 
 ### In Cursor IDE
 
@@ -105,28 +108,7 @@ The easiest way to install MCP Appium in Cursor IDE is using the one-click insta
 
 This will automatically configure the MCP server in your Cursor IDE settings. Make sure to update the `ANDROID_HOME` environment variable in the configuration to match your Android SDK path.
 
-#### Or install manually:
-
-Go to **Cursor Settings → MCP → Add new MCP Server**. Name it to your liking, use command type with the command `npx -y appium-mcp@latest`. You can also verify config or add command arguments via clicking **Edit**.
-
-Here is the recommended configuration:
-
-```json
-{
-  "appium-mcp": {
-    "disabled": false,
-    "timeout": 100,
-    "type": "stdio",
-    "command": "npx",
-    "args": ["appium-mcp@latest"],
-    "env": {
-      "ANDROID_HOME": "/Users/xyz/Library/Android/sdk"
-    }
-  }
-}
-```
-
-**Note:** Make sure to update the `ANDROID_HOME` path to match your Android SDK installation path.
+For manual setup, use the [stdio configuration](#installation) above.
 
 ### HTTP transport security
 
@@ -174,7 +156,7 @@ claude mcp add appium-mcp -- npx -y appium-mcp@latest
 
 This will automatically configure the MCP server for use with Claude Code. Make sure to update the `ANDROID_HOME` environment variable in the configuration to match your Android SDK path.
 
-## ⚙️ Configuration
+## Configuration
 
 ### Environment Variables
 
@@ -187,7 +169,7 @@ This will automatically configure the MCP server for use with Claude Code. Make 
 | `PAGE_SOURCES_DIR` | Optional | Directory for fresh XML snapshots when `appium_get_page_source` uses `saveToFile: true`. Defaults to the OS temporary directory; relative paths resolve from the server working directory. Has no effect when file saving is disabled. |
 | `NO_UI`                                   | Optional                               | Set to `true` or `1` to disable HTML UI components — faster responses, fewer tokens. See [NO_UI Mode](#no_ui-mode)                                                                                                                                                                                                                                 |
 | `APPIUM_MCP_APPS_ENABLED`                 | Optional                               | MCP Apps static UI mode. Enabled by default. Set to `false` or `0` to force the embedded UI compatibility fallback. See [MCP Apps Mode](#mcp-apps-mode)                                                                                                                                                                                            |
-| `APPIUM_MCP_ON_CLIENT_DISCONNECT`         | Optional                               | Session cleanup when the MCP client disconnects: `delete_all` (default) deletes **MCP-owned** Appium sessions (`safeDeleteAllSessions`); `skip` keeps those sessions across disconnects (e.g. HTTP/stream clients that reconnect). Attached/remote sessions are not removed by this path. See [MCP disconnect behavior](#mcp-disconnect-behavior). |
+| `APPIUM_MCP_ON_CLIENT_DISCONNECT`         | Optional                               | Session cleanup when the MCP client disconnects: `delete_all` (default) deletes **MCP-owned** Appium sessions (`safeDeleteAllSessions`); `skip` keeps those sessions across disconnects (e.g. HTTP/stream clients that reconnect). Attached sessions survive disconnect. Remote sessions created by MCP are owned. See [MCP disconnect behavior](#client-disconnect). |
 | `APPIUM_MCP_WDA_APP_PATH`                 | Optional                               | Absolute path to a pre-extracted `WebDriverAgentRunner-Runner.app` bundle. When set, `prepare_ios_simulator` skips all GitHub downloads and uses this bundle directly — useful in environments where external downloads are blocked                                                                                                                |
 | `APPIUM_MCP_ALLOWED_ORIGINS` | Optional | Comma-separated list of exact HTTP(S) origins allowed to access the HTTP transport from browser clients (e.g. `https://inspector.example.com,http://localhost:3000`). Unset or empty denies browser access. Invalid origins fail startup; the allowlist is captured when the server is constructed. See [HTTP transport security](#http-transport-security). |
 | REMOTE_SERVER_URL_ALLOW_REGEX | Optional | Regular expression applied to the complete remoteServerUrl value before MCP Appium connects to a remote Appium/WebDriver server. When unset, any valid HTTP(S) server URL is accepted. This checks the supplied URL only, not destinations selected by the WebDriver client from server responses. See [Remote server security and trust model](#remote-server-security-and-trust-model). |
@@ -202,7 +184,7 @@ This will automatically configure the MCP server for use with Claude Code. Make 
 | `AI_VISION_IMAGE_QUALITY`                 | Optional                               | JPEG quality 1–100 for compressed screenshots sent to the vision API (default: `80`)                                                                                                                                                                                                                                                               |
 | `APPIUM_MCP_DOCS_ENABLED`                 | Optional                               | Set to `true` (or `1`/`yes`/`on`) to register the documentation tools (`appium_documentation_query`, `appium_skills`). **Opt-in and disabled by default.** Requires the optional `@appium/mcp-documentation` package (embeddings cache + ML stack) to be installed separately; when unset it is **never downloaded**. See [Documentation Tools (opt-in)](#documentation-tools-opt-in).                                                                                                                                                                                                                                                |
 | `SENTENCE_TRANSFORMERS_MODEL`             | Optional                               | Hugging Face model used for semantic search in Appium documentation queries (default: `Xenova/all-MiniLM-L6-v2`). Only applies when `APPIUM_MCP_DOCS_ENABLED` is set.                                                                                                                                                                                                                                   |
-| `APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH` | Optional | Directory path for persisted attached remote session info. When set, attached remote sessions are stored as JSON files in that directory and can be rehydrated after restart. |
+| `APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH` | Optional | Directory for [remote session records](#session-persistence). |
 | `APPIUM_MCP_EVIDENCE`                     | Optional                               | Set to `true` or `1` to attach a structured **action evidence record** (locator, resolved element id, context, timing, normalized error code) to `appium_find_element` and `appium_gesture` responses as an `application/vnd.appium.evidence+json` resource block, for CI/debugging. Disabled by default; responses are unchanged when unset.        |
 | `APPIUM_MCP_OTEL_ENABLED` | Optional | Set to `true` to enable OpenTelemetry tracing (disabled by default). |
 | `APPIUM_MCP_OTEL_INCLUDE_ARGUMENT_VALUES` | Optional | Set to `true` to include sanitized non-sensitive argument values in spans; disabled by default because values may contain sensitive data. |
@@ -343,11 +325,22 @@ The process keeps one **active** Appium session; tools use it when **`sessionId`
 
 #### Session persistence
 
-If **`APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH`** is set, MCP Appium persists **attached remote sessions** to that directory as JSON files. The path may be absolute or relative to the current working directory. Each session is stored under a canonical filename derived from a hash of the `sessionId`; older legacy filenames are migrated, and duplicate files for the same session are removed when the directory is read. When a persisted attached session is used again, the server tries to reattach to the remote Appium session; unreachable entries are pruned automatically.
+Set `APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH` to a directory to persist remote sessions created
+or attached through MCP. Relative paths resolve from the server working directory. Records can
+contain credentials and capabilities. Restrict access to that directory.
+
+When a tool requests a missing session by ID, the server checks the saved URL against the
+current policy, reconnects and verifies that the session is still live. The record retains the
+original ownership. Embedded sessions cannot be recovered this way.
 
 #### Client disconnect
 
-When the MCP **client disconnects**, the server **deletes only MCP-owned sessions** it is tracking (Appium **`deleteSession`** for each, via `safeDeleteAllSessions`). **Attached** sessions (`ownership=attached`) are intentionally left on the remote Appium server. Transports that drop often—**`httpStream`** behind proxies, idle timeouts, or flaky clients—can **wipe owned automation** in one go under the default policy. **stdio** is usually safer for a single long-lived operator; if you use **httpStream**, expect reconnects to require **new owned sessions** where applicable.
+By default, disconnecting a client triggers cleanup of **all MCP-owned sessions** on that
+server. Attached sessions remain running on the remote server. A proxy reconnect can trigger
+cleanup even if the user intends to keep working.
+
+Set `APPIUM_MCP_ON_CLIENT_DISCONNECT=skip` to keep sessions across disconnects while the
+server is running. Arrange explicit cleanup for owned sessions to avoid leaving drivers running.
 
 #### Remote Appium, CI, and device farms
 
@@ -458,8 +451,6 @@ Search narrows that element list. Bounds use `x`, `y`, `width`, `height` or Andr
 are reported without an overlay. Captures are sequential, not atomic: keep the device still and
 recapture after navigation or rotation. Other coordinate formats and Web DOM layout are not inferred.
 
-
-
 - Page source XML and generated locator JSON remain in their normal text results for the LLM. Their viewers read
   those existing results instead of receiving duplicated copies inside generated HTML.
 - Saved screenshot base64 is delivered to the viewer through `structuredContent`, which MCP Apps keeps out of model
@@ -569,14 +560,6 @@ The gate is governed by the env var, not by mere presence of the package: with `
 
 Pre-installing it that way also avoids the first-run download delay.
 
-#### MCP disconnect behavior
-
-By default (`APPIUM_MCP_ON_CLIENT_DISCONNECT` unset or `delete_all`), when the **MCP client disconnects**, this server **deletes every MCP-owned Appium session** (the same sessions `safeDeleteAllSessions` targets) so embedded drivers are not left running after a short-lived assistant run. **Attached** sessions (`ownership=attached`) are unchanged by this teardown.
-
-HTTP and streamable MCP clients may **disconnect briefly** (reconnect, reload, proxy). If that tears down drivers you still need, set `APPIUM_MCP_ON_CLIENT_DISCONNECT` to `skip` in your MCP server `env` (same pattern as `NO_UI` above). With `skip`, sessions **survive** disconnect until you call `appium_session_management` with `action=delete`, or you stop the Appium server / process.
-
-**Tradeoff:** `skip` can leave **orphaned sessions** on your Appium server if nothing cleans up — use it when disconnect is not the same as “automation finished.”
-
 ### Remote server security and trust model
 
 MCP Appium is designed to run as a local, single-user MCP server or as part of a trusted CI job. It is not intended to be exposed as a shared service to untrusted MCP clients.
@@ -621,7 +604,6 @@ REMOTE_SERVER_URL_ALLOW_REGEX='^https://[a-z0-9-]+\.appium\.example\.internal(?:
 
 Treat this setting as an additional deployment safeguard. Network-level controls, CI isolation, and trusted MCP client configuration should remain the primary security boundaries.
 
-
 ## 🔌 Plugin API
 
 ### Load plugins from the command line
@@ -659,17 +641,26 @@ Plugins execute in the server process, so load only trusted files and packages a
 
 ### Experimental native UI interactions
 
-To enable compact mode, run this command from a project with `appium-mcp` installed.
+Choose a catalog based on who prepares the session and whether the client can refresh its tool list.
+
+| Catalog | How to select it | What the agent sees |
+| --- | --- | --- |
+| Standard | Start without an agent plugin | Built-in tools for setup, discovery and interaction |
+| Compact | Load `agent-compact` | Standard tools plus snapshot, actions and scroll |
+| Focused | Load `agent-focused` | 13 tools for a prepared device, including the three compact tools |
+| Refs | In a server host, call `server.setMode('refs')` | Only snapshot, actions and scroll. Start a session first. |
+| Auto | In a server host, call `server.setMode('auto')` | Starts with refs and can expand to focused. The client must refresh discovery to use the extra tools. |
+
+From a project with `appium-mcp` installed, load one plugin at startup.
 
 ```sh
-npx appium-mcp --plugin appium-mcp/experimental/agent-compact
+npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-On an active native iOS or Android session, the agent can inspect the screen,
-tap, enter text and scroll. Built-in Appium tools handle session setup, app launch
-and additional gestures. On a prepared device, `agent-focused` exposes 13 tools,
-including `appium_perform_actions` for custom multi-touch gestures.
-Custom MCP clients can [select tools per turn](docs/experimental-agent-ui.md#switch-tools-between-model-turns). Server hosts can [switch modes for all clients](docs/experimental-agent-ui.md#switch-the-server-catalog-at-runtime) without restarting or losing the driver session. [Mode comparison, tool examples and benchmark instructions](docs/experimental-agent-ui.md)
+See [plugin choices](docs/experimental-agent-ui.md#choose-a-mode),
+[client-side filtering](docs/experimental-agent-ui.md#switch-tools-between-model-turns) and
+[host-controlled switching](docs/experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
+Host changes affect all connected clients.
 
 ### Compose a server programmatically
 
@@ -790,13 +781,13 @@ See [examples/plugin-example.ts](examples/plugin-example.ts) for a fuller cookbo
 
 ## 🎯 Available Tools
 
-MCP Appium provides a comprehensive set of tools organized into the following categories:
+The default catalog exposes 32 tools. Vision and documentation tools are opt-in. Use MCP `tools/list` to check the names and input schemas available on your server.
 
 ### Platform & Device Setup
 
 | Tool                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `select_device`                  | **REQUIRED FIRST**: Discover available devices and select one. Auto-selects if only one device found                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `select_device` | Discover and select a device for a local session. Skip this step for remote sessions. |
 | `prepare_ios_simulator`          | Boot an iOS/tvOS simulator, download WDA (if not cached), and install/launch WDA in a single call. Each step is skipped if already satisfied (iOS/tvOS only). Set `APPIUM_MCP_WDA_APP_PATH` to skip all downloads and use a local `.app` bundle instead.                                                                                                                                                                                                                                                       |
 | `appium_prepare_ios_real_device` | Prepare a real iOS device for Appium testing. **Two-step flow**: (1) call without `provisioningProfileUuid` to list available `.mobileprovision` profiles; (2) call again with the chosen UUID and `isFreeAccount` to download the matching WDA release, package it as an IPA, and resign with the profile. Results are cached per WDA version and profile, so repeat runs are fast. Pass the returned `capabilitiesHint` to `create_session` so Appium installs and launches WDA. macOS + Xcode 16+ required. |
 
@@ -807,6 +798,7 @@ MCP Appium provides a comprehensive set of tools organized into the following ca
 | `appium_session_management`    | Unified session management. `action=create`: start a new session for Android, iOS, or `general` capabilities (see 'general' mode above); forwards capabilities to a remote server via WebDriver `newSession` when `remoteServerUrl` is provided. `action=attach`: connect MCP Appium to an already-running remote Appium session without taking ownership. `action=detach`: forget an attached session without deleting the real remote session. `action=delete`: stop and clean up an owned session (defaults to active). `action=list`: show all active sessions, including ownership. `action=select`: switch the active session by `sessionId`. |
 | `appium_mobile_device_control` | Control device behavior: lock/unlock the screen, shake the device, or open the notifications panel (`action`: `lock` \| `unlock` \| `shake` \| `open_notifications`). `shake` is iOS only; `open_notifications` is Android only; `seconds` is optional for timed lock.                                                                                                                                                                                                                                                                                                                                                                              |
 | `appium_driver_settings`       | Read or update Appium driver session settings in one tool. `action=get` returns current settings as JSON; `action=update` merges a `settings` map (driver-specific keys; use `action=get` first to inspect).                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `appium_mobile_file` | Transfer files with `action=push` or `action=pull`. |
 
 The remote server URL in `appium_session_management` (action=create or action=attach) can be set via the `remoteServerUrl` parameter.
 When `remoteServerUrl` is omitted, `action=create` starts an embedded local UiAutomator2 or XCUITest driver for `platform=android` or `platform=ios`. `platform=general` requires `remoteServerUrl`. When `remoteServerUrl` is present, `action=create` calls WebDriver `newSession` on the remote server, and `action=attach` connects MCP Appium to an existing remote session without owning its lifecycle.
@@ -825,6 +817,8 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 | Tool                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `appium_find_element`     | Find a specific element using traditional locator strategies. **Strategy priority**: `accessibility id` > `id` > platform-native (`-ios predicate string` / `-ios class chain` on iOS, `-android uiautomator` on Android) > `xpath` (last resort — slow & brittle). To scroll until an element appears, use **`appium_gesture`** with **`action=scroll_to_element`** (same `strategy` / `selector` as find).                                                                                                                                                                                                          |
+| `appium_get_active_element` | Get the currently focused element. |
+| `appium_get_element_attribute` | Read a named `attribute` from an `elementUUID`. |
 | `appium_find_elements` | Find all matching elements using the same locator strategies. Returns JSON `{elements: [{elementId, attributes?}]}`; no matches returns `{elements: []}`. Driver-provided attributes are preserved. |
 | `appium_ai`               | **Opt-in (gated by `AI_VISION_ENABLED=true`).** Vision-based element finding — fallback for when traditional locators don't work. `action=find_element` takes a natural-language `instruction` (e.g., "yellow search button at bottom") and returns a coordinate UUID consumable by **`appium_gesture`** (`tap` / `double_tap` / `long_press`). See [AI Vision Element Finding](#ai-vision-element-finding) for setup.                                                                                                                                                                                                |
 | `appium_gesture`          | Perform a touch gesture. `action` = `back`, `tap`, `double_tap`, `long_press`, `scroll`, `swipe`, `pinch_zoom`, or **`scroll_to_element`**. **`scroll_to_element`** scrolls vertically (`direction` = `up` \| `down`) until the locator matches, **page source stops changing** after a scroll (end of list), or **`maxScrollAttempts`** (default 10, max 80). Optional **`scrollDistance`** (0.05–1) or **`scrollDistancePreset`** = `small` \| `medium` \| `large`. Supports element UUIDs and raw coordinates for other actions. For swipe, use `speed` = `slow` \| `normal` \| `fast` (fast for pull-to-refresh). |
@@ -832,6 +826,7 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 | `appium_perform_actions`  | Execute raw W3C Actions API sequences for custom multi-touch gestures (rotate, three-finger swipe, edge swipes, precise timing). Prefer `appium_gesture` for standard gestures.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `appium_set_value`        | Enter text into an input field                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `appium_mobile_keyboard`  | Hide the on-screen keyboard or query visibility. `action=hide` \| `is_shown` (`keys` optional for hide).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `appium_mobile_press_key` | Send an Android key or an iOS/tvOS button press. |
 | `appium_get_text`         | Get text content from an element                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `appium_mobile_clipboard` | Read or set device clipboard plain text. `action=get` \| `set` (`content` required for set).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `appium_alert`            | Handle alerts with `action` = `accept`, `dismiss`, or `get_text` (optional `buttonLabel`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -879,17 +874,15 @@ MCP Appium is designed to be compatible with any MCP-compliant client.
 
 ## 📚 Usage Examples
 
-### Amazon Mobile App Checkout Flow
+### First task
 
-Here's an example prompt to test the Amazon mobile app checkout process:
+> On my selected Android emulator, open the test app, find its search field and search for Oslo.
+> Report the first matching destination and leave the result visible.
 
-```
-Open Amazon mobile app, search for "iPhone 15 Pro", select the first search result, add the item to cart, proceed to checkout, sign in with email "test@example.com" and password "testpassword123", select shipping address, choose payment method, review order details, and place the order. Use JAVA + TestNG for test generation.
-```
+Use a test app and specify the target device. You can write the task in any language your assistant supports. The assistant can choose tools from the active
+catalog. The examples below show individual calls for debugging a workflow.
 
-This example demonstrates a complete e-commerce checkout flow that can be automated using MCP Appium's intelligent locator generation and test creation capabilities.
-
-### AI-Powered Element Finding Examples
+### Find and interact with elements
 
 **Traditional Mode — prefer stable identifiers:**
 
@@ -1026,44 +1019,6 @@ The returned UUID (`ai-element:x,y:bbox`) flows directly into `appium_gesture`:
 - **Use `appium_ai`** only when the element has no stable identifier, the page source is unavailable, or you must locate by visual cues (color, position, icon).
 - See [AI Vision Element Finding](#ai-vision-element-finding) for setup and configuration.
 
-### Working in Your Native Language
-
-**MCP Appium works seamlessly in any language** - you don't need to know English! The AI assistant understands and responds in your native language. Simply describe what you want to do in your preferred language:
-
-**Examples in different languages:**
-
-🇪🇸 **Spanish**: "Abre la aplicación de Amazon, busca 'iPhone 15 Pro' y agrégalo al carrito"
-
-🇨🇳 **Chinese**: "打开Amazon应用，搜索'iPhone 15 Pro'并添加到购物车"
-
-🇯🇵 **Japanese**: "Amazonアプリを開いて、'iPhone 15 Pro'を検索してカートに追加する"
-
-🇰🇷 **Korean**: "Amazon 앱을 열고 'iPhone 15 Pro'를 검색한 후 장바구니에 추가"
-
-🇫🇷 **French**: "Ouvre l'application Amazon, recherche 'iPhone 15 Pro' et ajoute-le au panier"
-
-🇩🇪 **German**: "Öffne die Amazon App, suche nach 'iPhone 15 Pro' und füge es zum Warenkorb hinzu"
-
-The AI will handle your requests naturally and generate the appropriate test code, regardless of the language you use.
-
-## 🙌 Contributing
-
-Contributions are welcome! Please feel free to submit a pull request or open an issue to discuss any changes.
-
-Run `npm run check:architecture` to validate imports against the [component model](architecture/model.c4).
-The check also runs in CI and as part of `npm run check`. When adding a component or changing its dependencies,
-update the model alongside the code and explain the change in your PR.
-
-## 📄 License
-
-This project is licensed under the Apache-2.0. See the [LICENSE](LICENSE) file for details.
-
-### Behavioral evals
-
-Model-dependent MCP tool-selection and argument evals are available separately from
-`npm test`. See [evals/README.md](evals/README.md) for setup and `npm run eval:mcp`.
-For local evaluation using Codex with ChatGPT login, use `npm run eval:codex`.
-
 ### Page source file output and filtered summaries
 
 | Argument | Default | Behavior |
@@ -1073,8 +1028,7 @@ For local evaluation using Codex with ChatGPT login, use `npm run eval:codex`.
 | `pattern` | Omitted | Case-sensitive literal substring of tag names or attribute values; requires `saveToFile: true`. Combines with `selector`. |
 | `sessionId` | Active session | Selects the Appium session. |
 
-
-`appium_get_page_source` keeps its existing behavior by default: full XML is returned inline, with the existing inspector behavior. Omit `saveToFile` or pass `saveToFile: false` to use this mode; it does not write a file.
+By default, `appium_get_page_source` returns the full XML inline without writing a file. Use `saveToFile: true` when filtering. The returned summary is filtered, but the saved XML still contains the full tree.
 
 To opt into file output, pass `saveToFile: true`. Each call retrieves a fresh page source and saves a new snapshot; it does not reuse previously saved XML. XML is saved on the **MCP server's filesystem** and the response is JSON `{filepath, bytes}`. Set `PAGE_SOURCES_DIR` to choose a directory (relative paths resolve from the server working directory); otherwise the OS temporary directory is used. Files have unique names and owner-only permissions. Remove saved files when no longer needed.
 
@@ -1107,6 +1061,20 @@ To inspect only part of the tree, pass `saveToFile: true` together with `selecto
 ```json
 {
   "tool": "appium_get_page_source",
-  "arguments": {"saveToFile": false}
+  "arguments": {"saveToFile": true, "pattern": "Oslo"}
 }
 ```
+
+## 🙌 Contributing
+
+Read the [contributor guide](docs/CONTRIBUTING.md) for setup, architecture boundaries and tool examples.
+Run `npm run check:architecture` to validate imports against the [component model](architecture/model.c4).
+
+### Behavioral evals
+
+`npm test` runs deterministic tests. [Behavioral evals](evals/README.md) separately exercise model tool
+selection and arguments. See the [agent results](docs/experimental-agent-results.md) for measured outcomes.
+
+## 📄 License
+
+Appium MCP is licensed under the [Apache License 2.0](LICENSE).

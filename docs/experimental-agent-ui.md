@@ -6,6 +6,12 @@ See the [iOS and Android experiment results](experimental-agent-results.md) for 
 
 ## Choose a mode
 
+**For a fixed three-tool catalog**, start an Appium session and use
+[host-controlled refs](#switch-the-server-catalog-at-runtime).
+The compact plugin adds three tools to the existing catalog.
+For clients that launch a server once and need session management, use
+[focused](#focused-catalog) on a prepared device.
+
 Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the table has the `appium_agent_` prefix.
 
 | Mode | Tools | When to use it |
