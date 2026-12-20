@@ -1,3 +1,9 @@
+## [3.3.1](https://github.com/appium/appium-mcp/compare/v3.3.0...v3.3.1) (2026-12-20)
+
+### Bug Fixes
+
+* keep app and context calls on their initial session ([#676](https://github.com/appium/appium-mcp/issues/676)) ([74cdaa9](https://github.com/appium/appium-mcp/commit/74cdaa9e0d0bbd9e329c19292055d155320f1a30))
+
 ## [3.3.0](https://github.com/appium/appium-mcp/compare/v3.2.2...v3.3.0) (2026-12-20)
 
 ### Features
