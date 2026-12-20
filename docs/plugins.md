@@ -2,6 +2,8 @@
 
 [Documentation](README.md) · [Quick start](getting-started.md#installation)
 
+Browse the [plugin directory](plugin-directory.md) or [list your plugin](plugin-directory.md#add-a-plugin).
+
 Load a plugin from the CLI or compose a custom server in code. For native UI workflows, compare the [catalog options](#experimental-native-ui-interactions) before choosing a plugin.
 
 [Load plugins from the command line](#load-plugins-from-the-command-line) · [Restrict tool registration](#restrict-tool-registration) · [Experimental native UI interactions](#experimental-native-ui-interactions) · [Compose a server programmatically](#compose-a-server-programmatically) · [Stdio logging](#stdio-logging) · [Safe plugin surface](#safe-plugin-surface) · [Verify plugin and tool names](#verify-plugin-and-tool-names)

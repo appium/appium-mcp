@@ -23,7 +23,8 @@ nav:
       - Sessions and capabilities: sessions.md
       - Screen capture, vision and MCP Apps: features.md
       - HTTP and remote servers: security.md
-      - Plugins: plugins.md
+      - Plugin directory: plugin-directory.md
+      - Plugin API: plugins.md
       - Vision walkthrough: AI_VISION_E2E_GUIDE_EN.md
       - 视觉查找指南: AI_VISION_E2E_GUIDE_CN.md
   - Reference:

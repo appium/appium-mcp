@@ -1,6 +1,6 @@
 # Contributing to Appium MCP
 
-Use this guide to add built-in tools and resources. For extensions outside the repository, see the [plugin API](plugins.md).
+Use this guide to add built-in tools and resources. To publish a link to an external plugin, [add it to the plugin directory](plugin-directory.md#add-a-plugin). See the [plugin API](plugins.md) for development guidance.
 
 ## Development setup
 
