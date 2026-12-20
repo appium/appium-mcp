@@ -8,6 +8,7 @@
     "mcp",
     "rag"
   ],
+  "homepage": "https://github.com/appium/appium-mcp/tree/main/packages/documentation#readme",
   "bugs": {
     "url": "https://github.com/appium/appium-mcp/issues"
   },
