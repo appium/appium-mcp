@@ -12,14 +12,14 @@ export function remoteAdapter(client: Client): DriverAdapter {
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
     getSessionDriverSettings: () => client.getSettings(),
     updateSessionDriverSettings: async (settings) => {
-      await client.updateSettings(settings);
+      await checked(client.updateSettings(settings));
     },
-    activateApp: (id) => client.activateApp(id),
-    getCurrentContext: async () => String(await client.getAppiumContext()),
-    getContexts: async () => (await client.getAppiumContexts()).map((c) => String(c)),
+    activateApp: (id) => checked(client.activateApp(id)),
+    getCurrentContext: async () => String(await checked(client.getAppiumContext())),
+    getContexts: async () => (await checked(client.getAppiumContexts())).map((c) => String(c)),
     async setContext(name) {
       if (!name) throw new Error('Context name is required');
-      await client.switchAppiumContext(name);
+      await checked(client.switchAppiumContext(name));
     },
     setValue: (id, text) => checked(client.elementSendKeys(id, text)),
     clearElement: async (id) => {

@@ -9,7 +9,7 @@ class AndroidUiautomator2Driver {
   web = false;
   chromedriver = {};
   isWebContext = () => this.web;
-  proxyCommand = jest.fn(async () => 'web');
+  proxyCommand = jest.fn(async (_path: string, _method: string, _body: unknown) => 'web');
   getPageSource = jest.fn(async () => 'native');
   getOrientation = jest.fn(async () => 'PORTRAIT');
   setValue = jest.fn();
@@ -77,4 +77,21 @@ test('MCP operations target mixed sessions independently and retain the active d
   expect(android.getOrientation).toHaveBeenCalledTimes(1);
   expect(remote.getOrientation).toHaveBeenCalledTimes(1);
   expect(getSessionId()).toBe('remote');
+});
+
+test('Android WebView clears the web element rather than the native view', async () => {
+  const {clearElement} = await import('../command.js');
+  const android = new AndroidUiautomator2Driver();
+  android.web = true;
+  await clearElement(android as never, 'web/field');
+  expect(android.proxyCommand).toHaveBeenCalledWith('/element/web%2Ffield/clear', 'POST', {});
+});
+
+test('remote context and app commands propagate resolved protocol errors', async () => {
+  const {getCurrentContext, setContext, activateApp} = await import('../command.js');
+  const fail = async () => ({error: 'invalid session id', message: 'expired'});
+  const driver = {getAppiumContext: fail, switchAppiumContext: fail, activateApp: fail} as never;
+  await expect(getCurrentContext(driver)).rejects.toThrow('expired');
+  await expect(setContext(driver, 'NATIVE_APP')).rejects.toThrow('expired');
+  await expect(activateApp(driver, 'example')).rejects.toThrow('expired');
 });

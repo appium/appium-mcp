@@ -37,6 +37,10 @@ export function withChromedriver(driver: AndroidUiautomator2Driver, native: Driv
       driver.isWebContext() ? proxy('/element', 'POST', {using, value}) : native.findElement(using, value),
     findElements: (using, value) =>
       driver.isWebContext() ? proxy('/elements', 'POST', {using, value}) : native.findElements(using, value),
+    async clearElement(id) {
+      if (!driver.isWebContext()) return native.clearElement(id);
+      await proxy(elementRoute(id, '/clear'), 'POST', {});
+    },
     async elementClick(id) {
       if (!driver.isWebContext()) return native.elementClick(id);
       await proxy(elementRoute(id, '/click'), 'POST', {});
