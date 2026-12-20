@@ -6,50 +6,11 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {startRecordingScreen as cmdStartRecording, stopRecordingScreen as cmdStopRecording} from '../../command.js';
+import type {IOSRecordingOptions, AndroidRecordingOptions} from '../../drivers/types.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveScreenshotDir} from '../../utils/paths.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
-
-/**
- * iOS-specific options for startRecordingScreen.
- * @see https://github.com/appium/appium-xcuitest-driver/blob/5bdad71/lib/commands/types.ts
- */
-export interface IOSRecordingOptions {
-  /** Video codec. Run `ffmpeg -codecs` for options. Default: mjpeg. */
-  videoType?: string;
-  /** Quality preset. Default: medium. */
-  videoQuality?: 'low' | 'medium' | 'high' | 'photo' | number;
-  /** Frames per second. Default: 10. */
-  videoFps?: number;
-  /** Width:height, each 1–16384; one dimension may be -1 or -2 to preserve the aspect ratio. */
-  videoScale?: string;
-  /** Output pixel format. Run `ffmpeg -pix_fmts` for options. Use yuv420p with videoType=libx264 for QuickTime compatibility. */
-  pixelFormat?: string;
-  /** Maximum duration in seconds. Default: 180, max: 4200. */
-  timeLimit?: number;
-  /** If true, discard any active recording and start fresh. Default: false. */
-  forceRestart?: boolean;
-  /** FFMPEG hardware acceleration backend. */
-  hardwareAcceleration?: 'videoToolbox' | 'cuda' | 'amf_dx11' | 'qsv' | 'vaapi';
-}
-
-/**
- * Android-specific options for startRecordingScreen.
- * @see https://github.com/appium/appium-xcuitest-driver/blob/5bdad71/lib/commands/types.ts
- */
-export interface AndroidRecordingOptions {
-  /** Frame size in WIDTHxHEIGHT format (e.g. 1280x720). Defaults to native display resolution. */
-  videoSize?: string;
-  /** Maximum duration in seconds. Default: 180, max: 1800. Values >180 require ffmpeg for chunk merging. */
-  timeLimit?: number;
-  /** Video bit rate in bits per second. Default: 4000000. */
-  bitRate?: number;
-  /** Show timestamp overlay. Requires API level 27+. */
-  bugReport?: boolean;
-  /** If true, discard any active recording and start fresh. Default: false. */
-  forceRestart?: boolean;
-}
-
+export type {IOSRecordingOptions, AndroidRecordingOptions} from '../../drivers/types.js';
 async function saveRecording(base64Video: string): Promise<string> {
   const videoDir = resolveScreenshotDir();
   await fs.mkdirp(videoDir);

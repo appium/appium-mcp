@@ -1,0 +1,41 @@
+import type {ActionSequence} from '@appium/types';
+
+import type {EmbeddedDriver, DriverAdapter} from '../types.js';
+
+type SharedCommands = Omit<
+  DriverAdapter,
+  | 'kind'
+  | 'updateSessionDriverSettings'
+  | 'setContext'
+  | 'getOrientation'
+  | 'setOrientation'
+  | 'startRecordingScreen'
+  | 'stopRecordingScreen'
+>;
+
+export function embeddedCommands(driver: EmbeddedDriver): SharedCommands {
+  return {
+    execute: (cmd, params) => driver.execute(cmd, params),
+    queryAppState: (id) => driver.queryAppState(id),
+    getSessionDriverSettings: () => driver.getSettings(),
+    activateApp: (id) => driver.activateApp(id),
+    getCurrentContext: () => driver.getCurrentContext(),
+    getContexts: async () => (await driver.getContexts()) as string[],
+    setValue: (id, text) => driver.setValue(text, id),
+    clearElement: async (id) => {
+      await driver.clear(id);
+    },
+    elementClick: (id) => driver.click(id),
+    findElement: (strategy, selector) => driver.findElement(strategy, selector),
+    findElements: (strategy, selector) => driver.findElements(strategy, selector),
+    getElementRect: (id) => driver.getElementRect(id),
+    getWindowRect: () => driver.getWindowRect(),
+    performActions: (actions) => driver.performActions(actions as ActionSequence[]),
+    getPageSource: () => driver.getPageSource(),
+    getScreenshot: (id) => (id ? driver.getElementScreenshot(id) : driver.getScreenshot()),
+    getElementText: (id) => driver.getText(id),
+    getElementAttribute: (id, name) => driver.getAttribute(name, id),
+    getActiveElement: () => driver.active(),
+    back: () => driver.back(),
+  };
+}

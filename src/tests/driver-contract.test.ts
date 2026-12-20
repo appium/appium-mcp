@@ -13,14 +13,14 @@ class AndroidUiautomator2Driver {
   getPageSource = jest.fn(async () => 'native');
   getOrientation = jest.fn(async () => 'PORTRAIT');
   setValue = jest.fn();
-  getElementScreenshot = jest.fn(async () => 'android');
+  getElementScreenshot = jest.fn(async (_id: string) => 'android');
   deleteSession = jest.fn();
 }
 
 class XCUITestDriver {
-  proxyCommand = jest.fn(async () => 'LANDSCAPE');
+  proxyCommand = jest.fn(async (_path: string, _method: string) => 'LANDSCAPE');
   setValue = jest.fn();
-  getElementScreenshot = jest.fn(async () => 'ios');
+  getElementScreenshot = jest.fn(async (_id: string) => 'ios');
   deleteSession = jest.fn();
 }
 

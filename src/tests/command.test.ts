@@ -498,7 +498,7 @@ describe('driver setting updates', () => {
     const {isXCUITestDriverSession} = await import('../session-store.js');
     const {updateSessionDriverSettings} = await import('../command.js');
     const driver = {updateSettings: jest.fn()};
-    jest.mocked(isXCUITestDriverSession).mockReturnValueOnce(true).mockReturnValueOnce(true);
+    jest.mocked(isXCUITestDriverSession).mockReturnValueOnce(true);
     await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top'});
     expect(driver.updateSettings).not.toHaveBeenCalled();
     await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top', nativeWebTap: true});
