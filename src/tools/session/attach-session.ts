@@ -113,15 +113,16 @@ export async function attachSessionAction(args: {
       }
     }
 
-    // If a persisted entry exists for this sessionId from a previous process
-    // that owned it, preserve 'owned' so the disconnect handler still cleans
-    // it up after this process exits. Users explicitly calling action=attach
-    // get the default 'attached' semantics otherwise.
+    // A different Appium server can issue the same session ID. Only transfer
+    // disconnect cleanup ownership when the server and base path also match.
     let desiredOwnership: SessionOwnership = 'attached';
     try {
       const persisted = await readAllPersistedSessions();
       const prior = persisted.find((p) => p.sessionId === args.sessionId);
-      if (prior?.ownership === 'owned') {
+      if (
+        prior?.ownership === 'owned' &&
+        new URL(prior.remoteServerUrl).href.replace(/\/$/, '') === new URL(args.remoteServerUrl).href.replace(/\/$/, '')
+      ) {
         desiredOwnership = 'owned';
       }
     } catch {
