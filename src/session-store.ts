@@ -380,25 +380,17 @@ export const getPlatformName = (driver: any): string => {
     return PLATFORM.ios;
   }
 
-  const session = listSessions().find((s) => s.sessionId === client.sessionId);
-  if (session && session.platform) {
-    return session.platform;
-  }
-
-  // Fallback: check by sessionId directly on the map (covers attached sessions
-  // where isAndroid/isIOS flags aren't set on the raw webdriver Client).
-  if (client.sessionId) {
-    const info = sessions.get(client.sessionId);
-    const platformName = info?.metadata.platform;
-    if (platformName) {
-      if (/android/i.test(platformName)) {
-        return PLATFORM.android;
-      }
-      if (/ios/i.test(platformName)) {
-        return PLATFORM.ios;
-      }
-      return platformName;
+  // Attached clients may lack platform flags. Normalize only the two mobile
+  // names used for command routing and preserve other drivers' platform names.
+  const platform = client.sessionId && sessions.get(client.sessionId)?.metadata.platform;
+  if (platform) {
+    if (/^android$/i.test(platform)) {
+      return PLATFORM.android;
     }
+    if (/^ios$/i.test(platform)) {
+      return PLATFORM.ios;
+    }
+    return platform;
   }
 
   throw new Error('Unknown driver type');
