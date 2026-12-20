@@ -1018,3 +1018,30 @@ describe('validateRemoteServerUrl', () => {
     );
   });
 });
+
+describe('remote session settings defaults', () => {
+  test.each([
+    {'appium:maxTypingFrequency': 15},
+    {'appium:options': {maxTypingFrequency: 15}},
+    {'appium:settings': {maxTypingFrequency: 15}},
+    {'appium:options': {settings: {maxTypingFrequency: 15}}},
+    {'appium:options': {'settings[maxTypingFrequency]': 15}},
+  ])('does not inject a competing frequency for %j', async (input) => {
+    const caps = await buildIOSCapabilities({}, input, true);
+    expect(caps).toMatchObject(input);
+    expect(caps).not.toHaveProperty(['appium:settings[maxTypingFrequency]']);
+    expect(caps['appium:settings[animationCoolOffTimeout]']).toBe(0.5);
+  });
+
+  test('respects a configured Android settings map and keeps unrelated defaults', () => {
+    const caps = buildAndroidCapabilities({'appium:settings': {waitForIdleTimeout: 500}}, undefined, true);
+    expect(caps).not.toHaveProperty(['appium:settings[waitForIdleTimeout]']);
+    expect(caps['appium:settings[waitForSelectorTimeout]']).toBe(0);
+  });
+
+  test('retains the fallback frequency unless explicitly configured', async () => {
+    const key = 'appium:settings[maxTypingFrequency]';
+    expect((await buildIOSCapabilities({}, undefined, true))[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {[key]: 18}, true))[key]).toBe(18);
+  });
+});

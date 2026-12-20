@@ -12,7 +12,7 @@ import log from '../../logger.js';
 import {setSession, listSessions} from '../../session-store.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveSessionCapabilities} from '../../utils/embedded-capability-policy.js';
-import {defaultDriverSettings, prepareEmbeddedDriverOptions} from '../../utils/embedded-driver-options.js';
+import {prepareEmbeddedDriverOptions, remoteSettingsCaps} from '../../utils/embedded-driver-options.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -118,12 +118,6 @@ export async function assignEmbeddedDriverPorts(
   }
 }
 
-function remoteSettingsCaps(platform: 'android' | 'ios') {
-  return Object.fromEntries(
-    Object.entries(defaultDriverSettings[platform]).map(([name, value]) => [`appium:settings[${name}]`, value]),
-  );
-}
-
 /**
  * Build Android capabilities by merging defaults, config, device selection, and custom capabilities
  */
@@ -151,7 +145,7 @@ export function buildAndroidCapabilities(
   };
 
   const capabilities = {
-    ...(isRemoteServer && remoteSettingsCaps('android')),
+    ...(isRemoteServer && remoteSettingsCaps('android', givenCaps)),
     ...defaultCaps,
     ...additionalCaps,
     ...configCaps,
@@ -235,7 +229,7 @@ export async function buildIOSCapabilities(
   log.debug('Platform version:', platformVersion);
 
   const capabilities = {
-    ...(isRemoteServer && remoteSettingsCaps('ios')),
+    ...(isRemoteServer && remoteSettingsCaps('ios', givenCaps)),
     ...defaultCaps,
     ...additionalCaps,
     // Auto-detected platform version as fallback (before config)
