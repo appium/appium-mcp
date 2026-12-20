@@ -1,3 +1,10 @@
+## [3.3.2](https://github.com/appium/appium-mcp/compare/v3.3.1...v3.3.2) (2026-12-20)
+
+### Bug Fixes
+
+* **app-management:** reject ambiguous app name matches ([#678](https://github.com/appium/appium-mcp/issues/678)) ([a3916e6](https://github.com/appium/appium-mcp/commit/a3916e63d45cd6a639eb7e28ed8b0027d18ed90c))
+* **session:** scope persisted cleanup ownership to the remote endpoint ([#677](https://github.com/appium/appium-mcp/issues/677)) ([3676c9b](https://github.com/appium/appium-mcp/commit/3676c9b047e725775813222cb756780ea6fd8ebb))
+
 ## [3.3.1](https://github.com/appium/appium-mcp/compare/v3.3.0...v3.3.1) (2026-12-20)
 
 ### Bug Fixes
