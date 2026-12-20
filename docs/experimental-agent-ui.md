@@ -77,7 +77,7 @@ three-finger swipe, send one touch pointer per finger in a single
 `appium_perform_actions` call. After either tool, take a fresh
 `appium_agent_snapshot` before using refs again.
 
-The profile applies its tool allowlist during server registration. A host policy
+The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
 
 #### Optional observations in an embedded host
