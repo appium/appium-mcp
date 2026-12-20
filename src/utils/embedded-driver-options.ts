@@ -22,6 +22,71 @@ export const defaultDriverSettings = {
   },
 };
 
+function isSupplied(value: unknown, allowEmpty = false) {
+  return value !== undefined && (allowEmpty || value !== '');
+}
+
+function driverSettingDefaults(caps: Record<string, unknown>, platform: 'android' | 'ios') {
+  // The driver already forwards the explicit cap to WDA. Do not overwrite it
+  // with our post-session default. Explicit settings still take precedence.
+  const defaults: Record<string, unknown> = {...defaultDriverSettings[platform]};
+  const options = caps['appium:options'];
+  if (
+    platform === 'ios' &&
+    [caps, ...(isRecord(options) ? [options] : [])].some(
+      (source) => isSupplied(source['appium:maxTypingFrequency']) || isSupplied(source.maxTypingFrequency),
+    )
+  ) {
+    delete defaults.maxTypingFrequency;
+  }
+  return defaults;
+}
+
+// Empty strings can clear a list such as pageSourceExcludedAttributes.
+// Keep driver-specific settings intact, but let numeric defaults handle blanks.
+export function acceptsEmptyRemoteSetting(key: string, platform: 'android' | 'ios') {
+  const match = /^(?:appium:)?settings\[(\S+)\]$/.exec(key);
+  const defaults: Record<string, unknown> = defaultDriverSettings[platform];
+  return !!match && typeof defaults[match[1]] !== 'number';
+}
+
+// Appium 3 extracts initial settings before promoting appium:options.
+// Promote only settings here, with the same nested-over-top-level precedence.
+export function prepareRemoteDriverOptions<T extends Record<string, unknown>>(caps: T, platform: 'android' | 'ios') {
+  const promoted: Record<string, unknown> = {};
+  const options = caps['appium:options'];
+  if (isRecord(options)) {
+    const remaining = {...options};
+    for (const [key, value] of Object.entries(options)) {
+      const name = key.replace(/^appium:/, '');
+      if (/^settings(?:\[\S+\])?$/.test(name)) {
+        delete remaining[key];
+        if (isSupplied(value, acceptsEmptyRemoteSetting(name, platform))) {
+          promoted[`appium:${name}`] = value;
+        }
+      } else if (name === 'maxTypingFrequency' && !isSupplied(value)) {
+        delete remaining[key];
+      }
+    }
+    promoted['appium:options'] = remaining;
+  }
+
+  const result = {...caps, ...promoted};
+  const defaults: Record<string, unknown> = {};
+  // Individual settings override the settings map on the server.
+  for (const [key, value] of Object.entries(driverSettingDefaults(result, platform))) {
+    const allowEmpty = typeof value !== 'number';
+    const supplied = ['settings', 'appium:settings'].some((prefix) => {
+      const map = result[prefix];
+      return (isRecord(map) && isSupplied(map[key], allowEmpty)) || isSupplied(result[`${prefix}[${key}]`], allowEmpty);
+    });
+    if (!supplied) {
+      defaults[`appium:settings[${key}]`] = value;
+    }
+  }
+  return {...result, ...defaults};
+}
+
 // Appium's server normally extracts and applies settings. Embedded sessions call the inner driver directly.
 export function prepareEmbeddedDriverOptions(caps: Record<string, unknown>, platform: 'android' | 'ios') {
   let settings: Record<string, unknown> = {};
@@ -64,18 +129,7 @@ export function prepareEmbeddedDriverOptions(caps: Record<string, unknown>, plat
     }
     capabilities[key] = timeouts;
   }
-  // The driver already forwards the explicit cap to WDA. Do not overwrite it
-  // with our post-session default. Explicit settings still take precedence.
-  const defaults: Record<string, unknown> = {...defaultDriverSettings[platform]};
-  const options = caps['appium:options'];
-  if (
-    platform === 'ios' &&
-    [caps, ...(isRecord(options) ? [options] : [])].some(
-      (source) => source['appium:maxTypingFrequency'] !== undefined || source.maxTypingFrequency !== undefined,
-    )
-  ) {
-    delete defaults.maxTypingFrequency;
-  }
+  const defaults = driverSettingDefaults(caps, platform);
   const initialSettings = {...defaults, ...settings, ...Object.fromEntries(individual)};
   return {
     capabilities,

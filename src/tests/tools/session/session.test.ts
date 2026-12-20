@@ -1018,3 +1018,82 @@ describe('validateRemoteServerUrl', () => {
     );
   });
 });
+
+describe('remote session settings defaults', () => {
+  test.each([
+    {'appium:maxTypingFrequency': 15},
+    {'appium:options': {maxTypingFrequency: 15}},
+    {'appium:settings': {maxTypingFrequency: 15}},
+  ])('does not inject a competing frequency for %j', async (input) => {
+    const caps = await buildIOSCapabilities({}, input, true);
+    expect(caps).toMatchObject(input);
+    expect(caps).not.toHaveProperty(['appium:settings[maxTypingFrequency]']);
+    expect(caps['appium:settings[animationCoolOffTimeout]']).toBe(0.5);
+  });
+
+  test.each(['settings', 'appium:settings'])('promotes nested %s for remote Appium servers', async (prefix) => {
+    const options = Object.freeze({[prefix]: {maxTypingFrequency: 15}, deviceName: 'Simulator'});
+    const caps = await buildIOSCapabilities(
+      {'appium:settings': {animationCoolOffTimeout: 2}},
+      {'appium:options': options},
+      true,
+    );
+    expect(caps['appium:options']).toEqual({deviceName: 'Simulator'});
+    expect(caps['appium:settings']).toEqual({maxTypingFrequency: 15});
+    expect(caps).not.toHaveProperty(['appium:settings[maxTypingFrequency]']);
+    expect(caps['appium:settings[animationCoolOffTimeout]']).toBe(0.5);
+  });
+
+  test.each(['settings', 'appium:settings'])('promotes nested %s[key] over a top-level value', (prefix) => {
+    const key = 'appium:settings[waitForIdleTimeout]';
+    const caps = buildAndroidCapabilities(
+      {[key]: 100},
+      {'appium:options': {[`${prefix}[waitForIdleTimeout]`]: 500}},
+      true,
+    );
+    expect(caps[key]).toBe(500);
+    expect(caps['appium:options']).toEqual({});
+  });
+
+  test.each([
+    {'appium:settings': {pageSourceExcludedAttributes: ''}},
+    {'appium:options': {settings: {pageSourceExcludedAttributes: ''}}},
+  ])('preserves an empty exclusion list in %j without a competing default', async (input) => {
+    const caps = await buildIOSCapabilities({}, input, true);
+    expect(caps['appium:settings']).toEqual({pageSourceExcludedAttributes: ''});
+    expect(caps).not.toHaveProperty(['appium:settings[pageSourceExcludedAttributes]']);
+  });
+
+  test('preserves empty bracketed exclusions and nested overrides', async () => {
+    const key = 'appium:settings[pageSourceExcludedAttributes]';
+    expect((await buildIOSCapabilities({}, {[key]: ''}, true))[key]).toBe('');
+    const options = Object.freeze({'settings[pageSourceExcludedAttributes]': ''});
+    const caps = await buildIOSCapabilities({[key]: 'visible'}, {'appium:options': options}, true);
+    expect(caps[key]).toBe('');
+    expect(caps['appium:options']).toEqual({});
+  });
+
+  test.each(['', undefined])('keeps the remote typing fallback for %p', async (value) => {
+    const key = 'appium:settings[maxTypingFrequency]';
+    const caps = await buildIOSCapabilities({}, {'appium:maxTypingFrequency': value}, true);
+    expect(caps[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {'appium:options': {maxTypingFrequency: value}}, true))[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {[key]: value}, true))[key]).toBe(30);
+    expect(
+      (await buildIOSCapabilities({}, {'appium:options': {'settings[maxTypingFrequency]': value}}, true))[key],
+    ).toBe(30);
+    expect((await buildIOSCapabilities({}, {'appium:settings': {maxTypingFrequency: value}}, true))[key]).toBe(30);
+  });
+
+  test('respects a configured Android settings map and keeps unrelated defaults', () => {
+    const caps = buildAndroidCapabilities({'appium:settings': {waitForIdleTimeout: 500}}, undefined, true);
+    expect(caps).not.toHaveProperty(['appium:settings[waitForIdleTimeout]']);
+    expect(caps['appium:settings[waitForSelectorTimeout]']).toBe(0);
+  });
+
+  test('retains the fallback frequency unless explicitly configured', async () => {
+    const key = 'appium:settings[maxTypingFrequency]';
+    expect((await buildIOSCapabilities({}, undefined, true))[key]).toBe(30);
+    expect((await buildIOSCapabilities({}, {[key]: 18}, true))[key]).toBe(18);
+  });
+});
