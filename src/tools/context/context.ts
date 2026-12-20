@@ -2,7 +2,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {getContexts, getCurrentContext, setContext} from '../../command.js';
-import {setCurrentContext} from '../../session-store.js';
+import {getSessionId, setCurrentContext} from '../../session-store.js';
 import {createUIResource, createContextSwitcherUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -29,7 +29,8 @@ export default function context(server: FastMCP): void {
       args: z.infer<typeof contextSchema>,
       _context: Record<string, unknown> | undefined,
     ): Promise<ContentResult> => {
-      const resolved = await resolveDriver(args.sessionId);
+      const sessionId = args.sessionId ?? getSessionId() ?? undefined;
+      const resolved = await resolveDriver(sessionId);
       if (!resolved.ok) {
         return resolved.result;
       }
@@ -39,7 +40,7 @@ export default function context(server: FastMCP): void {
         const [currentContext, availableContexts] = await Promise.all([getCurrentContext(driver), getContexts(driver)]);
 
         if (currentContext) {
-          setCurrentContext(currentContext, args.sessionId);
+          setCurrentContext(currentContext, sessionId);
         }
 
         if (args.action === 'list') {
@@ -79,7 +80,7 @@ export default function context(server: FastMCP): void {
 
         await setContext(driver, args.context);
         const newContext = await getCurrentContext(driver);
-        setCurrentContext(newContext, args.sessionId);
+        setCurrentContext(newContext, sessionId);
 
         return textResult(`Successfully switched context from "${currentContext}" to "${newContext}".`);
       } catch (err: unknown) {

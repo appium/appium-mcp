@@ -10,6 +10,7 @@ jest.unstable_mockModule('../../tools/tool-response', () => ({
     isError: true,
   })),
   noActiveDriverSessionMessage: jest.fn(),
+  noActiveDriverSessionResult: jest.fn(),
   readWebElementId: jest.fn(),
   readWebElementAttributes: jest.fn(),
   resolveDriver: jest.fn(),
