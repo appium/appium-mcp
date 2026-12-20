@@ -9,7 +9,11 @@ Choose one UI plugin per server.
 Its 13 tools let the agent create a session, launch the app and work with screen references.
 It can also handle alerts, inspect screenshots and use gestures without switching catalogs.
 
+Run both commands from the same project directory. The server resolves plugin
+packages from that directory, so a copy in the `npx` cache alone is insufficient.
+
 ```sh
+npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 

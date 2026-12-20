@@ -30,7 +30,11 @@ For an autonomous agent on a prepared device, start with Focused.
 | `agent-batch` | Tap several targets from one snapshot. |
 | `agent-actions` | Combine form entry and scrolling with dedicated tap and batch tools. |
 
+Run both commands from the same project directory. The server resolves plugin
+packages from that directory, so a copy in the `npx` cache alone is insufficient.
+
 ```sh
+npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
