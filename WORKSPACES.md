@@ -44,5 +44,15 @@ pending changes after the baseline tags exist. Keep unrelated package changes in
 
 npm publishes only workspaces whose versions changed. The server version hook updates
 `server.json`. Only a server release also updates the MCP Registry. Root-only website
-changes use the Pages workflow. Update pinned submodules from the documentation workspace
-and commit their new revisions to release updated content.
+changes use the Pages workflow. After updating documentation submodule pins, run the following from the root.
+
+```sh
+npm run build -w @appium/mcp-documentation
+npm run index-docs -w @appium/mcp-documentation
+npm run test:documentation
+npm run check:packages
+```
+
+Commit the pins and `packages/documentation/src/uploads/documents.json` together.
+Review any moved sources in the retrieval dataset. The package check compares both
+the source and the rebuilt index with the pinned Markdown before versioning.

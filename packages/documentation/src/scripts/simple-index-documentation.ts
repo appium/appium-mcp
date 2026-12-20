@@ -1,54 +1,54 @@
 #!/usr/bin/env node
-/**
- * Simple Documentation Indexing Script
- *
- * This script is a simplified version for indexing Markdown documents into an in-memory vector store
- * using LangChain's RecursiveCharacterTextSplitter and MemoryVectorStore.
- *
- * Usage:
- * - Index a single Markdown file: npm run simple-index-docs [markdownPath] [chunkSize] [overlap]
- * - Index all Markdown files in a directory: npm run simple-index-docs [dirPath] [chunkSize] [overlap]
- *
- * Examples:
- * - npm run simple-index-docs ./my-doc.md 1000 200
- * - npm run simple-index-docs ./src/resources 1000 200
- *
- * If no path is provided, it defaults to indexing all Markdown files in the src/resources directory.
- * If a file path is provided, it will index that specific file.
- * If a directory path is provided, it will index all Markdown files in that directory.
- */
-
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import {indexMarkdown, indexAllMarkdownFiles} from '../simple-pdf-indexer.js';
+import {
+  chunkMarkdownFile,
+  getMarkdownFilesInDirectory,
+  indexMarkdown,
+  indexAllMarkdownFiles,
+} from '../simple-pdf-indexer.js';
 
-/**
- * Main function to handle the documentation indexing process
- */
+// Generate the release corpus without downloading a model or persisting a partial index.
+async function packagedIndex(check: boolean) {
+  const root = 'src/resources/submodules';
+  const files = await getMarkdownFilesInDirectory(root);
+  for (const repo of ['appium', 'appium-uiautomator2-driver', 'appium-xcuitest-driver']) {
+    if (!files.some((file) => file.startsWith(path.join(root, repo) + path.sep))) {
+      throw new Error('Missing Markdown for ' + repo + '. Initialize the documentation submodules first.');
+    }
+  }
+  const documents = [];
+  for (const file of files) {
+    for (const {pageContent, metadata} of await chunkMarkdownFile(root, file)) {
+      documents.push({pageContent, metadata});
+    }
+  }
+  const corpus = JSON.stringify(documents, null, 2) + '\n';
+  for (const target of ['src/uploads/documents.json', 'dist/uploads/documents.json']) {
+    if (check) {
+      if (fs.readFileSync(target, 'utf8') !== corpus) {
+        throw new Error(
+          target + ' is stale. Run npm run index-docs -w @appium/mcp-documentation and commit the source index.',
+        );
+      }
+    } else {
+      fs.writeFileSync(target, corpus);
+    }
+  }
+  console.log(`${check ? 'Checked' : 'Generated'} ${documents.length} chunks from ${files.length} files`);
+}
+
 async function main(): Promise<void> {
-  // Parse command line arguments
   const args = process.argv.slice(2);
-  let markdownPath: string;
+  if (!args.length || args[0] === '--check') {
+    await packagedIndex(args[0] === '--check');
+    return;
+  }
+  const markdownPath = path.resolve(process.cwd(), args[0]);
+  const indexSingleFile = fs.statSync(markdownPath).isFile();
   let chunkSize = 2500; // Default chunk size
   let chunkOverlap = 200; // Default overlap
-  let indexSingleFile = false;
-
-  if (args.length > 0 && args[0]) {
-    markdownPath = path.resolve(process.cwd(), args[0]);
-
-    if (fs.existsSync(markdownPath) && fs.statSync(markdownPath).isFile()) {
-      indexSingleFile = true;
-      console.log(`Using provided file path: ${markdownPath}`);
-    } else {
-      console.log(`Using provided directory path: ${markdownPath}`);
-    }
-  } else {
-    // Default to submodules directory which contains the git submodules
-    markdownPath = path.resolve(process.cwd(), 'src/resources/submodules');
-    console.log(`Using default submodules directory: ${markdownPath}`);
-  }
-
   if (args.length > 1 && !isNaN(Number(args[1]))) {
     chunkSize = Number(args[1]);
     console.log(`Using chunk size: ${chunkSize}`);
