@@ -1,3 +1,13 @@
+## [3.3.6](https://github.com/appium/appium-mcp/compare/v3.3.5...v3.3.6) (2026-12-20)
+
+### Miscellaneous Chores
+
+* raise the embedded XCUITest driver minimum to 13.11.1 ([#683](https://github.com/appium/appium-mcp/issues/683)) ([a8ad208](https://github.com/appium/appium-mcp/commit/a8ad20827fb1f4a26fb186361570b41efbaf515b))
+
+### Code Refactoring
+
+* separate driver adapters and session lifecycle from MCP tools ([#682](https://github.com/appium/appium-mcp/issues/682)) ([8b5b36e](https://github.com/appium/appium-mcp/commit/8b5b36e98e8d702388cf19a5605050d7b31edbdf))
+
 ## [3.3.5](https://github.com/appium/appium-mcp/compare/v3.3.4...v3.3.5) (2026-12-20)
 
 ### Bug Fixes
