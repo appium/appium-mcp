@@ -1,5 +1,7 @@
 import {describe, test, expect, jest, beforeEach} from '@jest/globals';
 
+import type {DriverAdapter} from '../../../drivers/types.js';
+
 jest.unstable_mockModule('../../../persistence.js', () => ({
   readAllPersistedSessions: jest.fn(async () => []),
   removePersistedSession: jest.fn(async () => {}),
@@ -12,12 +14,13 @@ jest.unstable_mockModule('../../../session-store.js', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
-  elementClick: jest.fn(async () => {}),
+const commands = {
+  elementClick: jest.fn(async (_id: string) => {}),
   execute: jest.fn(async () => {}),
-  findElement: jest.fn(),
+  findElement: jest.fn<DriverAdapter['findElement']>(),
   getPageSource: jest.fn(async () => '<hierarchy/>'),
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
   generateAllElementLocators: jest.fn(() => [
@@ -31,7 +34,7 @@ jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
 }));
 
 const {getDriver} = await import('../../../session-store.js');
-const {elementClick, findElement} = await import('../../../command.js');
+const {elementClick, findElement} = commands;
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockElementClick = elementClick as jest.MockedFunction<typeof elementClick>;
@@ -90,7 +93,7 @@ describe('appium_alert Android custom button', () => {
     const result = await tool.execute({action: 'accept', buttonLabel: 'OK'}, undefined);
 
     expect(result.isError).toBeFalsy();
-    expect(mockElementClick).toHaveBeenCalledWith(expect.anything(), 'el-1');
+    expect(mockElementClick).toHaveBeenCalledWith('el-1');
   });
 
   test('clicks the legacy ELEMENT id when findElement returns it', async () => {
@@ -100,6 +103,6 @@ describe('appium_alert Android custom button', () => {
     const result = await tool.execute({action: 'accept', buttonLabel: 'OK'}, undefined);
 
     expect(result.isError).toBeFalsy();
-    expect(mockElementClick).toHaveBeenCalledWith(expect.anything(), 'legacy-el-1');
+    expect(mockElementClick).toHaveBeenCalledWith('legacy-el-1');
   });
 });

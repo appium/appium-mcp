@@ -1,18 +1,19 @@
 import {beforeEach, describe, test, expect, jest} from '@jest/globals';
 
 const mockDriver = {};
-const mockSetCurrentContext = jest.fn<(context: string, sessionId?: string) => boolean>(() => true);
+const mockSetCurrentContext = jest.fn<(context: string, sessionId?: string, driver?: object) => boolean>(() => true);
 
 jest.unstable_mockModule('../../../session-store', () => ({
   getSessionId: () => 'session-a',
   setCurrentContext: mockSetCurrentContext,
 }));
 
-jest.unstable_mockModule('../../../command', () => ({
+const commands = {
   getContexts: jest.fn(async () => ['NATIVE_APP', 'WEBVIEW_com.example']),
   getCurrentContext: jest.fn(async () => 'NATIVE_APP'),
   setContext: jest.fn(async () => undefined),
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../tools/tool-response', () => ({
   resolveDriver: jest.fn(async () => ({ok: true, driver: mockDriver})),
@@ -30,7 +31,7 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils', () => ({
   addUIResourceToResponse: jest.fn((_result: unknown) => _result),
 }));
 
-const {getCurrentContext, getContexts} = await import('../../../command.js');
+const {getCurrentContext, getContexts} = commands;
 
 const mockGetCurrentContext = getCurrentContext as jest.MockedFunction<typeof getCurrentContext>;
 const mockGetContexts = getContexts as jest.MockedFunction<typeof getContexts>;
@@ -55,7 +56,7 @@ describe('appium_context tool', () => {
 
     await tool.execute({action: 'list', sessionId: 'session-b'}, undefined);
 
-    expect(mockSetCurrentContext).toHaveBeenCalledWith('NATIVE_APP', 'session-b');
+    expect(mockSetCurrentContext).toHaveBeenCalledWith('NATIVE_APP', 'session-b', mockDriver);
   });
 
   test('setCurrentContext uses sessionId on switch', async () => {
@@ -71,7 +72,7 @@ describe('appium_context tool', () => {
       undefined,
     );
 
-    expect(mockSetCurrentContext).toHaveBeenLastCalledWith('WEBVIEW_com.example', 'session-b');
+    expect(mockSetCurrentContext).toHaveBeenLastCalledWith('WEBVIEW_com.example', 'session-b', mockDriver);
   });
 
   test('surfaces driver errors instead of reporting no contexts', async () => {

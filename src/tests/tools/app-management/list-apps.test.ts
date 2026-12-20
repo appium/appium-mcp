@@ -5,12 +5,7 @@ import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 const mockRunSimctl = jest.fn<(...args: any[]) => Promise<{stdout: string} | undefined>>();
 const mockExec = jest.fn<(...args: any[]) => Promise<{stdout: string}>>();
 
-jest.unstable_mockModule('../../../command', () => ({
-  execute: jest.fn(),
-  runSimctl: mockRunSimctl,
-}));
-
-jest.unstable_mockModule('../../../session-store', () => ({
+jest.unstable_mockModule('../../../drivers/identity', () => ({
   getPlatformName: jest.fn(() => 'iOS'),
   isRemoteDriverSession: jest.fn(() => false),
   isAndroidUiautomator2DriverSession: jest.fn(() => false),
@@ -37,6 +32,7 @@ const {listAppsFromDevice} = await import('../../../tools/app-management/list-ap
 
 describe('listAppsFromDevice', () => {
   const driver = {
+    mobileSimctl: mockRunSimctl,
     caps: {udid: 'simulator-udid'},
     isSimulator: jest.fn(() => true),
   };
@@ -64,7 +60,7 @@ describe('listAppsFromDevice', () => {
       {packageName: 'com.example.app', appName: 'Example'},
     ]);
 
-    expect(mockRunSimctl).toHaveBeenCalledWith(driver, 'listapps', [], 5000);
+    expect(mockRunSimctl).toHaveBeenCalledWith('listapps', [], 5000);
     expect(mockExec).toHaveBeenCalledWith(
       'plutil',
       ['-convert', 'json', '-o', '-', '--', expect.stringMatching(/listapps\.plist$/)],

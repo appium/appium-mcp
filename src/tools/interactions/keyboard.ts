@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const schema = z.object({
@@ -61,7 +61,7 @@ async function handleHide(sessionId: string | undefined, keys: string[] | undefi
   const {driver} = resolved;
 
   const params = keys && keys.length > 0 ? {keys} : {};
-  await execute(driver, 'mobile: hideKeyboard', params);
+  await adapterFor(driver).execute('mobile: hideKeyboard', params);
   return textResult('Keyboard dismissed successfully.');
 }
 
@@ -72,6 +72,6 @@ async function handleIsShown(sessionId?: string): Promise<ContentResult> {
   }
   const {driver} = resolved;
 
-  const keyboardShown = await execute(driver, 'mobile: isKeyboardShown', {});
+  const keyboardShown = await adapterFor(driver).execute('mobile: isKeyboardShown', {});
   return textResult(JSON.stringify({keyboardShown}, null, 2));
 }

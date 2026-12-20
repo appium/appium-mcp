@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, describe, test, expect, jest} from '@jest/globals';
 
-jest.unstable_mockModule('../session-store', () => ({
+jest.unstable_mockModule('../drivers/identity', () => ({
   getPlatformName: jest.fn(),
   isAndroidUiautomator2DriverSession: jest.fn(() => false),
   isRemoteDriverSession: jest.fn(() => true),
@@ -10,26 +10,8 @@ jest.unstable_mockModule('../session-store', () => ({
   getSessionInfo: jest.fn(),
 }));
 
-const {
-  execute,
-  findElement,
-  findElements,
-  setValue,
-  getElementText,
-  getElementAttribute,
-  getActiveElement,
-  elementClick,
-  getElementRect,
-  getScreenshot,
-  getPageSource,
-  getWindowRect,
-  getWindowSize,
-  performActions,
-  queryAppState,
-  getOrientation,
-  setOrientation,
-  back,
-} = await import('../command.js');
+const {adapterFor} = await import('../drivers/adapter.js');
+const {setValue, getWindowSize} = await import('../command.js');
 
 // What the remote client resolves with when it swallows a WebDriver error.
 const REMOTE_COMMAND_ERROR = {
@@ -54,7 +36,7 @@ describe('findElement: normalizes remote "no such element"', () => {
       })),
     };
 
-    await expect(findElement(driver as never, 'accessibility id', 'zzz-not-here')).rejects.toThrow(
+    await expect(adapterFor(driver as never).findElement('accessibility id', 'zzz-not-here')).rejects.toThrow(
       /could not be located/i,
     );
   });
@@ -66,7 +48,7 @@ describe('findElement: normalizes remote "no such element"', () => {
     };
     const driver = {findElement: jest.fn(async () => el)};
 
-    await expect(findElement(driver as never, 'id', 'real')).resolves.toBe(el);
+    await expect(adapterFor(driver as never).findElement('id', 'real')).resolves.toBe(el);
   });
 });
 
@@ -85,71 +67,70 @@ describe('element commands: re-throw swallowed remote "no such element"', () => 
 
   test('getElementText re-throws swallowed error, returns text otherwise', async () => {
     await expect(
-      getElementText({getElementText: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, 'bad'),
+      adapterFor({getElementText: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getElementText('bad'),
     ).rejects.toThrow(/could not be located/i);
-    await expect(getElementText({getElementText: jest.fn(async () => 'hello')} as never, 'el')).resolves.toBe('hello');
+    await expect(
+      adapterFor({getElementText: jest.fn(async () => 'hello')} as never).getElementText('el'),
+    ).resolves.toBe('hello');
   });
 
   test('getElementAttribute re-throws swallowed error; passes null/value through', async () => {
     await expect(
-      getElementAttribute(
-        {
-          getElementAttribute: jest.fn(async () => NO_SUCH_ELEMENT_VALUE),
-        } as never,
-        'bad',
-        'enabled',
-      ),
+      adapterFor({
+        getElementAttribute: jest.fn(async () => NO_SUCH_ELEMENT_VALUE),
+      } as never).getElementAttribute('bad', 'enabled'),
     ).rejects.toThrow(/could not be located/i);
     await expect(
-      getElementAttribute({getElementAttribute: jest.fn(async () => null)} as never, 'el', 'value'),
+      adapterFor({getElementAttribute: jest.fn(async () => null)} as never).getElementAttribute('el', 'value'),
     ).resolves.toBeNull();
     await expect(
-      getElementAttribute({getElementAttribute: jest.fn(async () => 'true')} as never, 'el', 'enabled'),
+      adapterFor({getElementAttribute: jest.fn(async () => 'true')} as never).getElementAttribute('el', 'enabled'),
     ).resolves.toBe('true');
   });
 
   test('getActiveElement re-throws swallowed error, returns element otherwise', async () => {
     await expect(
-      getActiveElement({
+      adapterFor({
         getActiveElement: jest.fn(async () => NO_SUCH_ELEMENT_VALUE),
-      } as never),
+      } as never).getActiveElement(),
     ).rejects.toThrow(/could not be located/i);
     const el = {'element-6066-11e4-a52e-4f735466cecf': 'abc'};
-    await expect(getActiveElement({getActiveElement: jest.fn(async () => el)} as never)).resolves.toBe(el);
+    await expect(adapterFor({getActiveElement: jest.fn(async () => el)} as never).getActiveElement()).resolves.toBe(el);
   });
 
   test('elementClick re-throws swallowed error, resolves otherwise', async () => {
     await expect(
-      elementClick({elementClick: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, 'bad'),
+      adapterFor({elementClick: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).elementClick('bad'),
     ).rejects.toThrow(/could not be located/i);
-    await expect(elementClick({elementClick: jest.fn(async () => undefined)} as never, 'el')).resolves.toBeUndefined();
+    await expect(
+      adapterFor({elementClick: jest.fn(async () => undefined)} as never).elementClick('el'),
+    ).resolves.toBeUndefined();
   });
 
   test('getElementRect re-throws swallowed error, returns rect otherwise', async () => {
     await expect(
-      getElementRect({getElementRect: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, 'bad'),
+      adapterFor({getElementRect: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getElementRect('bad'),
     ).rejects.toThrow(/could not be located/i);
     const rect = {x: 0, y: 0, width: 100, height: 40};
-    await expect(getElementRect({getElementRect: jest.fn(async () => rect)} as never, 'el')).resolves.toBe(rect);
+    await expect(adapterFor({getElementRect: jest.fn(async () => rect)} as never).getElementRect('el')).resolves.toBe(
+      rect,
+    );
   });
 
   test('getScreenshot(elementId) re-throws swallowed error, returns base64 otherwise', async () => {
     await expect(
-      getScreenshot(
-        {
-          takeElementScreenshot: jest.fn(async () => NO_SUCH_ELEMENT_VALUE),
-        } as never,
-        'bad',
-      ),
+      adapterFor({
+        takeElementScreenshot: jest.fn(async () => NO_SUCH_ELEMENT_VALUE),
+      } as never).getScreenshot('bad'),
     ).rejects.toThrow(/could not be located/i);
-    await expect(getScreenshot({takeElementScreenshot: jest.fn(async () => 'base64png')} as never, 'el')).resolves.toBe(
-      'base64png',
-    );
+    await expect(
+      adapterFor({takeElementScreenshot: jest.fn(async () => 'base64png')} as never).getScreenshot('el'),
+    ).resolves.toBe('base64png');
   });
 
   test('preserves the W3C error code as the error name (for classifyError)', async () => {
     await expect(
-      getElementText({getElementText: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, 'bad'),
+      adapterFor({getElementText: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getElementText('bad'),
     ).rejects.toMatchObject({name: 'no such element'});
   });
 });
@@ -160,9 +141,9 @@ describe('execute: normalizes swallowed remote WebDriver errors', () => {
       executeScript: jest.fn(async () => REMOTE_COMMAND_ERROR),
     };
 
-    await expect(execute(driver as never, 'mobile: isAppInstalled', {appId: 'com.example.app'})).rejects.toThrow(
-      /Unsupported execute method/i,
-    );
+    await expect(
+      adapterFor(driver as never).execute('mobile: isAppInstalled', {appId: 'com.example.app'}),
+    ).rejects.toThrow(/Unsupported execute method/i);
   });
 
   test('returns successful executeScript results unchanged', async () => {
@@ -170,10 +151,14 @@ describe('execute: normalizes swallowed remote WebDriver errors', () => {
       executeScript: jest.fn(async () => false),
     };
 
-    await expect(execute(driver as never, 'mobile: isAppInstalled', {appId: 'com.example.app'})).resolves.toBe(false);
+    await expect(
+      adapterFor(driver as never).execute('mobile: isAppInstalled', {appId: 'com.example.app'}),
+    ).resolves.toBe(false);
 
     driver.executeScript.mockResolvedValueOnce(true);
-    await expect(execute(driver as never, 'mobile: isAppInstalled', {appId: 'com.example.app'})).resolves.toBe(true);
+    await expect(
+      adapterFor(driver as never).execute('mobile: isAppInstalled', {appId: 'com.example.app'}),
+    ).resolves.toBe(true);
   });
 
   test('preserves the W3C error code as the error name (for classifyError)', async () => {
@@ -181,7 +166,9 @@ describe('execute: normalizes swallowed remote WebDriver errors', () => {
       executeScript: jest.fn(async () => REMOTE_COMMAND_ERROR),
     };
 
-    await expect(execute(driver as never, 'mobile: isAppInstalled', {appId: 'com.example.app'})).rejects.toMatchObject({
+    await expect(
+      adapterFor(driver as never).execute('mobile: isAppInstalled', {appId: 'com.example.app'}),
+    ).rejects.toMatchObject({
       name: 'unknown command',
     });
   });
@@ -196,37 +183,41 @@ describe('queryAppState: uses execute() on remote clients', () => {
       })),
     };
 
-    await expect(queryAppState(driver as never, 'com.example.app')).rejects.toThrow(/not supported/i);
+    await expect(adapterFor(driver as never).queryAppState('com.example.app')).rejects.toThrow(/not supported/i);
   });
 });
 
 describe('remote command wrappers: re-throw swallowed WebDriver errors', () => {
   test('performActions re-throws swallowed error values', async () => {
     await expect(
-      performActions({performActions: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, []),
+      adapterFor({performActions: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).performActions([]),
     ).rejects.toThrow(/could not be located/i);
   });
 
   test('full-screen getScreenshot re-throws swallowed error values', async () => {
-    await expect(getScreenshot({takeScreenshot: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never)).rejects.toThrow(
-      /could not be located/i,
+    await expect(
+      adapterFor({takeScreenshot: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getScreenshot(),
+    ).rejects.toThrow(/could not be located/i);
+    await expect(adapterFor({takeScreenshot: jest.fn(async () => 'base64png')} as never).getScreenshot()).resolves.toBe(
+      'base64png',
     );
-    await expect(getScreenshot({takeScreenshot: jest.fn(async () => 'base64png')} as never)).resolves.toBe('base64png');
   });
 
   test('getPageSource re-throws swallowed error values', async () => {
-    await expect(getPageSource({getPageSource: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never)).rejects.toThrow(
-      /could not be located/i,
+    await expect(
+      adapterFor({getPageSource: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getPageSource(),
+    ).rejects.toThrow(/could not be located/i);
+    await expect(adapterFor({getPageSource: jest.fn(async () => '<xml/>')} as never).getPageSource()).resolves.toBe(
+      '<xml/>',
     );
-    await expect(getPageSource({getPageSource: jest.fn(async () => '<xml/>')} as never)).resolves.toBe('<xml/>');
   });
 
   test('getWindowRect re-throws swallowed error values', async () => {
-    await expect(getWindowRect({getWindowRect: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never)).rejects.toThrow(
-      /could not be located/i,
-    );
+    await expect(
+      adapterFor({getWindowRect: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getWindowRect(),
+    ).rejects.toThrow(/could not be located/i);
     const rect = {x: 0, y: 0, width: 320, height: 640};
-    await expect(getWindowRect({getWindowRect: jest.fn(async () => rect)} as never)).resolves.toBe(rect);
+    await expect(adapterFor({getWindowRect: jest.fn(async () => rect)} as never).getWindowRect()).resolves.toBe(rect);
   });
 
   // Without the guard the error value destructures to undefined width/height,
@@ -241,26 +232,28 @@ describe('remote command wrappers: re-throw swallowed WebDriver errors', () => {
   });
 
   test('getOrientation re-throws swallowed error values', async () => {
-    await expect(getOrientation({getOrientation: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never)).rejects.toThrow(
-      /could not be located/i,
+    await expect(
+      adapterFor({getOrientation: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getOrientation(),
+    ).rejects.toThrow(/could not be located/i);
+    await expect(adapterFor({getOrientation: jest.fn(async () => 'PORTRAIT')} as never).getOrientation()).resolves.toBe(
+      'PORTRAIT',
     );
-    await expect(getOrientation({getOrientation: jest.fn(async () => 'PORTRAIT')} as never)).resolves.toBe('PORTRAIT');
   });
 
   test('setOrientation re-throws swallowed error values', async () => {
     await expect(
-      setOrientation({setOrientation: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never, 'LANDSCAPE'),
+      adapterFor({setOrientation: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).setOrientation('LANDSCAPE'),
     ).rejects.toThrow(/could not be located/i);
     await expect(
-      setOrientation({setOrientation: jest.fn(async () => undefined)} as never, 'LANDSCAPE'),
+      adapterFor({setOrientation: jest.fn(async () => undefined)} as never).setOrientation('LANDSCAPE'),
     ).resolves.toBeUndefined();
   });
 
   test('back re-throws swallowed error values', async () => {
-    await expect(back({back: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never)).rejects.toThrow(
+    await expect(adapterFor({back: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).back()).rejects.toThrow(
       /could not be located/i,
     );
-    await expect(back({back: jest.fn(async () => undefined)} as never)).resolves.toBeUndefined();
+    await expect(adapterFor({back: jest.fn(async () => undefined)} as never).back()).resolves.toBeUndefined();
   });
 });
 
@@ -275,11 +268,11 @@ describe('findElements remote responses', () => {
     },
   ])('preserves $elements', async ({elements}) => {
     const driver = {findElements: jest.fn(async () => elements)};
-    await expect(findElements(driver as never, 'id', 'items')).resolves.toBe(elements);
+    await expect(adapterFor(driver as never).findElements('id', 'items')).resolves.toBe(elements);
   });
   test('rethrows swallowed remote errors', async () => {
     const driver = {findElements: jest.fn(async () => REMOTE_COMMAND_ERROR)};
-    await expect(findElements(driver as never, 'id', 'items')).rejects.toThrow(/Unsupported execute/);
+    await expect(adapterFor(driver as never).findElements('id', 'items')).rejects.toThrow(/Unsupported execute/);
   });
 });
 
@@ -339,14 +332,14 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
   });
 
   beforeEach(async () => {
-    const {isAndroidUiautomator2DriverSession, isRemoteDriverSession} = await import('../session-store.js');
+    const {isAndroidUiautomator2DriverSession, isRemoteDriverSession} = await import('../drivers/identity.js');
     jest.mocked(isAndroidUiautomator2DriverSession).mockReturnValue(true);
     jest.mocked(isRemoteDriverSession).mockReturnValue(false);
   });
 
   afterEach(async () => {
     const {isAndroidUiautomator2DriverSession, isRemoteDriverSession, isXCUITestDriverSession} =
-      await import('../session-store.js');
+      await import('../drivers/identity.js');
     jest.mocked(isAndroidUiautomator2DriverSession).mockReset().mockReturnValue(false);
     jest.mocked(isRemoteDriverSession).mockReset().mockReturnValue(true);
     jest.mocked(isXCUITestDriverSession).mockReset().mockReturnValue(false);
@@ -361,42 +354,42 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
   }[] = [
     {
       name: 'getPageSource',
-      run: (d) => getPageSource(d as never),
+      run: (d) => adapterFor(d as never).getPageSource(),
       route: ['/source', 'GET', undefined],
       expected: HTML,
       uia2: 'getPageSource',
     },
     {
       name: 'findElement',
-      run: (d) => findElement(d as never, 'css selector', 'button'),
+      run: (d) => adapterFor(d as never).findElement('css selector', 'button'),
       route: ['/element', 'POST', {using: 'css selector', value: 'button'}],
       expected: {[W3C_ELEMENT_KEY]: 'web-1'},
       uia2: 'findElement',
     },
     {
       name: 'findElements',
-      run: (d) => findElements(d as never, 'xpath', '//button'),
+      run: (d) => adapterFor(d as never).findElements('xpath', '//button'),
       route: ['/elements', 'POST', {using: 'xpath', value: '//button'}],
       expected: [{[W3C_ELEMENT_KEY]: 'web-1'}, {[W3C_ELEMENT_KEY]: 'web-2'}],
       uia2: 'findElements',
     },
     {
       name: 'elementClick',
-      run: (d) => elementClick(d as never, 'web-1'),
+      run: (d) => adapterFor(d as never).elementClick('web-1'),
       route: ['/element/web-1/click', 'POST', {}],
       expected: undefined,
       uia2: 'click',
     },
     {
       name: 'getElementText',
-      run: (d) => getElementText(d as never, 'web-1'),
+      run: (d) => adapterFor(d as never).getElementText('web-1'),
       route: ['/element/web-1/text', 'GET', undefined],
       expected: 'Go',
       uia2: 'getText',
     },
     {
       name: 'getElementAttribute',
-      run: (d) => getElementAttribute(d as never, 'web-1', 'type'),
+      run: (d) => adapterFor(d as never).getElementAttribute('web-1', 'type'),
       route: ['/element/web-1/attribute/type', 'GET', undefined],
       expected: 'submit',
       uia2: 'getAttribute',
@@ -410,14 +403,14 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
     },
     {
       name: 'getActiveElement',
-      run: (d) => getActiveElement(d as never),
+      run: (d) => adapterFor(d as never).getActiveElement(),
       route: ['/element/active', 'GET', undefined],
       expected: {[W3C_ELEMENT_KEY]: 'web-1'},
       uia2: 'active',
     },
     {
       name: 'getScreenshot(elementId)',
-      run: (d) => getScreenshot(d as never, 'web-1'),
+      run: (d) => adapterFor(d as never).getScreenshot('web-1'),
       route: ['/element/web-1/screenshot', 'GET', undefined],
       expected: 'web png',
       uia2: 'getElementScreenshot',
@@ -441,14 +434,14 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
 
   test('fails clearly when no Chromedriver is attached to the web context', async () => {
     const driver = {...webviewDriver(), chromedriver: undefined};
-    await expect(getPageSource(driver as never)).rejects.toThrow(/WebView proxy is not active/);
+    await expect(adapterFor(driver as never).getPageSource()).rejects.toThrow(/WebView proxy is not active/);
     expect(driver.getPageSource).not.toHaveBeenCalled();
     expect(driver.proxyCommand).not.toHaveBeenCalled();
   });
 
   test('URL-encodes element ids and attribute names in proxied routes', async () => {
     const driver = webviewDriver();
-    await getElementAttribute(driver as never, 'f.1/2', 'data-x y');
+    await adapterFor(driver as never).getElementAttribute('f.1/2', 'data-x y');
     expect(driver.proxyCommand).toHaveBeenCalledWith('/element/f.1%2F2/attribute/data-x%20y', 'GET', undefined);
   });
 
@@ -456,24 +449,32 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
     const driver = webviewDriver();
     const err = Object.assign(new Error('no such element: Unable to locate element'), {name: 'NoSuchElementError'});
     driver.proxyCommand.mockRejectedValueOnce(err);
-    await expect(findElement(driver as never, 'css selector', '#missing')).rejects.toBe(err);
+    await expect(adapterFor(driver as never).findElement('css selector', '#missing')).rejects.toBe(err);
   });
 
   test('fails clearly when the WebView proxy is not wired up', async () => {
     const driver = {...webviewDriver(), proxyCommand: undefined};
-    await expect(getPageSource(driver as never)).rejects.toThrow(/WebView proxy is not active/);
+    await expect(adapterFor(driver as never).getPageSource()).rejects.toThrow(/WebView proxy is not active/);
     expect(driver.getPageSource).not.toHaveBeenCalled();
   });
 
   // UiAutomator2 keeps these off Chromedriver (CHROME_NO_PROXY), or Chromedriver
   // would only see the WebView in CSS pixels and coordinates would be wrong.
   test.each([
-    {name: 'getElementRect', run: (d: Driver) => getElementRect(d as never, 'web-1'), uia2: 'getElementRect'},
-    {name: 'performActions', run: (d: Driver) => performActions(d as never, []), uia2: 'performActions'},
-    {name: 'execute', run: (d: Driver) => execute(d as never, 'mobile: shell', {}), uia2: 'execute'},
-    {name: 'full-screen getScreenshot', run: (d: Driver) => getScreenshot(d as never), uia2: 'getScreenshot'},
-    {name: 'getWindowRect', run: (d: Driver) => getWindowRect(d as never), uia2: 'getWindowRect'},
-    {name: 'getOrientation', run: (d: Driver) => getOrientation(d as never), uia2: 'getOrientation'},
+    {
+      name: 'getElementRect',
+      run: (d: Driver) => adapterFor(d as never).getElementRect('web-1'),
+      uia2: 'getElementRect',
+    },
+    {name: 'performActions', run: (d: Driver) => adapterFor(d as never).performActions([]), uia2: 'performActions'},
+    {name: 'execute', run: (d: Driver) => adapterFor(d as never).execute('mobile: shell', {}), uia2: 'execute'},
+    {
+      name: 'full-screen getScreenshot',
+      run: (d: Driver) => adapterFor(d as never).getScreenshot(),
+      uia2: 'getScreenshot',
+    },
+    {name: 'getWindowRect', run: (d: Driver) => adapterFor(d as never).getWindowRect(), uia2: 'getWindowRect'},
+    {name: 'getOrientation', run: (d: Driver) => adapterFor(d as never).getOrientation(), uia2: 'getOrientation'},
   ] as const)('$name stays on the UiAutomator2 driver in a WebView context', async ({run, uia2}) => {
     const driver = webviewDriver();
     await run(driver);
@@ -482,12 +483,12 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
   });
 
   test('leaves XCUITest sessions alone: their proxyCommand targets WebDriverAgent', async () => {
-    const {isAndroidUiautomator2DriverSession, isXCUITestDriverSession} = await import('../session-store.js');
+    const {isAndroidUiautomator2DriverSession, isXCUITestDriverSession} = await import('../drivers/identity.js');
     jest.mocked(isAndroidUiautomator2DriverSession).mockReturnValue(false);
     jest.mocked(isXCUITestDriverSession).mockReturnValue(true);
     const driver = webviewDriver();
-    await expect(getPageSource(driver as never)).resolves.toBe('<hierarchy/>');
-    await findElement(driver as never, 'css selector', 'button');
+    await expect(adapterFor(driver as never).getPageSource()).resolves.toBe('<hierarchy/>');
+    await adapterFor(driver as never).findElement('css selector', 'button');
     expect(driver.findElement).toHaveBeenCalledWith('css selector', 'button');
     expect(driver.proxyCommand).not.toHaveBeenCalled();
   });
@@ -495,20 +496,19 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
 
 describe('driver setting updates', () => {
   test('skips retired embedded iOS settings and forwards other updates', async () => {
-    const {isXCUITestDriverSession} = await import('../session-store.js');
-    const {updateSessionDriverSettings} = await import('../command.js');
+    const {isXCUITestDriverSession} = await import('../drivers/identity.js');
+
     const driver = {updateSettings: jest.fn()};
-    jest.mocked(isXCUITestDriverSession).mockReturnValueOnce(true).mockReturnValueOnce(true);
-    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top'});
+    jest.mocked(isXCUITestDriverSession).mockReturnValueOnce(true);
+    await adapterFor(driver as never).updateSessionDriverSettings({safariTabBarPosition: 'top'});
     expect(driver.updateSettings).not.toHaveBeenCalled();
-    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top', nativeWebTap: true});
+    await adapterFor(driver as never).updateSessionDriverSettings({safariTabBarPosition: 'top', nativeWebTap: true});
     expect(driver.updateSettings).toHaveBeenCalledWith({nativeWebTap: true});
   });
 
   test('lets remote servers handle their own settings', async () => {
-    const {updateSessionDriverSettings} = await import('../command.js');
     const driver = {updateSettings: jest.fn()};
-    await updateSessionDriverSettings(driver as never, {safariTabBarPosition: 'top'});
+    await adapterFor(driver as never).updateSessionDriverSettings({safariTabBarPosition: 'top'});
     expect(driver.updateSettings).toHaveBeenCalledWith({safariTabBarPosition: 'top'});
   });
 });

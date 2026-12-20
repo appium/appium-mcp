@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getOrientation as _getOrientation, setOrientation as _setOrientation} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const orientationSchema = z.object({
@@ -29,10 +29,11 @@ export default function orientation(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
         if (args.action === 'get') {
-          const currentOrientation = await _getOrientation(driver);
+          const currentOrientation = await commands.getOrientation();
           return textResult(`Successfully got orientation: ${currentOrientation}`);
         }
 
@@ -40,7 +41,7 @@ export default function orientation(server: FastMCP): void {
           return errorResult('orientation is required when action is set');
         }
 
-        await _setOrientation(driver, args.orientation);
+        await commands.setOrientation(args.orientation);
         return textResult(`Successfully set orientation to ${args.orientation}`);
       } catch (err: unknown) {
         return errorResult(`Failed to ${args.action} orientation. err: ${toolErrorMessage(err)}`);

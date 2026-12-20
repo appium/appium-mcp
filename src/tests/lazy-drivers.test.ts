@@ -2,8 +2,9 @@ import {expect, jest, test} from '@jest/globals';
 
 test('loading session tools and starting iOS does not initialize Android dependencies', async () => {
   jest.unstable_mockModule('../devicemanager/ios-manager.js', () => ({IOSManager: {}}));
-  jest.unstable_mockModule('../tools/session/select-device.js', () => ({
+  jest.unstable_mockModule('../session/device-selection.js', () => ({
     getSelectedLocalDevice: () => null,
+    selectLocalDevice: jest.fn(),
     clearSelectedDevice: jest.fn(),
   }));
   jest.unstable_mockModule('../logger.js', () => ({default: {debug: jest.fn(), info: jest.fn(), error: jest.fn()}}));

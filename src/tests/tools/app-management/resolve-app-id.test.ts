@@ -5,14 +5,12 @@ const rehydratedDriver = {rehydrated: true};
 const mockResolveDriver = jest.fn<(sessionId?: string) => Promise<any>>();
 const mockListAppsFromDevice = jest.fn<(...args: any[]) => Promise<{packageName: string; appName: string}[]>>();
 const mockGetPlatformName = jest.fn<() => string>();
-const mockIsXCUITestDriverSession = jest.fn<() => boolean>();
 
 jest.unstable_mockModule('../../../session-store', () => ({
   // The in-memory cache is empty after an MCP process recycle.
   getDriver: jest.fn(() => null),
   getSessionId: jest.fn(() => undefined),
   getPlatformName: mockGetPlatformName,
-  isXCUITestDriverSession: mockIsXCUITestDriverSession,
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
@@ -31,7 +29,6 @@ const {resolveAppId} = await import('../../../tools/app-management/resolve-app-i
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetPlatformName.mockReturnValue('Android');
-  mockIsXCUITestDriverSession.mockReturnValue(false);
   mockListAppsFromDevice.mockResolvedValue([{packageName: 'com.example.calc', appName: 'Calculator'}]);
 });
 
@@ -54,12 +51,9 @@ describe('resolveAppId on a persisted session', () => {
 });
 
 describe('resolveAppId on a real iOS device', () => {
-  const deviceDriver = {isSimulator: () => false};
-
   beforeEach(() => {
     mockGetPlatformName.mockReturnValue('iOS');
-    mockIsXCUITestDriverSession.mockReturnValue(true);
-    mockResolveDriver.mockResolvedValue({ok: true, driver: deviceDriver});
+    mockResolveDriver.mockResolvedValue({ok: true, driver: {isSimulator: () => false}});
   });
 
   test('keeps the apps that were listed when only one app type fails', async () => {
@@ -81,12 +75,16 @@ describe('resolveAppId on a real iOS device', () => {
 });
 
 test('rejects equally good matches independent of device listing order', async () => {
-  mockResolveDriver.mockResolvedValue({ok: true, driver: rehydratedDriver});
+  const clients = {a: {}, b: {}};
+  mockResolveDriver.mockImplementation(async (id) => ({ok: true, driver: clients[id as keyof typeof clients]}));
   const apps = [
     {packageName: 'org.example.notes', appName: 'Notes'},
     {packageName: 'org.example.notes.beta', appName: 'Notes Beta'},
   ];
-  mockListAppsFromDevice.mockResolvedValueOnce(apps).mockResolvedValueOnce([...apps].reverse());
+  mockListAppsFromDevice
+    .mockResolvedValue(apps)
+    .mockResolvedValueOnce(apps)
+    .mockResolvedValueOnce([...apps].reverse());
   await expect(resolveAppId('Note', 'a')).rejects.toThrow(/ambiguous.*id/i);
   await expect(resolveAppId('Note', 'b')).rejects.toThrow(/ambiguous.*id/i);
   await expect(resolveAppId('Notes', 'a')).resolves.toBe('org.example.notes');

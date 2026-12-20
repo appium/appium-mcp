@@ -1,7 +1,8 @@
 import type {ContentResult} from 'fastmcp';
 
-import {queryAppState as _queryAppState} from '../../command.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import type {DriverInstance} from '../../drivers/types.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const APP_STATE_LABELS: Record<number, string> = {
   0: 'not installed',
@@ -11,15 +12,9 @@ const APP_STATE_LABELS: Record<number, string> = {
   4: 'running in foreground',
 };
 
-export async function queryState(id: string, sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
+export async function queryState(driver: DriverInstance, id: string): Promise<ContentResult> {
   try {
-    const state = await _queryAppState(driver, id);
+    const state = await adapterFor(driver).queryAppState(id);
     const label = APP_STATE_LABELS[state] ?? 'unknown';
     return textResult(`App "${id}" state: ${state} (${label})`);
   } catch (err: unknown) {

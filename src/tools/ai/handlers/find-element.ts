@@ -1,7 +1,8 @@
 import type {ContentResult} from 'fastmcp';
 
 import {AIVisionFinder} from '../../../ai-finder/vision-finder.js';
-import {getScreenshot, getWindowSize} from '../../../command.js';
+import {getWindowSize} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import log from '../../../logger.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import type {DriverInstance} from '../../../session-store.js';
@@ -21,7 +22,7 @@ export async function handleFindElement(driver: DriverInstance, args: AIArgs): P
   try {
     log.info(`Finding element using AI with instruction: "${instruction}"`);
 
-    const screenshotBase64 = await getScreenshot(driver);
+    const screenshotBase64 = await adapterFor(driver).getScreenshot();
 
     const imageBuffer = Buffer.from(screenshotBase64, 'base64');
     const sharp = imageUtil.requireSharp();

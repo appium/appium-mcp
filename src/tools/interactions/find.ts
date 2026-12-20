@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {findElement as findSingleElement} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {withEvidence, evidenceContext} from '../evidence.js';
 import {
   resolveDriver,
@@ -67,9 +67,9 @@ export default function findElement(server: FastMCP): void {
 
       const startedAt = Date.now();
       const locator = {strategy: args.strategy, selector: args.selector};
-      const context = await evidenceContext(args.sessionId);
+      const context = await evidenceContext(args.sessionId, resolved.driver);
       try {
-        const element = await findSingleElement(driver, args.strategy, args.selector);
+        const element = await adapterFor(driver).findElement(args.strategy, args.selector);
         const elementId = readWebElementId(element);
         if (!elementId) {
           return withEvidence(errorResult('Element was returned without a valid element ID'), {

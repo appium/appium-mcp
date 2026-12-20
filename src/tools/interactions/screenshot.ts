@@ -4,7 +4,7 @@ import {fs} from '@appium/support';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import z from 'zod';
 
-import {getScreenshot} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {SCREENSHOT_VIEWER_URI} from '../../resources/screenshot-viewer.js';
 import {elementUUIDScheme} from '../../schema.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
@@ -46,7 +46,7 @@ export async function executeScreenshot(opts: {
   const {driver} = resolved;
 
   try {
-    const screenshotBase64 = await getScreenshot(driver, elementId);
+    const screenshotBase64 = await adapterFor(driver).getScreenshot(elementId);
 
     // Convert base64 to buffer
     const originalBuffer = Buffer.from(screenshotBase64, 'base64');

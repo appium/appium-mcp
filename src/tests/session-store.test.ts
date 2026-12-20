@@ -588,3 +588,11 @@ describe('getPlatformName', () => {
     expect(getPlatformName(client)).toBe(PLATFORM.android);
   });
 });
+
+test('finishing an old delete preserves a replacement with the same id', async () => {
+  const replacement = makeMockDriver();
+  const original = makeMockDriver(async () => setSession(replacement, 'reused'));
+  await setSession(original, 'reused');
+  expect(await safeDeleteSession('reused')).toBe(true);
+  expect(getDriver('reused')).toBe(replacement);
+});

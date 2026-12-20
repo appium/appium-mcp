@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getElementText} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {elementUUIDScheme} from '../../schema.js';
 import {aiElementWebDriverRejectionIfNeeded} from '../gestures/handlers/ai-element.js';
 import {resolveDriver, textResultWithPrimaryElementId, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -36,7 +36,7 @@ export default function getText(server: FastMCP): void {
       }
 
       try {
-        const text = await getElementText(driver, args.elementUUID);
+        const text = await adapterFor(driver).getElementText(args.elementUUID);
         return textResultWithPrimaryElementId(
           args.elementUUID,
           `Successfully got text ${text} from element ${args.elementUUID}.`,

@@ -1,6 +1,6 @@
 import type {ContentResult} from 'fastmcp';
 
-import {elementClick, execute, getElementRect, performActions} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import {isAIEnabled} from '../../ai/config.js';
@@ -9,6 +9,7 @@ import type {GestureArgs} from '../schema.js';
 import {aiDisabledResult, isAiElementUUID, parseAiElement} from './ai-element.js';
 
 export async function handleTap(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
+  const commands = adapterFor(driver);
   try {
     if (args.elementUUID) {
       if (isAiElementUUID(args.elementUUID)) {
@@ -20,20 +21,20 @@ export async function handleTap(driver: DriverInstance, args: GestureArgs): Prom
           return errorResult(parsed.error);
         }
         const {x, y} = parsed.center;
-        await performActions(driver, w3cTapAt(x, y));
+        await commands.performActions(w3cTapAt(x, y));
         return textResultWithPrimaryElementId(
           args.elementUUID,
           `Successfully tapped at AI element coordinates (${x}, ${y}).`,
         );
       }
-      await elementClick(driver, args.elementUUID);
+      await commands.elementClick(args.elementUUID);
       return textResultWithPrimaryElementId(args.elementUUID, `Successfully tapped element ${args.elementUUID}.`);
     }
 
     if (args.x === undefined || args.y === undefined) {
       return errorResult('tap requires either elementUUID, or both x and y coordinates.');
     }
-    await performActions(driver, w3cTapAt(args.x, args.y));
+    await commands.performActions(w3cTapAt(args.x, args.y));
     return textResult(`Successfully tapped at coordinates (${args.x}, ${args.y}).`);
   } catch (err: unknown) {
     return errorResult(`Failed to perform tap. ${toolErrorMessage(err)}`);
@@ -87,7 +88,7 @@ export async function doubleTapElement(driver: DriverInstance, id: string, check
 }
 
 async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
-  await performActions(driver, [
+  await adapterFor(driver).performActions([
     {
       type: 'pointer',
       id: 'finger1',
@@ -107,6 +108,7 @@ async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
 export const DEFAULT_LONG_PRESS_DURATION_MS = 2000;
 
 export async function handleLongPress(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
+  const commands = adapterFor(driver);
   try {
     const duration = args.duration ?? DEFAULT_LONG_PRESS_DURATION_MS;
     if (duration < 500 || duration > 10000) {
@@ -132,7 +134,7 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
         const platform = getPlatformName(driver);
         if (platform === PLATFORM.ios) {
           try {
-            await execute(driver, 'mobile: touchAndHold', {
+            await commands.execute('mobile: touchAndHold', {
               elementId: args.elementUUID,
               duration: duration / 1000,
             });
@@ -155,7 +157,7 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
       return errorResult('long_press requires either elementUUID, or both x and y coordinates.');
     }
 
-    await performActions(driver, [
+    await commands.performActions([
       {
         type: 'pointer',
         id: 'finger1',
@@ -191,7 +193,7 @@ function w3cTapAt(x: number, y: number) {
 }
 
 async function resolveCoordsFromElement(driver: DriverInstance, elementUUID: string): Promise<{x: number; y: number}> {
-  const rect = await getElementRect(driver, elementUUID);
+  const rect = await adapterFor(driver).getElementRect(elementUUID);
   return {
     x: Math.floor(rect.x + rect.width / 2),
     y: Math.floor(rect.y + rect.height / 2),

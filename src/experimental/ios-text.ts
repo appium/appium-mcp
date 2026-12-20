@@ -1,4 +1,5 @@
-import {clearElement, getActiveElement, getElementAttribute, setValue} from '../command.js';
+import {setValue} from '../command.js';
+import {adapterFor} from '../drivers/adapter.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {AgentDriver} from './agent-action.js';
 
@@ -46,9 +47,12 @@ export async function enterIosText(
   if (!xcuitest) {
     throw new IosTextEntryError('UNSUPPORTED_PLATFORM');
   }
-  const active = () => attempt('FOCUS_CHECK_FAILED', async () => readWebElementId(await getActiveElement(driver)));
+  const active = () =>
+    attempt('FOCUS_CHECK_FAILED', async () => readWebElementId(await adapterFor(driver).getActiveElement()));
   const id = await active();
-  const type = id ? await attempt('FOCUS_CHECK_FAILED', () => getElementAttribute(driver, id, 'type')) : undefined;
+  const type = id
+    ? await attempt('FOCUS_CHECK_FAILED', () => adapterFor(driver).getElementAttribute(id, 'type'))
+    : undefined;
   if (!id || !/^XCUIElementType(TextField|SearchField|TextView)$/.test(type ?? '')) {
     throw new IosTextEntryError('INVALID_INPUT');
   }
@@ -61,11 +65,11 @@ export async function enterIosText(
   if (replace) {
     await checkFocus();
     progress.stage = 'Clear attempted';
-    await attempt('CLEAR_FAILED', () => clearElement(driver, id));
+    await attempt('CLEAR_FAILED', () => adapterFor(driver).clearElement(id));
   }
   await checkFocus();
   progress.stage = 'Text entry attempted';
   await attempt('SEND_FAILED', () => setValue(driver, id, text));
-  const value = await attempt('READBACK_FAILED', () => getElementAttribute(driver, id, 'value'));
+  const value = await attempt('READBACK_FAILED', () => adapterFor(driver).getElementAttribute(id, 'value'));
   return value == null ? 'unavailable' : value === text ? 'exact' : 'different';
 }

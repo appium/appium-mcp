@@ -1,6 +1,5 @@
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
-
-import {getSessionId, getPlatformName, PLATFORM, isXCUITestDriverSession} from '../../session-store.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import {type DriverInstance, getPlatformName, PLATFORM} from '../../session-store.js';
 import {noActiveDriverSessionMessage, resolveDriver} from '../tool-response.js';
 import {listAppsFromDevice} from './list-apps.js';
 
@@ -10,10 +9,10 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 60_000; // 1 minute
-const appListCache = new Map<string, CacheEntry>();
+const appListCache = new WeakMap<DriverInstance, CacheEntry>();
 
-export function invalidateAppListCache(sessionId?: string): void {
-  appListCache.delete(getCacheKey(sessionId));
+export function invalidateAppListCache(driver: DriverInstance): void {
+  appListCache.delete(driver);
 }
 
 /**
@@ -27,25 +26,12 @@ export function invalidateAppListCache(sessionId?: string): void {
  *
  * Throws if no unique best match is found.
  */
-export async function resolveId(id: string | undefined, name: string | undefined, sessionId?: string): Promise<string> {
-  if (id !== undefined) {
-    if (!id.trim()) {
-      throw new Error('App id must not be empty or whitespace.');
-    }
-    return id;
-  }
-  if (name) {
-    return resolveAppId(name, sessionId);
-  }
-  throw new Error('Either id or name must be provided');
-}
-
-export async function resolveAppId(name: string, sessionId?: string): Promise<string> {
+export async function resolveAppId(name: string, target: DriverInstance | string): Promise<string> {
   const query = name.toLowerCase().trim();
   if (!query) {
     throw new Error('App name must not be empty or whitespace.');
   }
-  const apps = await getInstalledApps(sessionId);
+  const apps = await getInstalledApps(target);
 
   type ScoredApp = {packageName: string; score: number};
   const scored: ScoredApp[] = [];
@@ -84,27 +70,25 @@ export async function resolveAppId(name: string, sessionId?: string): Promise<st
   return best.packageName;
 }
 
-function getCacheKey(sessionId?: string): string {
-  return sessionId ?? getSessionId() ?? '__default__';
-}
-
-async function getInstalledApps(sessionId?: string): Promise<{packageName: string; appName: string}[]> {
-  const key = getCacheKey(sessionId);
-  const cached = appListCache.get(key);
+async function getInstalledApps(target: DriverInstance | string): Promise<{packageName: string; appName: string}[]> {
+  let driver: DriverInstance;
+  if (typeof target === 'string') {
+    const resolved = await resolveDriver(target);
+    if (!resolved.ok) {
+      throw new Error(noActiveDriverSessionMessage(target));
+    }
+    driver = resolved.driver;
+  } else {
+    driver = target;
+  }
+  const cached = appListCache.get(driver);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.apps;
   }
-
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    throw new Error(noActiveDriverSessionMessage(sessionId));
-  }
-  const {driver} = resolved;
-
   const platform = getPlatformName(driver);
 
   let apps: {packageName: string; appName: string}[];
-  const isSimulator = isXCUITestDriverSession(driver) ? (driver as XCUITestDriver).isSimulator() : false;
+  const isSimulator = adapterFor(driver).isSimulator();
 
   if (platform === PLATFORM.ios && !isSimulator) {
     // Real iOS device: User and System app lists are separate — fetch both in parallel.
@@ -134,6 +118,6 @@ async function getInstalledApps(sessionId?: string): Promise<{packageName: strin
     apps = await listAppsFromDevice(driver, 'User');
   }
 
-  appListCache.set(key, {apps, timestamp: Date.now()});
+  appListCache.set(driver, {apps, timestamp: Date.now()});
   return apps;
 }

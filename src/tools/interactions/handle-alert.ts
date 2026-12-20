@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {elementClick, execute, findElement, getPageSource} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {generateAllElementLocators} from '../../locators/generate-all-locators.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
 import type {DriverInstance} from '../../session-store.js';
@@ -68,8 +68,9 @@ export default function alert(server: FastMCP): void {
 }
 
 async function handleAndroidAlert(driver: DriverInstance, action: string, buttonLabel?: string): Promise<void> {
+  const commands = adapterFor(driver);
   if (buttonLabel) {
-    const pageSource = await getPageSource(driver);
+    const pageSource = await commands.getPageSource();
     const elements = generateAllElementLocators(pageSource, true, 'uiautomator2', {
       fetchableOnly: true,
     });
@@ -90,7 +91,7 @@ async function handleAndroidAlert(driver: DriverInstance, action: string, button
         continue;
       }
       try {
-        button = await findElement(driver, strategy, selector);
+        button = await commands.findElement(strategy, selector);
         break;
       } catch {
         continue;
@@ -103,12 +104,12 @@ async function handleAndroidAlert(driver: DriverInstance, action: string, button
     if (!buttonId) {
       throw new Error('Element was returned without a valid element ID');
     }
-    await elementClick(driver, buttonId);
+    await commands.elementClick(buttonId);
   } else {
     if (action === 'accept') {
-      await execute(driver, 'mobile: acceptAlert', {});
+      await commands.execute('mobile: acceptAlert', {});
     } else {
-      await execute(driver, 'mobile: dismissAlert', {});
+      await commands.execute('mobile: dismissAlert', {});
     }
   }
 }
@@ -118,5 +119,5 @@ async function handleiOSAlert(driver: DriverInstance, action: string, buttonLabe
   if (buttonLabel) {
     params.buttonLabel = buttonLabel;
   }
-  await execute(driver, 'mobile: alert', params);
+  await adapterFor(driver).execute('mobile: alert', params);
 }

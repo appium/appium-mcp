@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getWindowRect, performActions} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {elementUUIDScheme} from '../../schema.js';
 import type {DriverInstance} from '../../session-store.js';
 import {isAIEnabled} from '../ai/config.js';
@@ -88,6 +88,7 @@ export default function dragAndDrop(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       if (
         (args.sourceElementUUID && isAiElementUUID(args.sourceElementUUID) && !isAIEnabled()) ||
@@ -106,7 +107,7 @@ export default function dragAndDrop(server: FastMCP): void {
           return errorResult(target.error);
         }
 
-        const {width, height} = await getWindowRect(driver);
+        const {width, height} = await commands.getWindowRect();
         if (source.x < 0 || source.x >= width || source.y < 0 || source.y >= height) {
           return errorResult(
             `Source coordinates (${source.x}, ${source.y}) are out of screen bounds (${width}x${height}).`,
@@ -121,7 +122,7 @@ export default function dragAndDrop(server: FastMCP): void {
         const duration = args.duration ?? 1200;
         const longPressDuration = args.longPressDuration ?? 600;
 
-        await performActions(driver, [
+        await commands.performActions([
           {
             type: 'pointer',
             id: 'finger1',

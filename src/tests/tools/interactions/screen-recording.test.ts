@@ -1,10 +1,11 @@
 import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 import {z} from 'zod';
 
-jest.unstable_mockModule('../../../command.js', () => ({
-  startRecordingScreen: jest.fn(async () => ''),
+const commands = {
+  startRecordingScreen: jest.fn(async (_options: unknown) => ''),
   stopRecordingScreen: jest.fn(async () => ''),
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 jest.unstable_mockModule('../../../session-store.js', () => ({
   getPlatformName: jest.fn(() => 'iOS'),
   PLATFORM: {ios: 'iOS', android: 'Android'},
@@ -16,7 +17,7 @@ jest.unstable_mockModule('../../../tools/tool-response.js', () => ({
   toolErrorMessage: (error: Error) => error.message,
 }));
 
-const {startRecordingScreen, stopRecordingScreen} = await import('../../../command.js');
+const {startRecordingScreen, stopRecordingScreen} = commands;
 const {getPlatformName} = await import('../../../session-store.js');
 const {default: screenRecording} = await import('../../../tools/interactions/screen-recording.js');
 
@@ -51,7 +52,7 @@ describe('appium_screen_recording', () => {
     'forwards supported dimensions %s',
     async (videoScale) => {
       await callTool({action: 'start', videoScale});
-      expect(startRecordingScreen).toHaveBeenCalledWith(expect.anything(), {
+      expect(startRecordingScreen).toHaveBeenCalledWith({
         videoType: 'libx264',
         pixelFormat: 'yuv420p',
         videoScale,
@@ -97,7 +98,7 @@ describe('appium_screen_recording', () => {
   test('does not advertise or forward videoFilters from older clients', async () => {
     expect(tool.parameters.shape).not.toHaveProperty('videoFilters');
     await callTool({action: 'start', videoFilters: 'hflip', videoScale: '1280:720'});
-    expect(startRecordingScreen).toHaveBeenCalledWith(expect.anything(), {
+    expect(startRecordingScreen).toHaveBeenCalledWith({
       videoType: 'libx264',
       pixelFormat: 'yuv420p',
       videoScale: '1280:720',
@@ -106,7 +107,7 @@ describe('appium_screen_recording', () => {
 
   test('does not forward videoFilters even when execute is called directly', async () => {
     await tool.execute({action: 'start', videoFilters: 'hflip'}, undefined);
-    expect(startRecordingScreen).toHaveBeenCalledWith(expect.anything(), {
+    expect(startRecordingScreen).toHaveBeenCalledWith({
       videoType: 'libx264',
       pixelFormat: 'yuv420p',
     });
@@ -114,7 +115,7 @@ describe('appium_screen_recording', () => {
 
   test('starts iOS recording without a scale', async () => {
     await callTool({action: 'start'});
-    expect(startRecordingScreen).toHaveBeenCalledWith(expect.anything(), {
+    expect(startRecordingScreen).toHaveBeenCalledWith({
       videoType: 'libx264',
       pixelFormat: 'yuv420p',
     });
@@ -123,7 +124,7 @@ describe('appium_screen_recording', () => {
   test('preserves Android recording options', async () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
     await callTool({action: 'start', videoSize: '1280x720', bitRate: 4000000, timeLimit: 30});
-    expect(startRecordingScreen).toHaveBeenCalledWith(expect.anything(), {
+    expect(startRecordingScreen).toHaveBeenCalledWith({
       videoSize: '1280x720',
       bitRate: 4000000,
       timeLimit: 30,

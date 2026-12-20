@@ -2,7 +2,13 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {getSessionId} from '../../session-store.js';
-import {errorResult, noActiveDriverSessionResult, toolErrorMessage} from '../tool-response.js';
+import {
+  noActiveDriverSessionMessage,
+  resolveDriver,
+  errorResult,
+  noActiveDriverSessionResult,
+  toolErrorMessage,
+} from '../tool-response.js';
 import {activate} from './activate-app.js';
 import {background, DEFAULT_BACKGROUND_SECONDS} from './background-app.js';
 import {clear} from './clear-app.js';
@@ -11,7 +17,7 @@ import {install} from './install-app.js';
 import {isInstalled} from './is-app-installed.js';
 import {list} from './list-apps.js';
 import {queryState} from './query-app-state.js';
-import {resolveAppId, resolveId} from './resolve-app-id.js';
+import {resolveAppId} from './resolve-app-id.js';
 import {terminate} from './terminate-app.js';
 import {uninstall} from './uninstall-app.js';
 
@@ -76,70 +82,82 @@ export default function app(server: FastMCP): void {
       args: z.infer<typeof schema>,
       _context: Record<string, unknown> | undefined,
     ): Promise<ContentResult> => {
-      const {action} = args;
+      const {action, path = '', url = ''} = args;
       // App lookup and dispatch can span a change of the active session.
       const sessionId = args.sessionId ?? getSessionId();
       if (!sessionId) {
         return noActiveDriverSessionResult();
       }
 
+      if (action === 'install' && !path) {
+        return errorResult('path is required for install');
+      }
+      if (action === 'deep_link' && !url) {
+        return errorResult('url is required for deep_link');
+      }
+      const requiresId = !['list', 'install', 'background', 'deep_link'].includes(action);
+      const lookupError = (message: string) =>
+        errorResult(
+          action === 'deep_link'
+            ? `deep_link: failed to resolve app by name: ${message}`
+            : `${action}: failed to resolve app id: ${message}`,
+        );
+      if (requiresId && args.id !== undefined && !args.id.trim()) {
+        return lookupError('App id must not be empty or whitespace.');
+      }
+      if (requiresId && args.id === undefined && !args.name) {
+        return lookupError('Either id or name must be provided');
+      }
+      const lookupName = (requiresId || action === 'deep_link') && args.id === undefined ? args.name : undefined;
+      if (lookupName && !lookupName.trim()) {
+        return lookupError('App name must not be empty or whitespace.');
+      }
+      const resolved = await resolveDriver(sessionId);
+      if (!resolved.ok) {
+        return lookupName ? lookupError(noActiveDriverSessionMessage(sessionId)) : resolved.result;
+      }
+      const {driver} = resolved;
       if (action === 'list') {
-        return list(args.applicationType, sessionId);
+        return list(driver, args.applicationType, sessionId);
       }
       if (action === 'background') {
-        return background(args.seconds ?? DEFAULT_BACKGROUND_SECONDS, sessionId);
+        return background(driver, args.seconds ?? DEFAULT_BACKGROUND_SECONDS);
       }
       if (action === 'install') {
-        if (!args.path) {
-          return errorResult('path is required for install');
-        }
-        return install(args.path, sessionId);
+        return install(driver, path);
       }
 
+      let id = args.id;
+      if (lookupName) {
+        try {
+          id = await resolveAppId(lookupName, driver);
+        } catch (err: unknown) {
+          return lookupError(toolErrorMessage(err));
+        }
+      }
       if (action === 'deep_link') {
-        if (!args.url) {
-          return errorResult('url is required for deep_link');
-        }
-        let appId: string | undefined;
-        if (args.id !== undefined) {
-          appId = args.id;
-        } else if (args.name) {
-          try {
-            appId = await resolveAppId(args.name, sessionId);
-          } catch (err: unknown) {
-            return errorResult(`deep_link: failed to resolve app by name: ${toolErrorMessage(err)}`);
-          }
-        } else {
-          appId = undefined;
-        }
-        return deepLink(args.url, appId, args.waitForLaunch, sessionId);
+        return deepLink(driver, url, id, args.waitForLaunch);
       }
-
-      // activate, terminate, uninstall, is_installed, query_state, clear — all require id or name
-      let id: string;
-      try {
-        id = await resolveId(args.id, args.name, sessionId);
-      } catch (err: unknown) {
-        return errorResult(`${action}: failed to resolve app id: ${toolErrorMessage(err)}`);
+      if (!id) {
+        return lookupError('Either id or name must be provided');
       }
-
       if (action === 'activate') {
-        return activate(id, sessionId);
+        return activate(driver, id);
       }
       if (action === 'terminate') {
-        return terminate(id, sessionId);
+        return terminate(driver, id);
       }
       if (action === 'uninstall') {
-        return uninstall(id, args.keepData, sessionId);
+        return uninstall(driver, id, args.keepData);
       }
       if (action === 'is_installed') {
-        return isInstalled(id, sessionId);
+        return isInstalled(driver, id);
       }
       if (action === 'query_state') {
-        return queryState(id, sessionId);
+        return queryState(driver, id);
       }
       if (action === 'clear') {
-        return clear(id, sessionId);
+        return clear(driver, id);
       }
       return errorResult(`Unknown action: ${action}`);
     },

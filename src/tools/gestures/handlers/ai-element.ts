@@ -22,7 +22,7 @@ import type {Rect} from '@appium/types';
  */
 import type {ContentResult} from 'fastmcp';
 
-import {getElementRect} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {errorResult} from '../../tool-response.js';
 
@@ -113,7 +113,7 @@ export async function resolveTargetRect(driver: DriverInstance, elementUUID: str
     return parsed.rect;
   }
   try {
-    return await getElementRect(driver, elementUUID);
+    return await adapterFor(driver).getElementRect(elementUUID);
   } catch (err: unknown) {
     return {
       error: err instanceof Error ? err.message : String(err),

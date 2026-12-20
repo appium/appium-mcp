@@ -1,6 +1,6 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 
-import {back} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import type {DriverInstance} from '../../session-store.js';
 import {withEvidence, evidenceContext, type EvidenceStage} from '../evidence.js';
 import {errorResult, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
@@ -32,7 +32,7 @@ export default function gesture(server: FastMCP): void {
       const {driver} = resolved;
 
       const startedAt = Date.now();
-      const context = await evidenceContext(args.sessionId);
+      const context = await evidenceContext(args.sessionId, resolved.driver);
       const result = await dispatchGesture(driver, args);
       return withEvidence(result, {
         name: 'appium_gesture',
@@ -50,7 +50,7 @@ async function dispatchGesture(driver: DriverInstance, args: GestureArgs): Promi
   switch (args.action) {
     case 'back':
       try {
-        await back(driver);
+        await adapterFor(driver).back();
         return textResult('Successfully performed back action.');
       } catch (err: unknown) {
         return errorResult(`Failed to perform back action. ${toolErrorMessage(err)}`);

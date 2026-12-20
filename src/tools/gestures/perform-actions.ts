@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {performActions} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {errorResult, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
 
 const actionStepSchema = z.object({
@@ -76,7 +76,7 @@ export default function performActionsTool(server: FastMCP): void {
       const {driver} = resolved;
 
       try {
-        await performActions(driver, args.actions);
+        await adapterFor(driver).performActions(args.actions);
         return textResult(`Successfully performed ${args.actions.length} input source(s).`);
       } catch (err) {
         return errorResult(`Failed to perform actions. ${toolErrorMessage(err)}`);

@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 
 import {z} from 'zod';
 
-import {execute, getCurrentContext, getPageSource} from '../command.js';
+import {adapterFor} from '../drivers/adapter.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
@@ -175,7 +175,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     };
     const checkScope = async () => {
       if (
-        (await getCurrentContext(session.driver)) !== 'NATIVE_APP' ||
+        (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP' ||
         core.getSessionInfo(session.sessionId) !== session ||
         session.isDeletingSession ||
         this.screenEpoch.get(session) !== epoch
@@ -270,7 +270,7 @@ async function readObservation(
   let unchanged = 0;
   const readScreen = async (): Promise<Screen> => {
     const source = xcuitest
-      ? await execute(driver, 'mobile: source', {
+      ? await adapterFor(driver).execute('mobile: source', {
           format: 'json',
           excludedAttributes: inputRefs
             ? wdaExcludedAttributes.replace('placeholderValue,', '')
@@ -278,7 +278,7 @@ async function readObservation(
               ? wdaExcludedAttributes
               : wdaExcludedAttributes + ',traits',
         })
-      : await getPageSource(driver);
+      : await adapterFor(driver).getPageSource();
     if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
       unchanged++;
       return lastRead.screen;
@@ -312,7 +312,7 @@ async function readObservation(
       if (xcuitest) {
         // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
         const direction = scroll.direction === 'down' ? 'up' : 'down';
-        await execute(driver, 'mobile: swipe', {direction});
+        await adapterFor(driver).execute('mobile: swipe', {direction});
       } else {
         await performVerticalScroll(driver, {
           direction: scroll.direction,

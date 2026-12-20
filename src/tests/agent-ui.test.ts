@@ -1,5 +1,6 @@
 import {expect, jest, test} from '@jest/globals';
 
+import {adapterFor} from '../drivers/adapter.js';
 import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
@@ -365,7 +366,7 @@ test('stops before typing when an edited field is replaced', async () => {
 });
 
 test('embedded drivers clear and type into the resolved field ID', async () => {
-  const {clearElement, setValue} = await import('../command.js');
+  const {setValue} = await import('../command.js');
   class Embedded {
     clear = jest.fn(async (_id: string) => {});
     setValue = jest.fn(async (_text: string, _id: string) => {});
@@ -377,13 +378,13 @@ test('embedded drivers clear and type into the resolved field ID', async () => {
     }
   }
   for (const driver of [new XCUITestDriver(), new AndroidUiautomator2Driver()]) {
-    await clearElement(driver as never, 'field-id');
+    await adapterFor(driver as never).clearElement('field-id');
     await setValue(driver as never, 'field-id', '東京');
     expect(driver.clear).toHaveBeenCalledWith('field-id');
     expect(driver.setValue).toHaveBeenCalledWith('東京', 'field-id');
   }
   const remote = {elementClear: async () => ({error: 'stale element reference', message: 'field disappeared'})};
-  await expect(clearElement(remote as never, 'field-id')).rejects.toThrow(/field disappeared/);
+  await expect(adapterFor(remote as never).clearElement('field-id')).rejects.toThrow(/field disappeared/);
 });
 
 test('compact iOS search fields support clear and type using the same native ref', async () => {

@@ -1,5 +1,8 @@
 import {describe, test, expect, jest, beforeEach} from '@jest/globals';
 
+import type {setValue as setValueCommand} from '../../../command.js';
+import type {DriverAdapter} from '../../../drivers/types.js';
+
 jest.unstable_mockModule('../../../persistence.js', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   getPersistenceDir: jest.fn(() => null),
@@ -12,15 +15,17 @@ jest.unstable_mockModule('../../../session-store.js', () => ({
   setSession: jest.fn(),
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
-  getElementRect: jest.fn(),
-  setValue: jest.fn(),
-  getElementText: jest.fn(),
-  getElementAttribute: jest.fn(),
-}));
+const commands = {
+  getElementRect: jest.fn<DriverAdapter['getElementRect']>(),
+  setValue: jest.fn<typeof setValueCommand>(),
+  getElementText: jest.fn<DriverAdapter['getElementText']>(),
+  getElementAttribute: jest.fn<DriverAdapter['getElementAttribute']>(),
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
+jest.unstable_mockModule('../../../command.js', () => ({setValue: commands.setValue}));
 
 const {getDriver} = await import('../../../session-store.js');
-const {setValue, getElementText, getElementAttribute} = await import('../../../command.js');
+const {setValue, getElementText, getElementAttribute} = commands;
 const {AI_WEBDRIVER_REJECTION} = await import('../../../tools/gestures/handlers/ai-element.js');
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;

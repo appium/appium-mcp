@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getPageSource as _getPageSource} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {PAGE_SOURCE_INSPECTOR_URI} from '../../resources/page-source-inspector.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createPageSourceInspectorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
@@ -37,7 +37,7 @@ export default function getPageSource(server: FastMCP): void {
       const {driver} = resolved;
 
       try {
-        const pageSource = await _getPageSource(driver);
+        const pageSource = await adapterFor(driver).getPageSource();
         if (!pageSource) {
           return errorResult('Page source is empty or null');
         }

@@ -1,6 +1,6 @@
 import type {ContentResult} from 'fastmcp';
 
-import {findElement, getPageSource} from '../../../command.js';
+import {adapterFor} from '../../../drivers/adapter.js';
 import log from '../../../logger.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
@@ -14,6 +14,7 @@ const PRESET_TO_DISTANCE: Record<NonNullable<GestureArgs['scrollDistancePreset']
 };
 
 export async function handleScrollToElement(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
+  const commands = adapterFor(driver);
   if (!args.strategy || !args.selector) {
     return errorResult('scroll_to_element requires both strategy and selector.');
   }
@@ -32,13 +33,13 @@ export async function handleScrollToElement(driver: DriverInstance, args: Gestur
 
     let scrollsDone = 0;
     while (scrollsDone < maxScroll) {
-      const xmlBefore = await getPageSource(driver);
+      const xmlBefore = await commands.getPageSource();
       try {
         await performVerticalScroll(driver, {direction, distance});
       } catch (scrollErr: unknown) {
         return errorResult(`Scroll failed during scroll_to_element: ${toolErrorMessage(scrollErr)}`);
       }
-      const xmlAfter = await getPageSource(driver);
+      const xmlAfter = await commands.getPageSource();
       scrollsDone++;
 
       if (await tryFindElement(driver, args.strategy, args.selector)) {
@@ -70,7 +71,7 @@ function resolveScrollDistance(args: GestureArgs): number {
 
 async function tryFindElement(driver: DriverInstance, strategy: string, selector: string): Promise<boolean> {
   try {
-    await findElement(driver, strategy, selector);
+    await adapterFor(driver).findElement(strategy, selector);
     return true;
   } catch {
     return false;

@@ -1,7 +1,7 @@
 import type {ContentResult, FastMCP} from 'fastmcp';
 import type {z} from 'zod';
 
-import {findElements as findMatchingElements} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {evidenceContext, withEvidence} from '../evidence.js';
 import {
   errorResult,
@@ -34,10 +34,10 @@ export default function findElements(server: FastMCP): void {
         stage: 'locate' as const,
         startedAt: Date.now(),
         locator: {strategy: args.strategy, selector: args.selector},
-        context: await evidenceContext(args.sessionId),
+        context: await evidenceContext(args.sessionId, resolved.driver),
       };
       try {
-        const result = await findMatchingElements(resolved.driver, args.strategy, args.selector);
+        const result = await adapterFor(resolved.driver).findElements(args.strategy, args.selector);
         if (!Array.isArray(result)) {
           throw new Error('Driver returned a non-array findElements response');
         }

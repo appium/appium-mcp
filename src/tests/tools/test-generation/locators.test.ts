@@ -26,10 +26,12 @@ const mockAddUIResourceToResponse = jest.fn((response: any, factory: () => unkno
   content: [...response.content, factory()],
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
+const commands = {
+  getCapabilities: () => ({automationName: 'UiAutomator2'}),
   getPageSource: mockGetPageSource,
   getCurrentContext: jest.fn(async () => 'NATIVE_APP'),
-}));
+};
+jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
   generateAllElementLocators: mockGenerateAllElementLocators,

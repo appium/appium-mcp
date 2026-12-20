@@ -1,16 +1,8 @@
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
-import {
-  getPlatformName,
-  isAndroidUiautomator2DriverSession,
-  isRemoteDriverSession,
-  isXCUITestDriverSession,
-  PLATFORM,
-  type DriverInstance,
-} from '../../session-store.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import {getPlatformName, PLATFORM, type DriverInstance} from '../../session-store.js';
 import {errorResult, platformMismatch, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
 
 const deviceControlSchema = z.object({
@@ -79,13 +71,13 @@ async function handleLock(driver: DriverInstance, seconds?: number): Promise<Con
   if (seconds !== undefined) {
     params.seconds = seconds;
   }
-  await execute(driver, 'mobile: lock', params);
+  await adapterFor(driver).execute('mobile: lock', params);
   const msg = seconds !== undefined ? `Device locked for ${seconds} second(s).` : 'Device locked.';
   return textResult(msg);
 }
 
 async function handleUnlock(driver: DriverInstance): Promise<ContentResult> {
-  await execute(driver, 'mobile: unlock', {});
+  await adapterFor(driver).execute('mobile: unlock', {});
   return textResult('Device unlocked.');
 }
 
@@ -95,14 +87,11 @@ async function handleShake(driver: DriverInstance): Promise<ContentResult> {
     return platformMismatch('shake', 'iOS', platform);
   }
 
-  if (isXCUITestDriverSession(driver)) {
-    await driver.mobileShake();
-  } else if (isRemoteDriverSession(driver)) {
-    await execute(driver, 'mobile: shake', {});
-  } else {
+  const {shake} = adapterFor(driver);
+  if (!shake) {
     return errorResult('Unsupported iOS driver for shake');
   }
-
+  await shake();
   return textResult('Shake action performed.');
 }
 
@@ -112,13 +101,10 @@ async function handleOpenNotifications(driver: DriverInstance): Promise<ContentR
     return platformMismatch('open_notifications', 'Android', platform);
   }
 
-  if (isAndroidUiautomator2DriverSession(driver)) {
-    await (driver as AndroidUiautomator2Driver).openNotifications();
-  } else if (isRemoteDriverSession(driver)) {
-    await execute(driver, 'mobile: openNotifications', {});
-  } else {
+  const {openNotifications} = adapterFor(driver);
+  if (!openNotifications) {
     return errorResult('Unsupported Android driver for open notifications');
   }
-
+  await openNotifications();
   return textResult('Successfully opened notifications panel.');
 }

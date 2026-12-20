@@ -12,11 +12,10 @@
 import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {getCurrentContext, getPageSource} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {generateAllElementLocators} from '../../locators/generate-all-locators.js';
 import type {DriverName} from '../../locators/types.js';
 import {LOCATOR_GENERATOR_URI} from '../../resources/locator-generator.js';
-import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession} from '../../session-store.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createLocatorGeneratorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -63,24 +62,22 @@ export default function generateLocators(server: FastMCP): void {
         return resolved.result;
       }
       const {driver} = resolved;
+      const commands = adapterFor(driver);
 
       try {
-        const pageSource = await getPageSource(driver);
+        const pageSource = await commands.getPageSource();
         if (!pageSource) {
           return errorResult('Page source is empty or null.');
         }
 
-        const capabilities: {automationName?: string; 'appium:automationName'?: string; browserName?: string} =
-          isAndroidUiautomator2DriverSession(driver) || isXCUITestDriverSession(driver)
-            ? driver.caps
-            : driver.capabilities;
+        const capabilities = commands.getCapabilities();
         const driverName = String(
           capabilities['appium:automationName'] ?? capabilities.automationName ?? '',
         ).toLowerCase() as DriverName;
         // Read the driver's current context: a cached NATIVE_APP value can be stale
         // after attaching to a session that already has an active WebView.
         const isNative = ['uiautomator2', 'xcuitest'].includes(driverName)
-          ? (await getCurrentContext(driver)) === 'NATIVE_APP'
+          ? (await commands.getCurrentContext()) === 'NATIVE_APP'
           : !capabilities.browserName;
 
         const query = args.query?.trim();
