@@ -1,10 +1,19 @@
 import json
 import unittest
 
-from collect import element_lookup_counts, pin_hold_metrics, post_action_reads, requests_long_press
+from collect import element_lookup_counts, gesture_observations, pin_hold_metrics, post_action_reads, requests_long_press
 
 
 class PostActionReadsTest(unittest.TestCase):
+    def test_gesture_snapshot_reuse(self):
+        gesture = {"tool": "appium_gesture", "result": {"content": [
+            {"text": "done"}, {"text": json.dumps({"snapshot": "s1", "rows": []})}]}}
+        calls = [gesture, {"tool": "appium_agent_actions", "arguments": {"snapshot": "s1"}},
+                 gesture, {"tool": "appium_agent_snapshot"}, {"tool": "appium_perform_actions", "result": None}]
+        self.assertEqual(gesture_observations(calls), dict(gestures=3, inline_snapshots=2,
+                                                          next_uses_snapshot=1, next_is_read=1))
+
+
     def test_scores_the_first_hold_observation_and_the_actual_backend_units(self):
         def action(kind, observation):
             return {"tool": "appium_agent_actions", "arguments": {"steps": [{"action": kind}]},

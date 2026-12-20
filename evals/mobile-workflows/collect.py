@@ -10,7 +10,7 @@ import re
 # action/observation ends the previous read sequence and never counts as a reread.
 ACTIONS = {"appium_agent_actions", "appium_agent_batch_tap", "appium_agent_tap", "appium_agent_scroll",
            "appium_drag_and_drop", "appium_perform_actions", "appium_gesture", "appium_set_value",
-           "appium_mobile_press_key"}
+           "appium_mobile_press_key", "appium_agent_type"}
 READS = {"appium_agent_snapshot", "appium_get_page_source", "appium_screenshot", "generate_locators",
          "appium_find_element", "appium_find_elements", "appium_get_element_attribute", "appium_get_text",
          "appium_get_window_size", "appium_get_active_element"}
@@ -29,6 +29,27 @@ def post_action_reads(calls):
                                    or (name == "appium_mobile_keyboard" and action == "is_shown")):
             tail.append(name)
     return tail
+
+
+def gesture_observations(calls):
+    """Count direct reads and exact snapshot reuse on the next MCP call."""
+    metrics = dict(gestures=0, inline_snapshots=0, next_uses_snapshot=0, next_is_read=0)
+    for index, call in enumerate(calls):
+        if call["tool"] not in ("appium_gesture", "appium_perform_actions"):
+            continue
+        metrics["gestures"] += 1
+        following = calls[index + 1] if index + 1 < len(calls) else {}
+        metrics["next_is_read"] += following.get("tool") in READS
+        for block in (call.get("result") or {}).get("content", [])[1:]:
+            try:
+                state = json.loads(block.get("text", ""))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(state, dict) and state.get("snapshot") and "rows" in state:
+                metrics["inline_snapshots"] += 1
+                metrics["next_uses_snapshot"] += (following.get("arguments") or {}).get("snapshot") == state["snapshot"]
+                break
+    return metrics
 
 
 def requests_long_press(call):
@@ -88,16 +109,26 @@ def collect(directory):
         attempt = directory / f"{row['pair']}-{row['task']}-{row['arm']}"
         events = (json.loads(line) for line in (attempt / "events.jsonl").read_text().splitlines())
         calls = [e["item"] for e in events if e["type"] == "item.completed" and e["item"]["type"] == "mcp_tool_call"]
+        if "catalog_sha256" in row:
+            row["failed_calls"] = [c["tool"] for c in calls
+                                   if c.get("status") == "failed" or c.get("error")
+                                   or (c.get("result") or {}).get("isError")]
+            row["scope_refusals"] = [c["tool"] for c in calls if any(
+                block.get("text") in ("Use UI tools on the active device session.",
+                                      "Use UI tools on the active emulator session.")
+                for block in (c.get("result") or {}).get("content", []))]
         results = (call.get("result") for call in calls)
         # Measure the JSON visible in the agent transcript, independent of whitespace/encoding in the event file.
         row["result_bytes"] = sum(len(json.dumps(r, separators=(",", ":"), ensure_ascii=False).encode())
                                   for r in results if r is not None)
         row["rate_limited"] = "429 Too Many Requests" in (attempt / "stderr.log").read_text(errors="replace")
-        if row["arm"] == "agent-device":
-            # The relay has no Appium command log. Backend capture counts are in producer diagnostics.
+        if row["arm"] in ("agent-device", "argent"):
+            # The external servers have no Appium command log.
             yield row
             continue
         row["post_action_reads"] = post_action_reads(calls)
+        if row["arm"] == "focused":
+            row.update(gesture_observations(calls))
         if row["task"] == "pin":
             row["long_press_tools"] = [c["tool"] for c in calls if requests_long_press(c)]
         log = (attempt / "server.log").read_text(errors="replace")
@@ -111,7 +142,7 @@ def collect(directory):
         row["snapshot_ms"] = [int(ms) for ms in re.findall(
             r'"tool":"appium_agent_snapshot","durationMs":(\d+),"isError":false', window)]
         row["interaction_ms"] = [[tool, int(ms)] for tool, ms in re.findall(
-            r'"tool":"(appium_(?:agent_(?:actions|tap|batch_tap|scroll)|gesture|set_value|perform_actions))",'
+            r'"tool":"(appium_(?:agent_(?:actions|tap|batch_tap|scroll|type)|gesture|set_value|perform_actions))",'
             r'"durationMs":(\d+),"isError":false', window)]
         yield row
 

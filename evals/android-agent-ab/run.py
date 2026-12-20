@@ -71,6 +71,16 @@ def server(arm, args, directory):
     log = directory / "server.log"
     env = dict(os.environ, NO_UI="true", APPIUM_MCP_EVIDENCE="false",
                APPIUM_MCP_OTEL_ENABLED="false", APPIUM_MCP_ON_CLIENT_DISCONNECT="skip")
+    env["EVAL_IOS_STARTUP"] = getattr(args, "ios_startup", "default")
+    env["EVAL_IOS_TYPING"] = str(getattr(args, "ios_typing_frequency", None) or "")
+    env["EVAL_IOS_INPUT_REFS"] = "1" if getattr(args, "ios_input_refs", False) else "0"
+    env["EVAL_IOS_TEXT"] = "1" if getattr(args, "ios_text_input", False) else "0"
+    env["EVAL_OBSERVE_GESTURES"] = "1" if getattr(args, "observe_gestures", False) else "0"
+    env["EVAL_PARALLEL_WDA"] = "1" if getattr(args, "parallel_wda", False) else "0"
+    env["EVAL_PREINSTALLED_WDA"] = "1" if getattr(args, "wda_app", None) else "0"
+    env["EVAL_IOS_TIMING"] = getattr(args, "ios_timing", "default")
+    if getattr(args, "bundle", None):
+        env["EVAL_BUNDLE"] = args.bundle
     if getattr(args, "compare_hold_duration", False):
         env["APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD"] = "true" if args.short_hold else "false"
     with log.open("w") as output:
@@ -107,7 +117,7 @@ def score_events(events):
 
 
 def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_workflow=workflows.prepare,
-            provider="Appium MCP", prompt_intro=None):
+            provider="Appium MCP", prompt_intro=None, task_prompt=None, verify=workflows.passed):
     directory.mkdir()
     workflow = getattr(args, "suite", "settings") == "workflows"
     with start_server(arm, args, directory), tempfile.TemporaryDirectory() as cwd:
@@ -131,7 +141,7 @@ def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_wo
                "-c", f'mcp_servers.appium.url="http://127.0.0.1:{args.port}/mcp"',
                "-c", "mcp_servers.appium.required=true",
                "-c", 'mcp_servers.appium.default_tools_approval_mode="approve"',
-               (prompt_intro or intro) + (workflows.TASKS[task][0] if workflow else TASKS[task][-1])]
+               (prompt_intro or intro) + (task_prompt or (workflows.TASKS[task][0] if workflow else TASKS[task][-1]))]
         env = os.environ.copy()
         for name in ("OPENAI_API_KEY", "CODEX_API_KEY"):
             env.pop(name, None)
@@ -151,7 +161,7 @@ def attempt(args, task, arm, pair, directory, *, start_server=server, prepare_wo
         events = [json.loads(line) for line in event_file.read_text().splitlines() if line]
         clean, calls, usage = score_events(events)
         if workflow:
-            achieved = workflows.passed(args, task)
+            achieved = verify(args, task)
         elif args.platform == "ios":
             achieved = ios_passed(task, ios_state(args.serial))
         else:

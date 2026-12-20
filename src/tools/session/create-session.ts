@@ -1,8 +1,8 @@
 import {URL} from 'node:url';
 
 import {fs} from '@appium/support';
-import {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import {XCUITestDriver} from 'appium-xcuitest-driver';
+import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
+import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult} from 'fastmcp';
 import WebDriver from 'webdriver';
 
@@ -374,9 +374,9 @@ export async function createSessionAction(args: {
     } else if (platform !== 'general') {
       validateEmbeddedAppCapabilities(finalCapabilities);
       const {capabilities, initialSettings} = prepareEmbeddedDriverOptions(finalCapabilities, platform);
+      const driver = await createDriverForPlatform(platform);
       const allocation = await assignEmbeddedDriverPorts(platform, capabilities as Capabilities);
       finalCapabilities = allocation.capabilities;
-      const driver = createDriverForPlatform(platform);
       log.info(`Sending session with ${driver.constructor.name}`);
       try {
         sessionId = await createDriverSession(driver, finalCapabilities, initialSettings);
@@ -487,13 +487,17 @@ async function loadCapabilitiesConfig(embedded: boolean): Promise<CapabilitiesCo
 /**
  * Create the appropriate driver instance for the given platform
  */
-function createDriverForPlatform(platform: 'android' | 'ios'): AndroidUiautomator2Driver | XCUITestDriver {
+async function createDriverForPlatform(
+  platform: 'android' | 'ios',
+): Promise<AndroidUiautomator2Driver | XCUITestDriver> {
   if (platform === 'android') {
+    const {AndroidUiautomator2Driver} = await import('appium-uiautomator2-driver');
     const driver = new AndroidUiautomator2Driver({} as any);
     driver.relaxedSecurityEnabled = true;
     return driver;
   }
   if (platform === 'ios') {
+    const {XCUITestDriver} = await import('appium-xcuitest-driver');
     const driver = new XCUITestDriver({} as any);
     driver.relaxedSecurityEnabled = true;
     return driver;

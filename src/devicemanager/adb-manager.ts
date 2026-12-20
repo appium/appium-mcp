@@ -1,4 +1,4 @@
-import {ADB} from 'appium-adb';
+import type {ADB} from 'appium-adb';
 
 import log from '../logger.js';
 /**
@@ -121,6 +121,7 @@ export class ADBManager {
     log.info(`Creating ADB instance with options: ${JSON.stringify(defaultOptions)}`);
 
     try {
+      const {ADB} = await import('appium-adb');
       const adb = await ADB.createADB(defaultOptions);
       log.info('ADB instance created successfully');
       return adb;

@@ -1,0 +1,22 @@
+{
+  "android-Immich": {
+    "assets": {
+      "3f32de45-3626-4f57-aa80-bdfcf28f7a1e": ["sample-3.png", "timeline", false, false, ""],
+      "c4a778a8-36d5-46e1-879f-78bfb0f2e6eb": ["sample-2.png", "timeline", false, false, ""],
+      "de3a993c-dde9-4985-9f9b-728042081c55": ["sample-1.png", "timeline", false, false, ""]
+    },
+    "albums": {
+      "72df18e8-a561-4d6a-afa3-34fe095dee1b": ["City walks", "", ["c4a778a8-36d5-46e1-879f-78bfb0f2e6eb"]]
+    }
+  },
+  "ios-Immich": {
+    "assets": {
+      "06e7bf4a-38b4-4874-978b-9f83f0f74c80": ["sample-3.png", "timeline", false, false, ""],
+      "fbe905f5-3b72-4bfb-8d11-bd639830fb4d": ["sample-2.png", "timeline", false, false, ""],
+      "52f7aec2-03ef-4454-b337-c37c30e24b87": ["sample-1.png", "timeline", false, false, ""]
+    },
+    "albums": {
+      "302b23c8-16db-46bd-8b3a-d6f8644c0d9b": ["City walks", "", ["fbe905f5-3b72-4bfb-8d11-bd639830fb4d"]]
+    }
+  }
+}
