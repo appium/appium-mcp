@@ -15,6 +15,7 @@ import {fs} from '@appium/support';
 import {MemoryVectorStore} from '@langchain/classic/vectorstores/memory';
 import {Document} from '@langchain/core/documents';
 
+import {buildBM25, fuseResults, PRESERVED_HITS} from './hybrid-search.js';
 import log from './logger.js';
 import {splitMarkdownByHeaders} from './markdown-header-splitter.js';
 // Initialize embeddings using sentence-transformers (no API key required)
@@ -62,7 +63,26 @@ const __dirname = path.dirname(__filename);
 const DOCUMENTS_PATH = path.join(__dirname, './uploads/documents.json');
 
 // Publish dense and lexical indexes together so both refer to the same corpus.
-let index: {vectors: MemoryVectorStore; support: SupportingChunks} | undefined;
+interface SearchIndex {
+  vectors: MemoryVectorStore;
+  documents: Document[];
+  support: SupportingChunks;
+  hybrid?: Promise<{secondary: MemoryVectorStore; lexical: ReturnType<typeof buildBM25>}>;
+}
+let index: SearchIndex | undefined;
+const SECONDARY = 'Xenova/all-MiniLM-L6-v2';
+
+export function hybridModelFor(topK: number): string | undefined {
+  if (
+    process.env.APPIUM_MCP_DOCS_HYBRID === 'true' &&
+    topK > PRESERVED_HITS &&
+    getEmbeddings().getModelName() !== SECONDARY
+  ) {
+    return SECONDARY;
+  }
+  return undefined;
+}
+
 /**
  * Exclude certain directories from being indexed to avoid irrelevant content and reduce noise in the vector store.
  */
@@ -143,7 +163,7 @@ export async function initializeVectorStore(
     await vectorStore.addVectors(vectors, documents);
 
     // Save the vector store in the global variable for later use
-    index = {vectors: vectorStore, support: new SupportingChunks(documents)};
+    index = {vectors: vectorStore, documents, support: new SupportingChunks(documents)};
 
     // Save documents to file for persistence
     await saveDocuments(documents, false); // Don't append for single file indexing
@@ -309,7 +329,7 @@ export async function indexAllMarkdownFiles(
       }
     }
 
-    index = {vectors: store, support: new SupportingChunks(allDocuments)};
+    index = {vectors: store, documents: allDocuments, support: new SupportingChunks(allDocuments)};
     // Persist the embeddings cache once, after all files are indexed.
     // The cache is keyed by model name and ordered to match documents.json.
     await saveEmbeddingsCache(allDocuments, allVectors, embeddingsProvider.getModelName());
@@ -369,13 +389,48 @@ export function rankCandidates<T extends {metadata: Record<string, unknown>}>(
   return [...ranked.map(({doc}) => doc), ...matches.slice(RANK_WINDOW).map(([doc]) => doc)];
 }
 
+async function buildStore(documents: Document[], embeddingsProvider: SentenceTransformersEmbeddings) {
+  const modelName = embeddingsProvider.getModelName();
+
+  // Fast path: load pre-computed vectors and build the store via addVectors.
+  // Skips the ~30-60s document-embedding step entirely.
+  const cached = await loadEmbeddingsCache(documents, modelName);
+  const store = new MemoryVectorStore(embeddingsProvider);
+  if (cached) {
+    log.info('Building vector store from cached embeddings (fast path)');
+    await store.addVectors(cached, documents);
+  } else {
+    // Slow path: embed all documents now, then persist a cache so the
+    // next cold start is fast. Also covers model changes (different
+    // cache filename, no hit) and corpus changes (fingerprint mismatch).
+    log.info(`Embedding ${documents.length} documents for model ${modelName} (this may take a while)...`);
+    const start = Date.now();
+    const vectors = await embeddingsProvider.embedDocuments(documents.map((d) => d.pageContent));
+    log.info(`Embedding completed in ${Date.now() - start}ms`);
+
+    await store.addVectors(vectors, documents);
+
+    await saveEmbeddingsCache(documents, vectors, modelName);
+  }
+  return store;
+}
+
+async function buildHybrid(documents: Document[]) {
+  const secondary = await buildStore(documents, new SentenceTransformersEmbeddings({modelName: SECONDARY}));
+  return {secondary, lexical: buildBM25(documents)};
+}
+
 /**
  * Query the vector store for similar documents
  * @param query The query text
  * @param topK Number of results to return
  * @returns Array of documents with their content and metadata
  */
-export async function queryVectorStore(query: string, topK: number = RANK_WINDOW): Promise<Document[]> {
+export async function queryVectorStore(
+  query: string,
+  topK: number = RANK_WINDOW,
+  options: {allowFallback?: boolean} = {},
+): Promise<Document[]> {
   try {
     if (!index) {
       const documents = await loadDocuments();
@@ -384,34 +439,32 @@ export async function queryVectorStore(query: string, topK: number = RANK_WINDOW
       }
 
       const embeddingsProvider = getEmbeddings();
-      const modelName = embeddingsProvider.getModelName();
-
-      // Fast path: load pre-computed vectors and build the store via addVectors.
-      // Skips the ~30-60s document-embedding step entirely.
-      const cached = await loadEmbeddingsCache(documents, modelName);
-      const store = new MemoryVectorStore(embeddingsProvider);
-      if (cached) {
-        log.info('Building vector store from cached embeddings (fast path)');
-        await store.addVectors(cached, documents);
-      } else {
-        // Slow path: embed all documents now, then persist a cache so the
-        // next cold start is fast. Also covers model changes (different
-        // cache filename, no hit) and corpus changes (fingerprint mismatch).
-        log.info(`Embedding ${documents.length} documents for model ${modelName} (this may take a while)...`);
-        const start = Date.now();
-        const vectors = await embeddingsProvider.embedDocuments(documents.map((d) => d.pageContent));
-        log.info(`Embedding completed in ${Date.now() - start}ms`);
-
-        await store.addVectors(vectors, documents);
-
-        await saveEmbeddingsCache(documents, vectors, modelName);
-      }
-      index = {vectors: store, support: new SupportingChunks(documents)};
+      const store = await buildStore(documents, embeddingsProvider);
+      index = {vectors: store, documents, support: new SupportingChunks(documents)};
     }
 
-    const {vectors, support} = index;
-    const matches = await vectors.similaritySearchWithScore(query, Math.max(topK, RANK_WINDOW));
-    return support.augment(query, rankCandidates(query, matches)).slice(0, topK);
+    const snapshot = index;
+    const limit = Math.max(topK, RANK_WINDOW);
+    const retrieve = async (store: MemoryVectorStore) => {
+      const matches = await store.similaritySearchWithScore(query, limit);
+      return snapshot.support.augment(query, rankCandidates(query, matches));
+    };
+    const primary = await retrieve(snapshot.vectors);
+    if (!hybridModelFor(topK)) {
+      return primary.slice(0, topK);
+    }
+    try {
+      snapshot.hybrid ??= buildHybrid(snapshot.documents).catch((error: unknown) => {
+        snapshot.hybrid = undefined;
+        throw error;
+      });
+      const {secondary, lexical} = await snapshot.hybrid;
+      return fuseResults(primary, await retrieve(secondary), lexical(query, limit)).slice(0, topK);
+    } catch (error) {
+      if (options.allowFallback === false) throw error;
+      log.warn(`Hybrid retrieval unavailable, returning primary results: ${String(error)}`);
+      return primary.slice(0, topK);
+    }
   } catch (error) {
     log.error('Error querying vector store:', error);
     throw error;

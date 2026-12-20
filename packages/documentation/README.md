@@ -148,6 +148,31 @@ The runtime dependencies are the packages used by the shipped tools and RAG
 implementation. `fastmcp` is a development dependency here because this package
 only imports its types.
 
+## Experimental hybrid retrieval
+
+Set `APPIUM_MCP_DOCS_HYBRID=true` in the server environment to try hybrid
+retrieval. The default remains off. This setting preserves the first ten
+results and fills the remaining slots using reciprocal rank fusion of the
+primary model, `Xenova/all-MiniLM-L6-v2` and BM25. BM25 searches filenames
+and Markdown content. The standard documentation tool requests 25 chunks.
+
+The first query above ten results may download MiniLM (about 22 MiB of
+quantized weights) and embed the corpus again. Each model has its own cache.
+Requests for ten or fewer results and installations already using MiniLM as
+the primary model skip the extra work. If the secondary search fails, the
+server logs a warning and returns the primary results. The evaluator reports
+a failure instead so a fallback cannot be counted as a hybrid run.
+
+From the documentation workspace, compare both modes using the same build.
+
+```sh
+npm run eval-docs -- --top-k=25 --label=primary
+APPIUM_MCP_DOCS_HYBRID=true npm run eval-docs -- --top-k=25 --label=hybrid
+```
+
+Repeat both commands with `--holdout` to run the additional 30 questions.
+See the [hybrid comparison](https://github.com/appium/appium-mcp/blob/main/packages/documentation/evals/BASELINE.md#experimental-hybrid-retrieval).
+
 ## Evaluation
 
 `npm test` checks deterministic implementation correctness (indexing, chunking,

@@ -62,7 +62,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {queryVectorStore} from '../simple-pdf-indexer.js';
+import {hybridModelFor, queryVectorStore} from '../simple-pdf-indexer.js';
 import {
   checkEvidence,
   chunkContainsSpan,
@@ -135,6 +135,7 @@ interface EvalRun {
   corpusSha256: string;
   topK: number;
   embeddingModel: string;
+  hybridModel?: string;
   overall: AggregateMetrics;
   byDifficulty: Record<string, AggregateMetrics>;
   perQuery: PerQueryResult[];
@@ -317,7 +318,7 @@ async function runEval(): Promise<void> {
 
   for (const q of dataset.queries) {
     const start = performance.now();
-    const docs = await queryVectorStore(q.query, TOP_K).catch((error: unknown) => {
+    const docs = await queryVectorStore(q.query, TOP_K, {allowFallback: false}).catch((error: unknown) => {
       throw new Error(`Retrieval failed for ${q.id}: ${q.query}`, {cause: error});
     });
     const latencyMs = performance.now() - start;
@@ -423,6 +424,7 @@ async function runEval(): Promise<void> {
       datasetSha256,
       corpusSha256,
       topK: TOP_K,
+      hybridModel: hybridModelFor(TOP_K),
       embeddingModel: process.env.SENTENCE_TRANSFORMERS_MODEL || 'Xenova/bge-small-en-v1.5',
       overall,
       byDifficulty,

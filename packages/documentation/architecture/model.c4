@@ -53,6 +53,10 @@ model {
       description 'Index Markdown and search the stored document vectors.'
       metadata { paths 'src/simple-pdf-indexer.ts' }
     }
+    hybrid-search = component 'hybrid-search.ts' {
+      description 'Score Markdown using BM25 and combine independent result lists.'
+      metadata { paths 'src/hybrid-search.ts' }
+    }
     supporting-chunks = component 'supporting-chunks.ts' {
       description 'Select lexical evidence and adjacent parent sections for retrieval.'
       metadata { paths 'src/supporting-chunks.ts' }
@@ -89,6 +93,8 @@ model {
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.logger
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.markdown-header-splitter
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.sentence-transformers-embeddings
+  appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.hybrid-search
+  appium-mcp-documentation.tests -> appium-mcp-documentation.hybrid-search
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.supporting-chunks
   appium-mcp-documentation.tests -> appium-mcp-documentation.supporting-chunks
   appium-mcp-documentation.tests -> appium-mcp-documentation.appium-skills

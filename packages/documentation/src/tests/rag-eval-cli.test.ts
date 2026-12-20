@@ -41,6 +41,7 @@ function fixture(t: TestContext) {
     path.join(root, 'dist/simple-pdf-indexer.js'),
     `
     import {readFileSync} from 'node:fs';
+    export const hybridModelFor = () => undefined;
     export async function queryVectorStore(query, topK) {
       if (query === 'throw') throw new Error('fixture retrieval error');
       return JSON.parse(readFileSync(new URL('./uploads/documents.json', import.meta.url), 'utf8')).slice(0, topK);

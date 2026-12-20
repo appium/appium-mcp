@@ -88,3 +88,35 @@ no measured improvement or regression in pass count.
 Run `npm run eval-docs -- --holdout` from the documentation workspace, then
 repeat with `--top-k=25`. Omit `--holdout` for the original dataset. Additional
 reports go under `src/scripts/eval-results/holdout/`.
+
+## Experimental hybrid retrieval
+
+We compared the same 860 chunks and the same questions as the supporting
+chunks experiment. This is an exploratory comparison. Both question sets had
+already been inspected when selecting the fusion strategy. The scores measure
+retrieved evidence, not generated answers.
+
+| Method | Top 10 passes | Top 25 passes | Top 25 mean span recall |
+| --- | ---: | ---: | ---: |
+| Primary (BGE Small with supporting chunks) | 67/72 | 69/72 | 95.0% |
+| BM25 with filenames | 51/72 | 60/72 | 88.7% |
+| Primary + BM25, equal rank fusion | 62/72 | 68/72 | 93.2% |
+| Preserve ten, then fuse primary + MiniLM | 67/72 | 71/72 | 95.4% |
+| Preserve ten, then fuse primary + MiniLM + BM25 | 67/72 | 71/72 | 95.9% |
+
+BM25 uses the [Renma example's tokenization and scoring](https://github.com/KazuCocoa/renma-plugin-discovery-example/blob/e2ec6bce71f3a9ffc22dde11b330c7898d33f495/plugin/discover.ts)
+with k1 = 1.2 and b = 0.75. Each chunk is one document. The experimental mode
+takes up to 25 hits from each list at the standard budget. It preserves the
+first ten primary hits and orders the rest by the sum of 1 / (60 + one-based
+rank) across lists. A chunk contributes at most once per list.
+
+At 25, the original set stayed at 42/42 but span recall fell from 96.2% to
+95.4%. The additional set improved from 27/30 to 29/30 (h20 and h28 recovered,
+h23 still failed). MiniLM accounted for the two extra passes. Adding BM25
+improved aggregate span coverage without changing the pass count.
+
+Locally on Node 24.24.0, three alternating warm runs over all 72 queries
+measured median/p95 retrieval times of 3.70/5.04 ms for primary and 6.36/8.64 ms
+for hybrid. These exclude downloads, index construction, MCP transport and
+answer generation. The additional MiniLM corpus embedding took about 27 s
+in a separate cold run. Results depend on hardware and cached weights.
