@@ -540,6 +540,17 @@ describe('detachSession / getSessionOwnership', () => {
 // getPlatformName
 // ---------------------------------------------------------------------------
 describe('getPlatformName', () => {
+  test.each([
+    ['android', PLATFORM.android],
+    ['IOS', PLATFORM.ios],
+    ['macOS', 'macOS'],
+    ['custom-ios', 'custom-ios'],
+  ])('resolves remote platform %s without client flags', async (platformName, expected) => {
+    const client = {sessionId: 'remote-platform'};
+    await setSession(client as never, client.sessionId, {platformName}, 'attached');
+    expect(getPlatformName(client)).toBe(expected);
+  });
+
   test('returns platform.android for AndroidUiautomator2Driver instance', () => {
     const driver = new (AndroidUiautomator2Driver as any)();
     expect(getPlatformName(driver)).toBe(PLATFORM.android);
