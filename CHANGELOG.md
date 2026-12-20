@@ -1,3 +1,9 @@
+## [3.2.2](https://github.com/appium/appium-mcp/compare/v3.2.1...v3.2.2) (2026-12-20)
+
+### Bug Fixes
+
+* **ios:** preserve explicit typing frequency in embedded sessions ([#673](https://github.com/appium/appium-mcp/issues/673)) ([77d6e6e](https://github.com/appium/appium-mcp/commit/77d6e6e204cd90aac1321760ebf0fa219396a243))
+
 ## [3.2.1](https://github.com/appium/appium-mcp/compare/v3.2.0...v3.2.1) (2026-12-20)
 
 ### Performance Improvements
