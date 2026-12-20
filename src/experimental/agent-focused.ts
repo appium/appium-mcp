@@ -3,7 +3,7 @@ import {z} from 'zod';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
 import AgentCompactPlugin from './agent-compact.js';
-import {focusedTools} from './agent-tools.js';
+import {focusedTools, focusedToolsWithTyping} from './agent-tools.js';
 
 /** Compact interactions with a smaller catalog for prepared native devices. */
 export default class AgentFocusedPlugin extends AgentCompactPlugin {
@@ -79,6 +79,6 @@ export default class AgentFocusedPlugin extends AgentCompactPlugin {
   }
 
   getToolAllowlist(): readonly RegExp[] {
-    return this.options.iosTextInput ? [...focusedTools, /^appium_agent_type$/] : focusedTools;
+    return this.options.iosTextInput ? focusedToolsWithTyping : focusedTools;
   }
 }

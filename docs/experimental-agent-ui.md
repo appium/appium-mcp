@@ -89,7 +89,7 @@ const fallback = selectAgentTools(tools, 'focused');
 | `off` | All discovered tools except `appium_agent_*` | Device setup or standard Appium commands |
 | `refs` | Snapshot, actions and scroll | Native controls in an active session |
 | `interaction` | Snapshot, actions, scroll, alert, mobile keyboard and screenshot | An active native session |
-| `focused` | The 13 tools listed above | Session management, app launch, gestures and inspection |
+| `focused` | The 13 tools listed above plus `appium_agent_type` when discovered | Session management, app launch, gestures and inspection |
 
 Pass the selected definitions to your model and dispatch only calls from that
 selection. Use the original list for each switch. Collect all pages if the
