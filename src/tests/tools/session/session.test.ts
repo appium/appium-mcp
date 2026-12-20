@@ -19,7 +19,7 @@ const mockClearSelectedDevice = jest.fn();
 let mockSelectedDevicePlatform: 'android' | 'ios' | null = 'ios';
 let mockSelectedDevice: string | null = 'device-udid';
 
-jest.unstable_mockModule('../../../tools/session/select-device', () => ({
+jest.unstable_mockModule('../../../session/device-selection', () => ({
   getSelectedLocalDevice: () =>
     mockSelectedDevice
       ? {
@@ -128,16 +128,11 @@ const mockSetActiveSession = setActiveSession as jest.MockedFunction<typeof setA
 const mockSafeDeleteSession = safeDeleteSession as jest.MockedFunction<typeof safeDeleteSession>;
 const mockSetSession = setSession as jest.MockedFunction<typeof setSession>;
 
-const {
-  createSessionAction,
-  buildAndroidCapabilities,
-  buildIOSCapabilities,
-  assignEmbeddedDriverPorts,
-  getPortFromUrl,
-  validateRemoteServerUrl,
-  validateLocalCreatePlatformMatch,
-} = await import('../../../tools/session/create-session.js');
+const {createSessionAction, getPortFromUrl, validateRemoteServerUrl} =
+  await import('../../../tools/session/create-session.js');
 
+const {buildAndroidCapabilities, buildIOSCapabilities} = await import('../../../session/capabilities.js');
+const {assignEmbeddedDriverPorts} = await import('../../../drivers/embedded/ports.js');
 const {releaseReservedPorts, reservedPortCount} = await import('../../../utils/ports.js');
 
 // ── tool helper ───────────────────────────────────────────────────────────────
@@ -947,45 +942,36 @@ describe('getPortFromUrl', () => {
   });
 });
 
-describe('validateLocalCreatePlatformMatch', () => {
+const {resolveTarget} = await import('../../../session/create.js');
+describe('resolveTarget', () => {
   test('returns error when local create platform mismatches select_device', () => {
     mockSelectedDevicePlatform = 'ios';
 
-    const result = validateLocalCreatePlatformMatch('android');
-
-    expect(result?.isError).toBe(true);
-    const message = (result?.content[0] as {text: string} | undefined)?.text;
-    expect(message).toContain('platform=android');
-    expect(message).toContain('platform=ios');
+    expect(() => resolveTarget('android')).toThrow('platform=android does not match select_device (platform=ios).');
   });
 
   test('returns error for the reverse mismatch (android selected, ios create)', () => {
     mockSelectedDevicePlatform = 'android';
 
-    const result = validateLocalCreatePlatformMatch('ios');
-
-    expect(result?.isError).toBe(true);
-    const message = (result?.content[0] as {text: string} | undefined)?.text;
-    expect(message).toContain('platform=ios');
-    expect(message).toContain('platform=android');
+    expect(() => resolveTarget('ios')).toThrow('platform=ios does not match select_device (platform=android).');
   });
 
   test('allows remote create without matching select_device platform', () => {
     mockSelectedDevicePlatform = 'ios';
 
-    expect(validateLocalCreatePlatformMatch('android', 'http://localhost:4723')).toBeUndefined();
+    expect(resolveTarget('android', 'http://localhost:4723').mode).toBe('remote');
   });
 
   test('allows matching local platform', () => {
     mockSelectedDevicePlatform = 'android';
 
-    expect(validateLocalCreatePlatformMatch('android')).toBeUndefined();
+    expect(resolveTarget('android').mode).toBe('embedded');
   });
 
   test('allows local create when select_device was not called', () => {
     mockSelectedDevicePlatform = null;
 
-    expect(validateLocalCreatePlatformMatch('android')).toBeUndefined();
+    expect(resolveTarget('android').mode).toBe('embedded');
   });
 });
 

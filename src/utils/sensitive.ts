@@ -66,3 +66,10 @@ export function redactForLogging(value: unknown): unknown {
 function normalizeKey(key: string): string {
   return key.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 }
+
+/**
+ * Normalizes unknown errors into a message string for tool responses.
+ */
+export function toolErrorMessage(err: unknown): string {
+  return redactUrlCredentials(err instanceof Error ? err.message : String(err));
+}

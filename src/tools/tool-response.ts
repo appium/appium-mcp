@@ -4,19 +4,14 @@ import {type Client} from 'webdriver';
 import log from '../logger.js';
 import {readAllPersistedSessions, removePersistedSession} from '../persistence.js';
 import {getDriver, setSession, type DriverInstance, type SessionCapabilities} from '../session-store.js';
-import {redactUrlCredentials} from '../utils/sensitive.js';
+import {toolErrorMessage} from '../utils/sensitive.js';
 import {attachToRemoteSession, validateRemoteServerUrl} from '../utils/url.js';
 
 const W3C_ELEMENT_ID = 'element-6066-11e4-a52e-4f735466cecf';
 
 export type DriverOrError = {ok: true; driver: DriverInstance} | {ok: false; result: ContentResult};
 
-/**
- * Normalizes unknown errors into a message string for tool responses.
- */
-export function toolErrorMessage(err: unknown): string {
-  return redactUrlCredentials(err instanceof Error ? err.message : String(err));
-}
+export {toolErrorMessage};
 
 /**
  * Reads the WebDriver element id from a findElement/activeElement payload,
