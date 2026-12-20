@@ -42,6 +42,33 @@ three-finger swipe, send one touch pointer per finger in a single
 The profile applies its tool allowlist during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
 
+#### Optional observations in an embedded host
+
+Hosts that construct the plugin directly can opt into three independent features.
+The CLI profile keeps its existing 13 tools by default.
+
+```js
+import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
+
+const plugin = new AgentFocusedPlugin({
+  iosTextInput: true,
+  iosInputRefs: true,
+  observeGestures: true,
+});
+```
+
+- `iosTextInput` adds `appium_agent_type`. Focus a non-secure native iOS text
+  input first. Pass `text` to insert, or also pass `replace: true` to clear first.
+  The response compares the entire resulting value with the supplied string.
+  Inserting into existing text can legitimately return `different`. Inspect the
+  screen before retrying if the value differs or readback is unavailable.
+- `iosInputRefs` uses a placeholder to identify an otherwise unlabeled iOS
+  text or search field when the placeholder identifies a unique control.
+- `observeGestures` appends a snapshot to successful gesture and pointer action
+  results when available. Use its new snapshot ID for subsequent refs. A screen
+  in transition may still need another observation. If the result has no
+  snapshot, request one before using refs.
+
 ### Switch tools between model turns
 
 If you control the MCP client, start the server once with `agent-compact`. Keep

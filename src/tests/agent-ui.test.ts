@@ -3,9 +3,10 @@ import {expect, jest, test} from '@jest/globals';
 import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
+import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
-import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
+import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
@@ -852,7 +853,10 @@ test('compact iOS resolves a localized switch with just its label in one native 
   const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
   driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Switch', '通知🔔')]));
   const observed = await full();
-  const result = await call('appium_agent_actions', {snapshot: observed.snapshot, steps: [{action: 'tap', ref: 0}]});
+  const result = await call('appium_agent_actions', {
+    snapshot: observed.snapshot,
+    steps: [{action: 'tap', ref: 0}],
+  });
   expect(result.isError).toBeFalsy();
   expect(driver.findElements.mock.calls).toEqual([
     ['-ios class chain', expect.stringContaining('XCUIElementTypeSwitch[`label == "通知🔔"')],
@@ -1183,3 +1187,98 @@ test('pinch rejects invalid scales and offscreen refs without sending touch even
   expect((await pinch(2)).content[0].text).toMatch(/No action dispatched/);
   expect(driver.performActions).not.toHaveBeenCalled();
 });
+
+test('focused typing is opt-in, compares the entire value, and never resends partial input', async () => {
+  expect(fixture('XCUITest', new AgentFocusedPlugin()).tools.has('appium_agent_type')).toBe(false);
+  const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+  Object.assign(driver, {
+    getActiveElement: async () => ({ELEMENT: 'edit'}),
+    getElementAttribute: async (_id: string, attr: string) =>
+      attr === 'type' ? 'XCUIElementTypeTextField' : 'partial',
+  });
+  driver.executeScript.mockResolvedValue({type: 'Application', isVisible: true, isEnabled: true, children: []});
+  const result = await call('appium_agent_type', {text: 'private', replace: true});
+  expect(driver.elementClear).toHaveBeenCalledWith('edit');
+  expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
+  expect(result.content[0].text).toContain('"readback":"different"');
+  expect(result.content[0].text).not.toMatch(/partial|private/);
+});
+
+test('focused typing fails closed on secure fields, lost focus and uncertain sends', async () => {
+  const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+  let type = 'XCUIElementTypeSecureTextField';
+  const active = jest.fn(async () => ({ELEMENT: 'edit'}));
+  Object.assign(driver, {getActiveElement: active, getElementAttribute: async () => type});
+  const enter = () => call('appium_agent_type', {text: 'private', replace: true});
+  expect((await enter()).isError).toBe(true);
+  type = 'XCUIElementTypeTextView';
+  active.mockResolvedValueOnce({ELEMENT: 'edit'}).mockResolvedValueOnce({ELEMENT: 'other'});
+  expect((await enter()).isError).toBe(true);
+  expect(driver.elementClear).not.toHaveBeenCalled();
+  driver.elementSendKeys.mockRejectedValueOnce(new Error('private'));
+  const error = await enter();
+  expect(error.isError).toBe(true);
+  expect(error.content[0].text).not.toContain('private');
+  expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
+});
+
+test('opt-in iOS input refs use unique placeholders without publishing values or secure hints', () => {
+  const field = (type: string, placeholderValue: string) => ({
+    ...wdaNode(type, ''),
+    placeholderValue,
+    value: 'private',
+  });
+  const source = wdaNode('Application', '', [
+    field('TextField', "Friend's name"),
+    field('SearchField', 'Search'),
+    field('SecureTextField', 'secret'),
+    field('TextField', 'Duplicate'),
+    field('TextField', 'Duplicate'),
+  ]);
+  expect(controlsFromWda(source, undefined, true)).toHaveLength(0);
+  const controls = controlsFromWda(source, undefined, true, true);
+  expect(controls.map((c) => c.row)).toEqual([
+    ['TextField', "Friend's name"],
+    ['SearchField', 'Search'],
+  ]);
+  expect(controls[0].selector).toContain('@placeholderValue=');
+  expect(JSON.stringify(controls)).not.toMatch(/private|secret/);
+});
+
+test.each(['appium_gesture', 'appium_perform_actions'])('%s can include usable focused refs', async (toolName) => {
+  const plugin = new AgentFocusedPlugin({observeGestures: true});
+  const {driver, core, call} = fixture('XCUITest', plugin);
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Save')]));
+  const ctx = {toolName, args: {}, session: core} as unknown as ToolCallContext;
+  const result: ToolCallResult = {isError: false, content: [{type: 'text', text: 'Done'}]};
+  await plugin.beforeCall(ctx);
+  const updated = await plugin.afterCall(ctx, result);
+  expect(updated?.content[0]).toEqual(result.content[0]);
+  const block = updated?.content[1];
+  if (block?.type !== 'text') {
+    throw new Error('Missing snapshot');
+  }
+  const state = JSON.parse(block.text);
+  expect(state.rows[0]).toContain('Save');
+  expect(
+    (await call('appium_agent_actions', {snapshot: state.snapshot, steps: [{action: 'tap', ref: 0}]})).isError,
+  ).toBeFalsy();
+});
+
+test.each(['disabled', 'failed', 'superseded', 'unavailable'])(
+  'preserve the original gesture result when %s',
+  async (mode) => {
+    const plugin = new AgentFocusedPlugin({observeGestures: mode !== 'disabled'});
+    const {driver, core} = fixture('XCUITest', plugin);
+    const ctx = {toolName: 'appium_gesture', args: {}, session: core} as unknown as ToolCallContext;
+    await plugin.beforeCall(ctx);
+    if (mode === 'superseded') {
+      await plugin.beforeCall({...ctx});
+    }
+    driver.getAppiumContext.mockRejectedValue(new Error('Unavailable'));
+    expect(await plugin.afterCall(ctx, {isError: mode === 'failed', content: []})).toBeUndefined();
+    if (mode !== 'unavailable') {
+      expect(driver.getAppiumContext).not.toHaveBeenCalled();
+    }
+  },
+);

@@ -17,6 +17,7 @@ import {
   type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
+import {enterIosText, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, editableRoles, wdaExcludedAttributes, type Control} from './snapshot.js';
 
@@ -38,6 +39,7 @@ interface ScrollRequest {
 }
 
 interface ObservationRequest {
+  entry?: TextEntry;
   base?: string;
   steps?: AgentAction[];
   progressUnit?: 'taps' | 'actions';
@@ -78,6 +80,7 @@ function changesScreen(tool: string, action: unknown) {
 
 export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected readonly refLongPressMs?: number;
+  protected inputRefs = false;
   protected readonly adaptive: boolean = false;
   readonly name = 'experimental-agent-ui';
   readonly version = '0.1.0';
@@ -87,13 +90,17 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   private busy = new WeakSet<SessionInfo>();
   private screenEpoch = new WeakMap<SessionInfo, number>();
 
+  protected currentEpoch(session: SessionInfo) {
+    return this.screenEpoch.get(session) ?? 0;
+  }
+
   async beforeCall({toolName, args, session}: ToolCallContext) {
     if (changesScreen(toolName, args.action)) {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
-        this.screenEpoch.set(entry, (this.screenEpoch.get(entry) ?? 0) + 1);
+        this.screenEpoch.set(entry, this.currentEpoch(entry) + 1);
       }
     }
   }
@@ -129,9 +136,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   }
 
   protected async observe(
-    core: AppiumMcpCore,
+    core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {base, steps = [], progressUnit, scroll, includeText}: ObservationRequest,
+    {entry, base, steps = [], progressUnit, scroll, includeText}: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -185,6 +192,10 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         xcuitest: isXCUITestDriverSession(session.driver) || automation === 'xcuitest',
         uiautomator2: isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2',
       };
+      const readback = entry ? await enterIosText(device, entry, checkScope, progress) : undefined;
+      if (entry) {
+        progress.stage = 'Text sent, observation failed';
+      }
       if (steps.length) {
         await performRefActions(device, steps, targets, checkScope, progress, this.refLongPressMs);
       }
@@ -196,6 +207,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         checkScope,
         progress,
         afterTap ? previous : undefined,
+        this.inputRefs,
       );
       await checkScope();
       const id = randomBytes(9).toString('base64url');
@@ -203,13 +215,14 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
       const result = snapshotResponse(id, screen.controls, baseline, this.adaptive, {
+        ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {}),
         ...(feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {}),
       });
       this.snapshots.set(session, {id, ...screen});
       if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
         notify({type: 'missed'});
-      } else if (!steps.length && !scroll && !base && !includeText) {
+      } else if (!entry && !steps.length && !scroll && !base && !includeText) {
         notify({type: 'read', screen});
       } else {
         notify({type: 'reset'});
@@ -247,6 +260,7 @@ async function readObservation(
   checkScope: () => Promise<void>,
   progress: {stage: string},
   beforeTap?: Snapshot,
+  inputRefs = false,
 ) {
   const collectText = compact && (xcuitest || uiautomator2);
   // Keep source comparisons local to one targeted scroll. Identical rows alone
@@ -257,7 +271,11 @@ async function readObservation(
     const source = xcuitest
       ? await execute(driver, 'mobile: source', {
           format: 'json',
-          excludedAttributes: compact ? wdaExcludedAttributes : wdaExcludedAttributes + ',traits',
+          excludedAttributes: inputRefs
+            ? wdaExcludedAttributes.replace('placeholderValue,', '')
+            : compact
+              ? wdaExcludedAttributes
+              : wdaExcludedAttributes + ',traits',
         })
       : await getPageSource(driver);
     if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
@@ -266,7 +284,7 @@ async function readObservation(
     }
     const staticText = collectText ? new Set<string>() : undefined;
     const controls = xcuitest
-      ? controlsFromWda(source, staticText, compact)
+      ? controlsFromWda(source, staticText, compact, inputRefs)
       : controlsFromXml(source, staticText, compact);
     const screen = {controls, staticText};
     if (compact && scroll?.untilLabel) {
