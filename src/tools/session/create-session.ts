@@ -12,7 +12,11 @@ import log from '../../logger.js';
 import {setSession, listSessions} from '../../session-store.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveSessionCapabilities} from '../../utils/embedded-capability-policy.js';
-import {prepareEmbeddedDriverOptions, prepareRemoteDriverOptions} from '../../utils/embedded-driver-options.js';
+import {
+  acceptsEmptyRemoteSetting,
+  prepareEmbeddedDriverOptions,
+  prepareRemoteDriverOptions,
+} from '../../utils/embedded-driver-options.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 import {validateEmbeddedAppCapabilities} from '../../utils/remote-app-policy.js';
@@ -49,10 +53,10 @@ interface CapabilitiesConfig {
 /**
  * Remove empty string values from capabilities object
  */
-export function filterEmptyCapabilities(capabilities: Capabilities): Capabilities {
+export function filterEmptyCapabilities(capabilities: Capabilities, remotePlatform?: 'android' | 'ios'): Capabilities {
   const filtered = {...capabilities};
   Object.keys(filtered).forEach((key) => {
-    if (filtered[key] === '') {
+    if (filtered[key] === '' && !(remotePlatform && acceptsEmptyRemoteSetting(key, remotePlatform))) {
       delete filtered[key];
     }
   });
@@ -159,7 +163,7 @@ export function buildAndroidCapabilities(
     clearSelectedDevice();
   }
 
-  const filtered = filterEmptyCapabilities(capabilities);
+  const filtered = filterEmptyCapabilities(capabilities, isRemoteServer ? 'android' : undefined);
   return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'android') : filtered;
 }
 
@@ -246,7 +250,7 @@ export async function buildIOSCapabilities(
     clearSelectedDevice();
   }
 
-  const filtered = filterEmptyCapabilities(capabilities);
+  const filtered = filterEmptyCapabilities(capabilities, isRemoteServer ? 'ios' : undefined);
   return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'ios') : filtered;
 }
 

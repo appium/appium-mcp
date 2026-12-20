@@ -1055,12 +1055,34 @@ describe('remote session settings defaults', () => {
     expect(caps['appium:options']).toEqual({});
   });
 
+  test.each([
+    {'appium:settings': {pageSourceExcludedAttributes: ''}},
+    {'appium:options': {settings: {pageSourceExcludedAttributes: ''}}},
+  ])('preserves an empty exclusion list in %j without a competing default', async (input) => {
+    const caps = await buildIOSCapabilities({}, input, true);
+    expect(caps['appium:settings']).toEqual({pageSourceExcludedAttributes: ''});
+    expect(caps).not.toHaveProperty(['appium:settings[pageSourceExcludedAttributes]']);
+  });
+
+  test('preserves empty bracketed exclusions and nested overrides', async () => {
+    const key = 'appium:settings[pageSourceExcludedAttributes]';
+    expect((await buildIOSCapabilities({}, {[key]: ''}, true))[key]).toBe('');
+    const options = Object.freeze({'settings[pageSourceExcludedAttributes]': ''});
+    const caps = await buildIOSCapabilities({[key]: 'visible'}, {'appium:options': options}, true);
+    expect(caps[key]).toBe('');
+    expect(caps['appium:options']).toEqual({});
+  });
+
   test.each(['', undefined])('keeps the remote typing fallback for %p', async (value) => {
     const key = 'appium:settings[maxTypingFrequency]';
     const caps = await buildIOSCapabilities({}, {'appium:maxTypingFrequency': value}, true);
     expect(caps[key]).toBe(30);
     expect((await buildIOSCapabilities({}, {'appium:options': {maxTypingFrequency: value}}, true))[key]).toBe(30);
     expect((await buildIOSCapabilities({}, {[key]: value}, true))[key]).toBe(30);
+    expect(
+      (await buildIOSCapabilities({}, {'appium:options': {'settings[maxTypingFrequency]': value}}, true))[key],
+    ).toBe(30);
+    expect((await buildIOSCapabilities({}, {'appium:settings': {maxTypingFrequency: value}}, true))[key]).toBe(30);
   });
 
   test('respects a configured Android settings map and keeps unrelated defaults', () => {
