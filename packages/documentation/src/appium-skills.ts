@@ -16,25 +16,26 @@ type ToolDef = Parameters<FastMCP['addTool']>[0];
 
 const ROOT = resolveAppiumResourcesPath('submodules', 'appium-skills');
 const AGENTS_PATH = path.join(ROOT, 'AGENTS.md');
-const SKILL_PATH = (name: string) => path.join(ROOT, 'skills', name, 'SKILL.md');
 
+const ANDROID_CONTEXT = [
+  'contexts/platform/android/profile.md',
+  'contexts/tools/appium/setup-basics.md',
+  'contexts/platform/android/emulator-setup.md',
+];
 const SETUP_SKILLS: Record<Platform, Partial<Record<Driver, string[]>>> = {
   android: {
-    uiautomator2: ['environment-setup-node', 'environment-setup-android', 'environment-setup-uiautomator2'],
-    espresso: ['environment-setup-node', 'environment-setup-android', 'environment-setup-espresso'],
+    uiautomator2: ['skills/setup/drivers/setup-uiautomator2/SKILL.md', ...ANDROID_CONTEXT],
+    espresso: ['skills/setup/drivers/setup-espresso/SKILL.md', ...ANDROID_CONTEXT],
   },
   ios: {
-    xcuitest: ['environment-setup-node', 'environment-setup-xcuitest'],
+    xcuitest: [
+      'skills/setup/drivers/setup-xcuitest/SKILL.md',
+      'contexts/platform/macos/profile.md',
+      'contexts/tools/appium/setup/profiles/xcuitest.md',
+      'contexts/tools/appium/setup-basics.md',
+      'contexts/platform/macos/xcode-prereqs.md',
+    ],
   },
-};
-
-const TEMPLATE_HEADINGS: Record<string, string> = {
-  'setup:uiautomator2': 'UiAutomator2',
-  'setup:espresso': 'Espresso',
-  'setup:xcuitest': 'XCUITest',
-  'setup:xcuitest:real': 'XCUITest Real Device',
-  'troubleshoot:uiautomator2': 'Troubleshooting',
-  'troubleshoot:xcuitest': 'Troubleshooting',
 };
 
 export const appiumSkillsTool: ToolDef = {
@@ -58,7 +59,7 @@ export const appiumSkillsTool: ToolDef = {
       .array(z.enum(['ffmpeg', 'bundletool']))
       .optional()
       .default([])
-      .describe('Optional shared skills to include when explicitly requested.'),
+      .describe('Optional setup guides to include when explicitly requested.'),
   }),
   annotations: {
     readOnlyHint: true,
@@ -79,19 +80,15 @@ export const appiumSkillsTool: ToolDef = {
       realDevice: parsed.realDevice ?? false,
       includeOptional: Array.isArray(parsed.includeOptional) ? parsed.includeOptional : [],
     };
-    const {skillNames, ignoredOptional} = getSkillNames(args);
+    const {skillPaths, ignoredOptional} = getSkillPaths(args);
 
     log.info(`Loading Appium skills for ${args.platform}/${args.driver} (${args.mode}) from ${ROOT}`);
 
     const agentsMarkdown = await readMarkdown(AGENTS_PATH);
-    const promptTemplate = getPromptTemplate(
-      agentsMarkdown,
-      getTemplateHeading(args.mode, args.driver, args.realDevice),
-    );
     const skillContents = await Promise.all(
-      skillNames.map(async (skillName) => ({
+      skillPaths.map(async (skillName) => ({
         name: skillName,
-        markdown: await readMarkdown(SKILL_PATH(skillName)),
+        markdown: await readMarkdown(path.join(ROOT, skillName)),
       })),
     );
 
@@ -101,7 +98,7 @@ export const appiumSkillsTool: ToolDef = {
       `Real device: ${args.realDevice ? 'yes' : 'no'}`,
       '',
       'Recommended skill order:',
-      ...skillNames.map((skillName, index) => `${index + 1}. ${skillName}`),
+      ...skillPaths.map((skillName, index) => `${index + 1}. ${skillName}`),
     ];
 
     if (ignoredOptional.length) {
@@ -109,15 +106,11 @@ export const appiumSkillsTool: ToolDef = {
     }
 
     lines.push('', 'Source files:', '- AGENTS.md');
-    lines.push(...skillNames.map((skillName) => `- skills/${skillName}/SKILL.md`));
-
-    if (promptTemplate) {
-      lines.push('', 'Prompt template:', '```text', promptTemplate, '```');
-    }
+    lines.push(...skillPaths.map((skillName) => `- ${skillName}`));
 
     lines.push('', '--- AGENTS.md ---', agentsMarkdown.trim());
     for (const skill of skillContents) {
-      lines.push('', `--- skills/${skill.name}/SKILL.md ---`, skill.markdown.trim());
+      lines.push('', `--- ${skill.name} ---`, skill.markdown.trim());
     }
 
     return textResult(lines.join('\n'));
@@ -125,28 +118,22 @@ export const appiumSkillsTool: ToolDef = {
 };
 
 /**
- * Get the list of skill names to return based on the input arguments,
+ * Get the list of skill paths to return based on the input arguments,
  * and determine which optional skills were ignored.
  * @param args
  * @returns
  */
-function getSkillNames(args: {
+function getSkillPaths(args: {
   platform: Platform;
   driver: Driver;
   mode: Mode;
   realDevice: boolean;
   includeOptional: OptionalSkill[];
-}): {skillNames: string[]; ignoredOptional: OptionalSkill[]} {
+}): {skillPaths: string[]; ignoredOptional: OptionalSkill[]} {
   const {platform, driver, mode, realDevice, includeOptional} = args;
 
   if (realDevice && platform !== 'ios') {
     throw new Error('realDevice=true is only supported for ios targets');
-  }
-
-  if (mode === 'troubleshoot' && driver === 'espresso') {
-    throw new Error(
-      'Troubleshooting guidance is currently scoped to uiautomator2 or xcuitest, matching the upstream appium/skills repository.',
-    );
   }
 
   const baseSkills = SETUP_SKILLS[platform][driver];
@@ -158,45 +145,36 @@ function getSkillNames(args: {
     );
   }
 
-  const skillNames = [...baseSkills];
+  const skillPaths = [...baseSkills];
   if (realDevice) {
-    skillNames.push('xcuitest-real-device-config');
+    skillPaths.push(
+      'skills/configuration/xcuitest-real-device-config/SKILL.md',
+      'contexts/tools/appium/real-device/xcuitest-readiness.md',
+      'contexts/tools/appium/real-device/references/real-device-procedure.md',
+      'contexts/tools/appium/real-device/references/wda-runtime.md',
+    );
   }
   if (mode === 'troubleshoot') {
-    skillNames.push('appium-troubleshooting');
+    skillPaths.push(
+      'skills/troubleshooting/appium-troubleshooting/SKILL.md',
+      `contexts/tools/appium/troubleshooting/profiles/${driver}.md`,
+    );
   }
 
   const ignoredOptional: OptionalSkill[] = [];
   for (const optional of includeOptional) {
     if (optional === 'ffmpeg') {
-      skillNames.push('environment-setup-ffmpeg');
+      skillPaths.push('contexts/tools/ffmpeg/setup.md');
       continue;
     }
     if (optional === 'bundletool' && platform === 'android') {
-      skillNames.push('environment-setup-bundletool');
+      skillPaths.push('contexts/platform/android/bundletool.md');
       continue;
     }
     ignoredOptional.push(optional);
   }
 
-  return {skillNames, ignoredOptional};
-}
-
-function getTemplateHeading(mode: Mode, driver: Driver, realDevice: boolean): string | null {
-  return TEMPLATE_HEADINGS[`${mode}:${driver}${realDevice && mode === 'setup' ? ':real' : ''}`] ?? null;
-}
-
-function getPromptTemplate(agentsMarkdown: string, heading: string | null): string | null {
-  if (!heading) {
-    return null;
-  }
-
-  const section = agentsMarkdown.split(`### Template: ${heading}\n`)[1];
-  if (!section) {
-    return null;
-  }
-
-  return section.match(/```text\n([\s\S]*?)```/)?.[1]?.trim() ?? null;
+  return {skillPaths, ignoredOptional};
 }
 
 async function readMarkdown(filePath: string): Promise<string> {
