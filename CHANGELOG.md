@@ -1,3 +1,9 @@
+## [3.3.0](https://github.com/appium/appium-mcp/compare/v3.2.2...v3.3.0) (2026-12-20)
+
+### Features
+
+* **experimental:** add opt-in iOS input and gesture observations to Focused ([#674](https://github.com/appium/appium-mcp/issues/674)) ([9fba61d](https://github.com/appium/appium-mcp/commit/9fba61d58d7fb4886abe4f245b76ab9df1d360b0))
+
 ## [3.2.2](https://github.com/appium/appium-mcp/compare/v3.2.1...v3.2.2) (2026-12-20)
 
 ### Bug Fixes
