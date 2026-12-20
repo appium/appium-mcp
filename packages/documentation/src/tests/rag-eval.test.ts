@@ -92,6 +92,13 @@ void test('golden expectations exist in the checked-in corpus', () => {
         `${query.id}: stale fact ${fact}`,
       );
     }
+    // Recall counts every declared span across all retrieved chunks, regardless of source.
+    for (const span of query.answerSpans) {
+      assert.ok(
+        corpus.some((d) => chunkContainsSpan(d.pageContent, span)),
+        `${query.id}: unreachable answer span ${span}`,
+      );
+    }
     if (query.answerSpans.length) {
       assert.ok(
         relevant.some((d) => query.answerSpans.some((span) => chunkContainsSpan(d.pageContent, span))),

@@ -121,7 +121,7 @@
       "id": "q11",
       "query": "I'm new to Appium, where should I start?",
       "expectedSources": ["en/quickstart/index.md", "en/intro/index.md", "en/quickstart/requirements.md"],
-      "answerSpans": ["Quickstart Intro", "install Appium", "install a driver", "first test"],
+      "answerSpans": ["Install an Appium client library", "install Appium", "install a driver", "first test"],
       "difficulty": "medium",
       "category": "intro",
       "question": "I'm new to Appium, where should I start?"
@@ -193,7 +193,7 @@
       "id": "q18",
       "query": "enable Touch ID in an iOS simulator test",
       "expectedSources": ["appium-xcuitest-driver/docs/guides/biometric-auth.md"],
-      "answerSpans": ["appium:allowTouchIdEnroll", "mobile: enrollBiometric", "only supported on simulators"],
+      "answerSpans": ["mobile: sendBiometricMatch", "mobile: enrollBiometric", "only supported on simulators"],
       "difficulty": "medium",
       "category": "ios",
       "question": "enable Touch ID in an iOS simulator test"
