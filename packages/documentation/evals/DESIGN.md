@@ -52,6 +52,20 @@ wrapper, using an explicit context budget (default 10). `reasoning-rag.ts` has
 separate local summarization/QA models; the registered tool and this eval do not
 invoke them. No LLM judge or API credential is needed for Level 2.
 
+### Ranking within the default response
+
+The retriever orders the 25 nearest cosine matches before applying a smaller
+result limit. A filename matching at least two distinct query terms adds 0.04
+to the score. If a file supplies at least three candidates, each chunk after
+its best match loses 0.04. Ties preserve the original order. The first 25
+chunks stay in the response at the default tool budget. Larger requests keep
+the original tail.
+
+These are empirical settings. Check both `--top-k=10` and `--top-k=25` when
+changing them. At 25, hit rate and recall cannot detect a change in ordering
+alone. Compare first hit rank and MRR as well. Compare pass counts separately
+because an answer span can occur outside the expected source.
+
 ## Golden dataset contract
 
 `src/scripts/rag-eval-dataset.json` version 2 is validated by the existing Zod

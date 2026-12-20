@@ -320,13 +320,60 @@ export async function indexAllMarkdownFiles(
   }
 }
 
+// Keep the default response set intact and give smaller top-K requests its same prefix.
+const RANK_WINDOW = 25;
+const SCORE_ADJUSTMENT = 0.04;
+
+function terms(text: string) {
+  return new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+}
+
+/** Rerank close cosine matches without dropping chunks from long reference pages. */
+export function rankCandidates<T extends {metadata: Record<string, unknown>}>(
+  query: string,
+  matches: [T, number][],
+): T[] {
+  const candidates = matches.slice(0, RANK_WINDOW);
+  const counts = new Map<string, number>();
+  for (const [{metadata}] of candidates) {
+    const source = metadata.relativePath;
+    if (typeof source === 'string' && source) {
+      counts.set(source, (counts.get(source) ?? 0) + 1);
+    }
+  }
+
+  const queryTerms = terms(query);
+  const seen = new Set<string>();
+  const ranked = candidates.map(([doc, score]) => {
+    const {relativePath, filename} = doc.metadata;
+    // One common term such as "driver" is weak evidence of intent.
+    if (typeof filename === 'string') {
+      const words = terms(filename.replace(/\.md$/i, ''));
+      if ([...words].filter((word) => queryTerms.has(word)).length >= 2) {
+        score += SCORE_ADJUSTMENT;
+      }
+    }
+
+    // Preserve complementary pairs. For crowded sources protect the best match.
+    if (typeof relativePath === 'string' && (counts.get(relativePath) ?? 0) >= 3) {
+      if (seen.has(relativePath)) {
+        score -= SCORE_ADJUSTMENT;
+      }
+      seen.add(relativePath);
+    }
+    return {doc, score};
+  });
+  ranked.sort((a, b) => b.score - a.score);
+  return [...ranked.map(({doc}) => doc), ...matches.slice(RANK_WINDOW).map(([doc]) => doc)];
+}
+
 /**
  * Query the vector store for similar documents
  * @param query The query text
  * @param topK Number of results to return
  * @returns Array of documents with their content and metadata
  */
-export async function queryVectorStore(query: string, topK: number = 25): Promise<Document[]> {
+export async function queryVectorStore(query: string, topK: number = RANK_WINDOW): Promise<Document[]> {
   try {
     if (!memoryVectorStore) {
       const documents = await loadDocuments();
@@ -360,7 +407,8 @@ export async function queryVectorStore(query: string, topK: number = 25): Promis
       }
     }
 
-    return await memoryVectorStore.similaritySearch(query, topK);
+    const matches = await memoryVectorStore.similaritySearchWithScore(query, Math.max(topK, RANK_WINDOW));
+    return rankCandidates(query, matches).slice(0, topK);
   } catch (error) {
     log.error('Error querying vector store:', error);
     throw error;
