@@ -1,3 +1,9 @@
+## [3.3.3](https://github.com/appium/appium-mcp/compare/v3.3.2...v3.3.3) (2026-12-20)
+
+### Bug Fixes
+
+* **session:** normalize mobile platform names for unflagged remote clients ([#679](https://github.com/appium/appium-mcp/issues/679)) ([7c41c05](https://github.com/appium/appium-mcp/commit/7c41c05d95cb8af76c459d30007bd33bd9f5d380))
+
 ## [3.3.2](https://github.com/appium/appium-mcp/compare/v3.3.1...v3.3.2) (2026-12-20)
 
 ### Bug Fixes
