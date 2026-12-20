@@ -33,13 +33,13 @@ afterEach(() => {
 
 test.each(['Android', 'iOS'])('blocks embedded %s URL installs before execute', async (name) => {
   platform = name;
-  expect((await install('https://example.test/app.apk')).isError).toBe(true);
+  expect((await install(driver as never, 'https://example.test/app.apk')).isError).toBe(true);
   expect(mockExecute).not.toHaveBeenCalled();
 });
 
 test.each(['Android', 'iOS'])('preserves local %s installs', async (name) => {
   platform = name;
-  expect((await install('/tmp/app.apk')).isError).not.toBe(true);
+  expect((await install(driver as never, '/tmp/app.apk')).isError).not.toBe(true);
   expect(mockExecute).toHaveBeenCalledWith(
     driver,
     'mobile: installApp',
@@ -49,7 +49,7 @@ test.each(['Android', 'iOS'])('preserves local %s installs', async (name) => {
 
 test('leaves remote session app inputs to the remote server', async () => {
   remote = true;
-  expect((await install('https://example.test/app.apk')).isError).not.toBe(true);
+  expect((await install(driver as never, 'https://example.test/app.apk')).isError).not.toBe(true);
   expect(mockExecute).toHaveBeenCalledTimes(1);
 });
 
@@ -59,6 +59,6 @@ test.each([undefined, 'true'])('preserves embedded URL installation with %s', as
   } else {
     process.env.ALLOW_REMOTE_APP_URLS = value;
   }
-  expect((await install('https://example.test/app.apk')).isError).not.toBe(true);
+  expect((await install(driver as never, 'https://example.test/app.apk')).isError).not.toBe(true);
   expect(mockExecute).toHaveBeenCalledTimes(1);
 });

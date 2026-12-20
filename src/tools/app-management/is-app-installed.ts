@@ -3,6 +3,7 @@ import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult} from 'fastmcp';
 
 import {execute} from '../../command.js';
+import type {DriverInstance} from '../../drivers/types.js';
 import {
   getPlatformName,
   isRemoteDriverSession,
@@ -10,15 +11,9 @@ import {
   isXCUITestDriverSession,
   PLATFORM,
 } from '../../session-store.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
-export async function isInstalled(id: string, sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
+export async function isInstalled(driver: DriverInstance, id: string): Promise<ContentResult> {
   try {
     let result: boolean;
     if (isRemoteDriverSession(driver)) {

@@ -3,6 +3,7 @@ import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult} from 'fastmcp';
 
 import {execute} from '../../command.js';
+import type {DriverInstance} from '../../drivers/types.js';
 import {
   getPlatformName,
   isRemoteDriverSession,
@@ -10,20 +11,14 @@ import {
   isXCUITestDriverSession,
   PLATFORM,
 } from '../../session-store.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 export async function deepLink(
+  driver: DriverInstance,
   url: string,
   appId?: string,
   waitForLaunch?: boolean,
-  sessionId?: string,
 ): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
   try {
     if (isRemoteDriverSession(driver)) {
       const platform = getPlatformName(driver);

@@ -79,7 +79,7 @@ export default function mobilePermissions(server: FastMCP): void {
 
       try {
         const platform = getPlatformName(driver);
-        const appId = args.id ?? (args.name ? await resolveAppId(args.name, args.sessionId) : undefined);
+        const appId = args.id ?? (args.name ? await resolveAppId(args.name, driver) : undefined);
 
         if (args.action === 'get') {
           if (platform === PLATFORM.android) {

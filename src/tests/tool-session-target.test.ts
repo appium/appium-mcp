@@ -62,3 +62,24 @@ test('late context results cannot update a replacement with the same id', async 
   await register(context)({action: 'list', sessionId: 'replacement'});
   expect(getCurrentContext('replacement')).toBe('NATIVE_APP');
 });
+
+test('a replacement client cannot receive commands or cached names from an older lookup', async () => {
+  const replacement = {isAndroid: true, executeScript: jest.fn(async () => ['org.new.editor'])};
+  const original = {
+    isAndroid: true,
+    executeScript: jest.fn(async (cmd: string, _args: unknown[]) => {
+      if (cmd === 'mobile: listApps') {
+        await setSession(replacement as never, 'shared');
+        return ['org.old.editor'];
+      }
+      return true;
+    }),
+  };
+  await setSession(original as never, 'shared');
+  const execute = register(app);
+  await execute({action: 'is_installed', name: 'editor', sessionId: 'shared'});
+  expect(replacement.executeScript).not.toHaveBeenCalled();
+  expect(original.executeScript).toHaveBeenCalledWith('mobile: isAppInstalled', [{appId: 'org.old.editor'}]);
+  await execute({action: 'is_installed', name: 'editor', sessionId: 'shared'});
+  expect(replacement.executeScript.mock.calls).toContainEqual(['mobile: isAppInstalled', [{appId: 'org.new.editor'}]]);
+});

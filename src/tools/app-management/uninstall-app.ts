@@ -1,23 +1,18 @@
 import type {ContentResult} from 'fastmcp';
 
 import {execute} from '../../command.js';
+import type {DriverInstance} from '../../drivers/types.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 import {invalidateAppListCache} from './resolve-app-id.js';
 
-export async function uninstall(id: string, keepData?: boolean, sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
+export async function uninstall(driver: DriverInstance, id: string, keepData?: boolean): Promise<ContentResult> {
   try {
     const platform = getPlatformName(driver);
     const params = platform === PLATFORM.android ? {appId: id, keepData: keepData ?? false} : {bundleId: id};
     const removed = await execute(driver, 'mobile: removeApp', params);
     if (removed) {
-      invalidateAppListCache(sessionId);
+      invalidateAppListCache(driver);
     }
     return textResult(
       removed ? 'App uninstalled successfully' : `App "${id}" was not installed, nothing to uninstall.`,

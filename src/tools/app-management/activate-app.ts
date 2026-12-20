@@ -1,15 +1,10 @@
 import type {ContentResult} from 'fastmcp';
 
 import {activateApp as _activateApp} from '../../command.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import type {DriverInstance} from '../../drivers/types.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
-export async function activate(id: string, sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
+export async function activate(driver: DriverInstance, id: string): Promise<ContentResult> {
   try {
     await _activateApp(driver, id);
     return textResult(`App ${id} activated correctly.`);

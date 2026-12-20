@@ -17,7 +17,7 @@ import {
   PLATFORM,
 } from '../../session-store.js';
 import {createUIResource, createAppListUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 export async function listAppsFromDevice(
   driver: DriverInstance,
@@ -77,18 +77,18 @@ async function convertPlistToJson(plist: string, timeout = 5000): Promise<string
   }
 }
 
-export async function list(applicationType?: 'User' | 'System', sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
+export async function list(
+  driver: DriverInstance,
+  applicationType?: 'User' | 'System',
+  sessionId?: string,
+): Promise<ContentResult> {
   try {
-    const apps = await listAppsFromDevice(resolved.driver, applicationType ?? 'User');
+    const apps = await listAppsFromDevice(driver, applicationType ?? 'User');
     const textResponse = textResult(`Installed apps: ${JSON.stringify(apps, null, 2)}`);
     return addUIResourceToResponse(textResponse, () =>
       createUIResource(
         `ui://appium-mcp/app-list/${Date.now()}`,
-        createAppListUI(apps, sessionId ?? resolved.driver.sessionId ?? undefined),
+        createAppListUI(apps, sessionId ?? driver.sessionId ?? undefined),
       ),
     );
   } catch (err: unknown) {

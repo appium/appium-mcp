@@ -1,17 +1,12 @@
 import type {ContentResult} from 'fastmcp';
 
 import {execute} from '../../command.js';
-import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+import type {DriverInstance} from '../../drivers/types.js';
+import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 export const DEFAULT_BACKGROUND_SECONDS = 5;
 
-export async function background(seconds: number, sessionId?: string): Promise<ContentResult> {
-  const resolved = await resolveDriver(sessionId);
-  if (!resolved.ok) {
-    return resolved.result;
-  }
-  const {driver} = resolved;
-
+export async function background(driver: DriverInstance, seconds: number): Promise<ContentResult> {
   try {
     await execute(driver, 'mobile: backgroundApp', {seconds});
     const resumeHint =
