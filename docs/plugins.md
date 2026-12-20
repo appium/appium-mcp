@@ -41,7 +41,8 @@ Plugins execute in the server process, so load only trusted files and packages a
 
 ## Experimental native UI interactions
 
-Choose a catalog based on who prepares the session and whether the client can refresh its tool list.
+For a prepared device, we recommend `agent-focused`. See the [performance comparison](experimental-agent-ui.md#performance-comparison)
+for the tradeoffs between Focused, Refs and Standard.
 
 | Catalog | How to select it | What the agent sees |
 | --- | --- | --- |

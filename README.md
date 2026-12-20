@@ -40,15 +40,16 @@ See the [plugin API](docs/plugins.md) for programmatic registration.
 
 ## Agent mode
 
-For a prepared device, start the server with the focused plugin from a project with Appium MCP installed.
+**We recommend `agent-focused` for autonomous tasks on a prepared device.** It lets the agent
+start a session, launch the app and interact with the UI using 13 tools. From a project
+with Appium MCP installed, run
 
 ```sh
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-Focused exposes 13 tools, including snapshot, actions and scroll. Use `agent-compact` to add
-those three tools to the standard catalog when you need device discovery. If you control the
-server host, switch to [refs](docs/experimental-agent-ui.md#switch-the-server-catalog-at-runtime)
-for just those three tools on an active session.
+Use `agent-compact` if the agent needs to discover or prepare devices. If your host already
+manages the session, consider `refs` to minimize tool definitions.
+[Compare success rates, time and token usage](docs/experimental-agent-ui.md#performance-comparison).
 
 [Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [License](LICENSE)

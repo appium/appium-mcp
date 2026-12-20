@@ -1,6 +1,13 @@
 # Agent mode experiment results
 
-[PR #652](https://github.com/appium/appium-mcp/pull/652) compared tool catalogs on an iPhone 17 simulator and an Android API 36 emulator. **For an active native session, start with fixed `refs`.** In Settings and Contacts it completed the same 16 tasks as `off` with 58.7% fewer tokens and 34.8% less total time. Keep standard tools available for setup and recovery. See the [mode and switching guide](experimental-agent-ui.md).
+For a prepared device, [start with Focused](experimental-agent-ui.md#choose-a-mode).
+The [Travel preferences comparison](experimental-agent-ui.md#performance-comparison) reports
+success, time and token usage for Standard, Focused and fixed Refs.
+
+The separate [PR #652 experiments](https://github.com/appium/appium-mcp/pull/652) below
+used an iPhone 17 simulator and an Android API 36 emulator. With the session already
+running, fixed `refs` completed the same 16 Settings and Contacts tasks as `off` with
+58.7% fewer tokens and 34.8% less total time.
 
 > **Catalog versions.** The tables preserve the tool sets measured in PR #652.
 > The [current focused catalog](experimental-agent-ui.md#focused-catalog) exposes 13 tools,

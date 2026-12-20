@@ -25,8 +25,9 @@ to explore the operations available in a session.
 
 | Situation | Start with |
 | --- | --- |
-| The client needs device discovery and setup | [Standard tools](tools.md#platform-and-device-setup) |
-| The client loads one catalog at startup | [Compact or focused](experimental-agent-ui.md#choose-a-mode) |
+| The device is ready and the agent manages the session | [Focused (recommended)](experimental-agent-ui.md#focused-catalog) |
+| The agent needs device discovery and setup | [Compact](experimental-agent-ui.md#choose-a-mode) |
+| You want to compare time, tokens and success rates | [Performance comparison](experimental-agent-ui.md#performance-comparison) |
 | Your application controls the MCP server | [Fixed refs or automatic fallback](experimental-agent-ui.md#switch-the-server-catalog-at-runtime) |
 | Your application chooses tools for each model turn | [Client-side selection](experimental-agent-ui.md#switch-tools-between-model-turns) |
 | An action failed or a reference expired | [Interpreting observations and recovery](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure) |

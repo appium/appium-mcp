@@ -1,20 +1,43 @@
 # Experimental native UI interactions
 
-These opt-in plugins give an agent short references to controls on a native iOS or Android screen. Choose one UI plugin per server. Use the built-in `appium_session_management` and `appium_app_lifecycle` tools to start the session and activate the app. Built-in tools also provide long press, pinch, drag and drop, and screenshots.
-
-See the [iOS and Android experiment results](experimental-agent-results.md) for measured token usage, execution time, task success and client refresh behavior.
+These plugins give an agent short references to controls on a native iOS or Android screen.
+Choose one UI plugin per server.
 
 ## Choose a mode
 
-**For a fixed three-tool catalog**, start an Appium session and use
-[host-controlled refs](#switch-the-server-catalog-at-runtime).
-The compact plugin adds three tools to the existing catalog.
-For clients that launch a server once and need session management, use
-[focused](#focused-catalog) on a prepared device.
+**We recommend [Focused](#focused-catalog) for autonomous tasks on a prepared device.**
+Its 13 tools let the agent create a session, launch the app and work with screen references.
+It can also handle alerts, inspect screenshots and use gestures without switching catalogs.
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-focused
+```
+
+- **The agent needs to find or prepare a device.** Use `agent-compact` to keep the standard setup tools alongside snapshot, actions and scroll.
+- **Your host already manages an active session.** Start with [fixed Refs](#switch-the-server-catalog-at-runtime) to expose just those three tools. Choose `auto` if the agent may need more tools and the client can refresh its tool list.
+
+### Performance comparison
+
+Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
+**Focused took the least total time and Refs used the fewest tokens.** Both passed all
+12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+
+| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
+| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
+| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+
+Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
+Totals include failed attempts and retries within a turn. Time excludes server and device
+setup. Tokens include cached input and output. This run did not test `agent-compact` or `auto`.
+See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
+
+### Plugin reference
 
 Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the table has the `appium_agent_` prefix.
 
-| Mode | Tools | When to use it |
+| Plugin | Agent tools | When to use it |
 | --- | --- | --- |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | Agent-driven navigation and forms. Returns the smaller of full rows and a diff when a base is available. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | Compact interactions on a prepared device with a 13-tool catalog. |
@@ -22,10 +45,10 @@ Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the ta
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | Use mixed form actions and scrolling alongside the dedicated tap tools. |
 
-From a project with the package installed, run `npx appium-mcp --plugin appium-mcp/experimental/agent-compact`. Use the following command from the root of a built checkout.
+From the root of a built checkout, start the recommended plugin with
 
 ```sh
-node dist/index.js --plugin ./dist/experimental/agent-compact.js
+node dist/index.js --plugin ./dist/experimental/agent-focused.js
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
