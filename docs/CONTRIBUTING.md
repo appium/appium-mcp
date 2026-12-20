@@ -1,6 +1,28 @@
 # Contributing to MCP Appium
 
-Welcome! This guide will help you extend MCP Appium by adding new tools and resources.
+Use this guide to add built-in tools and resources. For extensions outside the repository, see the [plugin API](../README.md#-plugin-api).
+
+## Development setup
+
+Use a [supported Node.js version](../README.md#-prerequisites) and npm 10 or later. From the repository root, run
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+Read the [component model](../architecture/model.c4) before adding files. Each source file belongs
+to one component. An arrow permits imports in its direction. Run `npm run check:architecture`
+to check ownership, dependency boundaries, import cycles and public entry points of `@appium` packages.
+When changing a boundary intentionally, update the model and explain the change in your PR.
+
+| Change | Start here |
+| --- | --- |
+| Add a tool or change its schema | [Tool map](../src/tools/README.md) and [registration](../src/tools/index.ts) |
+| Issue a driver command | [Driver adapter](../src/drivers/adapter.ts) and [contract](../src/drivers/types.ts) |
+| Create, attach or resolve a session | [Session operations](../src/session/) and [public facade](../src/session-store.ts) |
+| Change agent behavior | [Agent modes](experimental-agent-ui.md) and [evaluation guide](../evals/README.md) |
 
 ## Table of Contents
 
@@ -37,7 +59,7 @@ These principles are grounded in the MCP specification (<https://modelcontextpro
 
 ## Tool Response Contract
 
-This section describes the **target** response contract for all tools in this repo. The shared helpers in `src/tools/tool-response.ts` land via PR #263; until the full migration completes, some existing tools still use older patterns (`throw new Error('No driver found')`, hand-built `{ content: [...] }` objects). **New tools and edits to existing tools should use this contract.** Do not copy older patterns.
+Use the [shared response helpers](../src/tools/tool-response.ts) for new and existing tools.
 
 The contract aligns with the MCP spec's distinction between **tool-execution errors** (the tool ran but the outcome is a failure) and **protocol errors** (malformed request, unknown tool).
 
@@ -72,28 +94,8 @@ import {
 
 ### Canonical tool body
 
-```typescript
-execute: async (args, _context): Promise<ContentResult> => {
-  const resolved = resolveDriver(args.sessionId);
-  if (!resolved.ok) {
-    return resolved.result; // actionable "No active session..." message
-  }
-  const { driver } = resolved;
-
-  // Platform gating (when needed)
-  const platform = getPlatformName(driver);
-  if (platform !== PLATFORM.ios) {
-    return platformMismatch('shake', 'iOS', platform);
-  }
-
-  try {
-    const raw = await execute(driver, 'mobile: someCall', { ...args });
-    return textResult(`Action completed: ${JSON.stringify(raw)}`);
-  } catch (err) {
-    return errorResult(`Failed to perform action. ${toolErrorMessage(err)}`);
-  }
-};
-```
+See the [complete example](#quick-start-simple-tool) below. Await driver resolution before
+accessing the driver. A persisted remote session may need to reconnect first.
 
 ### Why this matters
 
@@ -169,71 +171,41 @@ Tools are the core capabilities of MCP Appium. They define actions that can be p
 
 ### Quick Start: Simple Tool
 
-Here is the canonical minimal tool. It uses the shared helpers from `src/tools/tool-response.ts` (see [Tool Response Contract](#tool-response-contract)) and the response contract the rest of the repo follows:
+This read-only example returns the current window dimensions. It illustrates the structure of
+[appium_get_window_size](../src/tools/interactions/window-size.ts). Use the existing tool for
+this operation in production.
 
 ```typescript
 // src/tools/my-new-tool.ts
-import type { ContentResult, FastMCP } from 'fastmcp';
-import { z } from 'zod';
-import { execute } from '../command.js';
-import {
-  resolveDriver,
-  textResult,
-  errorResult,
-  toolErrorMessage,
-} from './tool-response.js';
+import type {ContentResult, FastMCP} from 'fastmcp';
+import {z} from 'zod';
 
-const schema = z.object({
-  param1: z.string().describe('Description of param1.'),
-  param2: z.number().optional().describe('Description of param2.'),
-  sessionId: z
-    .string()
-    .optional()
-    .describe('Session ID to target. If omitted, uses the active session.'),
-});
+import {adapterFor} from '../drivers/adapter.js';
+import {errorResult, resolveDriver, textResult, toolErrorMessage} from './tool-response.js';
 
 export default function myNewTool(server: FastMCP): void {
   server.addTool({
     name: 'appium_my_new_tool',
-    description:
-      'One sentence stating the user intent. ' +
-      'A second sentence stating any platform or state requirements.',
-    parameters: schema,
-    annotations: {
-      readOnlyHint: false, // true if the tool only reads device/session state
-      openWorldHint: false, // true if the tool touches systems outside the device
-    },
-    execute: async (
-      args: z.infer<typeof schema>,
-      _context: Record<string, unknown> | undefined
-    ): Promise<ContentResult> => {
-      const resolved = resolveDriver(args.sessionId);
+    description: 'Read the current window dimensions for an active session.',
+    parameters: z.object({
+      sessionId: z.string().optional().describe('Defaults to the active session.'),
+    }),
+    annotations: {readOnlyHint: true, openWorldHint: false},
+    execute: async (args): Promise<ContentResult> => {
+      const resolved = await resolveDriver(args.sessionId);
       if (!resolved.ok) {
         return resolved.result;
       }
-      const { driver } = resolved;
-
       try {
-        const raw = await execute(driver, 'mobile: someCall', {
-          value: args.param1,
-        });
-        return textResult(`Success: ${JSON.stringify(raw)}`);
+        const {width, height} = await adapterFor(resolved.driver).getWindowRect();
+        return textResult(`Window size ${width} x ${height}`);
       } catch (err) {
-        return errorResult(
-          `Failed to perform my_new_tool. ${toolErrorMessage(err)}`
-        );
+        return errorResult(`Failed to read window size. ${toolErrorMessage(err)}`);
       }
     },
   });
 }
 ```
-
-Things to note:
-
-- No `any` types — use `z.infer<typeof schema>` for args and `ContentResult` for the return.
-- No direct `getDriver()` call — use `resolveDriver` so the "no session" path returns an actionable `isError: true` result instead of throwing.
-- No hand-built `{ content: [...] }` objects — use `textResult` / `errorResult`.
-- The catch block uses `toolErrorMessage` to stringify unknown errors safely (handles `Error`, string, object).
 
 ### Registering the Tool
 
@@ -298,7 +270,7 @@ Annotations help the AI understand when to use your tool:
 ```typescript
 import { resolveDriver } from '../tool-response.js';
 
-const resolved = resolveDriver(args.sessionId);
+const resolved = await resolveDriver(args.sessionId);
 if (!resolved.ok) {
   return resolved.result; // actionable isError:true response
 }
@@ -336,27 +308,16 @@ if (platform !== PLATFORM.ios) {
 }
 ```
 
-#### 3. Driver-type checks (capability-specific tools)
+#### 3. Driver-specific commands
 
-```typescript
-import {
-  isAndroidUiautomator2DriverSession,
-  isXCUITestDriverSession,
-  isRemoteDriverSession,
-} from '../../session-store.js';
+Call `adapterFor(driver)` from [drivers/adapter.ts](../src/drivers/adapter.ts).
+The adapter selects the embedded or remote implementation. Keep implementation-specific
+commands in the corresponding driver component. When adding a shared operation, update the
+[contract](../src/drivers/types.ts) and [driver tests](../src/tests/driver-contract.test.ts).
 
-if (isXCUITestDriverSession(driver)) {
-  await (driver as XCUITestDriver).someXcuiMethod();
-} else if (isAndroidUiautomator2DriverSession(driver)) {
-  await (driver as AndroidUiautomator2Driver).someUiAutoMethod();
-} else if (isRemoteDriverSession(driver)) {
-  await execute(driver, 'mobile: someCall', {});
-} else {
-  return errorResult(
-    `Unsupported driver type for this action. Supported: XCUITest, UiAutomator2, remote WebDriver.`
-  );
-}
-```
+Session creation belongs in [session/create.ts](../src/session/create.ts). Tools should call the
+session operations or the public facade. Avoid importing the factory, lifecycle manager or
+internal registry directly.
 
 ---
 
@@ -468,22 +429,7 @@ See [Tool Response Contract](#tool-response-contract) for the full contract. The
 - Use `toolErrorMessage(err)` in catch blocks.
 - Make the error text actionable (see [Writing Actionable Error Messages](#writing-actionable-error-messages)).
 
-```typescript
-// Good
-const resolved = resolveDriver(args.sessionId);
-if (!resolved.ok) return resolved.result;
-const { driver } = resolved;
-
-try {
-  await execute(driver, 'mobile: foo', {});
-  return textResult('foo succeeded.');
-} catch (err) {
-  return errorResult(`Failed to do foo. ${toolErrorMessage(err)}`);
-}
-
-// Bad — throws, produces noisy "Tool 'x' execution failed:" prefix
-if (!driver) throw new Error('No driver');
-```
+See the [working handler](#quick-start-simple-tool) for an example.
 
 ### 4. Return Values
 
@@ -500,15 +446,8 @@ return { content: [{ type: 'text', text: 'Device unlocked.' }] };
 
 ### 5. Async/Await
 
-Always use async/await for async operations:
-
-```typescript
-// Good
-const result = await driver.someMethod();
-
-// Bad
-driver.someMethod().then(result => ...)
-```
+Await both `resolveDriver` and the adapter command. Keep the command inside the error handler
+so a rejected promise becomes an actionable tool result.
 
 ### 6. Type Safety
 
@@ -517,13 +456,13 @@ Use proper TypeScript types — no `any` at tool boundaries:
 ```typescript
 import type { ContentResult } from 'fastmcp';
 
-const schema = z.object({ /* ... */ });
+const schema = z.object({sessionId: z.string().optional()});
 
 execute: async (
   args: z.infer<typeof schema>,
   _context: Record<string, unknown> | undefined
 ): Promise<ContentResult> => {
-  const resolved = resolveDriver(args.sessionId);
+  const resolved = await resolveDriver(args.sessionId);
   if (!resolved.ok) return resolved.result;
   const { driver } = resolved;
   // ...
@@ -541,14 +480,11 @@ Specifically:
 
 ## Examples
 
-The tools below are useful structural references — how a tool is wired up, schema shape, `action` dispatch, platform branching, annotations, registration. **Most of them still use the pre-migration error pattern** (`throw new Error('No driver found')` or hand-built `{ content: [...] }` objects) and will be updated as the migration described in [`docs/tool-response-contract-plan.md`](./tool-response-contract-plan.md) progresses. When in doubt, follow the [Tool Response Contract](#tool-response-contract) rules above and the Quick Start template — not the current body of a sample tool.
-
-- **Consolidated tool (`action` enum)**: `src/tools/app-management/app.ts` — multiple actions behind one tool, shared `id`/`name`, dispatched via switch. Good reference for schema + dispatch structure.
-- **Platform-gated tool**: `src/tools/session/shake.ts` — iOS-only gating, sessionId handling.
-- **Complex session tool**: `src/tools/session/create-session.ts` — session creation with multiple capabilities.
-- **Element interaction**: `src/tools/interactions/click.ts` — selector handling and element-level error cases.
-- **Prompt-based tool**: `src/tools/test-generation/generate-tests.ts` — returning AI instructions as tool output.
-- **Local `textResult` pattern (pre-shared helpers)**: `src/tools/session/geolocation.ts` — uses a private local `textResult` helper. This predates the shared helpers; it demonstrates the target *shape* but imports from a local file. Once `src/tools/tool-response.ts` lands, this should migrate to the shared helper.
+- [App lifecycle](../src/tools/app-management/app.ts) dispatches multiple actions from one schema.
+- [Device controls](../src/tools/session/device-control.ts) gate actions by platform.
+- [Session creation](../src/tools/session/create-session.ts) delegates to session operations.
+- [Gestures](../src/tools/gestures/gesture.ts) route actions to handlers.
+- [Test generation](../src/tools/test-generation/generate-tests.ts) returns instructions for the client.
 
 ---
 
@@ -557,43 +493,20 @@ The tools below are useful structural references — how a tool is wired up, sch
 ### 1. Static checks
 
 ```bash
-npm run check   # eslint + prettier
+npm run check   # oxlint, oxfmt and Archward
 npm run build   # tsc
+npm run verify:names  # catch duplicate tool and plugin names
 npm run audit:tools  # measure the built tools/list payload and enforce its size budget
 ```
 
-All three must be green before opening a PR. The tool-footprint audit runs
-against the built stdio server with optional AI and documentation tools
-disabled, matching the default tool set used for the CI budget.
+The tool-footprint audit starts the built stdio server in headless, UI and UI-with-vision configurations. It checks discovery without calling a vision provider.
 
 ### 2. Unit test the response contract (recommended for non-trivial tools)
 
-Unit tests live under `src/tests/`. A tool-level test mocks `getDriver` and asserts the `isError` / text shape. Example skeleton:
-
-```typescript
-// src/tests/tools/my-new-tool.test.ts
-import { jest } from '@jest/globals';
-
-jest.unstable_mockModule('../../session-store.js', () => ({
-  getDriver: jest.fn(),
-  // ...re-export whatever else your tool imports from session-store
-}));
-
-const { getDriver } = await import('../../session-store.js');
-
-describe('appium_my_new_tool', () => {
-  it('returns isError:true when no driver is active', async () => {
-    (getDriver as jest.Mock).mockReturnValue(null);
-    // register your tool against a fake server, invoke it with empty args,
-    // then assert result.isError === true and the text is actionable.
-  });
-
-  it('returns a success textResult when the Appium call resolves', async () => {
-    (getDriver as jest.Mock).mockReturnValue({ /* fake driver */ });
-    // ...
-  });
-});
-```
+See the [alert tests](../src/tests/tools/interactions/handle-alert.test.ts) for a session-aware
+tool. Mock dependencies before dynamically importing the handler. Exercise at least a missing
+session, a successful command and a driver failure. Check `isError` and the returned content.
+For session recovery, also cover the asynchronous [resolver](../src/session/resolve.ts).
 
 Run tests:
 
@@ -605,7 +518,7 @@ npm run test
 
 ```bash
 npm run build
-npx @modelcontextprotocol/inspector dist/index.js
+npm run inspect:built
 ```
 
 - Invoke your tool with no active session → expect `isError: true` and an actionable message.
@@ -614,13 +527,11 @@ npx @modelcontextprotocol/inspector dist/index.js
 
 ### 4. Log verification
 
-Look for `[TOOL START]` / `[TOOL END]` (and `[TOOL END WITH ERROR]` on `isError: true`) in the server log. These confirm the logging wrapper in `src/tools/index.ts` is receiving your tool correctly.
+Look for `[TOOL START]` and the completion record containing `tool`, `durationMs` and `isError`.
+The [registration wrapper](../src/tools/index.ts) also logs `[TOOL ERROR]` for thrown exceptions.
+Check that logs omit sensitive inputs.
 
 ---
-
-## Pre-Release Checklist
-
-Before releasing a new version, ensure documentation and skills submodules are up to date:
 
 ## Formatting Best Practices
 
@@ -665,14 +576,5 @@ parameters: z.object({
 - [MCP TypeScript SDK — `CallToolResult` JSDoc](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/packages/core/src/types/spec.types.ts) — same contract, with the SDK author's notes.
 - [Handling tool calls and errors](https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls) — how LLM clients use `isError` to self-correct, and guidance on instructive error text.
 - [FastMCP source](https://github.com/punkpeye/fastmcp/blob/main/src/FastMCP.ts) — the framework this project uses; note how it auto-converts thrown errors into `isError: true` with a `"Tool 'x' execution failed: "` prefix (the reason we prefer explicit `errorResult`).
-- [`docs/tool-response-contract-plan.md`](./tool-response-contract-plan.md) — the design doc that drove the helpers in `src/tools/tool-response.ts` and the migration plan.
 
 ---
-
-## Need Help?
-
-- For structural reference (schema shape, registration, dispatch), see the files listed under [Examples](#examples). Note that most existing tools still use pre-migration error patterns — follow the [Tool Response Contract](#tool-response-contract) rules, not the body of a sample tool.
-- See examples in `examples/`.
-- Open an issue for questions.
-
-Happy contributing! 🎉
