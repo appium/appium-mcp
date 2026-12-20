@@ -1,0 +1,12 @@
+{"mode":"eager","core":785,"ios":785,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
+{"mode":"lazy","core":262,"ios":408,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"lazy","core":266,"ios":410,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"eager","core":539,"ios":539,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
+{"mode":"eager","core":567,"ios":568,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
+{"mode":"lazy","core":287,"ios":445,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"lazy","core":291,"ios":438,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"eager","core":508,"ios":508,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
+{"mode":"eager","core":522,"ios":522,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
+{"mode":"lazy","core":257,"ios":404,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"lazy","core":256,"ios":400,"initial":[],"final":["appium-xcuitest-driver"]}
+{"mode":"eager","core":517,"ios":517,"initial":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"],"final":["appium-adb","appium-uiautomator2-driver","appium-xcuitest-driver"]}
