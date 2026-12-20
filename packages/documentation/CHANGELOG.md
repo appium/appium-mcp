@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.0.17](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.16...%40appium%2Fmcp-documentation%401.0.17) (2026-12-20)
+
+### Bug Fixes
+
+- preserve root launcher paths and verify the packaged documentation index ([#691](https://github.com/appium/appium-mcp/issues/691)) ([aa0b6b4](https://github.com/appium/appium-mcp/commit/aa0b6b4567474a953ef8f5589b2f3cd5b6d04d19))
+
 ## [1.0.16](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.15...%40appium%2Fmcp-documentation%401.0.16) (2026-12-20)
 
 ### Bug Fixes
