@@ -48,7 +48,7 @@ Your description
 
 ### 2.1 Install Node.js
 
-Ensure you have Node.js installed (v20 or higher):
+Use a [supported Node.js version](../README.md#-prerequisites). Check your installation with
 
 ```bash
 node --version
@@ -64,7 +64,7 @@ git clone https://github.com/appium/appium-mcp.git
 cd appium-mcp
 
 # Install dependencies
-npm install
+npm ci
 
 # Build the project
 npm run build
@@ -124,22 +124,11 @@ ls dist/index.js
    # Should show the same version as Android SDK's ADB
    ```
 
-### 2.4 Install Appium
+### 2.4 Use the embedded driver
 
-```bash
-npm install -g appium
-```
-
-Start Appium server (keep it running in a separate terminal):
-
-```bash
-appium
-```
-
-Verify Appium is running:
-```bash
-curl http://localhost:4723/status
-```
+This local Android walkthrough uses the bundled UiAutomator2 driver. Omit `remoteServerUrl`
+when creating the session. You can skip installing and starting a separate Appium server.
+See [session setup](../README.md#start-a-session) for remote devices.
 
 ---
 
@@ -223,55 +212,31 @@ MCP_TOOL_TIMEOUT="180000" \
 npm run inspect:built
 ```
 
-### Method 2: VSCode Launch (Recommended)
+### Method 2: VS Code
 
-**Prerequisites:** Project already has `.vscode/launch.json` configured
-
-**Configuration example:**
+Add this entry to the `configurations` array in `.vscode/launch.json`. Start VS Code with the
+vision provider variables and Android SDK path in its environment. Keep API keys out of the file.
+Select **Appium MCP Inspector** in Run and Debug and press F5.
 
 ```json
 {
-  "name": "MCP Inspector (DashScope)",
+  "name": "Appium MCP Inspector",
   "type": "node",
   "request": "launch",
   "runtimeExecutable": "npm",
-  "runtimeArgs": [
-    "run",
-    "inspect:built"
-  ],
+  "runtimeArgs": ["run", "inspect:built"],
   "cwd": "${workspaceFolder}",
   "console": "integratedTerminal",
   "env": {
     "AI_VISION_ENABLED": "true",
-    "AI_VISION_API_BASE_URL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "AI_VISION_API_KEY": "sk-xxxxx",
-    "AI_VISION_MODEL": "Qwen3-VL-235B-A22B-Instruct",
-    "AI_VISION_COORD_TYPE": "normalized",
-    "AI_VISION_IMAGE_MAX_WIDTH": "1080",
-    "AI_VISION_IMAGE_QUALITY": "80",
-    "ANDROID_HOME": "/Users/youngfreefjs/Library/Android/sdk",
-    "MCP_TOOL_TIMEOUT": "180000"
+    "AI_VISION_API_BASE_URL": "${env:AI_VISION_API_BASE_URL}",
+    "AI_VISION_API_KEY": "${env:AI_VISION_API_KEY}",
+    "AI_VISION_MODEL": "${env:AI_VISION_MODEL}",
+    "ANDROID_HOME": "${env:ANDROID_HOME}"
   },
   "preLaunchTask": "npm: build"
 }
 ```
-
-**Similar configurations available:**
-- MCP Inspector (FAI API) - For Alibaba internal FAI API
-- MCP Inspector (DMX) - For DMX API
-
-**Advantages:**
-- ✅ Auto-build (configured with `preLaunchTask: "npm: build"`)
-- ✅ Pre-configured environment variables
-- ✅ Timeout set to 180 seconds
-- ✅ Supports breakpoint debugging
-- ✅ One-click launch, no manual command input needed
-
-**Configuration file location:** `.vscode/launch.json`
-
-**What needs to be modified:**
-- If using DashScope, replace `AI_VISION_API_KEY` with your actual token
-- If `ANDROID_HOME` path is different, modify to your actual path
 
 ---
 
@@ -295,7 +260,7 @@ npm run inspect:built
 
 **Method 2: VSCode Launch**
 
-Press `F5`, select `MCP Inspector (DashScope)` configuration.
+Press `F5`, select `Appium MCP Inspector` configuration.
 
 **Success indicators:**
 
@@ -305,7 +270,7 @@ Terminal will display something similar to:
 npm warn exec The following package was not found and will be installed: @modelcontextprotocol/inspector@0.15.0
 Starting MCP inspector...
 ⚙️ Proxy server listening on 127.0.0.1:6277
-🔑 Session token: 275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288
+🔑 Session token: YOUR_INSPECTOR_TOKEN
 
 🔗 Open inspector with token pre-filled:
    http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=275fb57a...
@@ -579,16 +544,8 @@ If `appium_ai` is missing from the tool list and there is no error, `AI_VISION_E
 
 ### Error 7: `Cannot connect to Appium server`
 
-**Cause**: Appium server is not started.
-
-**Solution**:
-```bash
-# Start Appium in a new terminal window
-appium
-
-# Confirm Appium is listening
-curl http://localhost:4723/status
-```
+For the local workflow, omit `remoteServerUrl` and check that `adb devices` lists the intended device.
+For an explicitly remote session, check the configured Appium server URL, base path and connectivity from the MCP host.
 
 ### Error 8: `adb: command not found`
 
@@ -604,51 +561,16 @@ export ANDROID_HOME=~/Library/Android/sdk
 export PATH=$PATH:$ANDROID_HOME/platform-tools
 ```
 
-### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED` - unicorn-magic Package Error
+### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-**Error message:**
+Check the [Node.js requirement](../README.md#-prerequisites). From the repository root,
+reinstall the locked dependencies and start Inspector with the compiled entry point.
+
+```sh
+npm ci
+npm run build
+npm run inspect:built
 ```
-Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: No "exports" main defined in 
-/Users/xxx/node_modules/unicorn-magic/package.json
-npm warn exec The following package was not found and will be installed: tsx@4.21.0
-```
-
-**Cause**: This is a compatibility issue between the `unicorn-magic` package and the `tsx` runtime in Node.js v20 environment. The `fastmcp inspect` command internally uses `tsx` to run files, causing this error.
-
-**Solution:**
-
-1. **Ensure project is built:**
-   ```bash
-   npm run build
-   ```
-
-2. **Check inspect command in `package.json`:**
-   
-   Should be:
-   ```json
-   "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
-   ```
-   
-   Not:
-   ```json
-   "inspect": "npx fastmcp inspect src/index.js"  // ❌ Wrong (uses tsx)
-   "inspect": "npx fastmcp inspect dist/index.js" // ❌ Still wrong (fastmcp uses tsx internally)
-   ```
-
-3. **Restart Inspector:**
-   ```bash
-   npm run inspect
-   ```
-
-**Why does this solve it?**
-- Directly use `@modelcontextprotocol/inspector` instead of `fastmcp inspect`
-- Use `node dist/index.js` instead of letting fastmcp internally call `tsx`
-- Completely avoid `tsx` runtime, bypassing `unicorn-magic` compatibility issue
-
-**Technical details:**
-- `fastmcp inspect` automatically uses `tsx` to run any file (including `.js` files)
-- `@modelcontextprotocol/inspector` allows us to directly specify the run command (like `node`)
-- This completely bypasses the compatibility issue between `tsx` and `unicorn-magic`
 
 ### Error 10: `MCP error -32001: Request timed out` - Tool Call Timeout
 
@@ -666,15 +588,14 @@ MCP error -32001: Request timed out
 Set a longer timeout when starting MCP Inspector:
 
 ```bash
-MCP_TOOL_TIMEOUT=180000 npm run inspect
+MCP_TOOL_TIMEOUT=180000 npm run inspect:built
 ```
 
 Or add environment variable in VSCode's `launch.json`:
 ```json
 {
   "env": {
-    "MCP_TOOL_TIMEOUT": "180000",
-    // ... other environment variables
+    "MCP_TOOL_TIMEOUT": "180000"
   }
 }
 ```
@@ -712,7 +633,7 @@ Or add environment variable in VSCode's `launch.json`:
 
 Sometimes ADB initialization gets stuck, restarting Inspector can solve it:
 1. Stop current Inspector (Ctrl+C)
-2. Re-run `npm run inspect`
+2. Re-run `npm run inspect:built`
 
 **Why does it timeout?**
 - ADB initialization takes time (default 60 second timeout)
@@ -731,7 +652,7 @@ Sometimes ADB initialization gets stuck, restarting Inspector can solve it:
 4. ✅ Or directly click the URL with token from terminal output
 
 **Why does this error occur?**
-- `npm run inspect` has already automatically started the MCP server and proxy
+- `npm run inspect:built` has already automatically started the MCP server and proxy
 - The Command/Arguments in Inspector interface are for **manually starting** the server (we don't need this)
 - We only need to connect to the already running proxy server via **Session Token**
 
@@ -746,7 +667,7 @@ Sometimes ADB initialization gets stuck, restarting Inspector can solve it:
 **Method 2:** Manually fill in token
 1. Open `http://localhost:6274`
 2. Find the **Proxy Session Token** input box in the **Configuration** area
-3. Paste the token from terminal output (e.g., `275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288`)
+3. Paste the token from terminal output (e.g., `YOUR_INSPECTOR_TOKEN`)
 4. Click **Connect**
 
 ---
