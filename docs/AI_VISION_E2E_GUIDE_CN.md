@@ -4,19 +4,6 @@
 
 ---
 
-## 目录
-
-1. [你需要了解的基本概念](#1-你需要了解的基本概念)
-2. [前置准备](#2-前置准备)
-3. [环境变量配置](#3-环境变量配置)
-4. [启动方式选择](#4-启动方式选择)
-5. [第一阶段：用 MCP Inspector 验证工具注册](#5-第一阶段用-mcp-inspector-验证工具注册)
-6. [第二阶段：连接真实设备做端到端测试](#6-第二阶段连接真实设备做端到端测试)
-7. [常见错误排查](#7-常见错误排查)
-8. [验证成功的判断标准](#8-验证成功的判断标准)
-
----
-
 ## 1. 你需要了解的基本概念
 
 **MCP 是什么？**
@@ -47,7 +34,7 @@ MCP Inspector 是官方提供的调试工具，它会启动一个网页界面，
 
 ### 2.1 安装 Node.js
 
-请使用[项目支持的 Node.js 版本](../README.md#-prerequisites)，运行以下命令检查本地版本。
+请使用[项目支持的 Node.js 版本](getting-started.md#prerequisites)，运行以下命令检查本地版本。
 
 ```bash
 node --version
@@ -334,7 +321,7 @@ emulator-5554   device
 
 ### 6.3 确保 Inspector 正在运行
 
-如果 Inspector 还没启动，参考 [第 4 章](#4-启动方式选择) 启动。
+如果 Inspector 还没启动，请按第 4 章「启动方式选择」中的步骤启动。
 
 ### 6.4 步骤一：选择设备
 
@@ -515,7 +502,7 @@ AI_VISION_ENABLED="true" AI_VISION_API_BASE_URL="https://..." AI_VISION_API_KEY=
 
 本地 Android 流程使用内置的 UiAutomator2 驱动。创建会话时请省略 `remoteServerUrl`，
 并通过 `adb devices` 确认目标设备已连接。使用远程会话时，请从运行 MCP 的主机检查
-Appium 服务器的地址、基础路径和网络连接。详见[会话设置](../README.md#start-a-session)。
+Appium 服务器的地址、基础路径和网络连接。详见[会话设置](getting-started.md#start-a-session)。
 
 ### 错误 8：`adb: command not found`
 
@@ -533,7 +520,7 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools
 
 ### 错误 9：`ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-检查 [Node.js 版本要求](../README.md#-prerequisites)。在仓库根目录重新安装锁定版本的依赖，
+检查 [Node.js 版本要求](getting-started.md#prerequisites)。在仓库根目录重新安装锁定版本的依赖，
 然后通过编译后的入口启动 Inspector。
 
 ```sh

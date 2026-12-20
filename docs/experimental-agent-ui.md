@@ -28,7 +28,7 @@ From a project with the package installed, run `npx appium-mcp --plugin appium-m
 node dist/index.js --plugin ./dist/experimental/agent-compact.js
 ```
 
-When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](../README.md#load-plugins-from-the-command-line)
+When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
 
 ### Focused catalog
 

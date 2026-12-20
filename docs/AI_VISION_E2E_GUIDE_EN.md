@@ -48,7 +48,7 @@ Your description
 
 ### 2.1 Install Node.js
 
-Use a [supported Node.js version](../README.md#-prerequisites). Check your installation with
+Use a [supported Node.js version](getting-started.md#prerequisites). Check your installation with
 
 ```bash
 node --version
@@ -128,7 +128,7 @@ ls dist/index.js
 
 This local Android walkthrough uses the bundled UiAutomator2 driver. Omit `remoteServerUrl`
 when creating the session. You can skip installing and starting a separate Appium server.
-See [session setup](../README.md#start-a-session) for remote devices.
+See [session setup](getting-started.md#start-a-session) for remote devices.
 
 ---
 
@@ -563,7 +563,7 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools
 
 ### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-Check the [Node.js requirement](../README.md#-prerequisites). From the repository root,
+Check the [Node.js requirement](getting-started.md#prerequisites). From the repository root,
 reinstall the locked dependencies and start Inspector with the compiled entry point.
 
 ```sh

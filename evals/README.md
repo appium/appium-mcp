@@ -15,7 +15,7 @@ For deterministic snapshot and action benchmarks, see the [agent benchmark comma
 
 ## Install and run
 
-From the repository root (use a [supported Node.js version](../README.md#-prerequisites) and preferably Python 3.12):
+From the repository root (use a [supported Node.js version](../docs/getting-started.md#prerequisites) and preferably Python 3.12):
 
 ```sh
 npm ci
