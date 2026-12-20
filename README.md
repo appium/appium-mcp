@@ -28,6 +28,8 @@ or an existing Appium server. See [device and client setup](docs/setup.md) for p
 
 ## Plugins
 
+[Browse plugins](docs/plugin-directory.md) or [add your own](docs/plugin-directory.md#add-a-plugin).
+
 Save the [example plugin](docs/plugins.md#load-plugins-from-the-command-line) as `checkout-plugin.mjs` in your project.
 Only load trusted plugins. They run in the server process.
 

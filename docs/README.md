@@ -19,6 +19,7 @@ to explore the operations available in a session.
 | Capabilities, ownership and cleanup | [Sessions](sessions.md) |
 | HTTP transport and remote destinations | [Security](security.md) |
 | Screenshots, recordings, vision, MCP Apps and headless operation | [Client features](features.md) |
+| Find a plugin or list your own | [Plugin directory](plugin-directory.md) |
 | Plugin loading and custom server composition | [Plugins](plugins.md) |
 
 ## Run an autonomous agent
