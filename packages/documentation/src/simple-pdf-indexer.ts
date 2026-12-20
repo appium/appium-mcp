@@ -174,7 +174,7 @@ export async function getMarkdownFilesInDirectory(dirPath: string): Promise<stri
     const markdownFiles: string[] = [];
 
     async function scanDirectory(currentPath: string): Promise<void> {
-      const files = await fs.readdir(currentPath);
+      const files = (await fs.readdir(currentPath)).sort();
 
       for (const file of files) {
         const filePath = path.join(currentPath, file);
@@ -230,6 +230,18 @@ export async function indexMarkdown(
   }
 }
 
+// Keep the packaged corpus and the live embedding pipeline on the same splitter.
+export async function chunkMarkdownFile(root: string, file: string, chunkSize = 2500, chunkOverlap = 200) {
+  const text = await extractTextFromMarkdown(file);
+  const documents = await splitMarkdownByHeaders(text, {chunkSize, chunkOverlap});
+  const filename = path.basename(file);
+  const relativePath = path.relative(root, file).split(path.sep).join('/');
+  for (const doc of documents) {
+    doc.metadata = {...doc.metadata, filename, relativePath};
+  }
+  return documents;
+}
+
 /**
  * Index all Markdown files in a directory
  * @param dirPath Path to the directory containing Markdown files
@@ -273,29 +285,7 @@ export async function indexAllMarkdownFiles(
       try {
         log.info(`Indexing Markdown ${i + 1}/${markdownFiles.length}: ${markdownFile}`);
 
-        // Extract text from Markdown
-        log.info('Extracting text from Markdown...');
-        const markdownText = await extractTextFromMarkdown(markdownFile);
-        log.info(`Extracted ${markdownText.length} characters from Markdown`);
-
-        // Header-aware hybrid splitter
-        log.info('Splitting text into chunks...');
-        const documents = await splitMarkdownByHeaders(markdownText, {
-          chunkSize,
-          chunkOverlap,
-        });
-        log.info(`Created ${documents.length} document chunks`);
-
-        // Add file metadata to each document
-        const filename = path.basename(markdownFile);
-        const relativePath = path.relative(dirPath, markdownFile);
-        documents.forEach((doc) => {
-          doc.metadata = {
-            ...doc.metadata,
-            filename,
-            relativePath,
-          };
-        });
+        const documents = await chunkMarkdownFile(dirPath, markdownFile, chunkSize, chunkOverlap);
 
         // Embed this file's chunks once; reuse the vectors for both the
         // in-memory store and the on-disk cache.
@@ -311,7 +301,7 @@ export async function indexAllMarkdownFiles(
         allDocuments.push(...documents);
 
         indexedFiles.push(markdownFile);
-        log.info(`Successfully indexed Markdown: ${filename}`);
+        log.info(`Successfully indexed Markdown: ${markdownFile}`);
       } catch (error) {
         log.error(`Error indexing Markdown ${markdownFile}:`, error);
         // Continue with next file even if one fails

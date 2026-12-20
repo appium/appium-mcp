@@ -118,6 +118,12 @@ npm run build
 npm run index-docs
 ```
 
+With the pinned submodules checked out, the default command writes both
+`src/uploads/documents.json` and `dist/uploads/documents.json` without downloading
+an embedding model. Commit the source index with any submodule updates. Use
+`npm run index-docs -- --check` to verify both copies without writing. Passing an
+explicit Markdown file or directory only updates the local build.
+
 Query the built index from the command line:
 
 ```bash

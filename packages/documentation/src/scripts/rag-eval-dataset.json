@@ -153,9 +153,9 @@
       "id": "q14",
       "query": "how to set up code signing for real iPhone testing",
       "expectedSources": [
-        "appium-xcuitest-driver/docs/preparation/real-device-config.md",
-        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-auto.md",
-        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-manual.md"
+        "appium-xcuitest-driver/docs/getting-started/provisioning-profile/index.md",
+        "appium-xcuitest-driver/docs/getting-started/provisioning-profile/auto-config.md",
+        "appium-xcuitest-driver/docs/getting-started/provisioning-profile/basic-manual-config.md"
       ],
       "answerSpans": ["WDA application must have a valid provisioning profile", "Apple ID", "WebDriverAgent.xcodeproj"],
       "difficulty": "medium",
@@ -192,7 +192,7 @@
     {
       "id": "q18",
       "query": "enable Touch ID in an iOS simulator test",
-      "expectedSources": ["appium-xcuitest-driver/docs/guides/touch-id.md"],
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/biometric-auth.md"],
       "answerSpans": ["appium:allowTouchIdEnroll", "mobile: enrollBiometric", "only supported on simulators"],
       "difficulty": "medium",
       "category": "ios",
@@ -225,8 +225,8 @@
       "id": "q21",
       "query": "my tests are super slow on iOS, what's going on",
       "expectedSources": [
-        "appium-xcuitest-driver/docs/guides/wda-slowness.md",
-        "appium-xcuitest-driver/docs/guides/troubleshooting.md"
+        "appium-xcuitest-driver/docs/troubleshooting/wda-slowness.md",
+        "appium-xcuitest-driver/docs/troubleshooting/index.md"
       ],
       "answerSpans": ["WebDriverAgent", "XCTest", "Proxying [", "snapshotMaxDepth"],
       "difficulty": "vague",
@@ -237,7 +237,7 @@
       "id": "q22",
       "query": "appium can't find my button",
       "expectedSources": [
-        "appium-xcuitest-driver/docs/guides/elements-lookup-troubleshooting.md",
+        "appium-xcuitest-driver/docs/troubleshooting/element-lookup.md",
         "appium-xcuitest-driver/docs/reference/locator-strategies.md"
       ],
       "answerSpans": ["accessibility", "page source", "Symptom"],
@@ -334,7 +334,7 @@
       "id": "q32",
       "query": "deal with iOS permission dialog for camera or location",
       "expectedSources": [
-        "appium-xcuitest-driver/docs/guides/troubleshooting.md",
+        "appium-xcuitest-driver/docs/troubleshooting/index.md",
         "appium-xcuitest-driver/docs/reference/execute-methods.md"
       ],
       "answerSpans": ["alert", "permission"],
@@ -346,9 +346,9 @@
       "id": "q33",
       "query": "WebDriverAgent build failed with code signing error",
       "expectedSources": [
-        "appium-xcuitest-driver/docs/preparation/real-device-config.md",
-        "appium-xcuitest-driver/docs/guides/troubleshooting.md",
-        "appium-xcuitest-driver/docs/preparation/prov-profile-basic-manual.md"
+        "appium-xcuitest-driver/docs/getting-started/provisioning-profile/index.md",
+        "appium-xcuitest-driver/docs/troubleshooting/index.md",
+        "appium-xcuitest-driver/docs/getting-started/provisioning-profile/basic-manual-config.md"
       ],
       "answerSpans": ["provisioning profile", "code sign", "team"],
       "difficulty": "vague",

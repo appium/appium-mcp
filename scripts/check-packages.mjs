@@ -37,6 +37,7 @@ for (const name of ['appium-mcp', '@appium/mcp-documentation']) {
       required.push(assets + repo + '/README.md');
     }
     assert.ok(!files.has('server.json'));
+    execFileSync('npm', ['run', 'index-docs', '-w', name, '--', '--check'], {stdio: 'inherit'});
   }
   for (const file of required) {
     assert.ok(files.has(file), name + ' is missing ' + file);
@@ -67,4 +68,20 @@ for (const enabled of [false, true]) {
   } finally {
     await client.close();
   }
+}
+
+// A workspace launcher would resolve this relative plugin path from the wrong directory.
+const client = new Client({name: 'root-launcher-test', version: '1'});
+try {
+  await client.connect(
+    new StdioClientTransport({
+      command: 'npm',
+      args: ['--silent', 'start', '--', '--plugin', './packages/appium-mcp/dist/experimental/agent-focused.js'],
+      stderr: 'ignore',
+    }),
+  );
+  const {tools} = await client.listTools();
+  assert.ok(tools.some((tool) => tool.name === 'appium_agent_snapshot'));
+} finally {
+  await client.close();
 }
