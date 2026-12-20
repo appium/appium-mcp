@@ -1,3 +1,9 @@
+## [3.3.4](https://github.com/appium/appium-mcp/compare/v3.3.3...v3.3.4) (2026-12-20)
+
+### Bug Fixes
+
+* **evals:** retain timed-out attempts with incomplete JSONL output ([#681](https://github.com/appium/appium-mcp/issues/681)) ([825f315](https://github.com/appium/appium-mcp/commit/825f31522a9edcc65785bc49a4e4a364480b450f))
+
 ## [3.3.3](https://github.com/appium/appium-mcp/compare/v3.3.2...v3.3.3) (2026-12-20)
 
 ### Bug Fixes
