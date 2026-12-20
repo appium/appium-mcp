@@ -1,3 +1,9 @@
+## [3.2.1](https://github.com/appium/appium-mcp/compare/v3.2.0...v3.2.1) (2026-12-20)
+
+### Performance Improvements
+
+* load embedded drivers and ADB on demand ([#672](https://github.com/appium/appium-mcp/issues/672)) ([42fc672](https://github.com/appium/appium-mcp/commit/42fc672a78f1d978570cd5f30495ca9512520786))
+
 ## [3.2.0](https://github.com/appium/appium-mcp/compare/v3.1.0...v3.2.0) (2026-12-19)
 
 ### Features
