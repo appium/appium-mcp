@@ -76,7 +76,12 @@ void test('golden expectations exist in the checked-in corpus', () => {
     pageContent: string;
     metadata: {relativePath: string};
   }[];
-  for (const query of evalDatasetSchema.parse(dataset).queries) {
+  const holdout = JSON.parse(readFileSync(new URL('../../evals/holdout.json', import.meta.url), 'utf8'));
+  const original = evalDatasetSchema.parse(dataset).queries;
+  const additional = evalDatasetSchema.parse(holdout).queries;
+  const queries = [...original, ...additional];
+  assert.equal(new Set(queries.map((item) => item.query.toLowerCase())).size, queries.length);
+  for (const query of queries) {
     const relevant = corpus.filter((d) =>
       query.expectedSources.some((s) => endsWithExpected(d.metadata.relativePath, s)),
     );

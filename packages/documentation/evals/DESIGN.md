@@ -57,14 +57,20 @@ invoke them. No LLM judge or API credential is needed for Level 2.
 The retriever orders the 25 nearest cosine matches before applying a smaller
 result limit. A filename matching at least two distinct query terms adds 0.04
 to the score. If a file supplies at least three candidates, each chunk after
-its best match loses 0.04. Ties preserve the original order. The first 25
-chunks stay in the response at the default tool budget. Larger requests keep
-the original tail.
+its best match loses 0.04. Ties preserve the original order.
 
-These are empirical settings. Check both `--top-k=10` and `--top-k=25` when
-changing them. At 25, hit rate and recall cannot detect a change in ordering
-alone. Compare first hit rank and MRR as well. Compare pass counts separately
-because an answer span can occur outside the expected source.
+After reranking, the first five hits are fixed. Up to two supporting chunks
+can enter the remaining slots, displacing lower-ranked results within the same
+budget. One is a lexical match across the corpus. It requires either a filename
+match and an uncommon body term (at most 2% of chunks), or two consecutive
+heading terms that each occur in fewer than 15% of chunks. Inverse document
+frequency weights matching query terms. The other candidate is the previous
+chunk when it contains the parent heading of the top hit in the same file.
+This can recover an API description split from its argument table.
+
+These thresholds were selected with the original questions. Check both
+`--top-k=10` and `--top-k=25` and record changes in evidence and source ranks.
+See [the retrieval comparison](BASELINE.md#supporting-chunks) for the limitations.
 
 ## Golden dataset contract
 
@@ -140,7 +146,8 @@ actual retrieved sources, including with `--quiet`. Execution errors name the ca
 ```bash
 npm test                           # Level 1: implementation and evaluator unit tests
 npm run build
-npm run eval-docs                   # Level 2: observational report
+npm run eval-docs                   # Original 42 questions
+npm run eval-docs -- --holdout      # Additional 30 questions from evals/holdout.json
 npm run eval-docs -- --strict       # Exit 1 on quality failures, after saving report
 npm run eval-docs -- --top-k=5 --label=experiment --no-save
 npm run lint

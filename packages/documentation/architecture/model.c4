@@ -53,6 +53,10 @@ model {
       description 'Index Markdown and search the stored document vectors.'
       metadata { paths 'src/simple-pdf-indexer.ts' }
     }
+    supporting-chunks = component 'supporting-chunks.ts' {
+      description 'Select lexical evidence and adjacent parent sections for retrieval.'
+      metadata { paths 'src/supporting-chunks.ts' }
+    }
     tool-response = component 'tool-response.ts' {
       description 'Format successful and failed tool results.'
       metadata { paths 'src/tool-response.ts' }
@@ -85,6 +89,8 @@ model {
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.logger
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.markdown-header-splitter
   appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.sentence-transformers-embeddings
+  appium-mcp-documentation.simple-pdf-indexer -> appium-mcp-documentation.supporting-chunks
+  appium-mcp-documentation.tests -> appium-mcp-documentation.supporting-chunks
   appium-mcp-documentation.tests -> appium-mcp-documentation.appium-skills
   appium-mcp-documentation.tests -> appium-mcp-documentation.index
   appium-mcp-documentation.tests -> appium-mcp-documentation.scripts
