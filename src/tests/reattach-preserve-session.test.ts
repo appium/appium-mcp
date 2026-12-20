@@ -1,16 +1,17 @@
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 const attachToSession = jest.fn<() => Promise<any>>();
+const readAllPersistedSessions = jest.fn<() => Promise<unknown[]>>(async () => []);
 const removePersistedSession = jest.fn(async () => {});
 jest.unstable_mockModule('webdriver', () => ({default: {attachToSession}}));
 jest.unstable_mockModule('../persistence.js', () => ({
-  readAllPersistedSessions: async () => [],
+  readAllPersistedSessions,
   removePersistedSession,
   writePersistedSession: async () => {},
 }));
 
 const {attachSessionAction} = await import('../tools/session/attach-session.js');
-const {setSession, getSessionInfo, detachSession} = await import('../session-store.js');
+const {setSession, getSessionInfo, detachSession, safeDeleteAllSessions} = await import('../session-store.js');
 const sessionId = 'reattach-test';
 const originalUrl = 'http://localhost:4723';
 const replacementUrl = 'http://localhost:4725';
@@ -70,4 +71,20 @@ describe('reattaching an existing session', () => {
     expect(removePersistedSession).not.toHaveBeenCalled();
     expect(originalDriver.deleteSession).not.toHaveBeenCalled();
   });
+});
+
+test.each([
+  [originalUrl, true],
+  [originalUrl + '/', true],
+  [replacementUrl, false],
+  [originalUrl + '/wd/hub', false],
+])('ownership of a persisted session is scoped to its server when attaching to %s', async (remoteServerUrl, owned) => {
+  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'owned', remoteServerUrl: originalUrl}]);
+  const deleteSession = jest.fn(async () => {});
+  attachToSession.mockResolvedValue({sessionId, deleteSession});
+
+  const result = await attachSessionAction({sessionId, remoteServerUrl});
+  expect(result.isError).toBeFalsy();
+  await safeDeleteAllSessions();
+  expect(deleteSession).toHaveBeenCalledTimes(owned ? 1 : 0);
 });
