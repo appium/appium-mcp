@@ -1,31 +1,63 @@
 # Experimental native UI interactions
 
-These opt-in plugins give an agent short references to controls on a native iOS or Android screen. Choose one UI plugin per server. Use the built-in `appium_session_management` and `appium_app_lifecycle` tools to start the session and activate the app. Built-in tools also provide long press, pinch, drag and drop, and screenshots.
-
-See the [iOS and Android experiment results](experimental-agent-results.md) for measured token usage, execution time, task success and client refresh behavior.
+These plugins give an agent short references to controls on a native iOS or Android screen.
+Choose one UI plugin per server.
 
 ## Choose a mode
 
-**For a fixed three-tool catalog**, start an Appium session and use
-[host-controlled refs](#switch-the-server-catalog-at-runtime).
-The compact plugin adds three tools to the existing catalog.
-For clients that launch a server once and need session management, use
-[focused](#focused-catalog) on a prepared device.
-
-Each module is exported as `appium-mcp/experimental/<mode>`. Each tool in the table has the `appium_agent_` prefix.
-
-| Mode | Tools | When to use it |
-| --- | --- | --- |
-| `agent-compact` | `snapshot`, `actions`, `scroll` | Agent-driven navigation and forms. Returns the smaller of full rows and a diff when a base is available. |
-| `agent-focused` | `snapshot`, `actions`, `scroll` | Compact interactions on a prepared device with a 13-tool catalog. |
-| `agent-ui` | `snapshot`, `tap` | Observe the screen after a single tap. |
-| `agent-batch` | `snapshot`, `tap`, `batch_tap` | Tap up to eight targets from one screen and observe once. |
-| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | Use mixed form actions and scrolling alongside the dedicated tap tools. |
-
-From a project with the package installed, run `npx appium-mcp --plugin appium-mcp/experimental/agent-compact`. Use the following command from the root of a built checkout.
+**We recommend [Focused](#focused-catalog) for autonomous tasks on a prepared device.**
+Its 13 tools let the agent create a session, launch the app and work with screen references.
+It can also handle alerts, inspect screenshots and use gestures without switching catalogs.
 
 ```sh
-node dist/index.js --plugin ./dist/experimental/agent-compact.js
+npx appium-mcp --plugin appium-mcp/experimental/agent-focused
+```
+
+- **The agent needs to find or prepare a device.** Use `agent-compact` to keep the standard setup tools alongside snapshot, actions and scroll.
+- **Your host already manages an active session.** Start with [fixed Refs](#switch-the-server-catalog-at-runtime) to expose just those three tools. Choose `auto` if the agent may need more tools and the client can refresh its tool list.
+
+### Performance comparison
+
+Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
+**Focused took the least total time and Refs used the fewest tokens.** Both passed all
+12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+
+| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
+| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
+| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+
+Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
+Totals include failed attempts and retries within a turn. Time excludes server and device
+setup. Tokens include cached input and output. This run did not test `agent-compact` or `auto`.
+See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
+
+### Plugin reference
+
+Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
+**Compact and Focused add the same three agent tools.** Compact keeps all standard tools
+available. Focused restricts them to [ten built-ins](#focused-catalog).
+
+The plugin and runtime tables use the default Appium MCP 3.3.7 catalog.
+Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
+Check `tools/list` for the tools your server exposes.
+
+| Startup plugin | Additional agent tools | Available standard tools | Total tools | Recommended use case |
+| --- | --- | --- | ---: | --- |
+| None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
+| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
+| `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
+| `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
+| `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
+| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
+
+For an active session managed by your host, see [runtime modes](#runtime-modes) for `refs` and `auto`.
+
+From the root of a built checkout, start the recommended plugin with
+
+```sh
+node dist/index.js --plugin ./dist/experimental/agent-focused.js
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
@@ -45,7 +77,7 @@ three-finger swipe, send one touch pointer per finger in a single
 `appium_perform_actions` call. After either tool, take a fresh
 `appium_agent_snapshot` before using refs again.
 
-The profile applies its tool allowlist during server registration. A host policy
+The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
 
 #### Optional observations in an embedded host
@@ -75,6 +107,24 @@ const plugin = new AgentFocusedPlugin({
   in transition may still need another observation. If the result has no
   snapshot, request one before using refs.
 
+### Runtime modes
+
+These modes select which tools the agent can use. For example, `refs` exposes only the
+three agent tools. Use the [client helper](#switch-tools-between-model-turns) with
+`agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
+with `createAgentServer`. Only the server supports `auto`.
+
+| Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
+| --- | --- | --- | ---: | --- |
+| `off` | None | All 32 | 32 | Discover and prepare devices. |
+| `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
+| `interaction` | `snapshot`, `actions`, `scroll` | 3 (`appium_alert`, `appium_mobile_keyboard`, `appium_screenshot`) | 6 | Handle dialogs, dismiss the keyboard or capture a screen. |
+| `focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
+| `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
+
+The client helper can only select tools it discovered. If the host enables
+`appium_agent_type`, the helper also includes it in `focused`.
+
 ### Switch tools between model turns
 
 If you control the MCP client, start the server once with `agent-compact`. Keep
@@ -89,13 +139,6 @@ const setup = selectAgentTools(tools, 'off');
 const navigation = selectAgentTools(tools, 'refs');
 const fallback = selectAgentTools(tools, 'focused');
 ```
-
-| Mode | Tools offered to the model | Use it for |
-| --- | --- | --- |
-| `off` | All discovered tools except `appium_agent_*` | Device setup or standard Appium commands |
-| `refs` | Snapshot, actions and scroll | Native controls in an active session |
-| `interaction` | Snapshot, actions, scroll, alert, mobile keyboard and screenshot | An active native session |
-| `focused` | The 13 tools listed above plus `appium_agent_type` when discovered | Session management, app launch, gestures and inspection |
 
 Pass the selected definitions to your model and dispatch only calls from that
 selection. Use the original list for each switch. Collect all pages if the
@@ -118,7 +161,7 @@ available to **all connected clients**. Start in `off` for device setup. Once a
 session exists, the host can call `server.setMode('refs')` for native interaction
 and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
 connection and Appium session open. The host can also select `interaction` or
-`focused` from the table above.
+`focused` from the [runtime modes table](#runtime-modes).
 
 #### Automatic fallback for a dedicated server
 

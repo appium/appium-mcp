@@ -4,7 +4,7 @@
 
 Load a plugin from the CLI or compose a custom server in code. For native UI workflows, compare the [catalog options](#experimental-native-ui-interactions) before choosing a plugin.
 
-[Load plugins from the command line](#load-plugins-from-the-command-line) · [Experimental native UI interactions](#experimental-native-ui-interactions) · [Compose a server programmatically](#compose-a-server-programmatically) · [Stdio logging](#stdio-logging) · [Safe plugin surface](#safe-plugin-surface) · [Verify plugin and tool names](#verify-plugin-and-tool-names)
+[Load plugins from the command line](#load-plugins-from-the-command-line) · [Restrict tool registration](#restrict-tool-registration) · [Experimental native UI interactions](#experimental-native-ui-interactions) · [Compose a server programmatically](#compose-a-server-programmatically) · [Stdio logging](#stdio-logging) · [Safe plugin surface](#safe-plugin-surface) · [Verify plugin and tool names](#verify-plugin-and-tool-names)
 
 ## Load plugins from the command line
 
@@ -39,9 +39,50 @@ Absolute paths and `file:` URLs are also accepted; absolute paths are recommende
 
 Plugins execute in the server process, so load only trusted files and packages and keep plugin logs on stderr when using stdio. A missing module or invalid plugin export stops startup with an error instead of silently omitting the plugin. The optional documentation plugin, when enabled, is registered before CLI plugins. The existing duplicate-name and lifecycle rules below apply.
 
+## Restrict tool registration
+
+Use the experimental `getToolAllowlist()` hook to limit which tools the server registers
+at startup. A plugin can restrict the catalog without registering any tools of its own.
+
+Save this example as `session-screenshot.mjs` in a project with `appium-mcp` installed.
+
+```javascript
+export default class SessionScreenshotPlugin {
+  name = 'session-screenshot';
+  version = '1.0.0';
+
+  getToolAllowlist() {
+    return [/^appium_session_management$/, /^appium_screenshot$/];
+  }
+}
+```
+
+Start the server from that directory.
+
+```sh
+npx appium-mcp --plugin ./session-screenshot.mjs
+```
+
+Call `tools/list` from your MCP client. You should see only `appium_session_management`
+and `appium_screenshot`. A direct `tools/call` for `appium_get_window_size` returns
+`Unknown tool`. The filter applies to whole tool names, so all actions of
+`appium_session_management` remain available, including session deletion.
+
+- Return an array of regular expressions. Use `^` and `$` to match an exact name.
+  A tool needs to match at least one expression in each nonempty allowlist.
+- **An empty array adds no restriction.** Omitting the hook has the same effect.
+- The filter covers built-ins and tools from every plugin, including this one.
+  To expose `checkout_status` from the [checkout example](#load-plugins-from-the-command-line),
+  load both plugins and add `/^checkout_status$/` to the array.
+- A [host policy](#compose-a-server-programmatically) or another plugin can narrow the list
+  further. The hook cannot enable a tool excluded by another allowlist.
+
+To change the catalog during a session, see [runtime modes](experimental-agent-ui.md#runtime-modes).
+
 ## Experimental native UI interactions
 
-Choose a catalog based on who prepares the session and whether the client can refresh its tool list.
+For a prepared device, we recommend `agent-focused`. See the [performance comparison](experimental-agent-ui.md#performance-comparison)
+for the tradeoffs between Focused, Refs and Standard.
 
 | Catalog | How to select it | What the agent sees |
 | --- | --- | --- |
@@ -57,7 +98,8 @@ From a project with `appium-mcp` installed, load one plugin at startup.
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-See [plugin choices](experimental-agent-ui.md#choose-a-mode),
+See [tool counts by plugin](experimental-agent-ui.md#plugin-reference),
+[runtime modes](experimental-agent-ui.md#runtime-modes),
 [client-side filtering](experimental-agent-ui.md#switch-tools-between-model-turns) and
 [host-controlled switching](experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
 Host changes affect all connected clients.
@@ -129,6 +171,7 @@ For advanced integrations that need to configure logging explicitly, `configureS
 Plugin lifecycle:
 
 - `getInteractionInstructions()` can supply the UI interaction guidance sent to MCP clients. The server uses the first registered plugin that provides this hook and appends any caller-supplied `additionalInstructions`.
+- [`getToolAllowlist()`](#restrict-tool-registration) filters tool names before built-in and plugin tools are registered.
 - `register(registry, core)`: called during server construction. Register custom tools, prompts, resources, and resource templates here.
 - `initialize(ctx)`: called lazily on the first MCP client connection. Use it for async setup such as artifact storage or internal service clients.
 - `beforeCall(ctx)`: called before a registered MCP tool executes. Return a `ToolCallResult` to short-circuit the tool. This hook only applies to tools, not prompts, resources, or resource templates.
