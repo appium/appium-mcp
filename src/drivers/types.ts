@@ -45,7 +45,25 @@ export interface AndroidRecordingOptions {
   forceRestart?: boolean;
 }
 
-export interface DriverAdapter {
+export interface InstalledApp {
+  packageName: string;
+  appName: string;
+}
+
+export interface DeviceCommands {
+  getCapabilities(): {automationName?: string; 'appium:automationName'?: string; browserName?: string};
+  isSimulator(): boolean;
+  installApp(path: string): Promise<void>;
+  isAppInstalled(id: string): Promise<boolean>;
+  listApps(type: 'User' | 'System'): Promise<InstalledApp[]>;
+  deepLink(url: string, appId?: string, waitForLaunch?: boolean): Promise<void>;
+  pressKey?(keycode: number, longPress: boolean): Promise<void>;
+  pressButton?(name: string): Promise<void>;
+  shake?(): Promise<void>;
+  openNotifications?(): Promise<void>;
+}
+
+export interface DriverAdapter extends DeviceCommands {
   readonly kind: DriverKind;
   execute(cmd: string, params: any): Promise<any>;
   queryAppState(appId: string): Promise<number>;

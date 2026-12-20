@@ -1,9 +1,11 @@
 import type {ActionSequence} from '@appium/types';
 
-import type {EmbeddedDriver, DriverAdapter} from '../types.js';
+import {validateEmbeddedAppPath} from '../../utils/remote-app-policy.js';
+import type {EmbeddedDriver, DriverAdapter, DeviceCommands} from '../types.js';
 
 type SharedCommands = Omit<
   DriverAdapter,
+  | keyof DeviceCommands
   | 'kind'
   | 'updateSessionDriverSettings'
   | 'setContext'
@@ -13,8 +15,15 @@ type SharedCommands = Omit<
   | 'stopRecordingScreen'
 >;
 
-export function embeddedCommands(driver: EmbeddedDriver): SharedCommands {
+export function embeddedCommands(
+  driver: EmbeddedDriver,
+  appKey: 'appPath' | 'app',
+): SharedCommands & Pick<DeviceCommands, 'installApp'> {
   return {
+    async installApp(path) {
+      validateEmbeddedAppPath(path);
+      await driver.execute('mobile: installApp', {[appKey]: path});
+    },
     execute: (cmd, params) => driver.execute(cmd, params),
     queryAppState: (id) => driver.queryAppState(id),
     getSessionDriverSettings: () => driver.getSettings(),

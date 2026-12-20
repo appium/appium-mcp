@@ -12,6 +12,7 @@ jest.unstable_mockModule('../../../session-store', () => ({
   getDriver: jest.fn(() => null),
   getSessionId: jest.fn(() => undefined),
   getPlatformName: mockGetPlatformName,
+  isAndroidUiautomator2DriverSession: () => false,
   isXCUITestDriverSession: mockIsXCUITestDriverSession,
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));

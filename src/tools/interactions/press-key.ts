@@ -1,16 +1,8 @@
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import {execute} from '../../command.js';
-import {
-  getPlatformName,
-  isAndroidUiautomator2DriverSession,
-  isXCUITestDriverSession,
-  isRemoteDriverSession,
-  PLATFORM,
-} from '../../session-store.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const ANDROID_KEYCODE_MAP: Record<string, number> = {
@@ -99,21 +91,9 @@ export default function pressKey(server: FastMCP): void {
             return errorResult(`For Android, provide either keyCode or key in [${ANDROID_KEYS_DESCRIPTION}].`);
           }
 
-          if (isAndroidUiautomator2DriverSession(driver)) {
-            await (driver as AndroidUiautomator2Driver).mobilePressKey(
-              resolvedKeyCode,
-              undefined,
-              undefined,
-              isLongPress ?? false,
-            );
-          } else if (isRemoteDriverSession(driver)) {
-            await execute(driver, 'mobile: pressKey', {
-              keycode: resolvedKeyCode,
-              isLongPress: isLongPress ?? false,
-            });
-          } else {
-            return errorResult('Unsupported Android driver for press_key');
-          }
+          const {pressKey} = adapterFor(driver);
+          if (!pressKey) return errorResult('Unsupported Android driver for press_key');
+          await pressKey(resolvedKeyCode, isLongPress ?? false);
         } else if (platform === PLATFORM.ios) {
           if (!key) {
             return errorResult(`For iOS/tvOS, key is required and must be one of ${IOS_BUTTONS_DESCRIPTION}.`);
@@ -124,15 +104,9 @@ export default function pressKey(server: FastMCP): void {
             return errorResult(`For iOS/tvOS, key must be one of ${IOS_BUTTONS_DESCRIPTION}.`);
           }
 
-          if (isXCUITestDriverSession(driver)) {
-            await (driver as XCUITestDriver).mobilePressButton(buttonName as any);
-          } else if (isRemoteDriverSession(driver)) {
-            await execute(driver, 'mobile: pressButton', {
-              name: buttonName,
-            });
-          } else {
-            return errorResult('Unsupported iOS/tvOS driver for press_key');
-          }
+          const {pressButton} = adapterFor(driver);
+          if (!pressButton) return errorResult('Unsupported iOS/tvOS driver for press_key');
+          await pressButton(buttonName);
         } else {
           return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
         }

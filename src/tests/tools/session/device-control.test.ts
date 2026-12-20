@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, jest, test} from '@jest/globals';
+const mockExecute = jest.fn<(...args: any[]) => Promise<void>>();
 
 jest.unstable_mockModule('../../../persistence.js', () => ({
   readAllPersistedSessions: jest.fn(async () => []),
@@ -15,23 +16,17 @@ jest.unstable_mockModule('../../../session-store.js', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
-jest.unstable_mockModule('../../../command.js', () => ({
-  execute: jest.fn(async () => {}),
-}));
-
 jest.unstable_mockModule('../../../logger.js', () => ({
   default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 const {getDriver, getPlatformName, isRemoteDriverSession, isXCUITestDriverSession, PLATFORM} =
   await import('../../../session-store.js');
-const {execute} = await import('../../../command.js');
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockGetPlatformName = getPlatformName as jest.MockedFunction<typeof getPlatformName>;
 const mockIsRemoteDriverSession = isRemoteDriverSession as jest.MockedFunction<typeof isRemoteDriverSession>;
 const mockIsXCUITestDriverSession = isXCUITestDriverSession as jest.MockedFunction<typeof isXCUITestDriverSession>;
-const mockExecute = execute as jest.MockedFunction<typeof execute>;
 
 const mockServer = {addTool: jest.fn()} as any;
 
@@ -58,7 +53,7 @@ describe('appium_mobile_device_control shake', () => {
   });
 
   test('remote iOS sessions use mobile: shake', async () => {
-    const driver = {sessionId: 'remote-ios'};
+    const driver = {executeScript: mockExecute, sessionId: 'remote-ios'};
     mockGetDriver.mockReturnValue(driver as any);
     mockGetPlatformName.mockReturnValue(PLATFORM.ios);
     mockIsRemoteDriverSession.mockReturnValue(true);
@@ -68,7 +63,7 @@ describe('appium_mobile_device_control shake', () => {
 
     expect(result.isError).toBeFalsy();
     expect(textFromResult(result)).toBe('Shake action performed.');
-    expect(mockExecute).toHaveBeenCalledWith(driver as never, 'mobile: shake', {});
+    expect(mockExecute).toHaveBeenCalledWith('mobile: shake', [{}]);
   });
 
   test('embedded XCUITest sessions call mobileShake', async () => {

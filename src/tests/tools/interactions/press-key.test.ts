@@ -1,6 +1,7 @@
 import {beforeEach, describe, test, expect, jest} from '@jest/globals';
+const mockExecute = jest.fn<(...args: any[]) => Promise<void>>();
 
-const mockDriver = {};
+const mockDriver = {executeScript: mockExecute};
 
 jest.unstable_mockModule('../../../session-store', () => ({
   getPlatformName: jest.fn(() => 'iOS'),
@@ -8,10 +9,6 @@ jest.unstable_mockModule('../../../session-store', () => ({
   isXCUITestDriverSession: jest.fn(() => false),
   isRemoteDriverSession: jest.fn(() => true),
   PLATFORM: {ios: 'iOS', android: 'Android'},
-}));
-
-jest.unstable_mockModule('../../../command', () => ({
-  execute: jest.fn(async () => undefined),
 }));
 
 jest.unstable_mockModule('../../../tools/tool-response', () => ({
@@ -25,10 +22,8 @@ jest.unstable_mockModule('../../../tools/tool-response', () => ({
 }));
 
 const {getPlatformName} = await import('../../../session-store.js');
-const {execute} = await import('../../../command.js');
 
 const mockGetPlatformName = getPlatformName as jest.MockedFunction<typeof getPlatformName>;
-const mockExecute = execute as jest.MockedFunction<typeof execute>;
 
 describe('appium_mobile_press_key tool', () => {
   const mockServer = {addTool: jest.fn()} as any;
@@ -61,7 +56,7 @@ describe('appium_mobile_press_key tool', () => {
     const result = await tool.execute({key: 'VOLUME_UP'}, undefined);
 
     expect(result.isError).toBeFalsy();
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pressButton', {name: 'volumeup'});
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pressButton', [{name: 'volumeup'}]);
   });
 
   test('presses an Android keyCode', async () => {
@@ -71,6 +66,6 @@ describe('appium_mobile_press_key tool', () => {
     const result = await tool.execute({keyCode: 24}, undefined);
 
     expect(result.isError).toBeFalsy();
-    expect(mockExecute).toHaveBeenCalledWith(expect.anything(), 'mobile: pressKey', {keycode: 24, isLongPress: false});
+    expect(mockExecute).toHaveBeenCalledWith('mobile: pressKey', [{keycode: 24, isLongPress: false}]);
   });
 });

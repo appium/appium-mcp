@@ -2,7 +2,7 @@ import type {ActionSequence, Element as AppiumElement, Rect, StringRecord} from 
 
 import {adapterFor} from './drivers/adapter.js';
 import type {DriverInstance, IOSRecordingOptions, AndroidRecordingOptions} from './drivers/types.js';
-import {getPlatformName, PLATFORM, isXCUITestDriverSession} from './session-store.js';
+
 export async function execute(driver: DriverInstance, cmd: string, params: any): Promise<any> {
   return adapterFor(driver).execute(cmd, params);
 }
@@ -137,33 +137,4 @@ export async function setClipboard(driver: DriverInstance, content: string): Pro
     content: base64Content,
     contentType: 'plaintext',
   });
-}
-
-/**
- * Perform the "back" action on the device, which typically navigates back in the app or UI.
- * @param driver
- * @returns
- */
-interface SimctlExecResponse {
-  /** The output of standard out. */
-  stdout: string;
-  /** The output of standard error. */
-  stderr: string;
-  /** Return code. */
-  code: number;
-}
-export async function runSimctl(
-  driver: DriverInstance,
-  command: string,
-  args: string[] = [],
-  timeout?: number,
-): Promise<SimctlExecResponse | undefined> {
-  if (getPlatformName(driver) !== PLATFORM.ios) {
-    return;
-  }
-
-  if (isXCUITestDriverSession(driver)) {
-    return await driver.mobileSimctl(command, args, timeout);
-  }
-  return await execute(driver, 'mobile: simctl', {command, args, timeout});
 }

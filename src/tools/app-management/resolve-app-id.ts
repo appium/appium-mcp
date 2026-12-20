@@ -1,6 +1,5 @@
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
-
-import {type DriverInstance, getPlatformName, PLATFORM, isXCUITestDriverSession} from '../../session-store.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import {type DriverInstance, getPlatformName, PLATFORM} from '../../session-store.js';
 import {noActiveDriverSessionMessage, resolveDriver} from '../tool-response.js';
 import {listAppsFromDevice} from './list-apps.js';
 
@@ -102,7 +101,7 @@ async function getInstalledApps(target: DriverInstance | string): Promise<{packa
   const platform = getPlatformName(driver);
 
   let apps: {packageName: string; appName: string}[];
-  const isSimulator = isXCUITestDriverSession(driver) ? (driver as XCUITestDriver).isSimulator() : false;
+  const isSimulator = adapterFor(driver).isSimulator();
 
   if (platform === PLATFORM.ios && !isSimulator) {
     // Real iOS device: User and System app lists are separate — fetch both in parallel.

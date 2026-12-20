@@ -1,6 +1,8 @@
 import type {Element as AppiumElement} from '@appium/types';
 import type {Client} from 'webdriver';
 
+import {androidApps, iosApps} from '../apps.js';
+import {getPlatformName, PLATFORM} from '../identity.js';
 import type {DriverAdapter} from '../types.js';
 import {checked} from './errors.js';
 
@@ -8,6 +10,44 @@ export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
   return {
     kind: 'remote',
+    getCapabilities: () => client.capabilities,
+    isSimulator: () => false,
+    async installApp(path) {
+      await execute('mobile: installApp', getPlatformName(client) === PLATFORM.android ? {appPath: path} : {app: path});
+    },
+    isAppInstalled: async (id) =>
+      Boolean(
+        await execute(
+          'mobile: isAppInstalled',
+          getPlatformName(client) === PLATFORM.android ? {appId: id} : {bundleId: id},
+        ),
+      ),
+    async listApps(applicationType) {
+      const platform = getPlatformName(client);
+      if (platform === PLATFORM.android) return androidApps(await execute('mobile: listApps', {}));
+      if (platform === PLATFORM.ios) return iosApps((await execute('mobile: listApps', {applicationType})) || {});
+      throw new Error(`listApps is not implemented for platform: ${platform}`);
+    },
+    async deepLink(url, id, waitForLaunch) {
+      const android = getPlatformName(client) === PLATFORM.android;
+      const params: Record<string, unknown> = {url};
+      if (id != null) params[android ? 'package' : 'bundleId'] = id;
+      if (android && waitForLaunch != null) params.waitForLaunch = waitForLaunch;
+      await execute('mobile: deepLink', params);
+    },
+    shake: async () => {
+      await execute('mobile: shake', {});
+    },
+    openNotifications: async () => {
+      await execute('mobile: openNotifications', {});
+    },
+    pressKey: async (keycode, isLongPress) => {
+      await execute('mobile: pressKey', {keycode, isLongPress});
+    },
+    pressButton: async (name) => {
+      await execute('mobile: pressButton', {name});
+    },
+
     execute,
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
     getSessionDriverSettings: () => client.getSettings(),

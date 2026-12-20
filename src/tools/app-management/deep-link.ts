@@ -1,16 +1,8 @@
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
-import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {ContentResult} from 'fastmcp';
 
-import {execute} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import type {DriverInstance} from '../../drivers/types.js';
-import {
-  getPlatformName,
-  isRemoteDriverSession,
-  isAndroidUiautomator2DriverSession,
-  isXCUITestDriverSession,
-  PLATFORM,
-} from '../../session-store.js';
+import {getPlatformName, PLATFORM} from '../../session-store.js';
 import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 export async function deepLink(
@@ -20,34 +12,10 @@ export async function deepLink(
   waitForLaunch?: boolean,
 ): Promise<ContentResult> {
   try {
-    if (isRemoteDriverSession(driver)) {
-      const platform = getPlatformName(driver);
-      if (platform === PLATFORM.android) {
-        const params: Record<string, unknown> = {url};
-        if (appId != null) {
-          params.package = appId;
-        }
-        if (waitForLaunch != null) {
-          params.waitForLaunch = waitForLaunch;
-        }
-        await execute(driver, 'mobile: deepLink', params);
-      } else if (platform === PLATFORM.ios) {
-        const params: Record<string, unknown> = {url};
-        if (appId != null) {
-          params.bundleId = appId;
-        }
-        await execute(driver, 'mobile: deepLink', params);
-      } else {
-        return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
-      }
-    } else if (isAndroidUiautomator2DriverSession(driver)) {
-      await (driver as AndroidUiautomator2Driver).mobileDeepLink(url, appId ?? undefined, waitForLaunch ?? true);
-    } else if (isXCUITestDriverSession(driver)) {
-      await (driver as XCUITestDriver).mobileDeepLink(url, appId ?? undefined);
-    } else {
-      return errorResult('Unsupported driver for deep link');
-    }
-
+    const platform = getPlatformName(driver);
+    if (platform !== PLATFORM.android && platform !== PLATFORM.ios)
+      return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
+    await adapterFor(driver).deepLink(url, appId, waitForLaunch);
     return textResult(`Successfully opened deep link "${url}"${appId ? ` with app ${appId}` : ''}`);
   } catch (err: unknown) {
     return errorResult(`Failed to open deep link "${url}". err: ${toolErrorMessage(err)}`);

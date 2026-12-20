@@ -1,16 +1,9 @@
-import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {execute} from '../../command.js';
-import {
-  getPlatformName,
-  isAndroidUiautomator2DriverSession,
-  isRemoteDriverSession,
-  isXCUITestDriverSession,
-  PLATFORM,
-  type DriverInstance,
-} from '../../session-store.js';
+import {adapterFor} from '../../drivers/adapter.js';
+import {getPlatformName, PLATFORM, type DriverInstance} from '../../session-store.js';
 import {errorResult, platformMismatch, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
 
 const deviceControlSchema = z.object({
@@ -95,14 +88,9 @@ async function handleShake(driver: DriverInstance): Promise<ContentResult> {
     return platformMismatch('shake', 'iOS', platform);
   }
 
-  if (isXCUITestDriverSession(driver)) {
-    await driver.mobileShake();
-  } else if (isRemoteDriverSession(driver)) {
-    await execute(driver, 'mobile: shake', {});
-  } else {
-    return errorResult('Unsupported iOS driver for shake');
-  }
-
+  const {shake} = adapterFor(driver);
+  if (!shake) return errorResult('Unsupported iOS driver for shake');
+  await shake();
   return textResult('Shake action performed.');
 }
 
@@ -112,13 +100,8 @@ async function handleOpenNotifications(driver: DriverInstance): Promise<ContentR
     return platformMismatch('open_notifications', 'Android', platform);
   }
 
-  if (isAndroidUiautomator2DriverSession(driver)) {
-    await (driver as AndroidUiautomator2Driver).openNotifications();
-  } else if (isRemoteDriverSession(driver)) {
-    await execute(driver, 'mobile: openNotifications', {});
-  } else {
-    return errorResult('Unsupported Android driver for open notifications');
-  }
-
+  const {openNotifications} = adapterFor(driver);
+  if (!openNotifications) return errorResult('Unsupported Android driver for open notifications');
+  await openNotifications();
   return textResult('Successfully opened notifications panel.');
 }

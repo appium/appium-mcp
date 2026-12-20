@@ -13,10 +13,10 @@ import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {getCurrentContext, getPageSource} from '../../command.js';
+import {adapterFor} from '../../drivers/adapter.js';
 import {generateAllElementLocators} from '../../locators/generate-all-locators.js';
 import type {DriverName} from '../../locators/types.js';
 import {LOCATOR_GENERATOR_URI} from '../../resources/locator-generator.js';
-import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession} from '../../session-store.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createLocatorGeneratorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -70,10 +70,7 @@ export default function generateLocators(server: FastMCP): void {
           return errorResult('Page source is empty or null.');
         }
 
-        const capabilities: {automationName?: string; 'appium:automationName'?: string; browserName?: string} =
-          isAndroidUiautomator2DriverSession(driver) || isXCUITestDriverSession(driver)
-            ? driver.caps
-            : driver.capabilities;
+        const capabilities = adapterFor(driver).getCapabilities();
         const driverName = String(
           capabilities['appium:automationName'] ?? capabilities.automationName ?? '',
         ).toLowerCase() as DriverName;
