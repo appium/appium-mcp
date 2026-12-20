@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "description": "Additional retrieval questions frozen before the second ranking experiment. Six questions per documentation source.",
+  "description": "Independent retrieval checks. The first 18 questions were frozen before tuning. The remaining 12 were added after freezing the implementation. Each group is balanced across the three documentation sources.",
   "matchMode": "answerSpan",
   "spanMatch": {
     "normalize": "lowercase+collapse-whitespace",
@@ -150,6 +150,114 @@
       "difficulty": "easy",
       "expectedSources": ["appium-xcuitest-driver/docs/guides/remotexpc-tunnels-real-devices.md"],
       "answerSpans": ["usbmux", "appium-ios-remotexpc"]
+    },
+    {
+      "id": "h19",
+      "question": "Several clients share a server. How can I trace a single request through the logs?",
+      "query": "Several clients share a server. How can I trace a single request through the logs?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/headers.md"],
+      "answerSpans": ["x-request-id"],
+      "requiredFacts": ["x-request-id"]
+    },
+    {
+      "id": "h20",
+      "question": "The signed download link for my APK changes on every run. Can I avoid downloading the same build again?",
+      "query": "The signed download link for my APK changes on every run. Can I avoid downloading the same build again?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/caching.md"],
+      "answerSpans": ["APPIUM_APPS_CACHE_IGNORE_URL_QUERY"],
+      "requiredFacts": ["APPIUM_APPS_CACHE_IGNORE_URL_QUERY"]
+    },
+    {
+      "id": "h21",
+      "question": "We still use Node 20. What needs to change before upgrading from Appium 3 to 4?",
+      "query": "We still use Node 20. What needs to change before upgrading from Appium 3 to 4?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/migrating-3-to-4.md"],
+      "answerSpans": ["22.22.2"],
+      "requiredFacts": ["22.22.2"]
+    },
+    {
+      "id": "h22",
+      "question": "How do I stop receiving events on a proxied bidirectional connection?",
+      "query": "How do I stop receiving events on a proxied bidirectional connection?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/bidi.md"],
+      "answerSpans": ["session.unsubscribe"],
+      "requiredFacts": ["session.unsubscribe"]
+    },
+    {
+      "id": "h23",
+      "question": "My Android test can see the app shell but not the HTML inside it. How do I enter the embedded browser automatically?",
+      "query": "My Android test can see the app shell but not the HTML inside it. How do I enter the embedded browser automatically?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/hybrid.md"],
+      "answerSpans": ["appium:autoWebview"],
+      "requiredFacts": ["appium:autoWebview"]
+    },
+    {
+      "id": "h24",
+      "question": "Our Android list tests depend on the old Java selector API. What should we use instead?",
+      "query": "Our Android list tests depend on the old Java selector API. What should we use instead?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/migrating-from-uiscrollable.md"],
+      "answerSpans": ["UiScrollable"],
+      "requiredFacts": ["UiScrollable"]
+    },
+    {
+      "id": "h25",
+      "question": "How can I get live Android screen frames through a WebSocket instead of polling for screenshots?",
+      "query": "How can I get live Android screen frames through a WebSocket instead of polling for screenshots?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/media-stream.md"],
+      "answerSpans": ["mobile: startMediaStream"],
+      "requiredFacts": ["mobile: startMediaStream"]
+    },
+    {
+      "id": "h26",
+      "question": "A hidden parent makes my Compose children disappear from the Android UI tree. What setting controls this?",
+      "query": "A hidden parent makes my Compose children disappear from the Android UI tree. What setting controls this?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/reference/settings.md"],
+      "answerSpans": ["allowInvisibleElements"],
+      "requiredFacts": ["allowInvisibleElements"]
+    },
+    {
+      "id": "h27",
+      "question": "I want my own process to launch the automation runner on a USB iPhone. How do I forward its port?",
+      "query": "I want my own process to launch the automation runner on a USB iPhone. How do I forward its port?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/wda-custom-server.md"],
+      "answerSpans": ["iproxy"],
+      "requiredFacts": ["iproxy"]
+    },
+    {
+      "id": "h28",
+      "question": "How can I simulate folding an iPhone partway through a test?",
+      "query": "How can I simulate folding an iPhone partway through a test?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/duo.md"],
+      "answerSpans": ["mobile: setSimulatedHingeAngle"],
+      "requiredFacts": ["mobile: setSimulatedHingeAngle"]
+    },
+    {
+      "id": "h29",
+      "question": "Can I speed up repeated iOS screenshots by reading a continuous feed?",
+      "query": "Can I speed up repeated iOS screenshots by reading a continuous feed?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/mjpeg.md"],
+      "answerSpans": ["mjpegScreenshotUrl"],
+      "requiredFacts": ["mjpegScreenshotUrl"]
+    },
+    {
+      "id": "h30",
+      "question": "My iOS app keeps animating and taps wait for the screen to settle. What timeout is involved?",
+      "query": "My iOS app keeps animating and taps wait for the screen to settle. What timeout is involved?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/troubleshooting/wda-slowness.md"],
+      "answerSpans": ["waitForIdleTimeout"],
+      "requiredFacts": ["waitForIdleTimeout"]
     }
   ]
 }
