@@ -39,7 +39,7 @@ jobs:
           mode: firewall-free
 
       - name: Install dependencies
-        run: sfw npm ci
+        run: sfw npm install
 
       - name: List installed packages
         run: npm list --depth=0

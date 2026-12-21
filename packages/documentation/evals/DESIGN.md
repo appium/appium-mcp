@@ -254,14 +254,14 @@ retrieval job evaluates two corpora:
   changes and documentation submodule updates. Missing documentation or partially
   indexed files fail the job. The source index is not overwritten or committed.
 
-Both run `npm ci` against the PR's lockfile. Only local model weights are cached,
-keyed by model, OS/architecture, and lockfile; document vectors are recomputed so
-an old embedding cache cannot hide a dependency regression. The job needs network
+Both run `npm install` at the repository root. The model weights cache key includes
+the model, OS, architecture, package manifests and npm configuration. CI recomputes
+document vectors so an old embedding cache cannot hide a dependency regression. The job needs network
 access on a model-cache miss, but no LLM/API credentials. Submodules are pinned by
 the parent commit; CI never runs `git submodule update --remote`.
 
 Each variant uploads JSON reports, execution/indexing logs, and environment details
-(commit, submodule revisions, Node/npm versions, lockfile hash) for 14 days. Its job
+(commit, submodule revisions, Node/npm versions, installed dependency tree) for 14 days. Its job
 summary shows quality metrics and failed case IDs. Review both artifacts on a
 dependency-update PR; the reindexed corpus may differ from the packaged baseline.
 Use the input hashes to determine which comparisons are meaningful.
