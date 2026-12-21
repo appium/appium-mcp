@@ -1,3 +1,16 @@
+# Change Log
+
+All notable changes to this project will be documented in this file.
+See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+## [3.3.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.7...appium-mcp%403.3.8) (2026-12-21)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
 ## [3.3.7](https://github.com/appium/appium-mcp/compare/v3.3.6...v3.3.7) (2026-12-20)
 
 ### Miscellaneous Chores

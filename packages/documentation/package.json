@@ -1,6 +1,6 @@
 {
   "name": "@appium/mcp-documentation",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "Appium MCP documentation query tools and indexed documentation assets",
   "keywords": [
     "appium",

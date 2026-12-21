@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.0.20](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.19...%40appium%2Fmcp-documentation%401.0.20) (2026-12-21)
+
+### Bug Fixes
+
+* **documentation:** keep logger declarations portable across npm installs ([#698](https://github.com/appium/appium-mcp/issues/698)) ([060b7de](https://github.com/appium/appium-mcp/commit/060b7deac4187782857d49293ca9f6ed1346af96))
+
+
 ## [1.0.19](https://github.com/appium/appium-mcp/compare/%40appium%2Fmcp-documentation%401.0.18...%40appium%2Fmcp-documentation%401.0.19) (2026-12-21)
 
 ### Bug Fixes
