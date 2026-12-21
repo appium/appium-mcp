@@ -1,4 +1,4 @@
-import {describe, test, expect} from '@jest/globals';
+import {describe, test, expect, jest} from '@jest/globals';
 import {DOMParser} from '@xmldom/xmldom';
 import {select} from 'xpath';
 
@@ -30,6 +30,28 @@ describe('generateAllElementLocators', () => {
       </XCUIElementTypeApplication>
     </hierarchy>
   `;
+
+  test('parses the source once per generation, including Android window lookups', () => {
+    const parse = jest.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      expect(generateAllElementLocators(sampleXML, true, 'uiautomator2').length).toBeGreaterThan(1);
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(generateAllElementLocators(sampleIOSXML, true, 'xcuitest').length).toBeGreaterThan(1);
+      expect(parse).toHaveBeenCalledTimes(2);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  test('counts the last window root and its descendants but ignores earlier windows', () => {
+    const xml = '<hierarchy><View text="OK"/><View text="OK"><View text="OK"/></View></hierarchy>';
+    const elements = generateAllElementLocators(xml, true, 'uiautomator2');
+    expect(elements.map((element) => element.locators['-android uiautomator'])).toEqual([
+      undefined,
+      'new UiSelector().text("OK").instance(0)',
+      'new UiSelector().text("OK").instance(1)',
+    ]);
+  });
 
   test('should return an array when given valid XML', () => {
     // Call the function with the sample XML

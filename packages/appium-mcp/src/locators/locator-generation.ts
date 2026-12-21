@@ -5,7 +5,7 @@ import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} fr
 
 import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
-import {childNodesOf, domToXML, findDOMNodeByPath, xmlToDOM} from './source-parsing.js';
+import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
@@ -116,12 +116,11 @@ export function getComplexSuggestedLocators(
  */
 export function getSuggestedLocators(
   selectedElement: JSONElement,
-  sourceXML: string,
+  sourceDoc: XMLDocument,
   isNative: boolean,
   automationName: DriverName,
   xpathAttributes: string[] = [],
 ): [string, string][] {
-  const sourceDoc = xmlToDOM(sourceXML);
   const simpleLocators = getSimpleSuggestedLocators(selectedElement.attributes, sourceDoc, isNative);
   const complexLocators = getComplexSuggestedLocators(
     selectedElement.path,
@@ -388,60 +387,36 @@ export function getOptimalPredicateString(doc: XMLDocument, domNode: XMLNode): s
  */
 export function getOptimalUiAutomatorSelector(doc: XMLDocument, domNode: XMLNode, path: string): string | null {
   try {
-    // BASE CASE #1: If this isn't an element, or we're above the root, return empty string
     if (!domNode.nodeName || domNode.nodeType !== 1) {
       return '';
     }
 
-    // UiAutomator can only find elements inside the last direct child of the hierarchy.
-    // hierarchy is the child of doc (which is <xml/>), so need to get the children of its child
-    // BASE CASE #2: If there is no hierarchy or its children, return null
-    const docChildren = childNodesOf(doc);
-    const hierarchyChildren = isEmpty(docChildren) ? [] : childNodesOf(docChildren[0]);
-    if (isEmpty(hierarchyChildren)) {
+    // UiAutomator searches only the last window, including the window node itself.
+    const hierarchyChildren = doc.documentElement ? childNodesOf(doc.documentElement) : [];
+    const lastIndex = hierarchyChildren.length - 1;
+    if (lastIndex < 0 || path.split('.')[0] !== String(lastIndex)) {
       return null;
     }
+    const windowRoot = hierarchyChildren[lastIndex];
 
-    // BASE CASE #3: If looking for an element that is not inside
-    // the last direct child of the hierarchy, return null
-    const lastHierarchyChildIndex = (hierarchyChildren.length - 1).toString();
-    const pathArray = path.split('.');
-    const requestedHierarchyChildIndex = pathArray[0];
-    if (requestedHierarchyChildIndex !== lastHierarchyChildIndex) {
-      return null;
-    }
-
-    // In order to use only the last direct child of the hierarchy as the new scope,
-    // need to recreate it as a Document (Node -> XML -> Document),
-    // then modify the path by changing the first index,
-    // and finally recreate the domNode, since it still references the original parent
-    const lastHierarchyChild = hierarchyChildren[parseInt(lastHierarchyChildIndex, 10)];
-    const newXml = domToXML(lastHierarchyChild);
-    // wrap the new XML in a dummy tag which will have the node type Document
-    const newDoc = xmlToDOM(`<dummy>${newXml}</dummy>`);
-    pathArray[0] = '0';
-    const newPath = pathArray.join('.');
-    const newDomNode = findDOMNodeByPath(newPath, newDoc);
-
-    // BASE CASE #4: Check all attributes and try to find unique ones
     let uiSelector: string,
       othersWithAttr: XMLNode[],
       othersWithAttrMinCount: number | undefined,
       mostUniqueSelector: string | undefined;
 
     for (const [attrName, attrTranslation] of CHECKED_UIAUTOMATOR_ATTRIBUTES) {
-      const attrValue = (newDomNode as XMLElement).getAttribute?.(attrName);
+      const attrValue = (domNode as XMLElement).getAttribute?.(attrName);
       // A trailing backslash escapes the closing quote in the UiAutomator2 parser
       if (!attrValue || attrValue.endsWith('\\')) {
         continue;
       }
 
-      const xpath = `//${newDomNode.nodeName}[@${attrName}=${xpathLiteral(attrValue)}]`;
+      const xpath = `descendant-or-self::${domNode.nodeName}[@${attrName}=${xpathLiteral(attrValue)}]`;
       uiSelector = `new UiSelector().${attrTranslation}(${uiautomatorLiteral(attrValue)})`;
 
       // If the XPath does not parse, move to the next unique attribute
       try {
-        const result = xpathSelect(xpath, newDoc as any);
+        const result = xpathSelect(xpath, windowRoot as any);
         othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
       } catch {
         continue;
@@ -453,11 +428,11 @@ export function getOptimalUiAutomatorSelector(doc: XMLDocument, domNode: XMLNode
         return uiSelector;
       } else if (!othersWithAttrMinCount || othersWithAttr.length < othersWithAttrMinCount) {
         othersWithAttrMinCount = othersWithAttr.length;
-        mostUniqueSelector = `${uiSelector}.instance(${othersWithAttr.indexOf(newDomNode)})`;
+        mostUniqueSelector = `${uiSelector}.instance(${othersWithAttr.indexOf(domNode)})`;
       }
     }
 
-    // BASE CASE #5: Did not find any unique attributes - use the 'most unique' selector
+    // Fall back to the selector with the fewest matches.
     if (mostUniqueSelector) {
       return mostUniqueSelector;
     }
