@@ -40,7 +40,7 @@ it by path from the appium-mcp server project:
 ```bash
 cd /path/to/appium-mcp
 git submodule update --init --depth 1
-npm ci
+npm install
 npm run setup-submodules -w @appium/mcp-documentation
 npm run build
 
@@ -104,7 +104,7 @@ console.log(result.answer);
 From the repository root, install the workspaces and fetch their pinned assets.
 
 ```bash
-npm ci
+npm install
 git submodule update --init --depth 1
 npm run setup-submodules -w @appium/mcp-documentation
 cd packages/documentation

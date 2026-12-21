@@ -18,7 +18,7 @@ For deterministic snapshot and action benchmarks, see the [agent benchmark comma
 From the repository root (use a [supported Node.js version](../docs/getting-started.md#prerequisites) and preferably Python 3.12):
 
 ```sh
-npm ci
+npm install
 npm run build
 python -m venv evals/.venv
 source evals/.venv/bin/activate
@@ -193,7 +193,7 @@ selected emulator and uses the account's model quota. The runner defaults to
 two fresh attempts per task per arm (12 total). Each turn has a 180-second cap.
 
 ```sh
-npm ci
+npm install
 npm run build
 # In another terminal, use an unused even port and a local API 36 AVD name.
 emulator -avd YOUR_API_36_AVD -port 5582 -read-only -no-window -no-audio -no-snapshot
@@ -248,7 +248,7 @@ Use a booted iOS simulator, Xcode, the project Node dependencies and an
 authenticated Codex CLI. Build the project, then install the fixture:
 
 ```sh
-npm ci
+npm install
 npm run build
 export UDID='<booted iOS simulator UDID>'
 bash evals/ios-agent-ab/install.sh "$UDID"
@@ -419,7 +419,7 @@ See [Joplin and Immich setup](mobile-workflows/REAL_APPS.md) and [local results]
 [Local results and limitations](mobile-workflows/results/five-providers/README.md) ·
 [Environment](mobile-workflows/results/five-providers/environment.json)
 
-Build the checkout with `npm ci && npm run build`. Use `codex login status`
+Build the checkout with `npm install && npm run build`. Use `codex login status`
 to check ChatGPT access. Install the workflows fixtures once as above on a
 dedicated disposable emulator and simulator. Set `SERIAL` and `UDID` to their
 identifiers. Never point the harness at a shared device. The runner checks

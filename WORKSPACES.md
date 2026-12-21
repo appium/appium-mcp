@@ -1,11 +1,12 @@
 # Developing the npm packages
 
-The private root owns the npm lockfile, Lerna configuration, website and mobile evaluations.
+The private root owns the Lerna configuration, website and mobile evaluations.
+The workspaces use npm without a root lockfile.
 Run the following from the root with a [supported Node.js version](docs/getting-started.md#prerequisites).
 
 ```sh
 git submodule update --init --depth 1
-npm ci
+npm install
 npm run setup-submodules -w @appium/mcp-documentation
 npm run build
 npm run check

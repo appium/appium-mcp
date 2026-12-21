@@ -28,7 +28,7 @@ jobs:
           node-version: lts/*
           check-latest: true
       - run: bash packages/documentation/scripts/setup-submodules-sparse.sh
-      - run: npm ci
+      - run: npm install
       - run: npm run build
       - run: npm run check:packages
       - name: Version changed workspaces
