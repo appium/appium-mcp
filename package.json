@@ -47,7 +47,7 @@
   "devDependencies": {
     "@appium/archward": "^1.2.0",
     "@appium/docutils": "^4.0.0",
-    "@appium/oxc-config": "^1.1.0",
+    "@appium/oxc-config": "^2.0.2",
     "@modelcontextprotocol/sdk": "^1.22.0",
     "conventional-changelog-conventionalcommits": "^10.4.3",
     "husky": "^9.1.7",
