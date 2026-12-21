@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.3.12](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.11...appium-mcp%403.3.12) (2026-12-21)
+
+### Bug Fixes
+
+* **locators:** count every class when checking a uiautomator selector ([#669](https://github.com/appium/appium-mcp/issues/669)) ([4c680bd](https://github.com/appium/appium-mcp/commit/4c680bd4f636a5967b8a5d9637e89468dc7e4683))
+
+
 ## [3.3.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.10...appium-mcp%403.3.11) (2026-12-21)
 
 ### Performance Improvements
