@@ -1,8 +1,8 @@
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
-import fontoxpath from 'fontoxpath';
 
 import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
+import {selectNodes} from '../utils/xpath.js';
 import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
@@ -10,10 +10,8 @@ import type {DriverName} from './types.js';
 type Select = (expression: string, context: XMLNode) => XMLNode[];
 
 const xpathSelect: Select = (expression, context) => {
-  // Generated expressions contain UI text. Keep them out of the process-wide cache.
-  const options = {disableCache: true};
   if (!expression.includes('\r')) {
-    return fontoxpath.evaluateXPathToNodes<XMLNode>(expression, context, null, null, options);
+    return selectNodes(expression, context);
   }
 
   // XPath normalizes CR in source literals. Bind the literals produced by
@@ -25,7 +23,7 @@ const xpathSelect: Select = (expression, context) => {
     variables[name] = literal.slice(1, -1);
     return `$${name}`;
   });
-  return fontoxpath.evaluateXPathToNodes<XMLNode>(query, context, null, variables, options);
+  return selectNodes(query, context, variables);
 };
 
 // A batch walks one immutable source. Reuse repeated matches in document order,

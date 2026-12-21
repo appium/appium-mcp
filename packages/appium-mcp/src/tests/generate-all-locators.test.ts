@@ -1,10 +1,10 @@
 import {describe, test, expect, jest} from '@jest/globals';
 import {DOMParser} from '@xmldom/xmldom';
 import type {Element} from '@xmldom/xmldom';
-import fontoxpath from 'fontoxpath';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
 import {createBatchSelector} from '../locators/locator-generation.js';
+import {selectNodes} from '../utils/xpath.js';
 
 describe('generateAllElementLocators', () => {
   test('reuses repeated XPath matches only in the same batch and context', () => {
@@ -269,7 +269,7 @@ test('preferred XPath attributes take precedence, retain defaults, and uniquely 
   expect(results[2].locators.xpath).toContain('concat(');
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   for (const result of results) {
-    const nodes = fontoxpath.evaluateXPathToNodes<Element>(result.locators.xpath, doc);
+    const nodes = selectNodes<Element>(result.locators.xpath, doc);
     expect(nodes).toHaveLength(1);
     expect(nodes[0].getAttribute('id')).toBe(result.locators.id);
   }

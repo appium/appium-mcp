@@ -1,6 +1,7 @@
 import {DOMParser} from '@xmldom/xmldom';
 import type {Element, Node} from '@xmldom/xmldom';
-import fontoxpath from 'fontoxpath';
+
+import {selectNodes} from '../../utils/xpath.js';
 
 const MAX_NODES = 100;
 const FIELDS = [
@@ -47,9 +48,7 @@ export function summarizePageSource(source: string, selector?: string, pattern?:
       }
     },
   }).parseFromString(source, 'text/xml');
-  const selection = fontoxpath.evaluateXPathToNodes<Node>(selector || '//*', document, null, null, {
-    disableCache: true,
-  });
+  const selection = selectNodes(selector || '//*', document);
   if (!selection.every(isElement)) {
     throw new Error('selector must be an XPath selecting elements');
   }
