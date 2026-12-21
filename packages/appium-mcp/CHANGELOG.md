@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.3.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.10...appium-mcp%403.3.11) (2026-12-21)
+
+### Performance Improvements
+
+* **appium-mcp:** use FontoXPath for locator generation and page source summaries ([#702](https://github.com/appium/appium-mcp/issues/702)) ([89cc0bb](https://github.com/appium/appium-mcp/commit/89cc0bbb8c536ccaec66ae7a6a14cc3e0922c98b))
+
+
 ## [3.3.10](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.9...appium-mcp%403.3.10) (2026-12-21)
 
 ### Performance Improvements
