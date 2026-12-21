@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 
-import ts from 'typescript';
+import {transformSync} from 'oxc-transform';
 
-const TRANSFORM_CACHE_VERSION = 'appium-mcp-ts-transform-esm-v2';
+const TRANSFORM_CACHE_VERSION = 'appium-mcp-oxc-transform-esm-v1';
 
 const config = {
   testEnvironment: 'node',
@@ -31,21 +31,11 @@ const config = {
 Object.defineProperty(config, 'process', {
   enumerable: false,
   value(sourceText, sourcePath) {
-    const {outputText} = ts.transpileModule(sourceText, {
-      fileName: sourcePath,
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.NodeNext,
-        target: ts.ScriptTarget.ES2022,
-        inlineSourceMap: true,
-        inlineSources: true,
-        esModuleInterop: true,
-      },
-    });
-
-    return {
-      code: outputText,
-    };
+    const {code, map, errors} = transformSync(sourcePath, sourceText, {target: 'es2022', sourcemap: true});
+    if (errors.length) {
+      throw new Error(errors.map((error) => error.message).join('\n'));
+    }
+    return {code, map};
   },
 });
 
