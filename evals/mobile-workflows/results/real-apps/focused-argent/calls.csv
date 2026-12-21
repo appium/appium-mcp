@@ -1,0 +1,636 @@
+app,os,task,provider,ordinal,tool,operation,role,status,text_payload,image,next_call_read,server_ms,result_bytes
+joplin,android,notebook,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,80,607
+joplin,android,notebook,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,538,167
+joplin,android,notebook,focused,3,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,40,607
+joplin,android,notebook,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,0,417,576
+joplin,android,notebook,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,0,370,477
+joplin,android,notebook,focused,6,appium_agent_actions,type,action,completed,rows/diff,0,1,151,436
+joplin,android,notebook,focused,7,appium_get_page_source,get_page_source,read,completed,,0,0,65,50400
+joplin,android,notebook,focused,8,appium_gesture,tap,action,completed,,0,1,133,111
+joplin,android,notebook,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,436,510
+joplin,android,notebook,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,,103,542
+joplin,android,notebook,argent,1,describe,describe,read,completed,,0,0,,2555
+joplin,android,notebook,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,1,,33404
+joplin,android,notebook,argent,3,describe,describe,read,completed,,0,0,,1797
+joplin,android,notebook,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,1,,458
+joplin,android,notebook,argent,5,screenshot,screenshot,read,completed,,1,0,,33091
+joplin,android,notebook,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1622
+joplin,android,notebook,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,20720
+joplin,android,notebook,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,79544
+joplin,android,notebook,argent,9,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,78651
+joplin,android,notebook,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,28344
+joplin,android,note,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,98,607
+joplin,android,note,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,916,194
+joplin,android,note,focused,3,appium_get_page_source,get_page_source,read,completed,,0,0,14,14401
+joplin,android,note,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,0,555,355
+joplin,android,note,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,0,367,642
+joplin,android,note,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,0,457,576
+joplin,android,note,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,0,692,634
+joplin,android,note,focused,8,appium_agent_actions,tap,action,completed,rows/diff,0,0,641,311
+joplin,android,note,focused,9,appium_agent_actions,tap,action,completed,rows/diff,0,0,724,628
+joplin,android,note,focused,10,appium_agent_actions,tap,action,completed,rows/diff,0,0,538,439
+joplin,android,note,focused,11,appium_agent_actions,type+type,action,completed,rows/diff,0,0,475,244
+joplin,android,note,focused,12,appium_agent_actions,tap,action,completed,rows/diff,0,0,321,191
+joplin,android,note,focused,13,appium_agent_actions,tap,action,completed,rows/diff,0,0,208,680
+joplin,android,note,focused,14,appium_agent_actions,tap,action,completed,rows/diff,0,1,213,191
+joplin,android,note,focused,15,appium_get_page_source,get_page_source,read,completed,,0,1,56,41031
+joplin,android,note,focused,16,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,39,316
+joplin,android,note,focused,17,appium_get_page_source,get_page_source,read,completed,,0,,30,44058
+joplin,android,note,argent,1,describe,describe,read,completed,,0,0,,1797
+joplin,android,note,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,666
+joplin,android,note,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,180986
+joplin,android,note,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1837
+joplin,android,note,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1622
+joplin,android,note,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1850
+joplin,android,note,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,951
+joplin,android,note,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,51941
+joplin,android,note,argent,9,run-sequence,gesture-tap+keyboard+gesture-tap+keyboard,action,completed,after-action tree/diff/unchanged,0,0,,12376
+joplin,android,note,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,1237
+joplin,android,rename,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,93,607
+joplin,android,rename,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,674,124
+joplin,android,rename,focused,3,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,12,178
+joplin,android,rename,focused,4,appium_get_page_source,get_page_source,read,completed,,0,0,17,14401
+joplin,android,rename,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,0,444,330
+joplin,android,rename,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,1,252,299
+joplin,android,rename,focused,7,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,78,1551
+joplin,android,rename,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,60,1531
+joplin,android,rename,focused,9,appium_agent_actions,tap+clear+type,action,failed,,0,1,849,181
+joplin,android,rename,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,56,1533
+joplin,android,rename,focused,11,appium_agent_actions,type,action,completed,rows/diff,0,0,340,201
+joplin,android,rename,focused,12,appium_agent_actions,tap,action,completed,rows/diff,0,0,466,191
+joplin,android,rename,focused,13,appium_agent_actions,tap,action,completed,rows/diff,0,,482,646
+joplin,android,rename,argent,1,describe,describe,read,completed,,0,0,,1797
+joplin,android,rename,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,33396
+joplin,android,rename,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,666
+joplin,android,rename,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,130676
+joplin,android,rename,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,3785
+joplin,android,rename,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,144448
+joplin,android,rename,argent,7,keyboard,text clear,action,completed,after-action tree/diff/unchanged,1,0,,132582
+joplin,android,rename,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,4769
+joplin,android,rename,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,1841
+joplin,android,todo,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,59,607
+joplin,android,todo,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,452,191
+joplin,android,todo,focused,3,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,17,178
+joplin,android,todo,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,9,178
+joplin,android,todo,focused,5,appium_get_page_source,get_page_source,read,completed,,0,0,14,14401
+joplin,android,todo,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,0,387,330
+joplin,android,todo,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,0,693,492
+joplin,android,todo,focused,8,appium_agent_actions,tap,action,completed,rows/diff,0,0,427,460
+joplin,android,todo,focused,9,appium_agent_actions,tap,action,completed,rows/diff,0,,276,682
+joplin,android,todo,argent,1,describe,describe,read,completed,,0,0,,1797
+joplin,android,todo,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,666
+joplin,android,todo,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,131232
+joplin,android,todo,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1399
+joplin,android,todo,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,1994
+joplin,android,trash,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,78,607
+joplin,android,trash,focused,2,appium_agent_actions,long_press,action,completed,rows/diff,0,0,2985,692
+joplin,android,trash,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,0,417,581
+joplin,android,trash,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,1,606,194
+joplin,android,trash,focused,5,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,10,178
+joplin,android,trash,focused,6,appium_get_page_source,get_page_source,read,completed,,0,0,8,14401
+joplin,android,trash,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,0,377,350
+joplin,android,trash,focused,8,appium_agent_actions,tap,action,completed,rows/diff,0,0,107,320
+joplin,android,trash,focused,9,appium_agent_actions,tap,action,completed,rows/diff,0,0,231,600
+joplin,android,trash,focused,10,appium_agent_actions,tap,action,completed,rows/diff,0,0,153,614
+joplin,android,trash,focused,11,appium_agent_actions,tap,action,completed,rows/diff,0,,433,450
+joplin,android,trash,argent,1,describe,describe,read,completed,,0,0,,1797
+joplin,android,trash,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,33488
+joplin,android,trash,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,666
+joplin,android,trash,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,165920
+joplin,android,trash,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1399
+joplin,android,trash,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1784
+joplin,android,trash,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1557
+joplin,android,trash,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,1499
+joplin,android,tag,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,76,607
+joplin,android,tag,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,299,191
+joplin,android,tag,focused,3,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,15,178
+joplin,android,tag,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,12,178
+joplin,android,tag,focused,5,appium_get_page_source,get_page_source,read,completed,,0,0,19,14401
+joplin,android,tag,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,0,387,330
+joplin,android,tag,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,0,490,492
+joplin,android,tag,focused,8,appium_agent_actions,tap,action,completed,rows/diff,0,0,424,285
+joplin,android,tag,focused,9,appium_agent_actions,type,action,completed,rows/diff,0,0,104,323
+joplin,android,tag,focused,10,appium_agent_actions,tap,action,completed,rows/diff,0,0,303,315
+joplin,android,tag,focused,11,appium_agent_actions,tap,action,completed,rows/diff,0,0,339,460
+joplin,android,tag,focused,12,appium_agent_actions,tap,action,completed,rows/diff,0,0,461,492
+joplin,android,tag,focused,13,appium_agent_actions,tap,action,completed,rows/diff,0,0,383,315
+joplin,android,tag,focused,14,appium_agent_actions,tap,action,completed,rows/diff,0,,344,460
+joplin,android,tag,argent,1,describe,describe,read,completed,,0,0,,1797
+joplin,android,tag,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,666
+joplin,android,tag,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1935
+joplin,android,tag,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1399
+joplin,android,tag,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1066
+joplin,android,tag,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,84654
+joplin,android,tag,argent,7,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,77803
+joplin,android,tag,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,10361
+joplin,android,tag,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1935
+joplin,android,tag,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1399
+joplin,android,tag,argent,11,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,1223
+joplin,ios,notebook,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,263,413
+joplin,ios,notebook,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,537,405
+joplin,ios,notebook,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,1,994,331
+joplin,ios,notebook,focused,4,appium_get_page_source,get_page_source,read,completed,,0,0,67,20960
+joplin,ios,notebook,focused,5,appium_perform_actions,key(24),action,completed,,0,1,528,106
+joplin,ios,notebook,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,226,305
+joplin,ios,notebook,focused,7,appium_get_page_source,get_page_source,read,completed,,0,0,52,20915
+joplin,ios,notebook,focused,8,appium_perform_actions,key(63),action,completed,,0,1,340,106
+joplin,ios,notebook,focused,9,appium_get_page_source,get_page_source,read,completed,,0,0,56,20914
+joplin,ios,notebook,focused,10,appium_perform_actions,key(2),action,completed,,0,0,343,106
+joplin,ios,notebook,focused,11,appium_perform_actions,key(2),action,completed,,0,0,336,106
+joplin,ios,notebook,focused,12,appium_perform_actions,key(2),action,completed,,0,0,333,106
+joplin,ios,notebook,focused,13,appium_perform_actions,key(2),action,completed,,0,0,320,106
+joplin,ios,notebook,focused,14,appium_perform_actions,key(2),action,completed,,0,0,317,106
+joplin,ios,notebook,focused,15,appium_perform_actions,key(2),action,completed,,0,0,317,106
+joplin,ios,notebook,focused,16,appium_perform_actions,key(2),action,completed,,0,0,315,106
+joplin,ios,notebook,focused,17,appium_perform_actions,key(2),action,completed,,0,0,228,106
+joplin,ios,notebook,focused,18,appium_perform_actions,key(2),action,completed,,0,0,332,106
+joplin,ios,notebook,focused,19,appium_perform_actions,key(2),action,completed,,0,0,328,106
+joplin,ios,notebook,focused,20,appium_perform_actions,key(2),action,completed,,0,0,325,106
+joplin,ios,notebook,focused,21,appium_perform_actions,key(2),action,completed,,0,0,324,106
+joplin,ios,notebook,focused,22,appium_perform_actions,key(2),action,completed,,0,0,322,106
+joplin,ios,notebook,focused,23,appium_perform_actions,key(2),action,completed,,0,0,347,106
+joplin,ios,notebook,focused,24,appium_perform_actions,key(2),action,completed,,0,0,339,106
+joplin,ios,notebook,focused,25,appium_perform_actions,key(2),action,completed,,0,0,343,106
+joplin,ios,notebook,focused,26,appium_perform_actions,key(2),action,completed,,0,0,229,106
+joplin,ios,notebook,focused,27,appium_perform_actions,key(2),action,completed,,0,0,234,106
+joplin,ios,notebook,focused,28,appium_perform_actions,key(2),action,completed,,0,0,320,106
+joplin,ios,notebook,focused,29,appium_perform_actions,key(2),action,completed,,0,0,325,106
+joplin,ios,notebook,focused,30,appium_perform_actions,key(2),action,completed,,0,1,332,106
+joplin,ios,notebook,focused,31,appium_get_page_source,get_page_source,read,completed,,0,1,59,20917
+joplin,ios,notebook,focused,32,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,220,305
+joplin,ios,notebook,focused,33,appium_agent_actions,tap,action,completed,rows/diff,0,,744,332
+joplin,ios,notebook,argent,1,describe,describe,read,completed,,0,0,,1859
+joplin,ios,notebook,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,868
+joplin,ios,notebook,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,93935
+joplin,ios,notebook,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,51090
+joplin,ios,notebook,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,717
+joplin,ios,notebook,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,87174
+joplin,ios,notebook,argent,7,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,86392
+joplin,ios,notebook,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,41321
+joplin,ios,rename,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,174,413
+joplin,ios,rename,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,6039,264
+joplin,ios,rename,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,1,5763,504
+joplin,ios,rename,focused,4,appium_get_page_source,get_page_source,read,failed,,0,1,63,131
+joplin,ios,rename,focused,5,appium_get_page_source,get_page_source,read,completed,,0,1,60,38548
+joplin,ios,rename,focused,6,appium_get_page_source,get_page_source,read,completed,,0,1,74,38548
+joplin,ios,rename,focused,7,appium_find_element,find_element,read,completed,,0,0,47,236
+joplin,ios,rename,focused,8,appium_gesture,tap,action,completed,,0,1,5394,180
+joplin,ios,rename,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,423,589
+joplin,ios,rename,focused,10,appium_gesture,long_press,action,completed,,0,1,6134,114
+joplin,ios,rename,focused,11,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,459,589
+joplin,ios,rename,focused,12,appium_get_page_source,get_page_source,read,completed,,0,0,99,57275
+joplin,ios,rename,focused,13,appium_gesture,tap,action,completed,,0,0,5467,111
+joplin,ios,rename,focused,14,appium_perform_actions,key(22),action,completed,,0,1,549,106
+joplin,ios,rename,focused,15,appium_get_page_source,get_page_source,read,completed,,0,1,99,50745
+joplin,ios,rename,focused,16,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,328,600
+joplin,ios,rename,focused,17,appium_agent_actions,tap,action,completed,rows/diff,0,0,6058,355
+joplin,ios,rename,focused,18,appium_agent_actions,tap,action,completed,rows/diff,0,,5646,458
+joplin,ios,rename,argent,1,describe,describe,read,completed,,0,0,,1101
+joplin,ios,rename,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,569
+joplin,ios,rename,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1383
+joplin,ios,rename,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,186516
+joplin,ios,rename,argent,5,keyboard,text clear,action,completed,after-action tree/diff/unchanged,1,0,,184679
+joplin,ios,rename,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,918
+joplin,ios,rename,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,52158
+joplin,ios,todo,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,179,413
+joplin,ios,todo,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,6125,264
+joplin,ios,todo,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,0,5597,478
+joplin,ios,todo,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,0,5922,264
+joplin,ios,todo,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,1,5621,454
+joplin,ios,todo,focused,6,appium_get_page_source,get_page_source,read,completed,,0,,31,14911
+joplin,ios,todo,argent,1,describe,describe,read,completed,,0,0,,1101
+joplin,ios,todo,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,569
+joplin,ios,todo,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+joplin,ios,todo,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1300
+joplin,ios,todo,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,51895
+joplin,ios,trash,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,264,413
+joplin,ios,trash,focused,2,appium_agent_actions,long_press,action,completed,rows/diff,0,0,2618,478
+joplin,ios,trash,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,0,548,412
+joplin,ios,trash,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,0,505,405
+joplin,ios,trash,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,,465,266
+joplin,ios,trash,argent,1,describe,describe,read,completed,,0,0,,1101
+joplin,ios,trash,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,586
+joplin,ios,trash,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+joplin,ios,trash,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,46884
+joplin,ios,trash,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,728
+joplin,ios,trash,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,513
+joplin,ios,tag,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,240,413
+joplin,ios,tag,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,737,228
+joplin,ios,tag,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,0,648,478
+joplin,ios,tag,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,1,914,289
+joplin,ios,tag,focused,5,appium_get_page_source,get_page_source,read,completed,,0,0,52,18677
+joplin,ios,tag,focused,6,appium_perform_actions,key(12),action,completed,,0,1,451,106
+joplin,ios,tag,focused,7,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,204,273
+joplin,ios,tag,focused,8,appium_gesture,tap,action,completed,,0,0,768,111
+joplin,ios,tag,focused,9,appium_perform_actions,key(12),action,completed,,0,1,424,106
+joplin,ios,tag,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,293,415
+joplin,ios,tag,focused,11,appium_get_page_source,get_page_source,read,completed,,0,0,48,31789
+joplin,ios,tag,focused,12,appium_agent_actions,tap,action,completed,rows/diff,0,0,1068,355
+joplin,ios,tag,focused,13,appium_agent_actions,tap,action,completed,rows/diff,0,0,1362,264
+joplin,ios,tag,focused,14,appium_agent_actions,tap,action,completed,rows/diff,0,0,668,478
+joplin,ios,tag,focused,15,appium_agent_actions,tap,action,completed,rows/diff,0,0,1263,319
+joplin,ios,tag,focused,16,appium_agent_actions,tap,action,completed,rows/diff,0,,1305,264
+joplin,ios,tag,argent,1,describe,describe,read,completed,,0,0,,1101
+joplin,ios,tag,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,569
+joplin,ios,tag,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+joplin,ios,tag,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,829
+joplin,ios,tag,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,97710
+joplin,ios,tag,argent,6,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,99029
+joplin,ios,tag,argent,7,keyboard,text clear,action,completed,after-action tree/diff/unchanged,1,0,,99681
+joplin,ios,tag,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1220
+joplin,ios,tag,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1300
+joplin,ios,tag,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+joplin,ios,tag,argent,11,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,873
+joplin,ios,note,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,205,413
+joplin,ios,note,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,5519,405
+joplin,ios,note,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,0,5527,458
+joplin,ios,note,focused,4,appium_agent_actions,tap,action,completed,rows/diff,0,0,5497,353
+joplin,ios,note,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,1,5693,504
+joplin,ios,note,focused,6,appium_get_page_source,get_page_source,read,completed,,0,1,50,25481
+joplin,ios,note,focused,7,appium_get_page_source,get_page_source,read,completed,,0,0,46,25481
+joplin,ios,note,focused,8,appium_agent_actions,tap,action,completed,rows/diff,0,0,5833,407
+joplin,ios,note,focused,9,appium_gesture,tap,action,completed,,0,1,5397,110
+joplin,ios,note,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,296,539
+joplin,ios,note,focused,11,appium_perform_actions,key(18),action,completed,,0,1,439,106
+joplin,ios,note,focused,12,appium_get_page_source,get_page_source,read,completed,,0,0,74,31904
+joplin,ios,note,focused,13,appium_gesture,tap,action,completed,,0,0,5416,110
+joplin,ios,note,focused,14,appium_perform_actions,key(42),action,completed,,0,1,774,106
+joplin,ios,note,focused,15,appium_get_page_source,get_page_source,read,completed,,0,1,77,33337
+joplin,ios,note,focused,16,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,252,561
+joplin,ios,note,focused,17,appium_agent_actions,tap,action,completed,rows/diff,0,0,5568,485
+joplin,ios,note,focused,18,appium_agent_actions,tap,action,completed,rows/diff,0,,5607,265
+joplin,ios,note,argent,1,describe,describe,read,completed,,0,0,,1859
+joplin,ios,note,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,717
+joplin,ios,note,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,52678
+joplin,ios,note,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,868
+joplin,ios,note,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1332
+joplin,ios,note,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1022
+joplin,ios,note,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,87324
+joplin,ios,note,argent,8,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,86560
+joplin,ios,note,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,86760
+joplin,ios,note,argent,10,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,93329
+joplin,ios,note,argent,11,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,572
+joplin,ios,note,argent,12,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,54890
+joplin,ios,note,argent,13,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,1,,572
+joplin,ios,note,argent,14,describe,describe,read,completed,,0,0,,560
+joplin,ios,note,argent,15,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,906
+joplin,ios,note,argent,16,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,1,,572
+joplin,ios,note,argent,17,screenshot,screenshot,read,completed,,1,,,28231
+immich,android,favorite,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,64,333
+immich,android,favorite,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,20,20356
+immich,android,favorite,focused,3,appium_gesture,tap,action,completed,,0,1,92,111
+immich,android,favorite,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,25,199
+immich,android,favorite,focused,5,appium_get_page_source,get_page_source,read,completed,,0,1,20,15976
+immich,android,favorite,focused,6,appium_screenshot,screenshot,read,completed,path only,0,0,144,176
+immich,android,favorite,focused,7,appium_gesture,tap,action,completed,,0,1,86,112
+immich,android,favorite,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,42,418
+immich,android,favorite,focused,9,appium_gesture,back,action,completed,,0,0,56,100
+immich,android,favorite,focused,10,appium_gesture,tap,action,completed,,0,1,118,111
+immich,android,favorite,focused,11,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,23,108
+immich,android,favorite,focused,12,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,26,163
+immich,android,favorite,focused,13,appium_gesture,back,action,completed,,0,0,63,100
+immich,android,favorite,focused,14,appium_gesture,tap,action,completed,,0,0,104,111
+immich,android,favorite,focused,15,appium_gesture,tap,action,completed,,0,1,87,111
+immich,android,favorite,focused,16,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,14,130
+immich,android,favorite,focused,17,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,16,363
+immich,android,favorite,focused,18,appium_gesture,back,action,completed,,0,1,36,100
+immich,android,favorite,focused,19,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,12,333
+immich,android,favorite,focused,20,appium_get_page_source,get_page_source,read,completed,,0,0,7,20356
+immich,android,favorite,focused,21,appium_gesture,long_press,action,completed,,0,1,655,115
+immich,android,favorite,focused,22,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,22,377
+immich,android,favorite,focused,23,appium_agent_actions,tap,action,completed,rows/diff,0,0,404,341
+immich,android,favorite,focused,24,appium_gesture,long_press,action,completed,,0,1,629,115
+immich,android,favorite,focused,25,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,13,379
+immich,android,favorite,focused,26,appium_agent_actions,tap,action,completed,rows/diff,0,,104,283
+immich,android,favorite,argent,1,describe,describe,read,completed,,0,0,,1746
+immich,android,favorite,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,42548
+immich,android,favorite,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,22978
+immich,android,favorite,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,27406
+immich,android,rename,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,292,333
+immich,android,rename,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,0,648,483
+immich,android,rename,focused,3,appium_agent_actions,tap,action,completed,rows/diff,0,1,397,124
+immich,android,rename,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,19,133
+immich,android,rename,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,1,207,146
+immich,android,rename,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,19,206
+immich,android,rename,focused,7,appium_agent_actions,clear+type,action,failed,,0,1,167,181
+immich,android,rename,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,15,176
+immich,android,rename,focused,9,appium_find_element,find_element,read,completed,,0,0,20,191
+immich,android,rename,focused,10,appium_gesture,tap,action,completed,,0,1,127,180
+immich,android,rename,focused,11,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,20,206
+immich,android,rename,focused,12,appium_agent_actions,type,action,completed,rows/diff,0,0,94,212
+immich,android,rename,focused,13,appium_perform_actions,key(4),action,completed,,0,0,62,106
+immich,android,rename,focused,14,appium_agent_actions,type,action,failed,,0,1,0,105
+immich,android,rename,focused,15,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,17,219
+immich,android,rename,focused,16,appium_agent_actions,type,action,completed,rows/diff,0,0,44,225
+immich,android,rename,focused,17,appium_agent_actions,long_press,action,completed,rows/diff,0,0,2843,370
+immich,android,rename,focused,18,appium_agent_actions,tap,action,completed,rows/diff,0,0,342,311
+immich,android,rename,focused,19,appium_agent_actions,type,action,completed,rows/diff,0,0,72,289
+immich,android,rename,focused,20,appium_agent_actions,tap,action,failed,,0,1,59,171
+immich,android,rename,focused,21,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,14,245
+immich,android,rename,focused,22,appium_agent_actions,long_press,action,completed,rows/diff,0,0,2891,383
+immich,android,rename,focused,23,appium_agent_actions,tap+tap,action,failed,,0,0,147,174
+immich,android,rename,focused,24,appium_perform_actions,key(28),action,completed,,0,1,915,106
+immich,android,rename,focused,25,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,17,209
+immich,android,rename,focused,26,appium_agent_actions,tap,action,completed,rows/diff,0,1,294,166
+immich,android,rename,focused,27,appium_agent_snapshot,agent_snapshot,read,completed,,0,,21,136
+immich,android,rename,argent,1,describe,describe,read,completed,,0,0,,988
+immich,android,rename,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,974
+immich,android,rename,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,32740
+immich,android,rename,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,609
+immich,android,rename,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,43838
+immich,android,rename,argent,6,keyboard,text clear,action,completed,after-action tree/diff/unchanged,1,0,,102747
+immich,android,rename,argent,7,keyboard,Back,action,failed,,0,0,,253
+immich,android,rename,argent,8,button,button,action,completed,after-action tree/diff/unchanged,0,0,,603
+immich,android,rename,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,1,,36315
+immich,android,rename,argent,10,await-ui-element,await-ui-element,read,completed,after-action tree/diff/unchanged,1,,,35829
+immich,android,add,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,65,333
+immich,android,add,focused,2,appium_get_page_source,get_page_source,read,completed,,0,1,15,20356
+immich,android,add,focused,3,appium_get_page_source,get_page_source,read,completed,,0,0,10,20356
+immich,android,add,focused,4,appium_gesture,tap,action,completed,,0,1,104,111
+immich,android,add,focused,5,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,35,199
+immich,android,add,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,0,147,296
+immich,android,add,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,1,228,178
+immich,android,add,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,8,320
+immich,android,add,focused,9,appium_agent_actions,tap,action,completed,rows/diff,0,1,273,166
+immich,android,add,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,9,199
+immich,android,add,focused,11,appium_gesture,back,action,completed,,0,1,95,100
+immich,android,add,focused,12,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,15,199
+immich,android,add,focused,13,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,16,333
+immich,android,add,focused,14,appium_agent_actions,tap,action,completed,rows/diff,0,1,90,283
+immich,android,add,focused,15,appium_agent_snapshot,agent_snapshot,read,completed,,0,,11,468
+immich,android,add,argent,1,describe,describe,read,completed,,0,0,,988
+immich,android,add,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,42380
+immich,android,add,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,19858
+immich,android,add,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,914
+immich,android,add,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,746
+immich,android,add,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,22697
+immich,android,add,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,43113
+immich,android,add,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,975
+immich,android,archive,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,47,333
+immich,android,archive,focused,2,appium_screenshot,screenshot,read,completed,path only,0,0,157,176
+immich,android,archive,focused,3,appium_gesture,tap,action,completed,,0,1,93,112
+immich,android,archive,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,28,199
+immich,android,archive,focused,5,appium_get_page_source,get_page_source,read,completed,,0,0,11,15976
+immich,android,archive,focused,6,appium_gesture,tap,action,completed,,0,1,102,112
+immich,android,archive,focused,7,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,19,418
+immich,android,archive,focused,8,appium_gesture,back,action,completed,,0,1,32,100
+immich,android,archive,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,9,418
+immich,android,archive,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,12,333
+immich,android,archive,focused,11,appium_gesture,long_press,action,completed,,0,1,700,116
+immich,android,archive,focused,12,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,31,377
+immich,android,archive,focused,13,appium_agent_actions,tap,action,completed,rows/diff,0,1,386,302
+immich,android,archive,focused,14,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,11,355
+immich,android,archive,focused,15,appium_agent_actions,tap,action,completed,rows/diff,0,0,539,728
+immich,android,archive,focused,16,appium_agent_actions,tap,action,completed,rows/diff,0,1,569,124
+immich,android,archive,focused,17,appium_screenshot,screenshot,read,completed,path only,0,,330,176
+immich,android,archive,argent,1,describe,describe,read,completed,,0,1,,988
+immich,android,archive,argent,2,screenshot,screenshot,read,completed,,1,0,,43638
+immich,android,archive,argent,3,gesture-swipe,gesture-swipe,action,completed,after-action tree/diff/unchanged,1,0,,42815
+immich,android,archive,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,17318
+immich,android,archive,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1101
+immich,android,archive,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,18874
+immich,android,archive,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,914
+immich,android,archive,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,803
+immich,android,archive,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1009
+immich,android,archive,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,74180
+immich,android,archive,argent,11,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,27458
+immich,android,caption,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,39,333
+immich,android,caption,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,14,20356
+immich,android,caption,focused,3,appium_gesture,tap,action,completed,,0,1,93,111
+immich,android,caption,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,16,199
+immich,android,caption,focused,5,appium_gesture,swipe,action,completed,,0,1,578,103
+immich,android,caption,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,32,225
+immich,android,caption,focused,7,appium_get_page_source,get_page_source,read,completed,,0,0,16,14132
+immich,android,caption,focused,8,appium_gesture,tap,action,completed,,0,1,90,112
+immich,android,caption,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,42,225
+immich,android,caption,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,14,225
+immich,android,caption,focused,11,appium_get_page_source,get_page_source,read,completed,,0,0,9,14130
+immich,android,caption,focused,12,appium_perform_actions,key(16),action,completed,,0,1,510,106
+immich,android,caption,focused,13,appium_get_page_source,get_page_source,read,completed,,0,0,13,14110
+immich,android,caption,focused,14,appium_perform_actions,key(2),action,completed,,0,1,74,106
+immich,android,caption,focused,15,appium_get_page_source,get_page_source,read,completed,,0,0,11,13399
+immich,android,caption,focused,16,appium_perform_actions,key(2),action,completed,,0,0,61,106
+immich,android,caption,focused,17,appium_gesture,tap,action,completed,,0,1,87,111
+immich,android,caption,focused,18,appium_get_page_source,get_page_source,read,completed,,0,1,27,12120
+immich,android,caption,focused,19,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,11,265
+immich,android,caption,focused,20,appium_agent_actions,tap,action,completed,rows/diff,0,1,164,208
+immich,android,caption,focused,21,appium_get_page_source,get_page_source,read,completed,,0,1,29,12131
+immich,android,caption,focused,22,appium_get_page_source,get_page_source,read,completed,,0,1,10,14114
+immich,android,caption,focused,23,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,9,253
+immich,android,caption,focused,24,appium_get_page_source,get_page_source,read,completed,,0,1,22,14114
+immich,android,caption,focused,25,appium_mobile_keyboard,is_shown,read,completed,,0,0,380,96
+immich,android,caption,focused,26,appium_mobile_keyboard,hide,action,completed,,0,0,2124,97
+immich,android,caption,focused,27,appium_gesture,tap,action,completed,,0,1,90,111
+immich,android,caption,focused,28,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,11,253
+immich,android,caption,focused,29,appium_gesture,back,action,completed,,0,1,31,100
+immich,android,caption,focused,30,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,8,253
+immich,android,caption,focused,31,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,13,333
+immich,android,caption,focused,32,appium_gesture,tap,action,completed,,0,0,91,111
+immich,android,caption,focused,33,appium_gesture,swipe,action,completed,,0,1,546,103
+immich,android,caption,focused,34,appium_get_page_source,get_page_source,read,completed,,0,,14,14111
+immich,android,caption,argent,1,describe,describe,read,completed,,0,0,,988
+immich,android,caption,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,42396
+immich,android,caption,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,21294
+immich,android,caption,argent,4,gesture-swipe,gesture-swipe,action,completed,after-action tree/diff/unchanged,1,0,,32888
+immich,android,caption,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,84430
+immich,android,caption,argent,6,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,75913
+immich,android,caption,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,32181
+immich,android,caption,argent,8,gesture-swipe,gesture-swipe,action,completed,after-action tree/diff/unchanged,1,0,,18681
+immich,android,caption,argent,9,gesture-swipe,gesture-swipe,action,completed,after-action tree/diff/unchanged,1,,,32217
+immich,android,album,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,50,333
+immich,android,album,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,19,20356
+immich,android,album,focused,3,appium_gesture,tap,action,completed,,0,1,99,111
+immich,android,album,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,47,199
+immich,android,album,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,0,174,296
+immich,android,album,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,0,318,336
+immich,android,album,focused,7,appium_agent_actions,tap,action,completed,rows/diff,0,1,132,200
+immich,android,album,focused,8,appium_get_page_source,get_page_source,read,completed,,0,1,12,12098
+immich,android,album,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,7,184
+immich,android,album,focused,10,appium_perform_actions,key(18),action,completed,,0,1,534,106
+immich,android,album,focused,11,appium_get_page_source,get_page_source,read,completed,,0,0,11,12093
+immich,android,album,focused,12,appium_agent_actions,tap,action,failed,,0,1,0,105
+immich,android,album,focused,13,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,15,213
+immich,android,album,focused,14,appium_agent_actions,tap,action,completed,rows/diff,0,1,112,206
+immich,android,album,focused,15,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,17,199
+immich,android,album,focused,16,appium_gesture,back,action,completed,,0,1,38,100
+immich,android,album,focused,17,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,20,199
+immich,android,album,focused,18,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,16,333
+immich,android,album,focused,19,appium_agent_actions,tap,action,completed,rows/diff,0,,120,527
+immich,android,album,argent,1,describe,describe,read,completed,,0,1,,988
+immich,android,album,argent,2,screenshot,screenshot,read,completed,,1,0,,42963
+immich,android,album,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,1259
+immich,android,album,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,499
+immich,android,album,argent,5,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,100787
+immich,android,album,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,31763
+immich,ios,favorite,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,131,335
+immich,ios,favorite,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,22,8038
+immich,ios,favorite,focused,3,appium_gesture,tap,action,completed,,0,1,376,110
+immich,ios,favorite,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,68,232
+immich,ios,favorite,focused,5,appium_get_page_source,get_page_source,read,completed,,0,0,26,5983
+immich,ios,favorite,focused,6,appium_gesture,tap,action,completed,,0,1,372,110
+immich,ios,favorite,focused,7,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,83,232
+immich,ios,favorite,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,78,232
+immich,ios,favorite,focused,9,appium_screenshot,screenshot,read,completed,path only,0,1,177,176
+immich,ios,favorite,focused,10,appium_get_page_source,get_page_source,read,completed,,0,0,23,9584
+immich,ios,favorite,focused,11,appium_gesture,tap,action,completed,,0,0,369,111
+immich,ios,favorite,focused,12,appium_gesture,tap,action,completed,,0,0,387,109
+immich,ios,favorite,focused,13,appium_gesture,long_press,action,completed,,0,1,995,114
+immich,ios,favorite,focused,14,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,76,339
+immich,ios,favorite,focused,15,appium_agent_actions,tap,action,completed,rows/diff,0,0,507,351
+immich,ios,favorite,focused,16,appium_gesture,long_press,action,completed,,0,1,991,114
+immich,ios,favorite,focused,17,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,91,313
+immich,ios,favorite,focused,18,appium_agent_actions,tap,action,completed,rows/diff,0,,459,351
+immich,ios,favorite,argent,1,describe,describe,read,completed,,0,1,,1757
+immich,ios,favorite,argent,2,screenshot,screenshot,read,completed,,1,0,,68603
+immich,ios,favorite,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,37908
+immich,ios,favorite,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,44570
+immich,ios,rename,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,151,335
+immich,ios,rename,focused,2,appium_agent_actions,tap,action,completed,rows/diff,0,1,5506,506
+immich,ios,rename,focused,3,appium_get_page_source,get_page_source,read,completed,,0,0,33,7271
+immich,ios,rename,focused,4,appium_gesture,tap,action,completed,,0,1,5351,111
+immich,ios,rename,focused,5,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,68,148
+immich,ios,rename,focused,6,appium_get_page_source,get_page_source,read,completed,,0,0,24,7084
+immich,ios,rename,focused,7,appium_gesture,tap,action,completed,,0,1,5395,111
+immich,ios,rename,focused,8,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,41,210
+immich,ios,rename,focused,9,appium_get_page_source,get_page_source,read,completed,,0,0,20,5345
+immich,ios,rename,focused,10,appium_gesture,tap,action,completed,,0,1,5351,111
+immich,ios,rename,focused,11,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,178,252
+immich,ios,rename,focused,12,appium_get_page_source,get_page_source,read,completed,,0,0,53,17523
+immich,ios,rename,focused,13,appium_gesture,long_press,action,completed,,0,1,6054,114
+immich,ios,rename,focused,14,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,179,278
+immich,ios,rename,focused,15,appium_get_page_source,get_page_source,read,completed,,0,0,48,21819
+immich,ios,rename,focused,16,appium_gesture,tap,action,completed,,0,1,5409,110
+immich,ios,rename,focused,17,appium_get_page_source,get_page_source,read,completed,,0,0,32,17523
+immich,ios,rename,focused,18,appium_perform_actions,pointer(70),action,completed,,0,1,9013,106
+immich,ios,rename,focused,19,appium_get_page_source,get_page_source,read,completed,,0,0,41,17689
+immich,ios,rename,focused,20,appium_gesture,long_press,action,completed,,0,1,6007,114
+immich,ios,rename,focused,21,appium_get_page_source,get_page_source,read,completed,,0,0,38,21984
+immich,ios,rename,focused,22,appium_gesture,tap,action,completed,,0,0,5383,110
+immich,ios,rename,focused,23,appium_gesture,tap,action,completed,,0,1,5393,110
+immich,ios,rename,focused,24,appium_get_page_source,get_page_source,read,completed,,0,0,50,17663
+immich,ios,rename,focused,25,appium_perform_actions,pointer(60),action,completed,,0,1,10358,106
+immich,ios,rename,focused,26,appium_get_page_source,get_page_source,read,completed,,0,0,49,17676
+immich,ios,rename,focused,27,appium_gesture,tap,action,completed,,0,1,5391,111
+immich,ios,rename,focused,28,appium_get_page_source,get_page_source,read,completed,,0,1,43,17675
+immich,ios,rename,focused,29,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,151,252
+immich,ios,rename,focused,30,appium_agent_actions,tap,action,completed,rows/diff,0,1,5455,164
+immich,ios,rename,focused,31,appium_get_page_source,get_page_source,read,completed,,0,,33,7593
+immich,ios,rename,argent,1,describe,describe,read,completed,,0,0,,999
+immich,ios,rename,argent,2,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,857
+immich,ios,rename,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,126596
+immich,ios,rename,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,989
+immich,ios,rename,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,567
+immich,ios,rename,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,907
+immich,ios,rename,argent,7,keyboard,text clear,action,failed,,0,1,,184
+immich,ios,rename,argent,8,describe,describe,read,completed,,0,0,,900
+immich,ios,rename,argent,9,keyboard,text clear,action,failed,,0,0,,184
+immich,ios,rename,argent,10,keyboard,backspace,action,completed,after-action tree/diff/unchanged,1,0,,139833
+immich,ios,rename,argent,11,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,143489
+immich,ios,rename,argent,12,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,129659
+immich,ios,add,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,138,335
+immich,ios,add,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,38,8038
+immich,ios,add,focused,3,appium_gesture,tap,action,completed,,0,1,5408,110
+immich,ios,add,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,53,199
+immich,ios,add,focused,5,appium_agent_actions,tap,action,completed,rows/diff,0,1,5461,166
+immich,ios,add,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,69,232
+immich,ios,add,focused,7,appium_get_page_source,get_page_source,read,completed,,0,0,31,8781
+immich,ios,add,focused,8,appium_gesture,tap,action,completed,,0,1,5365,111
+immich,ios,add,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,54,315
+immich,ios,add,focused,10,appium_get_page_source,get_page_source,read,completed,,0,0,19,6084
+immich,ios,add,focused,11,appium_gesture,tap,action,completed,,0,1,5422,111
+immich,ios,add,focused,12,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,34,232
+immich,ios,add,focused,13,appium_get_page_source,get_page_source,read,completed,,0,0,19,5983
+immich,ios,add,focused,14,appium_gesture,tap,action,completed,,0,1,5373,109
+immich,ios,add,focused,15,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,74,335
+immich,ios,add,focused,16,appium_agent_actions,tap,action,completed,rows/diff,0,1,5508,507
+immich,ios,add,focused,17,appium_get_page_source,get_page_source,read,completed,,0,,17,7274
+immich,ios,add,argent,1,describe,describe,read,completed,,0,1,,999
+immich,ios,add,argent,2,screenshot,screenshot,read,completed,,1,0,,68315
+immich,ios,add,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,37588
+immich,ios,add,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+immich,ios,add,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,689
+immich,ios,add,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,45550
+immich,ios,add,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,832
+immich,ios,add,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,858
+immich,ios,archive,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,126,335
+immich,ios,archive,focused,2,appium_screenshot,screenshot,read,completed,path only,0,0,117,176
+immich,ios,archive,focused,3,appium_gesture,scroll,action,completed,,0,1,6409,117
+immich,ios,archive,focused,4,appium_screenshot,screenshot,read,completed,path only,0,0,192,176
+immich,ios,archive,focused,5,appium_gesture,tap,action,completed,,0,1,5379,110
+immich,ios,archive,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,54,199
+immich,ios,archive,focused,7,appium_screenshot,screenshot,read,completed,path only,0,0,115,176
+immich,ios,archive,focused,8,appium_gesture,tap,action,completed,,0,1,5404,110
+immich,ios,archive,focused,9,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,73,199
+immich,ios,archive,focused,10,appium_screenshot,screenshot,read,completed,path only,0,0,117,176
+immich,ios,archive,focused,11,appium_gesture,tap,action,completed,,0,0,5393,111
+immich,ios,archive,focused,12,appium_gesture,tap,action,completed,,0,1,5428,111
+immich,ios,archive,focused,13,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,72,199
+immich,ios,archive,focused,14,appium_screenshot,screenshot,read,completed,path only,0,0,113,176
+immich,ios,archive,focused,15,appium_gesture,tap,action,completed,,0,1,5373,111
+immich,ios,archive,focused,16,appium_screenshot,screenshot,read,completed,path only,0,0,99,176
+immich,ios,archive,focused,17,appium_gesture,tap,action,completed,,0,1,5355,109
+immich,ios,archive,focused,18,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,72,335
+immich,ios,archive,focused,19,appium_agent_actions,tap,action,completed,rows/diff,0,0,5532,458
+immich,ios,archive,focused,20,appium_agent_actions,tap,action,completed,rows/diff,0,1,5449,147
+immich,ios,archive,focused,21,appium_screenshot,screenshot,read,completed,path only,0,,77,176
+immich,ios,archive,argent,1,describe,describe,read,completed,,0,0,,999
+immich,ios,archive,argent,2,gesture-swipe,gesture-swipe,action,completed,after-action tree/diff/unchanged,1,0,,68915
+immich,ios,archive,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,37292
+immich,ios,archive,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,954
+immich,ios,archive,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,734
+immich,ios,archive,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,800
+immich,ios,archive,argent,7,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,,,663
+immich,ios,caption,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,131,335
+immich,ios,caption,focused,2,appium_get_page_source,get_page_source,read,completed,,0,0,35,8038
+immich,ios,caption,focused,3,appium_gesture,tap,action,completed,,0,1,375,110
+immich,ios,caption,focused,4,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,45,199
+immich,ios,caption,focused,5,appium_gesture,swipe,action,completed,,0,1,495,103
+immich,ios,caption,focused,6,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,48,327
+immich,ios,caption,focused,7,appium_agent_actions,tap+type,action,completed,rows/diff,0,1,1191,342
+immich,ios,caption,focused,8,appium_get_page_source,get_page_source,read,completed,,0,0,55,17752
+immich,ios,caption,focused,9,appium_agent_actions,tap,action,completed,rows/diff,0,0,553,166
+immich,ios,caption,focused,10,appium_gesture,tap,action,completed,,0,1,514,110
+immich,ios,caption,focused,11,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,59,288
+immich,ios,caption,focused,12,appium_gesture,swipe,action,completed,,0,1,482,105
+immich,ios,caption,focused,13,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,71,199
+immich,ios,caption,focused,14,appium_get_page_source,get_page_source,read,completed,,0,0,31,6485
+immich,ios,caption,focused,15,appium_gesture,tap,action,completed,,0,0,367,109
+immich,ios,caption,focused,16,appium_gesture,tap,action,completed,,0,0,340,110
+immich,ios,caption,focused,17,appium_gesture,swipe,action,completed,,0,1,452,103
+immich,ios,caption,focused,18,appium_get_page_source,get_page_source,read,completed,,0,,16,6072
+immich,ios,caption,argent,1,describe,describe,read,completed,,0,1,,848
+immich,ios,caption,argent,2,screenshot,screenshot,read,completed,,1,0,,68155
+immich,ios,caption,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,37698
+immich,ios,caption,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,76603
+immich,ios,caption,argent,5,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,48034
+immich,ios,caption,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,83927
+immich,ios,caption,argent,7,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,99149
+immich,ios,caption,argent,8,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,98561
+immich,ios,caption,argent,9,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,99582
+immich,ios,caption,argent,10,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,46186
+immich,ios,caption,argent,11,run-sequence,gesture-tap+gesture-tap+gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,116779
+immich,ios,caption,argent,12,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,0,,69255
+immich,ios,caption,argent,13,run-sequence,gesture-tap+gesture-tap+gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,46899
+immich,ios,album,focused,1,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,155,335
+immich,ios,album,focused,2,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,91,335
+immich,ios,album,focused,3,appium_get_page_source,get_page_source,read,completed,,0,0,36,8038
+immich,ios,album,focused,4,appium_gesture,tap,action,completed,,0,1,380,110
+immich,ios,album,focused,5,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,46,199
+immich,ios,album,focused,6,appium_agent_actions,tap,action,completed,rows/diff,0,1,437,166
+immich,ios,album,focused,7,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,88,199
+immich,ios,album,focused,8,appium_get_page_source,get_page_source,read,completed,,0,0,32,8781
+immich,ios,album,focused,9,appium_gesture,tap,action,completed,,0,1,379,111
+immich,ios,album,focused,10,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,47,315
+immich,ios,album,focused,11,appium_agent_actions,tap,action,completed,rows/diff,0,0,799,338
+immich,ios,album,focused,12,appium_agent_actions,type+tap,action,completed,rows/diff,0,1,1244,248
+immich,ios,album,focused,13,appium_get_page_source,get_page_source,read,completed,,0,0,34,6542
+immich,ios,album,focused,14,appium_gesture,tap,action,completed,,0,1,372,109
+immich,ios,album,focused,15,appium_agent_snapshot,agent_snapshot,read,completed,,0,1,92,108
+immich,ios,album,focused,16,appium_agent_snapshot,agent_snapshot,read,completed,,0,0,107,335
+immich,ios,album,focused,17,appium_agent_actions,tap,action,completed,rows/diff,0,,526,537
+immich,ios,album,argent,1,describe,describe,read,completed,,0,1,,999
+immich,ios,album,argent,2,screenshot,screenshot,read,completed,,1,0,,68271
+immich,ios,album,argent,3,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,848
+immich,ios,album,argent,4,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,0,0,,785
+immich,ios,album,argent,5,keyboard,text,action,completed,after-action tree/diff/unchanged,1,0,,138191
+immich,ios,album,argent,6,gesture-tap,gesture-tap,action,completed,after-action tree/diff/unchanged,1,,,124536

@@ -1,0 +1,155 @@
+import crypto from 'node:crypto';
+import {join} from 'node:path';
+
+import {fs} from '@appium/support';
+import type {ContentResult, FastMCP} from 'fastmcp';
+import {z} from 'zod';
+
+import {adapterFor} from '../../drivers/adapter.js';
+import type {IOSRecordingOptions, AndroidRecordingOptions} from '../../drivers/types.js';
+import {getPlatformName, PLATFORM} from '../../session-store.js';
+import {resolveScreenshotDir} from '../../utils/paths.js';
+import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+export type {IOSRecordingOptions, AndroidRecordingOptions} from '../../drivers/types.js';
+async function saveRecording(base64Video: string): Promise<string> {
+  const videoDir = resolveScreenshotDir();
+  await fs.mkdirp(videoDir);
+  const filename = `recording_${Date.now()}_${crypto.randomUUID()}.mp4`;
+  const filepath = join(videoDir, filename);
+  await fs.writeFile(filepath, Buffer.from(base64Video, 'base64'));
+  return filepath;
+}
+
+const screenRecordingSchema = z.object({
+  action: z.enum(['start', 'stop']).describe('start begins recording; stop ends, retrieves, and saves it.'),
+  timeLimit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe(
+      'Recorder limit in seconds; it does not retrieve/save automatically, so call stop. iOS default 180/max 4200; Android default 180/max 1800.',
+    ),
+  forceRestart: z.boolean().optional().describe('Restart and discard any active recording; default false.'),
+  videoQuality: z
+    .enum(['low', 'medium', 'high', 'photo'])
+    .optional()
+    .describe('iOS only. Video quality preset. Default: medium.'),
+  videoFps: z.number().int().min(1).max(60).optional().describe('iOS only. Frames per second. Default: 10.'),
+  videoType: z.string().optional().describe('iOS only. Video codec to use (e.g. libx264).'),
+  // XCUITest embeds this value in an FFmpeg filtergraph. Accept dimensions only.
+  videoScale: z
+    .string()
+    .regex(
+      /^(?:[1-9]\d{0,4}|-[12]):(?:[1-9]\d{0,4}|-[12])$/,
+      'Use width:height (e.g. 1280:720 or -2:720), without filter expressions.',
+    )
+    // JavaScript's $ also matches before a final line terminator. Reject it at
+    // runtime so the advertised JSON Schema pattern stays free of lookaround.
+    .refine((value) => value === value.trim(), 'Dimensions must not contain surrounding whitespace.')
+    .refine((value) => {
+      const dimensions = value.split(':').map(Number);
+      return dimensions.every((dimension) => dimension <= 16384) && dimensions.some((dimension) => dimension > 0);
+    }, 'Dimensions must be 1–16384; only one dimension may be -1 or -2.')
+    .optional()
+    .describe('iOS only. Width:height, each 1–16384 (e.g. 1280:720); one may be -1 or -2 to preserve aspect ratio.'),
+  pixelFormat: z.string().optional().describe('iOS only. Output pixel format (e.g. yuv420p).'),
+  hardwareAcceleration: z
+    .enum(['videoToolbox', 'cuda', 'amf_dx11', 'qsv', 'vaapi'])
+    .optional()
+    .describe('iOS only. FFMPEG hardware acceleration backend.'),
+  videoSize: z.string().optional().describe('Android only. Frame size in WIDTHxHEIGHT format (e.g. 1280x720).'),
+  bitRate: z.number().int().optional().describe('Android only. Video bit rate in bits per second.'),
+  bugReport: z.boolean().optional().describe('Android only. Display timestamp overlay. Requires API level 27+.'),
+  sessionId: z.string().optional().describe('Session ID; defaults to the active session.'),
+});
+
+export default function screenRecording(server: FastMCP): void {
+  server.addTool({
+    name: 'appium_screen_recording',
+    description: 'Start or stop screen recording. action=start begins recording; action=stop stops and saves to MP4.',
+    parameters: screenRecordingSchema,
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+    },
+    execute: async (
+      args: z.infer<typeof screenRecordingSchema>,
+      _context: Record<string, unknown> | undefined,
+    ): Promise<ContentResult> => {
+      const resolved = await resolveDriver(args.sessionId);
+      if (!resolved.ok) {
+        return resolved.result;
+      }
+      const {driver} = resolved;
+      const commands = adapterFor(driver);
+
+      try {
+        if (args.action === 'stop') {
+          const base64Video = await commands.stopRecordingScreen();
+          if (!base64Video) {
+            return textResult('No active screen recording to stop.');
+          }
+
+          const filepath = await saveRecording(base64Video);
+          return textResult(`Screen recording saved to: ${filepath}`);
+        }
+
+        const platform = getPlatformName(driver);
+        if (![PLATFORM.ios, PLATFORM.android].includes(platform)) {
+          return errorResult(`Unsupported platform: ${platform}. Only Android and iOS are supported.`);
+        }
+
+        let options: IOSRecordingOptions | AndroidRecordingOptions;
+
+        if (platform === PLATFORM.ios) {
+          const iosOptions: IOSRecordingOptions = {};
+          if (args.timeLimit !== undefined) {
+            iosOptions.timeLimit = args.timeLimit;
+          }
+          if (args.forceRestart !== undefined) {
+            iosOptions.forceRestart = args.forceRestart;
+          }
+          if (args.videoQuality !== undefined) {
+            iosOptions.videoQuality = args.videoQuality;
+          }
+          if (args.videoFps !== undefined) {
+            iosOptions.videoFps = args.videoFps;
+          }
+          iosOptions.videoType = args.videoType ?? 'libx264';
+          iosOptions.pixelFormat = args.pixelFormat ?? 'yuv420p';
+          if (args.videoScale !== undefined) {
+            iosOptions.videoScale = args.videoScale;
+          }
+          if (args.hardwareAcceleration !== undefined) {
+            iosOptions.hardwareAcceleration = args.hardwareAcceleration;
+          }
+          options = iosOptions;
+        } else {
+          const androidOptions: AndroidRecordingOptions = {};
+          if (args.timeLimit !== undefined) {
+            androidOptions.timeLimit = args.timeLimit;
+          }
+          if (args.forceRestart !== undefined) {
+            androidOptions.forceRestart = args.forceRestart;
+          }
+          if (args.videoSize !== undefined) {
+            androidOptions.videoSize = args.videoSize;
+          }
+          if (args.bitRate !== undefined) {
+            androidOptions.bitRate = args.bitRate;
+          }
+          if (args.bugReport !== undefined) {
+            androidOptions.bugReport = args.bugReport;
+          }
+          options = androidOptions;
+        }
+
+        await commands.startRecordingScreen(options);
+        return textResult('Screen recording started.');
+      } catch (err: unknown) {
+        return errorResult(`Failed screen recording action ${args.action}. Error: ${toolErrorMessage(err)}`);
+      }
+    },
+  });
+}

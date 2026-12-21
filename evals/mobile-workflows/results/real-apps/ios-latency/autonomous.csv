@@ -1,0 +1,7 @@
+run,task,arm,profile,restart_s,startup_s,turn_s,timeouts,oracle,passed,calls,tokens,max_tool_ms
+autonomous,todo,argent,,6.391,1.993,22.947,0,True,True,5,180833,
+autonomous,todo,focused,default,4.738,26.418,46.1,0,True,True,11,193966,7324
+autonomous,rename,focused,default,8.495,98.522,97.264,0,True,True,13,579626,58459
+autonomous,rename,argent,,3.011,2.278,58.002,0,True,True,12,415963,
+serial,todo,focused,cool,4.748,15.436,18.147,0,True,True,6,175870,918
+serial,rename,focused,cool,4.738,13.685,44.997,0,True,True,16,347920,1734

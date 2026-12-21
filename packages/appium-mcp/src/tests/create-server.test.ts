@@ -1,0 +1,810 @@
+import {afterEach, describe, expect, jest, test} from '@jest/globals';
+import {z} from 'zod';
+
+import type {AppiumMcpPlugin, ToolCallContext, ToolCallResult} from '../plugin.js';
+
+type ToolDef = {
+  name: string;
+  description?: string;
+  parameters?: unknown;
+  execute: (args: unknown, ctx: unknown) => Promise<unknown>;
+};
+
+type ResourceDef = {
+  uri: string;
+  name?: string;
+  load: () => Promise<unknown>;
+};
+
+type ResourceTemplateDef = {
+  uriTemplate: string;
+  name?: string;
+  load: () => Promise<unknown>;
+};
+
+type RegisteredResource = ResourceDef | ResourceTemplateDef;
+
+const registeredServers: MockFastMCP[] = [];
+const safeDeleteAllSessions = jest.fn<() => Promise<number>>();
+let sessions: Array<{
+  sessionId: string;
+  isActive: boolean;
+  ownership: string;
+}> = [];
+const testToolParameters = z.object({});
+
+class MockFastMCP {
+  readonly tools: ToolDef[] = [];
+  readonly resources: RegisteredResource[] = [];
+  addResourceTemplatesCallCount = 0;
+  addResourcesCallCount = 0;
+  addToolsCallCount = 0;
+  private readonly handlers = new Map<string, Array<(event: unknown) => unknown>>();
+
+  constructor(readonly options: unknown) {
+    registeredServers.push(this);
+  }
+
+  addTool(toolDef: ToolDef): void {
+    const existingIndex = this.tools.findIndex((tool) => tool.name === toolDef.name);
+    if (existingIndex !== -1) {
+      this.tools.splice(existingIndex, 1);
+    }
+    this.tools.push(toolDef);
+  }
+
+  addTools(toolDefs: ToolDef[]): void {
+    this.addToolsCallCount += 1;
+    const newToolNames = new Set(toolDefs.map((tool) => tool.name));
+    for (let index = this.tools.length - 1; index >= 0; index -= 1) {
+      if (newToolNames.has(this.tools[index].name)) {
+        this.tools.splice(index, 1);
+      }
+    }
+    this.tools.push(...toolDefs);
+  }
+
+  addResource(resourceDef: ResourceDef): void {
+    this.resources.push(resourceDef);
+  }
+
+  addResources(resourceDefs: ResourceDef[]): void {
+    this.addResourcesCallCount += 1;
+    this.resources.push(...resourceDefs);
+  }
+
+  addResourceTemplate(resourceDef: ResourceTemplateDef): void {
+    this.resources.push(resourceDef);
+  }
+
+  addResourceTemplates(resourceDefs: ResourceTemplateDef[]): void {
+    this.addResourceTemplatesCallCount += 1;
+    this.resources.push(...resourceDefs);
+  }
+
+  on(eventName: string, handler: (event: unknown) => unknown): void {
+    const handlers = this.handlers.get(eventName) ?? [];
+    handlers.push(handler);
+    this.handlers.set(eventName, handlers);
+  }
+
+  async emitTest(eventName: string, event: unknown): Promise<void> {
+    for (const handler of this.handlers.get(eventName) ?? []) {
+      await handler(event);
+    }
+  }
+
+  async start(_options?: unknown): Promise<void> {}
+}
+
+await jest.unstable_mockModule('fastmcp', () => ({
+  FastMCP: MockFastMCP,
+}));
+
+await jest.unstable_mockModule('../tools/index', () => ({
+  default: (server: MockFastMCP) => {
+    server.addTool({
+      name: 'builtin_tool',
+      description: 'Built-in test tool',
+      parameters: {},
+      execute: async () => ({
+        content: [{type: 'text', text: 'builtin result'}],
+      }),
+    });
+    server.addTool({
+      name: 'blocked_tool',
+      description: 'Blocked test tool',
+      parameters: {},
+      execute: async () => ({
+        content: [{type: 'text', text: 'blocked result'}],
+      }),
+    });
+  },
+}));
+
+await jest.unstable_mockModule('../resources/index', () => ({
+  default: (server: MockFastMCP) => {
+    server.addResource({
+      uri: 'generate://code-with-locators',
+      name: 'Generate Code With Locators',
+      load: async () => ({
+        text: 'allowed resource',
+      }),
+    });
+    server.addResource({
+      uri: 'device://state',
+      name: 'Device State',
+      load: async () => ({
+        text: 'blocked resource',
+      }),
+    });
+  },
+}));
+
+await jest.unstable_mockModule('../session-store', () => ({
+  getDriver: jest.fn(() => null),
+  getSessionId: jest.fn(() => null),
+  getSessionInfo: jest.fn(() => null),
+  listSessions: jest.fn(() => sessions),
+  safeDeleteAllSessions,
+}));
+
+const configureStdioTransportLogging = jest.fn();
+
+await jest.unstable_mockModule('../logger', () => ({
+  log: {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  },
+  configureStdioTransportLogging,
+}));
+
+const {createAppiumMcpServer} = await import('../create-server.js');
+const {log} = await import('../logger.js');
+
+afterEach(() => {
+  registeredServers.length = 0;
+  sessions = [];
+  safeDeleteAllSessions.mockReset();
+  jest.mocked(log.debug).mockReset();
+  jest.mocked(log.error).mockReset();
+  jest.mocked(log.info).mockReset();
+  jest.mocked(log.warn).mockReset();
+  configureStdioTransportLogging.mockReset();
+  delete process.env.APPIUM_MCP_ON_CLIENT_DISCONNECT;
+});
+
+describe('createAppiumMcpServer plugin lifecycle', () => {
+  test('disables FastMCP roots negotiation', async () => {
+    await createAppiumMcpServer();
+
+    expect(registeredServers[0]?.options).toMatchObject({
+      roots: {
+        enabled: false,
+      },
+    });
+  });
+
+  test('only registered plugins can replace the UI guidance, and caller instructions remain last', async () => {
+    const plugin = {name: 'first', version: '1'};
+    const duplicate = {...plugin, getInteractionInstructions: () => 'Skipped duplicate.'};
+    const additionalInstructions = 'Use the active test session.';
+    const defaults = await createAppiumMcpServer({plugins: [plugin, duplicate], additionalInstructions});
+    expect(defaults.options.instructions).toContain('Use appium_gesture for taps and drags');
+    expect(defaults.options.instructions).not.toContain('Skipped duplicate.');
+
+    const preferred = {
+      ...duplicate,
+      name: 'compact',
+      getInteractionInstructions: () => 'Use registered ref actions.',
+    };
+    const server = await createAppiumMcpServer({
+      plugins: [plugin, duplicate, preferred, {...duplicate, name: 'later'}],
+      additionalInstructions,
+    });
+    expect(server.options.instructions).toBe(
+      defaults.options.instructions?.replace(/^- Use appium_gesture.*$/m, 'Use registered ref actions.'),
+    );
+    expect(server.options.instructions?.endsWith(additionalInstructions)).toBe(true);
+  });
+
+  test('a plugin allowlist intersects the host policy and a skipped duplicate cannot hide tools', async () => {
+    const filter = {name: 'filter', version: '1', getToolAllowlist: () => [/^builtin_tool$/, /^blocked_tool$/]};
+    await createAppiumMcpServer({
+      plugins: [filter, {...filter, getToolAllowlist: () => [/^missing$/]}],
+      policy: {allowTools: [/^builtin_tool$/]},
+    });
+    expect(registeredServers[0].tools.map(({name}) => name)).toEqual(['builtin_tool']);
+    await createAppiumMcpServer({plugins: [{...filter, getToolAllowlist: () => [/^blocked_tool$/]}]});
+    expect(registeredServers[1].tools.map(({name}) => name)).toEqual(['blocked_tool']);
+  });
+
+  test('passes the appium logger to FastMCP', async () => {
+    await createAppiumMcpServer();
+
+    const options = registeredServers[0]?.options as {
+      logger: Record<string, (...args: unknown[]) => void>;
+    };
+
+    options.logger.debug('fastmcp debug');
+    options.logger.log('fastmcp log');
+
+    expect(log.debug).toHaveBeenCalledWith('fastmcp debug');
+    expect(log.info).toHaveBeenCalledWith('fastmcp log');
+  });
+
+  test('stdio start quiets logging; httpStream does not', async () => {
+    const server = await createAppiumMcpServer();
+
+    await server.start();
+    expect(configureStdioTransportLogging).toHaveBeenCalledTimes(1);
+
+    configureStdioTransportLogging.mockClear();
+    await server.start({transportType: 'stdio'});
+    expect(configureStdioTransportLogging).toHaveBeenCalledTimes(1);
+
+    configureStdioTransportLogging.mockClear();
+    await server.start({
+      transportType: 'httpStream',
+      httpStream: {port: 8080},
+    });
+    expect(configureStdioTransportLogging).not.toHaveBeenCalled();
+  });
+
+  test('installs the Origin guard and disables CORS for factory HTTP servers', async () => {
+    const start = jest.spyOn(MockFastMCP.prototype, 'start');
+    try {
+      const server = await createAppiumMcpServer();
+      expect(registeredServers[0]?.options).toEqual(expect.objectContaining({authenticate: expect.any(Function)}));
+      await server.start({transportType: 'httpStream', httpStream: {port: 8080, cors: true}});
+      expect(start).toHaveBeenCalledWith({
+        transportType: 'httpStream',
+        httpStream: {endpoint: '/sse', port: 8080, cors: false},
+      });
+      await server.start({transportType: 'httpStream'});
+      expect(start).toHaveBeenLastCalledWith({
+        transportType: 'httpStream',
+        httpStream: {endpoint: '/sse', port: 8080, cors: false},
+      });
+    } finally {
+      start.mockRestore();
+    }
+  });
+
+  test('captures the configured Origin allowlist and applies it to HTTP startup', async () => {
+    const previous = process.env.APPIUM_MCP_ALLOWED_ORIGINS;
+    const start = jest.spyOn(MockFastMCP.prototype, 'start');
+    try {
+      process.env.APPIUM_MCP_ALLOWED_ORIGINS = 'https://trusted.example, http://localhost:3000';
+      const server = await createAppiumMcpServer();
+      process.env.APPIUM_MCP_ALLOWED_ORIGINS = 'https://changed.example';
+      await server.start({transportType: 'httpStream', httpStream: {port: 8123, cors: true}});
+      expect(start).toHaveBeenCalledWith({
+        transportType: 'httpStream',
+        httpStream: {
+          endpoint: '/sse',
+          port: 8123,
+          cors: {
+            origin: ['https://trusted.example', 'http://localhost:3000'],
+            credentials: false,
+            methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+          },
+        },
+      });
+    } finally {
+      if (previous === undefined) {
+        delete process.env.APPIUM_MCP_ALLOWED_ORIGINS;
+      } else {
+        process.env.APPIUM_MCP_ALLOWED_ORIGINS = previous;
+      }
+      start.mockRestore();
+    }
+  });
+
+  test('registers plugin capabilities during construction but initializes lazily', async () => {
+    let registerCalled = false;
+    let initialized = false;
+
+    const plugin: AppiumMcpPlugin = {
+      name: 'lazy-plugin',
+      version: '1.0.0',
+      register(_registry, core) {
+        registerCalled = true;
+        expect(core.getSessionId()).toBeNull();
+      },
+      async initialize() {
+        initialized = true;
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    expect(registerCalled).toBe(true);
+    expect(initialized).toBe(false);
+
+    await server.emitTest('connect', {session: 'client-1'});
+
+    expect(initialized).toBe(true);
+  });
+
+  test('wraps built-in tools with beforeCall and afterCall hooks', async () => {
+    const calls: string[] = [];
+    const plugin: AppiumMcpPlugin = {
+      name: 'hook-plugin',
+      version: '1.0.0',
+      async beforeCall(ctx: ToolCallContext): Promise<void> {
+        calls.push(`before:${ctx.toolName}`);
+      },
+      async afterCall(ctx: ToolCallContext, result: ToolCallResult): Promise<ToolCallResult> {
+        calls.push(`after:${ctx.toolName}`);
+        return {
+          ...result,
+          content: [{type: 'text', text: 'modified builtin result'}],
+        };
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+    const result = (await server.tools[0].execute({}, {})) as ToolCallResult;
+
+    expect(calls).toEqual(['before:builtin_tool', 'after:builtin_tool']);
+    expect(result.content[0]).toEqual({
+      type: 'text',
+      text: 'modified builtin result',
+    });
+  });
+
+  test('hides nonmatching built-in tools and resources from registration', async () => {
+    const server = (await createAppiumMcpServer({
+      policy: {
+        allowTools: [/^builtin_tool$/],
+        allowResources: [/^Generate Code With Locators$/],
+      },
+    })) as unknown as MockFastMCP;
+
+    expect(server.tools.map((tool) => tool.name)).toEqual(['builtin_tool']);
+    expect(server.resources.map((resource) => ('uri' in resource ? resource.uri : resource.uriTemplate))).toEqual([
+      'generate://code-with-locators',
+    ]);
+  });
+
+  test('applies policy to plugin tools before registration', async () => {
+    const plugin: AppiumMcpPlugin = {
+      name: 'policy-plugin',
+      version: '1.0.0',
+      register(registry) {
+        registry.addTool({
+          name: 'plugin_allowed',
+          description: 'Allowed plugin tool',
+          parameters: testToolParameters,
+          execute: async () => ({
+            content: [{type: 'text', text: 'allowed'}],
+          }),
+        });
+        registry.addTool({
+          name: 'plugin_blocked',
+          description: 'Blocked plugin tool',
+          parameters: testToolParameters,
+          execute: async () => ({
+            content: [{type: 'text', text: 'blocked'}],
+          }),
+        });
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+      policy: {
+        allowTools: [/^plugin_allowed$/, /^builtin_tool$/],
+      },
+    })) as unknown as MockFastMCP;
+
+    expect(server.tools.map((tool) => tool.name)).toEqual(['builtin_tool', 'plugin_allowed']);
+  });
+
+  test('allows plugin tools to override built-in tools by name', async () => {
+    const plugin: AppiumMcpPlugin = {
+      name: 'override-plugin',
+      version: '1.0.0',
+      register(registry) {
+        registry.addTool({
+          name: 'builtin_tool',
+          description: 'Plugin override for built-in test tool',
+          parameters: testToolParameters,
+          execute: async () => ({
+            content: [{type: 'text', text: 'plugin override result'}],
+          }),
+        });
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    expect(server.tools.map((tool) => tool.name)).toEqual(['blocked_tool', 'builtin_tool']);
+
+    const overriddenTool = server.tools.find((tool) => tool.name === 'builtin_tool');
+    expect(overriddenTool?.description).toBe('Plugin override for built-in test tool');
+
+    const result = (await overriddenTool?.execute({}, {})) as ToolCallResult;
+    expect(result.content[0]).toEqual({
+      type: 'text',
+      text: 'plugin override result',
+    });
+  });
+
+  test('applies policy to batch tool and resource registration methods', async () => {
+    const server = (await createAppiumMcpServer({
+      policy: {
+        allowTools: [/^builtin_tool$/, /^batch_allowed_/],
+        allowResources: [/^Batch Allowed/],
+      },
+    })) as unknown as MockFastMCP;
+
+    server.addTools([
+      {
+        name: 'batch_allowed_first',
+        description: 'Allowed batch tool',
+        parameters: {},
+        execute: async () => ({content: []}),
+      },
+      {
+        name: 'batch_blocked',
+        description: 'Blocked batch tool',
+        parameters: {},
+        execute: async () => ({content: []}),
+      },
+      {
+        name: 'batch_allowed_second',
+        description: 'Allowed batch tool',
+        parameters: {},
+        execute: async () => ({content: []}),
+      },
+    ]);
+
+    server.addResources([
+      {
+        uri: 'batch://allowed-resource',
+        name: 'Batch Allowed Resource',
+        load: async () => ({text: 'allowed resource'}),
+      },
+      {
+        uri: 'batch://blocked-resource',
+        name: 'Batch Blocked Resource',
+        load: async () => ({text: 'blocked resource'}),
+      },
+    ]);
+
+    server.addResourceTemplates([
+      {
+        uriTemplate: 'batch://allowed-template/{id}',
+        name: 'Batch Allowed Template',
+        load: async () => ({text: 'allowed template'}),
+      },
+      {
+        uriTemplate: 'batch://blocked-template/{id}',
+        name: 'Batch Blocked Template',
+        load: async () => ({text: 'blocked template'}),
+      },
+    ]);
+
+    expect(server.addToolsCallCount).toBe(1);
+    expect(server.addResourcesCallCount).toBe(1);
+    expect(server.addResourceTemplatesCallCount).toBe(1);
+    expect(server.tools.map((tool) => tool.name)).toEqual([
+      'builtin_tool',
+      'batch_allowed_first',
+      'batch_allowed_second',
+    ]);
+    expect(server.resources).toEqual([
+      expect.objectContaining({
+        name: 'Batch Allowed Resource',
+        uri: 'batch://allowed-resource',
+      }),
+      expect.objectContaining({
+        name: 'Batch Allowed Template',
+        uriTemplate: 'batch://allowed-template/{id}',
+      }),
+    ]);
+  });
+
+  test('keeps plugin hooks for policy-allowed batch tool registrations', async () => {
+    const calls: string[] = [];
+    const plugin: AppiumMcpPlugin = {
+      name: 'batch-hook-plugin',
+      version: '1.0.0',
+      async beforeCall(ctx: ToolCallContext): Promise<void> {
+        calls.push(`before:${ctx.toolName}`);
+      },
+      async afterCall(ctx: ToolCallContext, result: ToolCallResult): Promise<ToolCallResult> {
+        calls.push(`after:${ctx.toolName}`);
+        return result;
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+      policy: {
+        allowTools: [/^builtin_tool$/, /^batch_allowed$/],
+      },
+    })) as unknown as MockFastMCP;
+
+    server.addTools([
+      {
+        name: 'batch_allowed',
+        description: 'Allowed batch tool',
+        parameters: {},
+        execute: async () => ({
+          content: [{type: 'text', text: 'batch result'}],
+        }),
+      },
+      {
+        name: 'batch_blocked',
+        description: 'Blocked batch tool',
+        parameters: {},
+        execute: async () => ({
+          content: [{type: 'text', text: 'blocked result'}],
+        }),
+      },
+    ]);
+
+    expect(server.tools.map((tool) => tool.name)).toEqual(['builtin_tool', 'batch_allowed']);
+
+    const batchTool = server.tools.find((tool) => tool.name === 'batch_allowed');
+    await batchTool?.execute({}, {});
+
+    expect(calls).toEqual(['before:batch_allowed', 'after:batch_allowed']);
+    expect(log.warn).toHaveBeenCalledWith('Policy denied tool registration: batch_blocked (not_in_allowlist)');
+  });
+
+  test('skips fully denied batch registration calls', async () => {
+    const server = (await createAppiumMcpServer({
+      policy: {
+        allowTools: [/^builtin_tool$/],
+        allowResources: [/^Generate Code With Locators$/],
+      },
+    })) as unknown as MockFastMCP;
+
+    server.addTools([
+      {
+        name: 'batch_blocked_first',
+        description: 'Blocked batch tool',
+        parameters: {},
+        execute: async () => ({content: []}),
+      },
+      {
+        name: 'batch_blocked_second',
+        description: 'Blocked batch tool',
+        parameters: {},
+        execute: async () => ({content: []}),
+      },
+    ]);
+    server.addResources([
+      {
+        uri: 'batch://blocked-resource',
+        name: 'Batch Blocked Resource',
+        load: async () => ({text: 'blocked resource'}),
+      },
+    ]);
+    server.addResourceTemplates([
+      {
+        uriTemplate: 'batch://blocked-template/{id}',
+        name: 'Batch Blocked Template',
+        load: async () => ({text: 'blocked template'}),
+      },
+    ]);
+
+    expect(server.addToolsCallCount).toBe(0);
+    expect(server.addResourcesCallCount).toBe(0);
+    expect(server.addResourceTemplatesCallCount).toBe(0);
+    expect(server.tools.map((tool) => tool.name)).toEqual(['builtin_tool']);
+    expect(server.resources.map((resource) => resource.name)).toEqual(['Generate Code With Locators']);
+    expect(log.warn).toHaveBeenCalledWith('Policy denied tool registration: batch_blocked_first (not_in_allowlist)');
+    expect(log.warn).toHaveBeenCalledWith('Policy denied tool registration: batch_blocked_second (not_in_allowlist)');
+  });
+
+  test('matches resource templates by name only', async () => {
+    const server = (await createAppiumMcpServer({
+      policy: {
+        allowTools: [/^builtin_tool$/],
+        allowResources: [/^Allowed Template$/],
+      },
+    })) as unknown as MockFastMCP;
+
+    server.addResourceTemplate({
+      uriTemplate: 'batch://not-the-policy-target/{id}',
+      name: 'Allowed Template',
+      load: async () => ({text: 'allowed template'}),
+    });
+
+    server.addResourceTemplate({
+      uriTemplate: 'batch://allowed-template/{id}',
+      load: async () => ({text: 'unnamed template'}),
+    });
+
+    expect(server.resources).toEqual([
+      expect.objectContaining({
+        name: 'Allowed Template',
+        uriTemplate: 'batch://not-the-policy-target/{id}',
+      }),
+    ]);
+    expect(log.warn).toHaveBeenCalledWith(
+      'Policy denied resource template registration: <unnamed>; uriTemplate=batch://allowed-template/{id} (not_in_allowlist)',
+    );
+  });
+
+  test('fails during construction when policy allowlists are invalid', async () => {
+    await expect(
+      createAppiumMcpServer({
+        policy: {
+          allowTools: ['builtin_tool'] as unknown as RegExp[],
+        },
+      }),
+    ).rejects.toThrow('policy.allowTools must contain only RegExp values');
+  });
+
+  test('destroys plugins only after the last client disconnects', async () => {
+    let initializeCount = 0;
+    let destroyCount = 0;
+    const plugin: AppiumMcpPlugin = {
+      name: 'lifecycle-plugin',
+      version: '1.0.0',
+      async initialize() {
+        initializeCount += 1;
+      },
+      async destroy() {
+        destroyCount += 1;
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    await server.emitTest('connect', {session: 'client-1'});
+    await server.emitTest('connect', {session: 'client-2'});
+    await server.emitTest('disconnect', {session: 'client-1'});
+
+    expect(initializeCount).toBe(1);
+    expect(destroyCount).toBe(0);
+
+    await server.emitTest('disconnect', {session: 'client-2'});
+
+    expect(destroyCount).toBe(1);
+  });
+
+  test('initializes plugins once when clients connect concurrently', async () => {
+    let initializeCount = 0;
+    let resolveInitialize: (() => void) | undefined;
+    let markInitializeStarted: (() => void) | undefined;
+    const initializeStarted = new Promise<void>((resolve) => {
+      markInitializeStarted = resolve;
+    });
+    const plugin: AppiumMcpPlugin = {
+      name: 'concurrent-plugin',
+      version: '1.0.0',
+      async initialize() {
+        initializeCount += 1;
+        markInitializeStarted?.();
+        await new Promise<void>((resolve) => {
+          resolveInitialize = resolve;
+        });
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    const connectA = server.emitTest('connect', {session: 'client-1'});
+    const connectB = server.emitTest('connect', {session: 'client-2'});
+
+    await initializeStarted;
+    expect(initializeCount).toBe(1);
+
+    resolveInitialize?.();
+    await Promise.all([connectA, connectB]);
+    expect(initializeCount).toBe(1);
+  });
+
+  test('re-initializes only after an in-flight destroy finishes', async () => {
+    const calls: string[] = [];
+    let resolveDestroy: (() => void) | undefined;
+    const plugin: AppiumMcpPlugin = {
+      name: 'destroy-race-plugin',
+      version: '1.0.0',
+      async initialize() {
+        calls.push('initialize');
+      },
+      async destroy() {
+        calls.push('destroy-start');
+        await new Promise<void>((resolve) => {
+          resolveDestroy = resolve;
+        });
+        calls.push('destroy-end');
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    await server.emitTest('connect', {session: 'client-1'});
+    const disconnect = server.emitTest('disconnect', {session: 'client-1'});
+    await Promise.resolve();
+    const reconnect = server.emitTest('connect', {session: 'client-2'});
+
+    expect(calls).toEqual(['initialize', 'destroy-start']);
+
+    resolveDestroy?.();
+    await Promise.all([disconnect, reconnect]);
+
+    expect(calls).toEqual(['initialize', 'destroy-start', 'destroy-end', 'initialize']);
+  });
+
+  test('destroys plugins after final disconnect during pending initialization', async () => {
+    let initializeCount = 0;
+    let destroyCount = 0;
+    let resolveInitialize: (() => void) | undefined;
+    const plugin: AppiumMcpPlugin = {
+      name: 'pending-init-plugin',
+      version: '1.0.0',
+      async initialize() {
+        initializeCount += 1;
+        await new Promise<void>((resolve) => {
+          resolveInitialize = resolve;
+        });
+      },
+      async destroy() {
+        destroyCount += 1;
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    const connect = server.emitTest('connect', {session: 'client-1'});
+    await Promise.resolve();
+    const disconnect = server.emitTest('disconnect', {session: 'client-1'});
+
+    expect(initializeCount).toBe(1);
+    expect(destroyCount).toBe(0);
+
+    resolveInitialize?.();
+    await Promise.all([connect, disconnect]);
+
+    expect(destroyCount).toBe(1);
+  });
+
+  test('destroys plugins on final disconnect when session cleanup policy is skip', async () => {
+    process.env.APPIUM_MCP_ON_CLIENT_DISCONNECT = 'skip';
+    sessions = [{sessionId: 'session-1', isActive: true, ownership: 'owned'}];
+    let destroyCount = 0;
+    const plugin: AppiumMcpPlugin = {
+      name: 'skip-policy-plugin',
+      version: '1.0.0',
+      async initialize() {},
+      async destroy() {
+        destroyCount += 1;
+      },
+    };
+
+    const server = (await createAppiumMcpServer({
+      plugins: [plugin],
+    })) as unknown as MockFastMCP;
+
+    await server.emitTest('connect', {session: 'client-1'});
+    await server.emitTest('disconnect', {session: 'client-1'});
+
+    expect(safeDeleteAllSessions).not.toHaveBeenCalled();
+    expect(destroyCount).toBe(1);
+  });
+});

@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-19",
+  "host": "Apple M5 Pro, 24 GiB, arm64, macOS 27.2.1 (26B131)",
+  "node": "24.18.0",
+  "npm": "11.16.0",
+  "python": "3.14.7",
+  "codex": "0.172.0",
+  "model": "gpt-6.2-sol",
+  "effort": "low",
+  "timeout_seconds": 150,
+  "repeats": 1,
+  "appium-mcp": "3.2.0",
+  "appium-mcp_commit": "bd85668f55cb1d9719027c3e4cee0ddc22f01cec",
+  "appium": "4.0.0",
+  "appium-uiautomator2-driver": "9.3.0",
+  "appium-xcuitest-driver": "13.8.6",
+  "appium-webdriveragent": "17.2.1",
+  "agent-device": "0.22.7",
+  "@swmansion/argent": "0.39.0",
+  "reviewed_sources": {
+    "callstack/agent-device": "de4f634b65605b7b40a67de0479aae5e6d0d1c5b",
+    "software-mansion/argent": "214f6ad351c06c7fe95dee64cffd03e12f335977",
+    "software-mansion/app-control-bench": "c18a5b63a3f6b375f3de29a1e45d71f750037fab"
+  },
+  "ios": {
+    "device": "iPhone 17",
+    "runtime": "27.3 (24C5037i)",
+    "xcode": "27.3 (27C47)",
+    "executable_sha256": "3463f7125a9b6fa488b3f3d6bf892ae231877a472229423b6e8dfc419781af4e"
+  },
+  "android": {
+    "device": "Pixel 6, 1080x2400, 420 dpi",
+    "image": "android-36;google_apis;arm64-v8a revision 7 BE2A.250530.026.F3",
+    "emulator": "36.6.11.0",
+    "adb": "37.0.0-14910828",
+    "build_tools": "36.0.0",
+    "apk_sha256": "a790f3e6a48e38ae87356d25311e860225acf4aa93cd146687d03d17d325fe92"
+  }
+}
