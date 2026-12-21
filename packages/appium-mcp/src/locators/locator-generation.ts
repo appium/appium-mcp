@@ -3,7 +3,7 @@ const xpathSelect = XPath.select;
 
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
 import {childNodesOf, domToXML, findDOMNodeByPath, xmlToDOM} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
@@ -502,7 +502,6 @@ function getUniqueXPath(
 ): [string | undefined, boolean | undefined] {
   let uniqueXpath: string | undefined, semiUniqueXpath: string | undefined;
   const tagForXpath = domNode.nodeName || '*';
-  const isPairs = attrs.length > 0 && Array.isArray(attrs[0]);
   const isNodeName = attrs.length === 0;
 
   // If we're looking for a unique //<nodetype>, return it only if it's actually unique. No
@@ -524,8 +523,8 @@ function getUniqueXPath(
   // Otherwise go through our various attributes to look for uniqueness
   for (const attrName of attrs) {
     let xpath: string;
-    if (isPairs) {
-      const [attr1Name, attr2Name] = attrName as [string, string];
+    if (Array.isArray(attrName)) {
+      const [attr1Name, attr2Name] = attrName;
       const attr1Value = (domNode as XMLElement).getAttribute?.(attr1Name);
       const attr2Value = (domNode as XMLElement).getAttribute?.(attr2Name);
       if (!attr1Value || !attr2Value) {
@@ -533,7 +532,7 @@ function getUniqueXPath(
       }
       xpath = `//${tagForXpath}[@${attr1Name}=${xpathLiteral(attr1Value)} and @${attr2Name}=${xpathLiteral(attr2Value)}]`;
     } else {
-      const attrValue = (domNode as XMLElement).getAttribute?.(attrName as string);
+      const attrValue = (domNode as XMLElement).getAttribute?.(attrName);
       if (!attrValue) {
         continue;
       }

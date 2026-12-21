@@ -15,7 +15,7 @@ await jest.unstable_mockModule('appium-xcuitest-driver', () => ({
 }));
 
 await jest.unstable_mockModule('../logger', () => ({
-  default: {
+  log: {
     debug: jest.fn(),
     info: jest.fn(),
     warn: jest.fn(),

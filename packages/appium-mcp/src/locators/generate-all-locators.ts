@@ -1,7 +1,7 @@
 // Standalone Node.js script to generate locators for all elements from sourceXML
 // Using existing functions from src/locators directory
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {shouldIncludeElement} from './element-filter.js';
 import type {FilterOptions} from './element-filter.js';
 import {getSuggestedLocators} from './locator-generation.js';

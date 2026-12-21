@@ -23,7 +23,7 @@ const commands = {
 jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../logger', () => ({
-  default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
+  log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 const {getDriver, getPlatformName, PLATFORM} = await import('../../../session-store.js');

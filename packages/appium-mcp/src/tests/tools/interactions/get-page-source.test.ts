@@ -2,8 +2,7 @@ import {mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {afterEach} from '@jest/globals';
-import {beforeEach, describe, expect, jest, test} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 const mockGetPageSource = jest.fn(async () => '<hierarchy><node/></hierarchy>');
 const mockClientSupportsMcpApps = jest.fn(() => false);
@@ -38,7 +37,7 @@ jest.unstable_mockModule('../../../tools/tool-response.js', () => ({
   resolveDriver: jest.fn(async () => ({ok: true, driver: {}})),
   textResult: jest.fn((text: string) => ({content: [{type: 'text', text}]})),
   errorResult: jest.fn((text: string) => ({content: [{type: 'text', text}], isError: true})),
-  toolErrorMessage: jest.fn((error: unknown) => String(error)),
+  toolErrorMessage: jest.fn((value: unknown) => String(value)),
 }));
 
 const {default: registerGetPageSource} = await import('../../../tools/interactions/get-page-source.js');

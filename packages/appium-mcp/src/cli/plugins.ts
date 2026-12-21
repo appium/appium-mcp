@@ -95,7 +95,7 @@ function assertPlugin(plugin: unknown): asserts plugin is AppiumMcpPlugin {
         throw new Error(`The plugin must have a non-empty string "${field}".`);
       }
     } else if (value !== undefined && typeof value !== 'function') {
-      throw new Error(`Plugin "${candidate.name}" has an invalid "${field}" hook; expected a function.`);
+      throw new Error(`Plugin "${String(candidate.name)}" has an invalid "${field}" hook; expected a function.`);
     }
   }
 }

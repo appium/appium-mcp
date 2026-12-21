@@ -6,6 +6,10 @@ import {getPlatformName, PLATFORM} from '../identity.js';
 import type {DriverAdapter} from '../types.js';
 import {checked} from './errors.js';
 
+function contextId(context: string | {id: string}): string {
+  return typeof context === 'string' ? context : context.id;
+}
+
 export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
   return {
@@ -63,8 +67,8 @@ export function remoteAdapter(client: Client): DriverAdapter {
       await checked(client.updateSettings(settings));
     },
     activateApp: (id) => checked(client.activateApp(id)),
-    getCurrentContext: async () => String(await checked(client.getAppiumContext())),
-    getContexts: async () => (await checked(client.getAppiumContexts())).map((c) => String(c)),
+    getCurrentContext: async () => contextId(await checked(client.getAppiumContext())),
+    getContexts: async () => (await checked(client.getAppiumContexts())).map(contextId),
     async setContext(name) {
       if (!name) {
         throw new Error('Context name is required');

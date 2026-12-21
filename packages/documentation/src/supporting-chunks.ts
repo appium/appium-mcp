@@ -77,7 +77,9 @@ export class SupportingChunks {
       }
       let score = 0;
       for (const term of terms) {
-        if (entry.terms.has(term)) score += Math.log(count / frequency(term));
+        if (entry.terms.has(term)) {
+          score += Math.log(count / frequency(term));
+        }
       }
       if (score > bestScore) {
         bestScore = score;
@@ -89,7 +91,9 @@ export class SupportingChunks {
 
   // Preserve the leading semantic hits and the requested response budget.
   augment(query: string, ranked: Document[]): Document[] {
-    if (ranked.length <= 5) return ranked;
+    if (ranked.length <= 5) {
+      return ranked;
+    }
     const result = ranked.slice(0, 5);
     const promoted = new Set<string>();
     for (const doc of [this.lexicalMatch(query), this.parents.get(key(ranked[0]))]) {
@@ -98,9 +102,13 @@ export class SupportingChunks {
         result.push(doc);
       }
     }
-    if (!promoted.size) return ranked;
+    if (!promoted.size) {
+      return ranked;
+    }
     for (const doc of ranked.slice(5)) {
-      if (!promoted.delete(key(doc))) result.push(doc);
+      if (!promoted.delete(key(doc))) {
+        result.push(doc);
+      }
     }
     return result.slice(0, ranked.length);
   }

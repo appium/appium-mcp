@@ -29,5 +29,5 @@ export function checkDriverNameTypes(
   const complexDriver: Parameters<typeof suggestComplex>[3] = 'Mac2';
   // @ts-expect-error Element filtering preserves the lowercase constraint.
   const filterDriver: Parameters<typeof filter>[3] = 'UiAutomator2';
-  void [suggestedDriver, complexDriver, filterDriver];
+  return [suggestedDriver, complexDriver, filterDriver];
 }

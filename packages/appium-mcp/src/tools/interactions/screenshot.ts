@@ -2,7 +2,7 @@ import {join} from 'node:path';
 
 import {fs} from '@appium/support';
 import type {ContentResult, FastMCP} from 'fastmcp';
-import z from 'zod';
+import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
 import {SCREENSHOT_VIEWER_URI} from '../../resources/screenshot-viewer.js';

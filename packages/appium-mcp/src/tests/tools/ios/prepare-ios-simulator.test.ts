@@ -27,7 +27,7 @@ const listSimulators = jest.fn<() => Promise<any[]>>();
 const releaseReservedPort = jest.fn();
 
 jest.unstable_mockModule('../../../logger.js', () => ({
-  default: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
+  log: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
 }));
 
 jest.unstable_mockModule('../../../devicemanager/ios-manager.js', () => ({

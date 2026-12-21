@@ -1,3 +1,5 @@
+import {Script} from 'node:vm';
+
 import {afterEach, describe, expect, test} from '@jest/globals';
 
 import {createLocatorGeneratorAppUI} from '../ui/locator-generator-app.js';
@@ -109,7 +111,7 @@ describe('page source inspector MCP App', () => {
     const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
 
     expect(script).toBeDefined();
-    expect(() => Function(script ?? '')).not.toThrow();
+    expect(() => new Script(script ?? '')).not.toThrow();
   });
 });
 
@@ -128,7 +130,7 @@ describe('screenshot viewer MCP App', () => {
     const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
 
     expect(script).toBeDefined();
-    expect(() => Function(script ?? '')).not.toThrow();
+    expect(() => new Script(script ?? '')).not.toThrow();
   });
 });
 
@@ -147,7 +149,7 @@ describe('locator generator MCP App', () => {
     const source = html.match(/function showLineBreaks\(value\) \{[\s\S]*?\n {6}\}/)?.[0];
 
     expect(source).toBeDefined();
-    const showLineBreaks = Function(`${source}; return showLineBreaks;`)();
+    const showLineBreaks = new Script(`(${source})`).runInNewContext();
     expect(showLineBreaks('Sign\nin')).toBe('Sign\\nin');
     expect(showLineBreaks(undefined)).toBeUndefined();
     expect(html).toContain("appendTextDetail(card, 'Text', showLineBreaks(element.text), false)");
@@ -159,6 +161,6 @@ describe('locator generator MCP App', () => {
     const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1];
 
     expect(script).toBeDefined();
-    expect(() => Function(script ?? '')).not.toThrow();
+    expect(() => new Script(script ?? '')).not.toThrow();
   });
 });

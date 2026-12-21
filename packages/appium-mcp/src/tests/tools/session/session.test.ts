@@ -50,7 +50,7 @@ jest.unstable_mockModule('../../../devicemanager/ios-manager', () => ({
 }));
 
 jest.unstable_mockModule('../../../logger', () => ({
-  default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
+  log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 // Appium 4 drivers take the W3C capabilities as the only argument
@@ -243,7 +243,10 @@ describe('operator connection policy integration', () => {
         const config = {
           android: {
             'appium:adbListenAllNetwork': false,
-            $toolInput: {ignore: ['appium:adbListenAllNetwork', 'appium:remoteAdbHost'], reject: ['appium:systemPort']},
+            $toolInput: {
+              ignore: ['appium:adbListenAllNetwork', 'appium:remoteAdbHost'],
+              reject: ['appium:systemPort'],
+            },
           },
         };
         await writeFile(process.env.CAPABILITIES_CONFIG, JSON.stringify(config));
@@ -453,7 +456,7 @@ describe('appium_session_management tool', () => {
       const tool = await getToolExecute();
       mockListSessions.mockReturnValue([{sessionId: 'borrowed', isActive: true, ownership: 'attached'}] as any);
       mockFetch.mockImplementation(async (input) => {
-        const url = input.toString();
+        const url = input instanceof Request ? input.url : input.toString();
         if (url.includes('appium/session_capabilities')) {
           return {
             ok: true,
@@ -525,7 +528,9 @@ describe('appium_session_management tool', () => {
         undefined,
       );
 
-      const requestUrls = mockFetch.mock.calls.map(([input]) => input.toString());
+      const requestUrls = mockFetch.mock.calls.map(([input]) =>
+        input instanceof Request ? input.url : input.toString(),
+      );
       expect(requestUrls).toHaveLength(2);
       expect(requestUrls).toEqual(
         expect.arrayContaining([
@@ -539,7 +544,7 @@ describe('appium_session_management tool', () => {
     test('falls back to deprecated session endpoint when W3C extension is unavailable', async () => {
       const tool = await getToolExecute();
       mockFetch.mockImplementation(async (input) => {
-        const url = input.toString();
+        const url = input instanceof Request ? input.url : input.toString();
         if (url.includes('appium/session_capabilities')) {
           return {ok: false} as Response;
         }

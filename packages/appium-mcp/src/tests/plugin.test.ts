@@ -11,7 +11,7 @@ await jest.unstable_mockModule('appium-xcuitest-driver', () => ({
 }));
 
 await jest.unstable_mockModule('../logger', () => ({
-  default: {
+  log: {
     debug: jest.fn(),
     info: jest.fn(),
     warn: jest.fn(),
@@ -24,7 +24,7 @@ await jest.unstable_mockModule('../tools/index', () => ({
 }));
 
 const {AppiumMcpCore, PluginManager, McpRegistry} = await import('../plugin.js');
-const log = (await import('../logger.js')).default as unknown as {
+const log = (await import('../logger.js')).log as unknown as {
   warn: jest.Mock;
 };
 const {setSession, safeDeleteAllSessions} = await import('../session-store.js');
@@ -568,7 +568,10 @@ describe('PluginManager normalizes FastMCP tool results', () => {
       {
         name: 'editor',
         version: '1.0.0',
-        afterCall: async (_ctx, result) => ({...result, content: [...result.content, {type: 'text', text: 'extra'}]}),
+        afterCall: async (_ctx, result) => ({
+          ...result,
+          content: [...result.content, {type: 'text', text: 'extra'}],
+        }),
       },
     ]);
     server.addTool({name: 'test', execute: async () => 'hello'});

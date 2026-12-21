@@ -28,7 +28,10 @@ export async function handleTap(driver: DriverInstance, args: GestureArgs): Prom
         );
       }
       await commands.elementClick(args.elementUUID);
-      return textResultWithPrimaryElementId(args.elementUUID, `Successfully tapped element ${args.elementUUID}.`);
+      return textResultWithPrimaryElementId(
+        args.elementUUID,
+        `Successfully tapped element ${String(args.elementUUID)}.`,
+      );
     }
 
     if (args.x === undefined || args.y === undefined) {
@@ -140,7 +143,7 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
             });
             return textResultWithPrimaryElementId(
               args.elementUUID,
-              `Successfully long pressed element ${args.elementUUID} for ${duration}ms.`,
+              `Successfully long pressed element ${String(args.elementUUID)} for ${duration}ms.`,
             );
           } catch {
             // fall through to W3C Actions fallback

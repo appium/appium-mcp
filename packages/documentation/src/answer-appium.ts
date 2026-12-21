@@ -4,7 +4,7 @@
 import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {answerAppiumQuery, initializeAppiumDocumentation} from './query.js';
 import {errorResult, textResult} from './tool-response.js';
 

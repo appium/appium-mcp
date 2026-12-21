@@ -1,7 +1,7 @@
 import {NativeSimctl, SimDeviceState} from '@appium/coresim';
 import {utilities} from 'appium-ios-device';
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 
 export interface IOSDevice {
   name: string;
@@ -56,7 +56,7 @@ export class IOSManager {
         platform: /SimRuntime\.[A-Za-z]+-(.+)$/.exec(device.runtimeIdentifier)?.[1].replace(/-/g, '.') ?? '',
       }));
     } catch (error) {
-      log.error(`Error listing iOS simulators: ${error}`);
+      log.error(`Error listing iOS simulators: ${String(error)}`);
       return [];
     }
   }
@@ -88,7 +88,7 @@ export class IOSManager {
         type: 'real' as const,
       }));
     } catch (error) {
-      log.error(`Error listing iOS real devices: ${error}`);
+      log.error(`Error listing iOS real devices: ${String(error)}`);
       return [];
     }
   }

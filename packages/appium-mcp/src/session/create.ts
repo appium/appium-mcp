@@ -1,5 +1,5 @@
 import {createDriver, type DriverOptions} from '../drivers/factory.js';
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {setSession} from '../session-store.js';
 import {resolveSessionCapabilities} from '../utils/embedded-capability-policy.js';
 import {redactForLogging, redactUrlCredentials, toolErrorMessage} from '../utils/sensitive.js';
