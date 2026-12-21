@@ -137,7 +137,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
     "@opentelemetry/sdk-node": "^0.302.0",
     "applesign": "^7.1.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   },
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1",
