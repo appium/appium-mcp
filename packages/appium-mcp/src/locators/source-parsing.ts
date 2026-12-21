@@ -1,11 +1,9 @@
-import {DOMParser, MIME_TYPE, XMLSerializer} from '@xmldom/xmldom';
+import {DOMParser, MIME_TYPE} from '@xmldom/xmldom';
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
 
 const domParser = new DOMParser();
-const xmlSerializer = new XMLSerializer();
 
 export const xmlToDOM = (string: string): XMLDocument => domParser.parseFromString(string, MIME_TYPE.XML_TEXT);
-export const domToXML = (dom: XMLNode): string => xmlSerializer.serializeToString(dom);
 
 interface ElementAttributes {
   [key: string]: string;
@@ -65,13 +63,7 @@ export function findJSONElementByPath(path: string, sourceJSON: JSONElement): JS
   return {...selectedElement};
 }
 
-/**
- * Translates sourceXML to JSON
- *
- * @param {string} sourceXML
- * @returns {JSONElement} source in JSON format
- */
-export function xmlToJSON(sourceXML: string): JSONElement {
+export function domToJSON(sourceDoc: XMLDocument): JSONElement {
   const translateRecursively = (
     domNode: XMLNode,
     parentPath: string = '',
@@ -100,7 +92,6 @@ export function xmlToJSON(sourceXML: string): JSONElement {
     };
   };
 
-  const sourceDoc = xmlToDOM(sourceXML);
   // get the first child element node in the doc. some drivers write their xml differently so we
   // first try to find an element as a direct descended of the doc, then look for one in
   // documentElement

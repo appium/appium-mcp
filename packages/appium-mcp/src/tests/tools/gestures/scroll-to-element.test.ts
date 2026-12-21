@@ -18,7 +18,7 @@ jest.unstable_mockModule('../../../session-store', () => ({
 }));
 
 jest.unstable_mockModule('../../../logger', () => ({
-  default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
+  log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 const mockPerformVerticalScroll = jest.fn(async () => undefined);

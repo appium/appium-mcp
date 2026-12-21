@@ -12,6 +12,18 @@ troubleshooting guidance from the vendored Appium skills content.
 - `appium_skills`: returns ordered Appium setup or troubleshooting skills for
   Android and iOS local environments.
 
+## Documentation versions
+
+| Source | Pinned version | Tool |
+| --- | --- | --- |
+| [Appium](https://github.com/appium/appium/tree/appium%404.1.0) | 4.1.0 | `appium_documentation_query` |
+| [UiAutomator2](https://github.com/appium/appium-uiautomator2-driver/tree/v10.8.8) | 10.8.8 | `appium_documentation_query` |
+| [XCUITest](https://github.com/appium/appium-xcuitest-driver/tree/v13.11.1) | 13.11.1 | `appium_documentation_query` |
+| [Appium Skills](https://github.com/appium/skills/tree/8e5b3ffbc026b9965d5a10182b13b32429114330) | `8e5b3ff` | `appium_skills` |
+
+These versions identify the bundled reference material. Installing the plugin does
+not change the Appium server or drivers installed on your device host.
+
 ## Use With appium-mcp
 
 Install this package alongside `appium-mcp` in the server project that starts
@@ -28,7 +40,7 @@ it by path from the appium-mcp server project:
 ```bash
 cd /path/to/appium-mcp
 git submodule update --init --depth 1
-npm ci
+npm install
 npm run setup-submodules -w @appium/mcp-documentation
 npm run build
 
@@ -92,7 +104,7 @@ console.log(result.answer);
 From the repository root, install the workspaces and fetch their pinned assets.
 
 ```bash
-npm ci
+npm install
 git submodule update --init --depth 1
 npm run setup-submodules -w @appium/mcp-documentation
 cd packages/documentation

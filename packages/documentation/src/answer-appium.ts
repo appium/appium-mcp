@@ -4,7 +4,7 @@
 import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {answerAppiumQuery, initializeAppiumDocumentation} from './query.js';
 import {errorResult, textResult} from './tool-response.js';
 
@@ -27,7 +27,7 @@ export const appiumDocumentationQueryTool: ToolDef = {
     try {
       const result = await answerAppiumQuery({query});
       return textResult(result.answer);
-    } catch (_docError) {
+    } catch {
       // If documentation query fails, try to initialize and retry once
       try {
         log.info('Documentation not initialized, initializing now...');

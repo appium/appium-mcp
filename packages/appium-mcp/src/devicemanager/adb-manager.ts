@@ -1,6 +1,6 @@
 import type {ADB} from 'appium-adb';
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 /**
  * Singleton ADB Manager to prevent multiple ADB instances
  * This ensures only one ADB instance per host machine
@@ -50,7 +50,7 @@ export class ADBManager {
       log.info('ADB instance initialized successfully');
       return this.adbInstance;
     } catch (error) {
-      log.error(`Failed to initialize ADB instance: ${error}`);
+      log.error(`Failed to initialize ADB instance: ${String(error)}`);
       this.initializationPromise = null;
       throw error;
     }
@@ -84,7 +84,7 @@ export class ADBManager {
         this.isInitialized = false;
         this.initializationPromise = null;
       } catch (error) {
-        log.error(`Error resetting ADB instance: ${error}`);
+        log.error(`Error resetting ADB instance: ${String(error)}`);
       }
     }
   }
@@ -126,8 +126,8 @@ export class ADBManager {
       log.info('ADB instance created successfully');
       return adb;
     } catch (error) {
-      log.error(`Failed to create ADB instance: ${error}`);
-      throw new Error(`ADB initialization failed: ${error}`, {cause: error});
+      log.error(`Failed to create ADB instance: ${String(error)}`);
+      throw new Error(`ADB initialization failed: ${String(error)}`, {cause: error});
     }
   }
 }

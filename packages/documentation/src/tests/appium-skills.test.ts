@@ -18,20 +18,29 @@ void describe('appium_skills tool contract', () => {
 
     assert.match(text, /Appium skills for android\/uiautomator2/);
     assert.match(text, /Recommended skill order:/);
-    assert.match(text, /skills\/environment-setup-android\/SKILL\.md/);
+    assert.ok(text.includes('skills/setup/drivers/setup-uiautomator2/SKILL.md'));
+    assert.ok(text.includes('contexts/platform/android/profile.md'));
+    assert.ok(!text.includes('--- contexts/tools/ffmpeg/setup.md ---'));
   });
 
-  void test('rejects unsupported troubleshooting driver path', async () => {
-    await assert.rejects(
-      (appiumSkillsTool.execute as any)(
-        {
-          platform: 'android',
-          driver: 'espresso',
-          mode: 'troubleshoot',
-        },
-        {},
-      ),
-      /Troubleshooting guidance is currently scoped/,
-    );
+  for (const driver of ['uiautomator2', 'espresso', 'xcuitest']) {
+    void test(`loads ${driver} troubleshooting and optional guides`, async () => {
+      const ios = driver === 'xcuitest';
+      const text = await runTool({
+        platform: ios ? 'ios' : 'android',
+        driver,
+        mode: 'troubleshoot',
+        realDevice: ios,
+        includeOptional: ['ffmpeg', 'bundletool'],
+      });
+      assert.ok(text.includes(`--- contexts/tools/appium/troubleshooting/profiles/${driver}.md ---`));
+      assert.ok(text.includes('--- contexts/tools/ffmpeg/setup.md ---'));
+      assert.equal(text.includes('--- contexts/platform/android/bundletool.md ---'), !ios);
+      assert.equal(text.includes('--- skills/configuration/xcuitest-real-device-config/SKILL.md ---'), ios);
+    });
+  }
+
+  void test('rejects mismatched platform and driver', async () => {
+    await assert.rejects(runTool({platform: 'android', driver: 'xcuitest'}), /only valid for iOS/);
   });
 });

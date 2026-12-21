@@ -39,17 +39,16 @@ export async function unzipAssets() {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cmd = process.argv[2];
-  if (cmd === 'zip') {
-    zipAssets().catch((e) => {
-      console.error(e);
-      process.exitCode = 1;
-    });
-  } else if (cmd === 'unzip') {
-    unzipAssets().catch((e) => {
-      console.error(e);
-      process.exitCode = 1;
-    });
-  } else {
-    console.log('Usage: node zip-assets.mjs [zip|unzip]');
+  try {
+    if (cmd === 'zip') {
+      await zipAssets();
+    } else if (cmd === 'unzip') {
+      await unzipAssets();
+    } else {
+      console.log('Usage: node zip-assets.mjs [zip|unzip]');
+    }
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
   }
 }

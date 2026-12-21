@@ -4,7 +4,7 @@
  * OpenTelemetry provider and avoids exporter setup unless tracing is requested.
  */
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {isTelemetryEnabled} from './attributes.js';
 
 let sdkStarted = false;

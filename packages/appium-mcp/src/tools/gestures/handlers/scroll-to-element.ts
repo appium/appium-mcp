@@ -1,7 +1,7 @@
 import type {ContentResult} from 'fastmcp';
 
 import {adapterFor} from '../../../drivers/adapter.js';
-import log from '../../../logger.js';
+import {log} from '../../../logger.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';

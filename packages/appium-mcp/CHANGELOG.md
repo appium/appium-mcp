@@ -1,3 +1,37 @@
+# Change Log
+
+All notable changes to this project will be documented in this file.
+See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
+
+## [3.3.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.10...appium-mcp%403.3.11) (2026-12-21)
+
+### Performance Improvements
+
+* **appium-mcp:** use FontoXPath for locator generation and page source summaries ([#702](https://github.com/appium/appium-mcp/issues/702)) ([89cc0bb](https://github.com/appium/appium-mcp/commit/89cc0bbb8c536ccaec66ae7a6a14cc3e0922c98b))
+
+
+## [3.3.10](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.9...appium-mcp%403.3.10) (2026-12-21)
+
+### Performance Improvements
+
+* **appium-mcp:** reuse duplicate XPath matches within each locator generation batch ([#701](https://github.com/appium/appium-mcp/issues/701)) ([b9a0931](https://github.com/appium/appium-mcp/commit/b9a09312418cf8a7bbdf0c0a33bef8cffd4ceebb))
+
+
+## [3.3.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.8...appium-mcp%403.3.9) (2026-12-21)
+
+### Performance Improvements
+
+* **locators:** reuse one DOM per page during locator generation ([#700](https://github.com/appium/appium-mcp/issues/700)) ([b1e0a28](https://github.com/appium/appium-mcp/commit/b1e0a284455d9a131d28dbf53b21ce6e80d103ed))
+
+
+## [3.3.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.7...appium-mcp%403.3.8) (2026-12-21)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
 ## [3.3.7](https://github.com/appium/appium-mcp/compare/v3.3.6...v3.3.7) (2026-12-20)
 
 ### Miscellaneous Chores

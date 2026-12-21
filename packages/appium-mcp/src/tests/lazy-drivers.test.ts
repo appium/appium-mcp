@@ -7,7 +7,7 @@ test('loading session tools and starting iOS does not initialize Android depende
     selectLocalDevice: jest.fn(),
     clearSelectedDevice: jest.fn(),
   }));
-  jest.unstable_mockModule('../logger.js', () => ({default: {debug: jest.fn(), info: jest.fn(), error: jest.fn()}}));
+  jest.unstable_mockModule('../logger.js', () => ({log: {debug: jest.fn(), info: jest.fn(), error: jest.fn()}}));
   const loaded: string[] = [];
   jest.unstable_mockModule('appium-adb', () => {
     loaded.push('adb');

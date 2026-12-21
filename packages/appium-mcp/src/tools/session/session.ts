@@ -141,9 +141,9 @@ export default function session(server: FastMCP): void {
           return selectSessionAction(args.sessionId);
         }
 
-        return errorResult(`Unknown action: ${args.action}`);
+        return errorResult(`Unknown action: ${String(args.action)}`);
       } catch (err: unknown) {
-        return errorResult(`Session action '${args.action}' failed: ${toolErrorMessage(err)}`);
+        return errorResult(`Session action '${String(args.action)}' failed: ${toolErrorMessage(err)}`);
       }
     },
   });

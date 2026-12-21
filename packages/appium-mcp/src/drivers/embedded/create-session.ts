@@ -1,7 +1,7 @@
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import type {Capabilities} from '../../session/types.js';
 import {prepareEmbeddedDriverOptions} from '../../utils/embedded-driver-options.js';
 import {releaseReservedPorts} from '../../utils/ports.js';
@@ -47,7 +47,7 @@ async function createDriverForPlatform(
     driver.relaxedSecurityEnabled = true;
     return identifyDriver(driver, 'xcuitest');
   }
-  throw new Error(`Unsupported platform: ${platform}. Please choose 'android' or 'ios'.`);
+  throw new Error(`Unsupported platform: ${String(platform)}. Please choose 'android' or 'ios'.`);
 }
 
 /**

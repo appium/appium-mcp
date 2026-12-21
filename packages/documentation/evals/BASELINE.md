@@ -55,3 +55,36 @@ The next change should resolve ambiguous question/source expectations through
 review and then investigate the remaining ranking/section misses. Keep the strict
 checks intact and keep retrieval CI observational until a reviewed, reproducible
 baseline is ready to gate changes.
+
+## Supporting chunks
+
+Compared with commit `9464506` on the same 860 chunks and embedding model
+(`Xenova/bge-small-en-v1.5`). The original 42 questions informed tuning.
+The first 18 additional questions were frozen before tuning. Another 12
+symptom-based cases were written after the retrieval changes were fixed.
+Neither group was used for tuning. These are authored questions, not a sample
+of production traffic.
+
+| Questions | Budget | Passing before → after | Answer span recall before → after |
+| --- | ---: | ---: | ---: |
+| Original | 10 | 38 → 42 | 88.1% → 90.5% |
+| Original | 25 | 39 → 42 | 93.8% → 96.2% |
+| Additional | 10 | 25 → 25 | 90.0% → 90.0% |
+| Additional | 25 | 27 → 27 | 93.3% → 93.3% |
+
+The first five results were unchanged. At ten results, a lexical match recovered
+the CI guide (q20), the element lookup heading (q22) and the driver catalog
+(q37). The preceding chunk recovered the required screen recording description
+(q30). A pass requires source and evidence checks. It does not imply that every
+answer span is present or that a generated answer is correct.
+
+All 18 initial additional cases already passed. Of the 12 harder cases, h20
+(signed downloads), h23 (embedded browser) and h28 (folding) still fail at 25.
+At ten, h24 (Android selectors) and h27 (USB forwarding) also fail. For h28 the
+correct method is first in the execute-methods reference, but the test requires
+the device guide. No sources or facts were relaxed. The new questions show
+no measured improvement or regression in pass count.
+
+Run `npm run eval-docs -- --holdout` from the documentation workspace, then
+repeat with `--top-k=25`. Omit `--holdout` for the original dataset. Additional
+reports go under `src/scripts/eval-results/holdout/`.

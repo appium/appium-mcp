@@ -1,5 +1,5 @@
 import {registerPlatform, identifyDriver} from '../drivers/identity.js';
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {removePersistedSession, writePersistedSession} from '../persistence.js';
 import {clearActiveSession, getSessionId, getSessionInfo, ownedSessions, putSession, removeSession} from './store.js';
 import type {DriverInstance, SessionCapabilities, SessionOwnership, SessionMetadata} from './types.js';

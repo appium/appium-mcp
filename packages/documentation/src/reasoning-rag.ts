@@ -8,7 +8,7 @@
 
 import type {Document} from '@langchain/core/documents';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {queryVectorStore} from './simple-pdf-indexer.js';
 
 /**
@@ -184,9 +184,7 @@ export class ReasoningRAG {
     }
 
     try {
-      // Use eval to avoid CommonJS/ESM conflict during compilation
-      const importTransformers = new Function('return import("@xenova/transformers")');
-      this.transformers = await importTransformers();
+      this.transformers = await import('@xenova/transformers');
       this.isInitialized = true;
       log.info('Xenova transformers initialized for reasoning');
     } catch (error) {
@@ -236,7 +234,7 @@ export class ReasoningRAG {
       let confidence: number | undefined;
 
       switch (config.task) {
-        case 'summarization':
+        case 'summarization': {
           const summaryResult = await model(text, {
             max_length: config.maxLength || 150,
             min_length: config.minLength || 30,
@@ -245,8 +243,9 @@ export class ReasoningRAG {
           reasoningOutput = summaryResult[0].summary_text;
           confidence = summaryResult[0].score;
           break;
+        }
 
-        case 'question-answering':
+        case 'question-answering': {
           if (!query) {
             throw new Error('Query is required for question-answering task');
           }
@@ -257,8 +256,9 @@ export class ReasoningRAG {
           reasoningOutput = qaResult.answer;
           confidence = qaResult.score;
           break;
+        }
 
-        case 'analysis':
+        case 'analysis': {
           // For analysis, we can use a text generation model
           const analysisResult = await model(
             `Analyze the following text and provide key insights:\n\n${text}\n\nAnalysis:`,
@@ -270,16 +270,18 @@ export class ReasoningRAG {
           );
           reasoningOutput = analysisResult[0].generated_text.split('Analysis:')[1]?.trim() || 'No analysis generated';
           break;
+        }
 
-        case 'classification':
+        case 'classification': {
           // For classification, we can use a classification model
           const classResult = await model(text);
           reasoningOutput = `Classification: ${classResult[0].label} (confidence: ${classResult[0].score.toFixed(3)})`;
           confidence = classResult[0].score;
           break;
+        }
 
         default:
-          throw new Error(`Unsupported reasoning task: ${config.task}`);
+          throw new Error(`Unsupported reasoning task: ${String(config.task)}`);
       }
 
       return {

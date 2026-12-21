@@ -52,6 +52,26 @@ wrapper, using an explicit context budget (default 10). `reasoning-rag.ts` has
 separate local summarization/QA models; the registered tool and this eval do not
 invoke them. No LLM judge or API credential is needed for Level 2.
 
+### Ranking within the default response
+
+The retriever orders the 25 nearest cosine matches before applying a smaller
+result limit. A filename matching at least two distinct query terms adds 0.04
+to the score. If a file supplies at least three candidates, each chunk after
+its best match loses 0.04. Ties preserve the original order.
+
+After reranking, the first five hits are fixed. Up to two supporting chunks
+can enter the remaining slots, displacing lower-ranked results within the same
+budget. One is a lexical match across the corpus. It requires either a filename
+match and an uncommon body term (at most 2% of chunks), or two consecutive
+heading terms that each occur in fewer than 15% of chunks. Inverse document
+frequency weights matching query terms. The other candidate is the previous
+chunk when it contains the parent heading of the top hit in the same file.
+This can recover an API description split from its argument table.
+
+These thresholds were selected with the original questions. Check both
+`--top-k=10` and `--top-k=25` and record changes in evidence and source ranks.
+See [the retrieval comparison](BASELINE.md#supporting-chunks) for the limitations.
+
 ## Golden dataset contract
 
 `src/scripts/rag-eval-dataset.json` version 2 is validated by the existing Zod
@@ -126,7 +146,8 @@ actual retrieved sources, including with `--quiet`. Execution errors name the ca
 ```bash
 npm test                           # Level 1: implementation and evaluator unit tests
 npm run build
-npm run eval-docs                   # Level 2: observational report
+npm run eval-docs                   # Original 42 questions
+npm run eval-docs -- --holdout      # Additional 30 questions from evals/holdout.json
 npm run eval-docs -- --strict       # Exit 1 on quality failures, after saving report
 npm run eval-docs -- --top-k=5 --label=experiment --no-save
 npm run lint
@@ -233,14 +254,14 @@ retrieval job evaluates two corpora:
   changes and documentation submodule updates. Missing documentation or partially
   indexed files fail the job. The source index is not overwritten or committed.
 
-Both run `npm ci` against the PR's lockfile. Only local model weights are cached,
-keyed by model, OS/architecture, and lockfile; document vectors are recomputed so
-an old embedding cache cannot hide a dependency regression. The job needs network
+Both run `npm install` at the repository root. The model weights cache key includes
+the model, OS, architecture, package manifests and npm configuration. CI recomputes
+document vectors so an old embedding cache cannot hide a dependency regression. The job needs network
 access on a model-cache miss, but no LLM/API credentials. Submodules are pinned by
 the parent commit; CI never runs `git submodule update --remote`.
 
 Each variant uploads JSON reports, execution/indexing logs, and environment details
-(commit, submodule revisions, Node/npm versions, lockfile hash) for 14 days. Its job
+(commit, submodule revisions, Node/npm versions, installed dependency tree) for 14 days. Its job
 summary shows quality metrics and failed case IDs. Review both artifacts on a
 dependency-update PR; the reindexed corpus may differ from the packaged baseline.
 Use the input hashes to determine which comparisons are meaningful.

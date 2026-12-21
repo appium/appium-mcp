@@ -28,7 +28,7 @@ import {pathToFileURL} from 'node:url';
 import {fs} from '@appium/support';
 
 import type {AppiumMcpPlugin} from './core.js';
-import log from './logger.js';
+import {log} from './logger.js';
 import {isTruthyEnvValue} from './utils/env.js';
 
 const ENABLED_FLAG = 'APPIUM_MCP_DOCS_ENABLED';

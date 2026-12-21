@@ -15,6 +15,13 @@ import {describe, test, expect, beforeEach, afterEach, jest} from '@jest/globals
 
 import {imageUtil} from '../utils/image.js';
 
+function jsonBody({body}: RequestInit): string {
+  if (typeof body !== 'string') {
+    throw new Error('Expected a JSON request body');
+  }
+  return body;
+}
+
 // ─── Resolve paths ────────────────────────────────────────────────────────────
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -197,7 +204,7 @@ describe('AIVisionFinder', () => {
       await finder.findElement(BENCHMARK_IMAGE_BASE64, 'Home icon', IMAGE_WIDTH, IMAGE_HEIGHT);
 
       const [_url, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
-      const body = JSON.parse(String(requestInit.body)) as {
+      const body = JSON.parse(jsonBody(requestInit)) as {
         messages: Array<{
           content: Array<{type: string; image_url?: {url: string}}>;
         }>;
@@ -553,7 +560,7 @@ describe('AIVisionFinder', () => {
 
       // The image sent to the API should be the original base64 (fallback path)
       const [_url, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
-      const body = JSON.parse(String(requestInit.body)) as {
+      const body = JSON.parse(jsonBody(requestInit)) as {
         messages: Array<{
           content: Array<{type: string; image_url?: {url: string}}>;
         }>;
@@ -598,7 +605,7 @@ describe('AIVisionFinder', () => {
       await finder.findElement(BENCHMARK_IMAGE_BASE64, instruction, IMAGE_WIDTH, IMAGE_HEIGHT);
 
       const [_url, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
-      const body = JSON.parse(String(requestInit.body)) as {
+      const body = JSON.parse(jsonBody(requestInit)) as {
         messages: Array<{content: Array<{type: string; text?: string}>}>;
       };
       const textContent = body.messages[0].content.find((c) => c.type === 'text');
@@ -619,7 +626,7 @@ describe('AIVisionFinder', () => {
       await finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT);
 
       const [_url, requestInit] = fetchSpy.mock.calls[0] as [string, RequestInit];
-      const body = JSON.parse(String(requestInit.body)) as {model: string};
+      const body = JSON.parse(jsonBody(requestInit)) as {model: string};
       expect(body.model).toBe('custom-vision-model-v2');
     });
   });

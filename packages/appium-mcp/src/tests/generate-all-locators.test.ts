@@ -1,10 +1,37 @@
-import {describe, test, expect} from '@jest/globals';
+import {describe, test, expect, jest} from '@jest/globals';
 import {DOMParser} from '@xmldom/xmldom';
-import {select} from 'xpath';
+import type {Element} from '@xmldom/xmldom';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
+import {createBatchSelector} from '../locators/locator-generation.js';
+import {selectNodes} from '../utils/xpath.js';
 
 describe('generateAllElementLocators', () => {
+  test('reuses repeated XPath matches only in the same batch and context', () => {
+    const doc = new DOMParser().parseFromString('<hierarchy><View><View/></View><View/></hierarchy>', 'text/xml');
+    const query = 'descendant-or-self::View';
+    const lookup = createBatchSelector();
+    const matches = lookup(query, doc);
+    expect(matches).toHaveLength(3);
+    expect(lookup(query, doc)).toBe(matches);
+    expect(lookup(query, doc.getElementsByTagName('View')[0])).toHaveLength(2);
+    expect(createBatchSelector()(query, doc)).not.toBe(matches);
+  });
+
+  test('distinguishes carriage returns from line feeds without changing the generated XPath', () => {
+    const xml = `<hierarchy>
+      <Button text="line&#13;break"/>
+      <Button text="line&#13;break"/>
+      <Button text="line&#10;break"/>
+    </hierarchy>`;
+    const results = generateAllElementLocators(xml, true, 'uiautomator2');
+    expect(results.map((entry) => entry.locators.xpath)).toEqual([
+      '(//Button[@text="line\rbreak"])[1]',
+      '(//Button[@text="line\rbreak"])[2]',
+      '//Button[@text="line\nbreak"]',
+    ]);
+  });
+
   // Sample XML for testing
   const sampleXML = `
     <hierarchy>
@@ -30,6 +57,28 @@ describe('generateAllElementLocators', () => {
       </XCUIElementTypeApplication>
     </hierarchy>
   `;
+
+  test('parses the source once per generation, including Android window lookups', () => {
+    const parse = jest.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      expect(generateAllElementLocators(sampleXML, true, 'uiautomator2').length).toBeGreaterThan(1);
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(generateAllElementLocators(sampleIOSXML, true, 'xcuitest').length).toBeGreaterThan(1);
+      expect(parse).toHaveBeenCalledTimes(2);
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  test('counts the last window root and its descendants but ignores earlier windows', () => {
+    const xml = '<hierarchy><View text="OK"/><View text="OK"><View text="OK"/></View></hierarchy>';
+    const elements = generateAllElementLocators(xml, true, 'uiautomator2');
+    expect(elements.map((element) => element.locators['-android uiautomator'])).toEqual([
+      undefined,
+      'new UiSelector().text("OK").instance(0)',
+      'new UiSelector().text("OK").instance(1)',
+    ]);
+  });
 
   test('should return an array when given valid XML', () => {
     // Call the function with the sample XML
@@ -220,7 +269,7 @@ test('preferred XPath attributes take precedence, retain defaults, and uniquely 
   expect(results[2].locators.xpath).toContain('concat(');
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   for (const result of results) {
-    const nodes = select(result.locators.xpath, doc as any) as any[];
+    const nodes = selectNodes<Element>(result.locators.xpath, doc);
     expect(nodes).toHaveLength(1);
     expect(nodes[0].getAttribute('id')).toBe(result.locators.id);
   }
@@ -364,17 +413,28 @@ test('Android text and content-desc with a line break are reported as is', () =>
 });
 
 test('an Android text shared with an element of another class is not a unique uiautomator selector', () => {
-  const xml =
-    '<hierarchy><android.widget.FrameLayout class="android.widget.FrameLayout"><android.widget.TextView class="android.widget.TextView" text="Login" displayed="true"/><android.widget.Button class="android.widget.Button" text="Login" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+  const xml = `<hierarchy>
+    <android.widget.FrameLayout class="android.widget.FrameLayout">
+      <android.widget.TextView class="android.widget.TextView" text="Login" displayed="true"/>
+      <android.widget.Button class="android.widget.Button" text="Login" clickable="true" enabled="true" displayed="true"/>
+    </android.widget.FrameLayout>
+  </hierarchy>`;
   const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
     (element) => element.tagName === 'android.widget.Button',
   );
   expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().className("android.widget.Button")`);
 });
 
-test('the uiautomator instance counts the elements of every class that match the selector', () => {
-  const xml =
-    '<hierarchy><android.widget.FrameLayout class="android.widget.FrameLayout"><android.widget.TextView class="android.widget.TextView" text="OK" displayed="true"/><android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/><android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/><android.widget.Button class="android.widget.Button" text="Cancel" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
+test('the uiautomator instance counts matching elements across classes only in the last window', () => {
+  const xml = `<hierarchy>
+    <EarlierWindow text="OK"/>
+    <android.widget.FrameLayout class="android.widget.FrameLayout">
+      <android.widget.TextView class="android.widget.TextView" text="OK" displayed="true"/>
+      <android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/>
+      <android.widget.Button class="android.widget.Button" text="OK" clickable="true" enabled="true" displayed="true"/>
+      <android.widget.Button class="android.widget.Button" text="Cancel" clickable="true" enabled="true" displayed="true"/>
+    </android.widget.FrameLayout>
+  </hierarchy>`;
   const buttons = generateAllElementLocators(xml, true, 'uiautomator2').filter(
     (element) => element.tagName === 'android.widget.Button' && element.text === 'OK',
   );

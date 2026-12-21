@@ -3,6 +3,7 @@ import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName} from '../../session-store.js';
+import {stringValue} from '../../utils/string-value.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 /**
@@ -21,7 +22,7 @@ function normalizePullResult(result: unknown): string {
   ) {
     return (result as {value: string}).value;
   }
-  return String(result ?? '');
+  return stringValue(result ?? '');
 }
 
 const remotePathDescription =

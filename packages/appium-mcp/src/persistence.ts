@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import {fs} from '@appium/support';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import type {SessionCapabilities, SessionOwnership} from './session/types.js';
 import {resolveAppiumMcpSessionsDir} from './utils/paths.js';
 

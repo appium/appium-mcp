@@ -88,7 +88,10 @@
     {
       "id": "q08",
       "query": "uiautomator2 driver capabilities",
-      "expectedSources": ["appium-uiautomator2-driver/docs/capability-sets.md", "appium-uiautomator2-driver/README.md"],
+      "expectedSources": [
+        "appium-uiautomator2-driver/docs/guides/capability-sets.md",
+        "appium-uiautomator2-driver/docs/reference/capabilities.md"
+      ],
       "answerSpans": [
         "appium:automationName\": \"uiautomator2",
         "platformName\": \"Android",
@@ -165,7 +168,7 @@
     {
       "id": "q15",
       "query": "swipe gesture on android",
-      "expectedSources": ["appium-uiautomator2-driver/docs/android-mobile-gestures.md"],
+      "expectedSources": ["appium-uiautomator2-driver/docs/reference/execute-methods.md"],
       "answerSpans": ["mobile: swipeGesture"],
       "difficulty": "medium",
       "category": "gestures",
@@ -174,7 +177,7 @@
     {
       "id": "q16",
       "query": "running tests against an .aab Android App Bundle",
-      "expectedSources": ["appium-uiautomator2-driver/docs/android-appbundle.md"],
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/appbundle.md"],
       "answerSpans": ["bundletool", ".apks", ".aab"],
       "difficulty": "medium",
       "category": "android",
@@ -275,7 +278,7 @@
     {
       "id": "q26",
       "query": "long press an element on Android",
-      "expectedSources": ["appium-uiautomator2-driver/docs/android-mobile-gestures.md"],
+      "expectedSources": ["appium-uiautomator2-driver/docs/reference/execute-methods.md"],
       "answerSpans": ["mobile: longClickGesture", "long click action"],
       "difficulty": "easy",
       "category": "gestures",
@@ -322,8 +325,8 @@
       "id": "q31",
       "query": "scroll until an element is visible on android",
       "expectedSources": [
-        "appium-uiautomator2-driver/docs/android-mobile-gestures.md",
-        "appium-uiautomator2-driver/docs/uiautomator-uiselector.md"
+        "appium-uiautomator2-driver/docs/reference/execute-methods.md",
+        "appium-uiautomator2-driver/docs/guides/migrating-from-uiscrollable.md"
       ],
       "answerSpans": ["mobile: scrollGesture", "UiScrollable"],
       "difficulty": "medium",
@@ -360,7 +363,7 @@
       "query": "what is mobile: activateApp used for",
       "expectedSources": [
         "appium-xcuitest-driver/docs/reference/execute-methods.md",
-        "appium-uiautomator2-driver/README.md"
+        "appium-uiautomator2-driver/docs/reference/execute-methods.md"
       ],
       "answerSpans": ["mobile: activateApp", "bundleId"],
       "difficulty": "medium",
@@ -399,7 +402,7 @@
       "query": "how do I capture device or app logs",
       "expectedSources": [
         "appium-xcuitest-driver/docs/reference/execute-methods.md",
-        "appium-uiautomator2-driver/README.md"
+        "appium-uiautomator2-driver/docs/reference/execute-methods.md"
       ],
       "answerSpans": ["syslog", "logcat"],
       "difficulty": "medium",

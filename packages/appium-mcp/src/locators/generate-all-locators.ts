@@ -1,11 +1,13 @@
 // Standalone Node.js script to generate locators for all elements from sourceXML
 // Using existing functions from src/locators directory
 
-import log from '../logger.js';
+import type {Document as XMLDocument} from '@xmldom/xmldom';
+
+import {log} from '../logger.js';
 import {shouldIncludeElement} from './element-filter.js';
 import type {FilterOptions} from './element-filter.js';
-import {getSuggestedLocators} from './locator-generation.js';
-import {xmlToJSON} from './source-parsing.js';
+import {createBatchSelector, getSuggestedLocators} from './locator-generation.js';
+import {domToJSON, xmlToDOM} from './source-parsing.js';
 import type {JSONElement} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
@@ -40,11 +42,20 @@ export function generateAllElementLocators(
   automationName: DriverName,
   filters: LocatorGenerationOptions = {},
 ): ElementWithLocators[] {
-  const sourceJSON = xmlToJSON(sourceXML);
+  const sourceDoc = xmlToDOM(sourceXML);
+  const sourceJSON = domToJSON(sourceDoc);
   const results: ElementWithLocators[] = [];
 
   if (sourceJSON) {
-    traverseAndProcessElements(sourceJSON, sourceXML, isNative, automationName, filters, results);
+    traverseAndProcessElements(
+      sourceJSON,
+      sourceDoc,
+      isNative,
+      automationName,
+      filters,
+      results,
+      createBatchSelector(),
+    );
   }
 
   return results;
@@ -80,18 +91,26 @@ function transformElementWithLocators(element: JSONElement, locators: [string, s
  */
 function processElement(
   element: JSONElement,
-  sourceXML: string,
+  sourceDoc: XMLDocument,
   isNative: boolean,
   automationName: DriverName,
   filters: LocatorGenerationOptions,
   results: ElementWithLocators[],
+  select: ReturnType<typeof createBatchSelector>,
 ): void {
   if (!shouldIncludeElement(element, filters, isNative, automationName)) {
     return;
   }
 
   try {
-    const strategyMap = getSuggestedLocators(element, sourceXML, isNative, automationName, filters.xpathAttributes);
+    const strategyMap = getSuggestedLocators(
+      element,
+      sourceDoc,
+      isNative,
+      automationName,
+      filters.xpathAttributes,
+      select,
+    );
     results.push(transformElementWithLocators(element, strategyMap));
   } catch (error) {
     log.error(`Error generating locators for element at path ${element.path}:`, error);
@@ -103,23 +122,24 @@ function processElement(
  */
 function traverseAndProcessElements(
   element: JSONElement | null,
-  sourceXML: string,
+  sourceDoc: XMLDocument,
   isNative: boolean,
   automationName: DriverName,
   filters: LocatorGenerationOptions,
   results: ElementWithLocators[],
+  select: ReturnType<typeof createBatchSelector>,
 ): void {
   if (!element) {
     return;
   }
 
   // Process current element
-  processElement(element, sourceXML, isNative, automationName, filters, results);
+  processElement(element, sourceDoc, isNative, automationName, filters, results, select);
 
   // Recursively process children (even if parent was filtered out)
   if (element.children && element.children.length > 0) {
     element.children.forEach((child) =>
-      traverseAndProcessElements(child, sourceXML, isNative, automationName, filters, results),
+      traverseAndProcessElements(child, sourceDoc, isNative, automationName, filters, results, select),
     );
   }
 }

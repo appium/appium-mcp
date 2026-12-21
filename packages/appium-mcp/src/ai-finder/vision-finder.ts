@@ -11,7 +11,7 @@ import {join} from 'node:path';
 import {fs} from '@appium/support';
 import {LRUCache} from 'lru-cache';
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {imageUtil} from '../utils/image.js';
 import {resolveScreenshotDir} from '../utils/paths.js';
 import type {AIVisionConfig, BBox, BBoxCoordinates, AIFindResult} from './types.js';

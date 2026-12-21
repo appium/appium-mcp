@@ -17,7 +17,7 @@ import {FastMCP} from 'fastmcp';
 
 import pkg from '../package.json' with {type: 'json'};
 import {createHttpOriginPolicy} from './http-security.js';
-import log, {configureStdioTransportLogging} from './logger.js';
+import {log, configureStdioTransportLogging} from './logger.js';
 import {PluginManager} from './plugin.js';
 import type {AppiumMcpPlugin} from './plugin.js';
 import {installPolicy, type AppiumMcpPolicy} from './policy.js';

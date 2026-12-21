@@ -31,7 +31,8 @@ for (const name of ['appium-mcp', '@appium/mcp-documentation']) {
     required.push(
       'dist/uploads/documents.json',
       'dist/tools.js',
-      assets + 'appium-skills/skills/environment-setup-android/SKILL.md',
+      assets + 'appium-skills/skills/setup/drivers/setup-uiautomator2/SKILL.md',
+      assets + 'appium-skills/contexts/platform/android/profile.md',
     );
     for (const repo of ['appium', 'appium-uiautomator2-driver', 'appium-xcuitest-driver']) {
       required.push(assets + repo + '/README.md');

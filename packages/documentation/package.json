@@ -1,6 +1,6 @@
 {
   "name": "@appium/mcp-documentation",
-  "version": "1.0.18",
+  "version": "1.0.20",
   "description": "Appium MCP documentation query tools and indexed documentation assets",
   "keywords": [
     "appium",
@@ -60,18 +60,18 @@
     "prepack": "npm run build"
   },
   "dependencies": {
-    "@appium/support": "^7.2.7",
-    "@langchain/classic": "^1.0.10",
-    "@langchain/core": "^1.1.17",
-    "@langchain/textsplitters": "^1.0.1",
+    "@appium/support": "^8.0.3",
+    "@langchain/classic": "^1.0.67",
+    "@langchain/core": "^1.5.6",
+    "@langchain/textsplitters": "^1.0.2",
     "@xenova/transformers": "^2.17.2",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@appium/oxc-config": "^1.1.0",
-    "@appium/tsconfig": "^1.2.0",
-    "@types/node": "^26.0.1",
-    "fastmcp": "^4.0.0",
-    "rimraf": "^6.0.1"
+    "@appium/oxc-config": "^2.0.2",
+    "@appium/tsconfig": "^2.0.0",
+    "@types/node": "^26.6.12",
+    "fastmcp": "^4.30.39",
+    "rimraf": "^6.1.6"
   }
 }

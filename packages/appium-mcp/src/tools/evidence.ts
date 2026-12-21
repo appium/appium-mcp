@@ -4,6 +4,7 @@ import type {ContentResult} from 'fastmcp';
 
 import pkg from '../../package.json' with {type: 'json'};
 import type {DriverInstance} from '../drivers/types.js';
+import {stringValue} from '../utils/string-value.js';
 
 /**
  * Structured, machine-readable trace of a single tool action, so CI and agents
@@ -185,7 +186,7 @@ function errorMessage(err: unknown, result: ContentResult): string {
     return err.message;
   }
   if (err !== undefined) {
-    return String(err);
+    return stringValue(err);
   }
   const text = result.content.find((c) => c.type === 'text');
   return text && 'text' in text ? text.text : 'Unknown error';

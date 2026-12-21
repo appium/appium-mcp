@@ -6,7 +6,7 @@ import {z} from 'zod';
  */
 import {ADBManager} from '../../devicemanager/adb-manager.js';
 import {IOSManager} from '../../devicemanager/ios-manager.js';
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import {SelectedLocalDevice, selectLocalDevice} from '../../session/device-selection.js';
 import {createUIResource, createDevicePickerUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';

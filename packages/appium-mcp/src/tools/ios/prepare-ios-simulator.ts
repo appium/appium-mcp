@@ -11,7 +11,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {IOSManager} from '../../devicemanager/ios-manager.js';
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
 import {findFreePort, releaseReservedPort} from '../../utils/ports.js';
 import {textResult} from '../tool-response.js';
@@ -345,7 +345,7 @@ export default function prepareIosSimulator(server: FastMCP): void {
         throw new Error('iOS simulator preparation is only supported on macOS');
       }
 
-      const {udid, platform = 'ios', skipWda = false, forceRefreshWda = false} = args;
+      const {udid, platform, skipWda = false, forceRefreshWda = false} = args;
 
       log.info(`Preparing ${platform} simulator ${udid} (skipWda=${skipWda}, forceRefreshWda=${forceRefreshWda})`);
 

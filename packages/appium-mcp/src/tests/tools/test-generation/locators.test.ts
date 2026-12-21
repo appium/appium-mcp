@@ -61,7 +61,7 @@ jest.unstable_mockModule('../../../tools/tool-response.js', () => ({
   })),
   textResult: jest.fn((text: string) => ({content: [{type: 'text', text}]})),
   errorResult: jest.fn((text: string) => ({content: [{type: 'text', text}], isError: true})),
-  toolErrorMessage: jest.fn((error: unknown) => String(error)),
+  toolErrorMessage: jest.fn((value: unknown) => String(value)),
 }));
 
 const {default: registerGenerateLocators} = await import('../../../tools/test-generation/locators.js');

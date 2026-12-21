@@ -23,7 +23,7 @@ import {provision} from 'ios-mobileprovision-finder';
 import {z} from 'zod';
 
 import {IOSManager} from '../../devicemanager/ios-manager.js';
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
 import {textResult} from '../tool-response.js';
 import {downloadWda, wdaVersion} from './download-wda.js';

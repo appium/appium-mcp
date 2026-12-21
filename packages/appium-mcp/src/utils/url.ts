@@ -1,4 +1,4 @@
-import WebDriver, {type Client} from 'webdriver';
+import webdriver, {type Client} from 'webdriver';
 
 import {readBooleanEnv} from './env.js';
 import {redactUrlCredentials} from './sensitive.js';
@@ -64,7 +64,7 @@ export async function attachToRemoteSession(options: RemoteAttachOptions): Promi
   const port = getPortFromUrl(url);
   const user = url.username ? decodeURIComponent(url.username) : undefined;
   const key = url.password ? decodeURIComponent(url.password) : undefined;
-  return WebDriver.attachToSession(
+  return webdriver.attachToSession(
     withQuietWebDriverLogging({
       sessionId: options.sessionId,
       enableDirectConnect: readBooleanEnv('REMOTE_SERVER_ENABLE_DIRECT_CONNECT', true),

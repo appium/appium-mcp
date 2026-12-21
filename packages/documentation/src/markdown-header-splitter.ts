@@ -164,7 +164,7 @@ function parseSections(markdown: string): Section[] {
       // descendants are closed.
       while (headerStack.length > 0) {
         const top = headerStack[headerStack.length - 1];
-        const topLevel = top.match(/^(#{1,6})/)![1].length;
+        const topLevel = top.match(/^(#{1,6})/)?.[1].length ?? 0;
         if (topLevel >= level) {
           headerStack.pop();
         } else {

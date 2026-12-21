@@ -3,7 +3,7 @@ import type {ContentResult} from 'fastmcp';
 import {AIVisionFinder} from '../../../ai-finder/vision-finder.js';
 import {getWindowSize} from '../../../command.js';
 import {adapterFor} from '../../../drivers/adapter.js';
-import log from '../../../logger.js';
+import {log} from '../../../logger.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {imageUtil} from '../../../utils/image.js';
