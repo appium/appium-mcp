@@ -19,6 +19,7 @@ import log from './logger.js';
 import {splitMarkdownByHeaders} from './markdown-header-splitter.js';
 // Initialize embeddings using sentence-transformers (no API key required)
 import {SentenceTransformersEmbeddings} from './sentence-transformers-embeddings.js';
+import {SupportingChunks} from './supporting-chunks.js';
 
 let embeddings: SentenceTransformersEmbeddings | null = null;
 
@@ -60,8 +61,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DOCUMENTS_PATH = path.join(__dirname, './uploads/documents.json');
 
-// Global variable to store the in-memory vector store
-let memoryVectorStore: MemoryVectorStore | null = null;
+// Publish dense and lexical indexes together so both refer to the same corpus.
+let index: {vectors: MemoryVectorStore; support: SupportingChunks} | undefined;
 /**
  * Exclude certain directories from being indexed to avoid irrelevant content and reduce noise in the vector store.
  */
@@ -142,7 +143,7 @@ export async function initializeVectorStore(
     await vectorStore.addVectors(vectors, documents);
 
     // Save the vector store in the global variable for later use
-    memoryVectorStore = vectorStore;
+    index = {vectors: vectorStore, support: new SupportingChunks(documents)};
 
     // Save documents to file for persistence
     await saveDocuments(documents, false); // Don't append for single file indexing
@@ -276,7 +277,7 @@ export async function indexAllMarkdownFiles(
 
     // Initialize the in-memory store up-front so a failure on the first file
     // can't leave subsequent iterations with a null store.
-    memoryVectorStore = new MemoryVectorStore(embeddingsProvider);
+    const store = new MemoryVectorStore(embeddingsProvider);
 
     // Index each Markdown file
     const indexedFiles: string[] = [];
@@ -296,7 +297,7 @@ export async function indexAllMarkdownFiles(
         await saveDocuments(documents, i > 0);
 
         log.info('Storing documents in memory vector store...');
-        await memoryVectorStore.addVectors(vectors, documents);
+        await store.addVectors(vectors, documents);
         allVectors.push(...vectors);
         allDocuments.push(...documents);
 
@@ -308,6 +309,7 @@ export async function indexAllMarkdownFiles(
       }
     }
 
+    index = {vectors: store, support: new SupportingChunks(allDocuments)};
     // Persist the embeddings cache once, after all files are indexed.
     // The cache is keyed by model name and ordered to match documents.json.
     await saveEmbeddingsCache(allDocuments, allVectors, embeddingsProvider.getModelName());
@@ -320,15 +322,62 @@ export async function indexAllMarkdownFiles(
   }
 }
 
+// Rerank the same window for every result budget before adding supporting evidence.
+const RANK_WINDOW = 25;
+const SCORE_ADJUSTMENT = 0.04;
+
+function terms(text: string) {
+  return new Set(text.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
+}
+
+/** Rerank close cosine matches without dropping chunks from long reference pages. */
+export function rankCandidates<T extends {metadata: Record<string, unknown>}>(
+  query: string,
+  matches: [T, number][],
+): T[] {
+  const candidates = matches.slice(0, RANK_WINDOW);
+  const counts = new Map<string, number>();
+  for (const [{metadata}] of candidates) {
+    const source = metadata.relativePath;
+    if (typeof source === 'string' && source) {
+      counts.set(source, (counts.get(source) ?? 0) + 1);
+    }
+  }
+
+  const queryTerms = terms(query);
+  const seen = new Set<string>();
+  const ranked = candidates.map(([doc, score]) => {
+    const {relativePath, filename} = doc.metadata;
+    // One common term such as "driver" is weak evidence of intent.
+    if (typeof filename === 'string') {
+      const words = terms(filename.replace(/\.md$/i, ''));
+      if ([...words].filter((word) => queryTerms.has(word)).length >= 2) {
+        score += SCORE_ADJUSTMENT;
+      }
+    }
+
+    // Preserve complementary pairs. For crowded sources protect the best match.
+    if (typeof relativePath === 'string' && (counts.get(relativePath) ?? 0) >= 3) {
+      if (seen.has(relativePath)) {
+        score -= SCORE_ADJUSTMENT;
+      }
+      seen.add(relativePath);
+    }
+    return {doc, score};
+  });
+  ranked.sort((a, b) => b.score - a.score);
+  return [...ranked.map(({doc}) => doc), ...matches.slice(RANK_WINDOW).map(([doc]) => doc)];
+}
+
 /**
  * Query the vector store for similar documents
  * @param query The query text
  * @param topK Number of results to return
  * @returns Array of documents with their content and metadata
  */
-export async function queryVectorStore(query: string, topK: number = 25): Promise<Document[]> {
+export async function queryVectorStore(query: string, topK: number = RANK_WINDOW): Promise<Document[]> {
   try {
-    if (!memoryVectorStore) {
+    if (!index) {
       const documents = await loadDocuments();
       if (!documents || documents.length === 0) {
         throw new Error('Vector store has not been initialized. Please index docs first.');
@@ -340,10 +389,10 @@ export async function queryVectorStore(query: string, topK: number = 25): Promis
       // Fast path: load pre-computed vectors and build the store via addVectors.
       // Skips the ~30-60s document-embedding step entirely.
       const cached = await loadEmbeddingsCache(documents, modelName);
+      const store = new MemoryVectorStore(embeddingsProvider);
       if (cached) {
         log.info('Building vector store from cached embeddings (fast path)');
-        memoryVectorStore = new MemoryVectorStore(embeddingsProvider);
-        await memoryVectorStore.addVectors(cached, documents);
+        await store.addVectors(cached, documents);
       } else {
         // Slow path: embed all documents now, then persist a cache so the
         // next cold start is fast. Also covers model changes (different
@@ -353,14 +402,16 @@ export async function queryVectorStore(query: string, topK: number = 25): Promis
         const vectors = await embeddingsProvider.embedDocuments(documents.map((d) => d.pageContent));
         log.info(`Embedding completed in ${Date.now() - start}ms`);
 
-        memoryVectorStore = new MemoryVectorStore(embeddingsProvider);
-        await memoryVectorStore.addVectors(vectors, documents);
+        await store.addVectors(vectors, documents);
 
         await saveEmbeddingsCache(documents, vectors, modelName);
       }
+      index = {vectors: store, support: new SupportingChunks(documents)};
     }
 
-    return await memoryVectorStore.similaritySearch(query, topK);
+    const {vectors, support} = index;
+    const matches = await vectors.similaritySearchWithScore(query, Math.max(topK, RANK_WINDOW));
+    return support.augment(query, rankCandidates(query, matches)).slice(0, topK);
   } catch (error) {
     log.error('Error querying vector store:', error);
     throw error;

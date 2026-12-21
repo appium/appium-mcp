@@ -12,6 +12,18 @@ troubleshooting guidance from the vendored Appium skills content.
 - `appium_skills`: returns ordered Appium setup or troubleshooting skills for
   Android and iOS local environments.
 
+## Documentation versions
+
+| Source | Pinned version | Tool |
+| --- | --- | --- |
+| [Appium](https://github.com/appium/appium/tree/appium%404.1.0) | 4.1.0 | `appium_documentation_query` |
+| [UiAutomator2](https://github.com/appium/appium-uiautomator2-driver/tree/v10.8.8) | 10.8.8 | `appium_documentation_query` |
+| [XCUITest](https://github.com/appium/appium-xcuitest-driver/tree/v13.11.1) | 13.11.1 | `appium_documentation_query` |
+| [Appium Skills](https://github.com/appium/skills/tree/8e5b3ffbc026b9965d5a10182b13b32429114330) | `8e5b3ff` | `appium_skills` |
+
+These versions identify the bundled reference material. Installing the plugin does
+not change the Appium server or drivers installed on your device host.
+
 ## Use With appium-mcp
 
 Install this package alongside `appium-mcp` in the server project that starts

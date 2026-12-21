@@ -101,9 +101,7 @@ export class SentenceTransformersEmbeddings {
     }
 
     try {
-      // Use eval to avoid CommonJS/ESM conflict during compilation
-      const importTransformers = new Function('return import("@xenova/transformers")');
-      this.transformers = await importTransformers();
+      this.transformers = await import('@xenova/transformers');
     } catch (error) {
       log.error('Error importing @xenova/transformers:', error);
       throw new Error(

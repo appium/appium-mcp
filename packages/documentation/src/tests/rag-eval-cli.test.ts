@@ -169,3 +169,17 @@ void test('CLI file hits keep original ranks when a result has no source metadat
   assert.equal(report.overall.fileRecallAt5, 0);
   assert.equal(report.overall.mrr, 1 / 6);
 });
+
+void test('holdout runs select separate questions and keep the original report intact', (t) => {
+  const f = fixture(t);
+  assert.equal(f.run().status, 0);
+  const original = f.report();
+  const dir = path.resolve(f.results, '../../../evals');
+  mkdirSync(dir, {recursive: true});
+  f.dataset.queries[0].id = 'additional';
+  writeFileSync(path.join(dir, 'holdout.json'), JSON.stringify(f.dataset));
+  assert.equal(f.run('--holdout').status, 0);
+  const report = JSON.parse(readFileSync(path.join(f.results, 'holdout/latest.json'), 'utf8'));
+  assert.equal(report.perQuery[0].id, 'additional');
+  assert.deepEqual(f.report(), original);
+});

@@ -47,6 +47,7 @@
  *   npm run eval-docs -- [--top-k=10] [--label=NAME] [--quiet] [--no-save] [--strict]
  *
  *   --top-k=N   positive integer context budget (default 10)
+ *   --holdout  run the separate questions in evals/holdout.json
  *   --label=N   saved run label (letters, digits, underscores, hyphens)
  *   --quiet     suppress per-case progress/table; retain failures and summaries
  *   --no-save   skip JSON reports in src/scripts/eval-results/
@@ -155,11 +156,15 @@ function flagValue(name: string, dflt: string): string {
 }
 
 const TOP_K = Number(flagValue('--top-k', '10'));
+const HOLDOUT = flagSet.has('--holdout');
 const LABEL = flagValue('--label', 'default');
 
 // -- paths ----------------------------------------------------------------
 
 function resolveDatasetPath(): string {
+  if (HOLDOUT) {
+    return path.resolve(__dirname, '../../evals/holdout.json');
+  }
   const candidates = [
     path.resolve(__dirname, 'rag-eval-dataset.json'),
     path.resolve(__dirname, '../../src/scripts/rag-eval-dataset.json'),
@@ -173,7 +178,7 @@ function resolveDatasetPath(): string {
 }
 
 function resolveResultsDir(): string {
-  const dir = path.resolve(__dirname, '../../src/scripts/eval-results');
+  const dir = path.resolve(__dirname, '../../src/scripts/eval-results', HOLDOUT ? 'holdout' : '.');
   fs.mkdirSync(dir, {recursive: true});
   return dir;
 }
