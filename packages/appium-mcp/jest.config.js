@@ -1,9 +1,3 @@
-import crypto from 'node:crypto';
-
-import ts from 'typescript';
-
-const TRANSFORM_CACHE_VERSION = 'appium-mcp-ts-transform-esm-v2';
-
 const config = {
   testEnvironment: 'node',
   // Restrict Jest to the source tree to avoid discovering compiled tests under dist/
@@ -21,48 +15,11 @@ const config = {
   // Ignore compiled files under dist to prevent duplicate test discovery
   testPathIgnorePatterns: ['/dist/', '/node_modules/', '/src/resources/submodules'],
   transform: {
-    '^.+\\.tsx?$': ['<rootDir>/jest.config.js'],
+    '^.+\\.tsx?$': ['babel-jest', {presets: ['@babel/preset-typescript'], excludeJestPreset: true}],
   },
   // Add this to ensure Jest can handle ESM
   // Exclude ES modules from transformation
   transformIgnorePatterns: ['node_modules/(?!(@xmldom|fast-xml-parser|xpath|uuid)/)'],
 };
-
-Object.defineProperty(config, 'process', {
-  enumerable: false,
-  value(sourceText, sourcePath) {
-    const {outputText} = ts.transpileModule(sourceText, {
-      fileName: sourcePath,
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext,
-        moduleResolution: ts.ModuleResolutionKind.NodeNext,
-        target: ts.ScriptTarget.ES2022,
-        inlineSourceMap: true,
-        inlineSources: true,
-        esModuleInterop: true,
-      },
-    });
-
-    return {
-      code: outputText,
-    };
-  },
-});
-
-Object.defineProperty(config, 'getCacheKey', {
-  enumerable: false,
-  value(sourceText, sourcePath, transformOptions) {
-    return crypto
-      .createHash('sha256')
-      .update(TRANSFORM_CACHE_VERSION)
-      .update('\0')
-      .update(sourcePath)
-      .update('\0')
-      .update(sourceText)
-      .update('\0')
-      .update(transformOptions.configString)
-      .digest('hex');
-  },
-});
 
 export default config;
