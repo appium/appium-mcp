@@ -43,10 +43,9 @@ public class LoginPage {
     // Cross-platform accessibility id (preferred when available on both Android and iOS)
     private final By usernameField = AppiumBy.accessibilityId("username_input");
 
-    // Android-specific locators (id, UiAutomator)
+    // Android-specific locators (id, XPath)
     private final By androidPasswordField = By.id("com.example.app:id/password_input");
-    private final By androidSignInButton = AppiumBy.androidUIAutomator(
-            "new UiSelector().text(\\"Sign In\\")");
+    private final By androidSignInButton = By.xpath("//android.widget.Button[@text='Sign In']");
 
     // iOS-specific locators (NSPredicate, Class Chain)
     private final By iosPasswordField = AppiumBy.iOSNsPredicateString("name == 'password_input'");
@@ -207,7 +206,6 @@ export default function javaTemplatesResource(server: FastMCP): void {
       'accessibility id',
       'id',
       'xpath',
-      '-android uiautomator',
       'class name',
     Follow the By locators Page Object pattern (avoid PageFactory and @AndroidFindBy/@iOSXCUITFindBy annotations to prevent stale element references). Do not strictly create test cases, just generate the page object code for locators.`,
     mimeType: 'text/plain',

@@ -28,7 +28,7 @@ export const findElementSchema = z.object({
     .describe(
       [
         'accessibility id: cross-platform, fast and stable. id: Android resource-id; iOS accessibility-id alias.',
-        'iOS prefer accessibility id > -ios predicate string > -ios class chain; Android prefer accessibility id > id > -android uiautomator. Use xpath last (slow/brittle).',
+        'iOS prefer accessibility id > -ios predicate string > -ios class chain; Android prefer accessibility id > id. Use xpath last.',
         'name: legacy; class name: broad matches; css selector: webview only.',
       ].join('\n'),
     ),
@@ -46,7 +46,7 @@ export default function findElement(server: FastMCP): void {
     description: [
       'Find an element by strategy and selector. Pass its ID as elementUUID to interaction tools. Returns driver attributes as JSON. ' +
         'For drivers supporting elementResponseAttributes, use appium_driver_settings to configure it with shouldUseCompactResponses=false.',
-      'Prefer accessibility id > id > platform-native > xpath (last resort: slow/brittle). See strategy for platform-specific guidance.',
+      'Prefer accessibility id > id > xpath (last resort). On iOS try predicate or class chain before xpath.',
       'To scroll until a target is found, use appium_gesture action=scroll_to_element with the same strategy and selector, rather than repeatedly calling this tool.',
       'Vision fallback: appium_ai action=find_element (if enabled).',
     ].join('\n'),

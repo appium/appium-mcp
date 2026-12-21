@@ -28,7 +28,11 @@ jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
       text: 'OK',
       contentDesc: 'OK',
       clickable: true,
-      locators: {'accessibility id': 'OK'},
+      locators: {
+        'accessibility id': 'OK',
+        xpath: '//Button[@text="OK"]',
+        '-android uiautomator': 'new UiSelector().text("OK")',
+      },
     },
   ]),
 }));
@@ -81,6 +85,10 @@ describe('appium_alert Android custom button', () => {
 
     expect(result.isError).toBe(true);
     expect(textFromResult(result)).toContain('Could not find element');
+    expect(mockFindElement.mock.calls).toEqual([
+      ['accessibility id', 'OK'],
+      ['xpath', '//Button[@text="OK"]'],
+    ]);
     expect(mockElementClick).not.toHaveBeenCalled();
   });
 

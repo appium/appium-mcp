@@ -34,7 +34,7 @@ describe('javaTemplatesResource', () => {
     expect(resource.description).toMatch(/W3C Actions API/i);
     expect(resource.description).toContain("'-ios predicate string'");
     expect(resource.description).toContain("'-ios class chain'");
-    expect(resource.description).toContain("'-android uiautomator'");
+    expect(resource.description).not.toContain("'-android uiautomator'");
     const ios = resource.description.slice(
       resource.description.indexOf('For iOS'),
       resource.description.indexOf('For Android'),
@@ -68,7 +68,8 @@ describe('javaTemplatesResource', () => {
     expect(code).toContain('import org.openqa.selenium.By;');
     expect(code).toContain('AppiumBy.accessibilityId(');
     expect(code).toContain('By.id(');
-    expect(code).toContain('AppiumBy.androidUIAutomator(');
+    expect(code).not.toContain('AppiumBy.androidUIAutomator(');
+    expect(code).toContain('androidSignInButton = By.xpath(');
     expect(code).toContain('AppiumBy.iOSNsPredicateString(');
     expect(code).toContain('AppiumBy.iOSClassChain(');
     expect(code).toContain('private final By[]');

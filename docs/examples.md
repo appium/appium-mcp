@@ -18,7 +18,7 @@ catalog. The examples below show individual calls for debugging a workflow.
 
 **Traditional Mode — prefer stable identifiers:**
 
-Try strategies in priority order: `accessibility id` first, then `id`, then platform-native predicates (`-ios predicate string` / `-ios class chain` on iOS, `-android uiautomator` on Android). Reach for `xpath` only when nothing more stable exists.
+Prefer `accessibility id`, then `id`. On Android, use `xpath` when neither identifier is available. On iOS, try `-ios predicate string` or `-ios class chain` before `xpath`.
 
 ```json
 {
@@ -81,7 +81,7 @@ Example response (actual values depend on the app):
 
 Pass the chosen `elementId` as `elementUUID` to interaction tools. Each match keeps its own ID and attributes; compact responses omit `attributes`, and no matches returns `{"elements":[]}` successfully. Driver failures remain errors. Neither search tool makes additional attribute requests. Restore the recorded settings with `action=update` when richer responses are no longer needed (`shouldUseCompactResponses: true` disables the additional fields for drivers supporting this setting).
 
-`xpath` fallback (when no accessibility id, resource-id, or platform-native predicate works):
+`xpath` fallback (when no accessibility id, resource-id, or iOS predicate works):
 
 ```json
 {
