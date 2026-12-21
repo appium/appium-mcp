@@ -25,7 +25,7 @@ const config = {
   },
   // Add this to ensure Jest can handle ESM
   // Exclude ES modules from transformation
-  transformIgnorePatterns: ['node_modules/(?!(@xmldom|fast-xml-parser|xpath|uuid)/)'],
+  transformIgnorePatterns: ['node_modules/(?!(@xmldom|fast-xml-parser|uuid)/)'],
 };
 
 Object.defineProperty(config, 'process', {

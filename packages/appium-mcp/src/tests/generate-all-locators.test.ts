@@ -1,6 +1,7 @@
 import {describe, test, expect, jest} from '@jest/globals';
 import {DOMParser} from '@xmldom/xmldom';
-import {select} from 'xpath';
+import type {Element} from '@xmldom/xmldom';
+import fontoxpath from 'fontoxpath';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
 import {createBatchSelector} from '../locators/locator-generation.js';
@@ -17,23 +18,18 @@ describe('generateAllElementLocators', () => {
     expect(createBatchSelector()(query, doc)).not.toBe(matches);
   });
 
-  test('large Android batches preserve locator order, window scope and literal values', () => {
-    const source = (padding: number) => `<hierarchy>
-      <Window><Button text="OK"/>${'<Spacer/>'.repeat(padding)}</Window>
-      <Window>
-        <Button text="OK"/>
-        <Button text="OK"/>
-        <Button text="日本語 &amp; &quot;it's&quot;"/>
-        <Button text="line&#13;break"/>
-        <Button text="line&#13;break"/>
-        <Button text="line&#10;break"/>
-      </Window>
+  test('distinguishes carriage returns from line feeds without changing the generated XPath', () => {
+    const xml = `<hierarchy>
+      <Button text="line&#13;break"/>
+      <Button text="line&#13;break"/>
+      <Button text="line&#10;break"/>
     </hierarchy>`;
-    const generate = (padding: number) =>
-      generateAllElementLocators(source(padding), true, 'uiautomator2', {fetchableOnly: true});
-    const expected = generate(0);
-    expect(expected).toHaveLength(7);
-    expect(generate(80)).toEqual(expected);
+    const results = generateAllElementLocators(xml, true, 'uiautomator2');
+    expect(results.map((entry) => entry.locators.xpath)).toEqual([
+      '(//Button[@text="line\rbreak"])[1]',
+      '(//Button[@text="line\rbreak"])[2]',
+      '//Button[@text="line\nbreak"]',
+    ]);
   });
 
   // Sample XML for testing
@@ -273,7 +269,7 @@ test('preferred XPath attributes take precedence, retain defaults, and uniquely 
   expect(results[2].locators.xpath).toContain('concat(');
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   for (const result of results) {
-    const nodes = select(result.locators.xpath, doc as any) as any[];
+    const nodes = fontoxpath.evaluateXPathToNodes<Element>(result.locators.xpath, doc);
     expect(nodes).toHaveLength(1);
     expect(nodes[0].getAttribute('id')).toBe(result.locators.id);
   }

@@ -1,8 +1,5 @@
-import {createRequire} from 'node:module';
-
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
-import type * as FontoXPath from 'fontoxpath';
-import * as XPath from 'xpath';
+import fontoxpath from 'fontoxpath';
 
 import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
@@ -10,27 +7,31 @@ import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
-type Select = (expression: string, context: XMLNode) => XPath.SelectReturnType | XMLNode[];
-const xpathSelect: Select = (expression, context) => XPath.select(expression, context as any);
+type Select = (expression: string, context: XMLNode) => XMLNode[];
 
-function createAndroidSelector(): Select {
-  // Load only for large batches. Generated expressions contain UI text that
-  // must not accumulate in FontoXPath's process-wide expression cache.
-  const {evaluateXPathToNodes} = createRequire(import.meta.url)('fontoxpath') as typeof FontoXPath;
-  return (expression, context) => {
-    // FontoXPath normalizes carriage returns inside string literals to LF.
-    if (expression.includes('\r')) {
-      return xpathSelect(expression, context);
-    }
-    return evaluateXPathToNodes<XMLNode>(expression, context, null, null, {disableCache: true});
-  };
-}
+const xpathSelect: Select = (expression, context) => {
+  // Generated expressions contain UI text. Keep them out of the process-wide cache.
+  const options = {disableCache: true};
+  if (!expression.includes('\r')) {
+    return fontoxpath.evaluateXPathToNodes<XMLNode>(expression, context, null, null, options);
+  }
+
+  // XPath normalizes CR in source literals. Bind the literals produced by
+  // xpathLiteral as variables for evaluation only, keeping the driver selector intact.
+  const variables: Record<string, string> = {};
+  let index = 0;
+  const query = expression.replace(/"[^"]*"|'[^']*'/g, (literal) => {
+    const name = `value${index++}`;
+    variables[name] = literal.slice(1, -1);
+    return `$${name}`;
+  });
+  return fontoxpath.evaluateXPathToNodes<XMLNode>(query, context, null, variables, options);
+};
 
 // A batch walks one immutable source. Reuse repeated matches in document order,
 // keeping document and window-relative queries separate.
-export function createBatchSelector(useFontoXPath = false): Select {
-  const select = useFontoXPath ? createAndroidSelector() : xpathSelect;
-  const contexts = new Map<XMLNode, Map<string, ReturnType<Select>>>();
+export function createBatchSelector(): Select {
+  const contexts = new Map<XMLNode, Map<string, XMLNode[]>>();
   return (expression, context) => {
     let queries = contexts.get(context);
     if (!queries) {
@@ -41,9 +42,9 @@ export function createBatchSelector(useFontoXPath = false): Select {
     if (cached !== undefined) {
       return cached;
     }
-    const result = select(expression, context);
+    const result = xpathSelect(expression, context);
     // Unique values rarely recur and can be numerous on large screens.
-    if (Array.isArray(result) && result.length > 1) {
+    if (result.length > 1) {
       queries.set(expression, result);
     }
     return result;
@@ -95,7 +96,7 @@ export function areAttrAndValueUnique(
     return true;
   }
   const result = select(`//*[@${attrName}=${xpathLiteral(attrValue)}]`, sourceDoc);
-  return Array.isArray(result) ? result.length < 2 : false;
+  return result.length < 2;
 }
 
 /**
@@ -142,9 +143,9 @@ export function getComplexSuggestedLocators(
     switch (automationName) {
       case 'xcuitest':
       case 'mac2': {
-        const optimalClassChain = getOptimalClassChain(sourceDoc, domNode);
+        const optimalClassChain = getOptimalClassChain(sourceDoc, domNode, select);
         complexLocators['-ios class chain'] = optimalClassChain ? '**' + optimalClassChain : null;
-        complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode);
+        complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode, select);
         break;
       }
       case 'uiautomator2': {
@@ -326,7 +327,7 @@ export function getOptimalXPath(
 /**
  * Get an optimal class chain for a Node based on the getOptimalXPath method
  */
-export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string | null {
+export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode, select: Select = xpathSelect): string | null {
   try {
     // BASE CASE #1: If this isn't an element, we're above the root, return empty string
     // Also return empty for 'XCUIElementTypeApplication', which cannot be found via class chain
@@ -348,8 +349,7 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
 
       // If the XPath does not parse, move to the next unique attribute
       try {
-        const result = xpathSelect(xpath, doc);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, doc);
       } catch {
         continue;
       }
@@ -381,7 +381,7 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
     }
 
     // Make a recursive call to this nodes parents and prepend it to this xpath
-    return (domNode.parentNode ? getOptimalClassChain(doc, domNode.parentNode) : '') + classChain;
+    return (domNode.parentNode ? getOptimalClassChain(doc, domNode.parentNode, select) : '') + classChain;
   } catch (error) {
     // If there's an unexpected exception, abort
     logLocatorError('class chain', error);
@@ -393,7 +393,11 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
  * Get an optimal predicate string for a Node based on the getOptimalXPath method
  * Only works for a single element - no parent/child scope
  */
-export function getOptimalPredicateString(doc: XMLDocument, domNode: XMLNode): string | null {
+export function getOptimalPredicateString(
+  doc: XMLDocument,
+  domNode: XMLNode,
+  select: Select = xpathSelect,
+): string | null {
   try {
     // BASE CASE #1: If this isn't an element, or we're above the root, return empty string
     if (!domNode.nodeName || domNode.nodeType !== 1) {
@@ -417,8 +421,7 @@ export function getOptimalPredicateString(doc: XMLDocument, domNode: XMLNode): s
 
       // If the XPath does not parse, move to the next attribute
       try {
-        const result = xpathSelect(xpath, doc);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, doc);
       } catch {
         continue;
       }
@@ -476,8 +479,7 @@ export function getOptimalUiAutomatorSelector(
 
       // If the XPath does not parse, move to the next unique attribute
       try {
-        const result = select(xpath, windowRoot);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, windowRoot);
       } catch {
         continue;
       }
@@ -518,8 +520,7 @@ function determineXpathUniqueness(
 
   // If the XPath does not parse, move to the next unique attribute
   try {
-    const result = select(xpath, doc);
-    othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+    othersWithAttr = select(xpath, doc);
   } catch {
     return [false];
   }

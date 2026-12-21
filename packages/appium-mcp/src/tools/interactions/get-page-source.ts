@@ -12,7 +12,7 @@ export default function getPageSource(server: FastMCP): void {
   const mcpAppsEnabled = isMcpAppsEnabled();
   const pageSourceSchema = z.object({
     saveToFile: z.boolean().default(false).describe('Save fresh XML to a file; return path/bytes instead of XML.'),
-    selector: z.string().optional().describe('XPath selecting elements.'),
+    selector: z.string().optional().describe('XPath 3.1 selecting elements in the saved page source.'),
     pattern: z.string().min(1).optional().describe('Literal tag/attribute substring.'),
     sessionId: z.string().optional().describe('Session ID; defaults to the active session.'),
   });

@@ -1,6 +1,6 @@
 import {DOMParser} from '@xmldom/xmldom';
 import type {Element, Node} from '@xmldom/xmldom';
-import xpath from 'xpath';
+import fontoxpath from 'fontoxpath';
 
 const MAX_NODES = 100;
 const FIELDS = [
@@ -47,11 +47,13 @@ export function summarizePageSource(source: string, selector?: string, pattern?:
       }
     },
   }).parseFromString(source, 'text/xml');
-  const selection = xpath.select(selector || '//*', document as never);
-  if (!Array.isArray(selection) || selection.some((node) => !isElement(node))) {
+  const selection = fontoxpath.evaluateXPathToNodes<Node>(selector || '//*', document, null, null, {
+    disableCache: true,
+  });
+  if (!selection.every(isElement)) {
     throw new Error('selector must be an XPath selecting elements');
   }
-  const selected = (selection as unknown as Element[]).filter(
+  const selected = selection.filter(
     (node) =>
       pattern === undefined ||
       [node.tagName, ...Array.from(node.attributes).map((attr) => attr.value)].some((value) => value.includes(pattern)),

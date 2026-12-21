@@ -11,9 +11,6 @@ import {domToJSON, xmlToDOM} from './source-parsing.js';
 import type {JSONElement} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
-// Below this size FontoXPath's parsing overhead can outweigh faster traversal.
-const MIN_ANDROID_ELEMENTS_FOR_FONTOXPATH = 64;
-
 export interface LocatorGenerationOptions extends FilterOptions {
   /** Additional XPath attributes, tried before the built-in attributes. */
   xpathAttributes?: string[];
@@ -50,11 +47,6 @@ export function generateAllElementLocators(
   const results: ElementWithLocators[] = [];
 
   if (sourceJSON) {
-    const useFontoXPath =
-      isNative &&
-      automationName === 'uiautomator2' &&
-      !sourceXML.includes('xmlns') &&
-      sourceDoc.getElementsByTagName('*').length >= MIN_ANDROID_ELEMENTS_FOR_FONTOXPATH;
     traverseAndProcessElements(
       sourceJSON,
       sourceDoc,
@@ -62,7 +54,7 @@ export function generateAllElementLocators(
       automationName,
       filters,
       results,
-      createBatchSelector(useFontoXPath),
+      createBatchSelector(),
     );
   }
 
