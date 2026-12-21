@@ -3,8 +3,20 @@ import {DOMParser} from '@xmldom/xmldom';
 import {select} from 'xpath';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
+import {createBatchSelector} from '../locators/locator-generation.js';
 
 describe('generateAllElementLocators', () => {
+  test('reuses repeated XPath matches only in the same batch and context', () => {
+    const doc = new DOMParser().parseFromString('<hierarchy><View><View/></View><View/></hierarchy>', 'text/xml');
+    const query = 'descendant-or-self::View';
+    const lookup = createBatchSelector();
+    const matches = lookup(query, doc);
+    expect(matches).toHaveLength(3);
+    expect(lookup(query, doc)).toBe(matches);
+    expect(lookup(query, doc.getElementsByTagName('View')[0])).toHaveLength(2);
+    expect(createBatchSelector()(query, doc)).not.toBe(matches);
+  });
+
   // Sample XML for testing
   const sampleXML = `
     <hierarchy>

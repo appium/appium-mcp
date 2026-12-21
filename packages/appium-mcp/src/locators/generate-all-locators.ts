@@ -6,7 +6,7 @@ import type {Document as XMLDocument} from '@xmldom/xmldom';
 import {log} from '../logger.js';
 import {shouldIncludeElement} from './element-filter.js';
 import type {FilterOptions} from './element-filter.js';
-import {getSuggestedLocators} from './locator-generation.js';
+import {createBatchSelector, getSuggestedLocators} from './locator-generation.js';
 import {domToJSON, xmlToDOM} from './source-parsing.js';
 import type {JSONElement} from './source-parsing.js';
 import type {DriverName} from './types.js';
@@ -47,7 +47,15 @@ export function generateAllElementLocators(
   const results: ElementWithLocators[] = [];
 
   if (sourceJSON) {
-    traverseAndProcessElements(sourceJSON, sourceDoc, isNative, automationName, filters, results);
+    traverseAndProcessElements(
+      sourceJSON,
+      sourceDoc,
+      isNative,
+      automationName,
+      filters,
+      results,
+      createBatchSelector(),
+    );
   }
 
   return results;
@@ -88,13 +96,21 @@ function processElement(
   automationName: DriverName,
   filters: LocatorGenerationOptions,
   results: ElementWithLocators[],
+  select: ReturnType<typeof createBatchSelector>,
 ): void {
   if (!shouldIncludeElement(element, filters, isNative, automationName)) {
     return;
   }
 
   try {
-    const strategyMap = getSuggestedLocators(element, sourceDoc, isNative, automationName, filters.xpathAttributes);
+    const strategyMap = getSuggestedLocators(
+      element,
+      sourceDoc,
+      isNative,
+      automationName,
+      filters.xpathAttributes,
+      select,
+    );
     results.push(transformElementWithLocators(element, strategyMap));
   } catch (error) {
     log.error(`Error generating locators for element at path ${element.path}:`, error);
@@ -111,18 +127,19 @@ function traverseAndProcessElements(
   automationName: DriverName,
   filters: LocatorGenerationOptions,
   results: ElementWithLocators[],
+  select: ReturnType<typeof createBatchSelector>,
 ): void {
   if (!element) {
     return;
   }
 
   // Process current element
-  processElement(element, sourceDoc, isNative, automationName, filters, results);
+  processElement(element, sourceDoc, isNative, automationName, filters, results, select);
 
   // Recursively process children (even if parent was filtered out)
   if (element.children && element.children.length > 0) {
     element.children.forEach((child) =>
-      traverseAndProcessElements(child, sourceDoc, isNative, automationName, filters, results),
+      traverseAndProcessElements(child, sourceDoc, isNative, automationName, filters, results, select),
     );
   }
 }
