@@ -472,7 +472,8 @@ export function getOptimalUiAutomatorSelector(
         continue;
       }
 
-      const xpath = `descendant-or-self::${domNode.nodeName}[@${attrName}=${xpathLiteral(attrValue)}]`;
+      // UiSelector counts matches across all classes within the active window.
+      const xpath = `descendant-or-self::*[@${attrName}=${xpathLiteral(attrValue)}]`;
       uiSelector = `new UiSelector().${attrTranslation}(${uiautomatorLiteral(attrValue)})`;
 
       // If the XPath does not parse, move to the next unique attribute
