@@ -17,6 +17,25 @@ describe('generateAllElementLocators', () => {
     expect(createBatchSelector()(query, doc)).not.toBe(matches);
   });
 
+  test('large Android batches preserve locator order, window scope and literal values', () => {
+    const source = (padding: number) => `<hierarchy>
+      <Window><Button text="OK"/>${'<Spacer/>'.repeat(padding)}</Window>
+      <Window>
+        <Button text="OK"/>
+        <Button text="OK"/>
+        <Button text="日本語 &amp; &quot;it's&quot;"/>
+        <Button text="line&#13;break"/>
+        <Button text="line&#13;break"/>
+        <Button text="line&#10;break"/>
+      </Window>
+    </hierarchy>`;
+    const generate = (padding: number) =>
+      generateAllElementLocators(source(padding), true, 'uiautomator2', {fetchableOnly: true});
+    const expected = generate(0);
+    expect(expected).toHaveLength(7);
+    expect(generate(80)).toEqual(expected);
+  });
+
   // Sample XML for testing
   const sampleXML = `
     <hierarchy>

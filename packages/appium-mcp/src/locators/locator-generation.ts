@@ -1,4 +1,7 @@
+import {createRequire} from 'node:module';
+
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
+import type * as FontoXPath from 'fontoxpath';
 import * as XPath from 'xpath';
 
 import {log} from '../logger.js';
@@ -7,13 +10,27 @@ import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
-type Select = (expression: string, context: XMLNode) => XPath.SelectReturnType;
+type Select = (expression: string, context: XMLNode) => XPath.SelectReturnType | XMLNode[];
 const xpathSelect: Select = (expression, context) => XPath.select(expression, context as any);
+
+function createAndroidSelector(): Select {
+  // Load only for large batches. Generated expressions contain UI text that
+  // must not accumulate in FontoXPath's process-wide expression cache.
+  const {evaluateXPathToNodes} = createRequire(import.meta.url)('fontoxpath') as typeof FontoXPath;
+  return (expression, context) => {
+    // FontoXPath normalizes carriage returns inside string literals to LF.
+    if (expression.includes('\r')) {
+      return xpathSelect(expression, context);
+    }
+    return evaluateXPathToNodes<XMLNode>(expression, context, null, null, {disableCache: true});
+  };
+}
 
 // A batch walks one immutable source. Reuse repeated matches in document order,
 // keeping document and window-relative queries separate.
-export function createBatchSelector(): Select {
-  const contexts = new Map<XMLNode, Map<string, XPath.SelectReturnType>>();
+export function createBatchSelector(useFontoXPath = false): Select {
+  const select = useFontoXPath ? createAndroidSelector() : xpathSelect;
+  const contexts = new Map<XMLNode, Map<string, ReturnType<Select>>>();
   return (expression, context) => {
     let queries = contexts.get(context);
     if (!queries) {
@@ -24,7 +41,7 @@ export function createBatchSelector(): Select {
     if (cached !== undefined) {
       return cached;
     }
-    const result = xpathSelect(expression, context);
+    const result = select(expression, context);
     // Unique values rarely recur and can be numerous on large screens.
     if (Array.isArray(result) && result.length > 1) {
       queries.set(expression, result);
