@@ -207,6 +207,8 @@ describe('telemetry attributes', () => {
     circular.self = circular;
 
     expect(safeAttributeValue(circular)).toBe('[object Object]');
+    const withoutPrototype = Object.assign(Object.create(null), {circular});
+    expect(safeAttributeValue(withoutPrototype)).toBe('[object Object]');
   });
 
   test('truncates long serialized attribute values', () => {
@@ -406,7 +408,7 @@ describe('telemetry attributes', () => {
       await shutdownOpenTelemetry();
 
       const spans = flattenOtlpSpans(receiver.requests.map((request) => request.body));
-      const spanNames = spans.map((span) => span.name).sort();
+      const spanNames = spans.map((span) => span.name).sort((a, b) => a.localeCompare(b));
 
       expect(receiver.requests).toHaveLength(1);
       expect(receiver.requests[0].method).toBe('POST');

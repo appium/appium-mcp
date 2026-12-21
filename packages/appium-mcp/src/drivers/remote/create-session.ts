@@ -1,6 +1,6 @@
-import WebDriver from 'webdriver';
+import webdriver from 'webdriver';
 
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import type {Capabilities} from '../../session/types.js';
 import {readBooleanEnv} from '../../utils/env.js';
 import {getPortFromUrl} from '../../utils/url.js';
@@ -14,7 +14,7 @@ export async function createRemoteSession(remoteServerUrl: string, finalCapabili
   const user = remoteUrl.username ? decodeURIComponent(remoteUrl.username) : undefined;
   const key = remoteUrl.password ? decodeURIComponent(remoteUrl.password) : undefined;
   log.info(`Sending capabilities to remote server: ${protocol}://${remoteUrl.hostname}:${port}${remoteUrl.pathname}`);
-  const client = await WebDriver.newSession(
+  const client = await webdriver.newSession(
     withQuietWebDriverLogging({
       protocol,
       hostname: remoteUrl.hostname,

@@ -89,7 +89,7 @@ export default function deviceInfo(server: FastMCP): void {
         }
       }
 
-      return errorResult(`Unknown action: ${args.action}`);
+      return errorResult(`Unknown action: ${String(args.action)}`);
     },
   });
 }

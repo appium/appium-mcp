@@ -137,7 +137,8 @@ try {
         ? ['single form actions', 'mixed form actions']
         : batchMode
           ? ['single taps', 'batch taps']
-          : ['existing', 'experimental'])[i],
+          : ['existing', 'experimental']
+      )[i],
       success: successful.length,
       trials: runs.length,
     };

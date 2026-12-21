@@ -1,5 +1,5 @@
 import {checked} from '../drivers/remote/errors.js';
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {readAllPersistedSessions, removePersistedSession} from '../persistence.js';
 import {getDriver, setSession, type DriverInstance, type SessionCapabilities} from '../session-store.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
@@ -16,9 +16,13 @@ export async function resolveSessionDriver(sessionId?: string): Promise<DriverIn
   if (existing) {
     return existing;
   }
-  const request = rehydrateAttachedSession(sessionId).finally(() => pending.delete(sessionId));
+  const request = rehydrateAttachedSession(sessionId);
   pending.set(sessionId, request);
-  return request;
+  try {
+    return await request;
+  } finally {
+    pending.delete(sessionId);
+  }
 }
 
 async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstance | null> {
@@ -46,7 +50,7 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
       // attachToSession does not verify liveness on the remote server. Issue
       // a cheap call to confirm the session is still valid before adopting it.
       await checked(client.getTimeouts());
-      const seedCaps: SessionCapabilities = {...(entry.capabilities ?? {})};
+      const seedCaps: SessionCapabilities = {...entry.capabilities};
       if (entry.platform) {
         seedCaps.platformName = entry.platform;
       }

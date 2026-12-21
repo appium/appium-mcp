@@ -8,6 +8,7 @@
 import {getSessionId} from '../session-store.js';
 import {isTruthyEnvValue} from '../utils/env.js';
 import {isSensitiveKey} from '../utils/sensitive.js';
+import {stringValue} from '../utils/string-value.js';
 
 const MAX_ATTRIBUTE_VALUE_LENGTH = 2048;
 
@@ -53,9 +54,9 @@ export function safeAttributeValue(value: unknown): string | number | boolean {
 
   try {
     const serialized = JSON.stringify(value, (key, val) => (key && isSensitiveKey(key) ? '[REDACTED]' : val));
-    return truncateAttributeValue(serialized ?? String(value));
+    return truncateAttributeValue(serialized ?? stringValue(value));
   } catch {
-    return truncateAttributeValue(String(value));
+    return truncateAttributeValue(stringValue(value));
   }
 }
 

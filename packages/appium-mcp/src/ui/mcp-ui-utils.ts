@@ -459,7 +459,7 @@ export function createScreenshotViewerUI(screenshotBase64: string, filepath: str
  * @returns HTML string for session dashboard
  */
 export function createSessionDashboardUI(sessionInfo: {
-  sessionId: string | any;
+  sessionId: unknown;
   platform: string;
   automationName: string;
   deviceName?: string;
@@ -467,8 +467,8 @@ export function createSessionDashboardUI(sessionInfo: {
   udid?: string;
 }): string {
   // Safely convert sessionId to string
-  const sessionIdStr =
-    typeof sessionInfo.sessionId === 'string' ? sessionInfo.sessionId : String(sessionInfo.sessionId || 'Unknown');
+  const {sessionId} = sessionInfo;
+  const sessionIdStr = typeof sessionId === 'string' || typeof sessionId === 'number' ? String(sessionId) : 'Unknown';
 
   // Get first 8 characters for display, or full string if shorter
   const sessionIdDisplay = sessionIdStr.length > 8 ? `${sessionIdStr.substring(0, 8)}...` : sessionIdStr;

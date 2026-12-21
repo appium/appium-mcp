@@ -152,7 +152,7 @@ await jest.unstable_mockModule('../session-store', () => ({
 const configureStdioTransportLogging = jest.fn();
 
 await jest.unstable_mockModule('../logger', () => ({
-  default: {
+  log: {
     debug: jest.fn(),
     info: jest.fn(),
     warn: jest.fn(),
@@ -162,7 +162,7 @@ await jest.unstable_mockModule('../logger', () => ({
 }));
 
 const {createAppiumMcpServer} = await import('../create-server.js');
-const {default: log} = await import('../logger.js');
+const {log} = await import('../logger.js');
 
 afterEach(() => {
   registeredServers.length = 0;
@@ -195,7 +195,11 @@ describe('createAppiumMcpServer plugin lifecycle', () => {
     expect(defaults.options.instructions).toContain('Use appium_gesture for taps and drags');
     expect(defaults.options.instructions).not.toContain('Skipped duplicate.');
 
-    const preferred = {...duplicate, name: 'compact', getInteractionInstructions: () => 'Use registered ref actions.'};
+    const preferred = {
+      ...duplicate,
+      name: 'compact',
+      getInteractionInstructions: () => 'Use registered ref actions.',
+    };
     const server = await createAppiumMcpServer({
       plugins: [plugin, duplicate, preferred, {...duplicate, name: 'later'}],
       additionalInstructions,

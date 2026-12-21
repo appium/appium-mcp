@@ -37,27 +37,33 @@ export function chunkContainsSpan(chunkText: string, span: string): boolean {
   return normalize(chunkText).includes(normalize(span));
 }
 
-export function endsWithExpected(source: string, expected: string): boolean {
+export function endsWithExpected(source: string | undefined, expected: string): boolean {
+  if (!source) {
+    return false;
+  }
   const actual = source.replace(/\\/g, '/');
   const suffix = expected.replace(/\\/g, '/');
   return actual === suffix || actual.endsWith(`/${suffix}`);
 }
 
 export function checkEvidence(q: EvalQuery, chunks: RetrievedChunk[]) {
-  const sourceChunks = chunks.filter((c) => c.source && q.expectedSources.some((s) => endsWithExpected(c.source!, s)));
+  const sourceChunks = chunks.filter((c) => c.source && q.expectedSources.some((s) => endsWithExpected(c.source, s)));
   const sourceFirstHitRank = sourceChunks[0]?.rank ?? null;
   // Expected sources are acceptable alternatives, not a list of mandatory files.
-  const matchedSources = q.expectedSources.filter((s) => sourceChunks.some((c) => endsWithExpected(c.source!, s)));
+  const matchedSources = q.expectedSources.filter((s) => sourceChunks.some((c) => endsWithExpected(c.source, s)));
   const requiredFactsMissing = q.requiredFacts.filter(
     (fact) => !sourceChunks.some((c) => chunkContainsSpan(c.text, fact)),
   );
   const failures: string[] = [];
-  if (!sourceChunks.length) failures.push(`Expected any source: ${q.expectedSources.join(', ')}`);
+  if (!sourceChunks.length) {
+    failures.push(`Expected any source: ${q.expectedSources.join(', ')}`);
+  }
   if (q.answerSpans.length && !chunks.some((c) => q.answerSpans.some((s) => chunkContainsSpan(c.text, s)))) {
     failures.push(`No evidence span found: ${q.answerSpans.join(' | ')}`);
   }
-  if (requiredFactsMissing.length)
+  if (requiredFactsMissing.length) {
     failures.push(`Missing required facts in expected sources: ${requiredFactsMissing.join(' | ')}`);
+  }
   return {
     sourceFirstHitRank,
     sourceHit: sourceFirstHitRank === null ? 0 : 1,

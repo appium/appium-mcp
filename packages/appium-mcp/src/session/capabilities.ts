@@ -1,7 +1,7 @@
 import {fs} from '@appium/support';
 
 import {IOSManager} from '../devicemanager/ios-manager.js';
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {acceptsEmptyRemoteSetting, prepareRemoteDriverOptions} from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
 import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './device-selection.js';

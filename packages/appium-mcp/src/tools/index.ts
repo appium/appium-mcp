@@ -14,7 +14,7 @@
  */
 import type {ContentResult, FastMCP} from 'fastmcp';
 
-import log from '../logger.js';
+import {log} from '../logger.js';
 import {redactForLogging, redactUrlCredentials} from '../utils/sensitive.js';
 import ai from './ai/ai.js';
 import {isAIEnabled, assertAIConfig} from './ai/config.js';

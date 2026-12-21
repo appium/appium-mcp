@@ -5,7 +5,7 @@
  * by retrieving relevant information from indexed documentation.
  */
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {resolveAppiumResourcesPath} from './paths.js';
 import {queryVectorStore, indexAllMarkdownFiles} from './simple-pdf-indexer.js';
 

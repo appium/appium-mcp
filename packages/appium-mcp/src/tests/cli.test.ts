@@ -10,7 +10,7 @@ const log = {info: jest.fn(), error: jest.fn()};
 
 jest.unstable_mockModule('../server.js', () => ({default: createDefaultServer}));
 jest.unstable_mockModule('../cli/plugins.js', () => ({loadCliPlugins}));
-jest.unstable_mockModule('../logger.js', () => ({default: log, configureStdioTransportLogging}));
+jest.unstable_mockModule('../logger.js', () => ({log, configureStdioTransportLogging}));
 
 const {runCli} = await import('../cli/index.js');
 

@@ -39,7 +39,7 @@ const commands = {
 jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
 jest.unstable_mockModule('../../../logger.js', () => ({
-  default: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
+  log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
 jest.unstable_mockModule('../../../ui/mcp-apps.js', () => ({

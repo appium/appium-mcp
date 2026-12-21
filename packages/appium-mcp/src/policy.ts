@@ -1,6 +1,6 @@
 import type {FastMCP} from 'fastmcp';
 
-import log from './logger.js';
+import {log} from './logger.js';
 
 export interface AppiumMcpPolicy {
   allowTools?: readonly RegExp[];

@@ -1,6 +1,6 @@
 import type {ContentResult} from 'fastmcp';
 
-import log from '../../logger.js';
+import {log} from '../../logger.js';
 import {listSessions} from '../../session-store.js';
 import {type Capabilities, type DRIVER_MODE_PLATFORMS} from '../../session/capabilities.js';
 import {

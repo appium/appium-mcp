@@ -4,7 +4,7 @@ import path from 'node:path';
 import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {resolveAppiumResourcesPath} from './paths.js';
 import {textResult} from './tool-response.js';
 

@@ -1,4 +1,4 @@
-import log, {configureStdioTransportLogging} from '../logger.js';
+import {log, configureStdioTransportLogging} from '../logger.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from '../transport.js';
 import type {ServerStartOptions} from '../transport.js';
 import {CLI_COMMANDS, CLI_OPTIONS, CLI_VALUE_PREFIXES} from './options.js';

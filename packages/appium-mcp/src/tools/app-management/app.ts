@@ -100,7 +100,7 @@ export default function app(server: FastMCP): void {
         errorResult(
           action === 'deep_link'
             ? `deep_link: failed to resolve app by name: ${message}`
-            : `${action}: failed to resolve app id: ${message}`,
+            : `${String(action)}: failed to resolve app id: ${message}`,
         );
       if (requiresId && args.id !== undefined && !args.id.trim()) {
         return lookupError('App id must not be empty or whitespace.');
@@ -159,7 +159,7 @@ export default function app(server: FastMCP): void {
       if (action === 'clear') {
         return clear(driver, id);
       }
-      return errorResult(`Unknown action: ${action}`);
+      return errorResult(`Unknown action: ${String(action)}`);
     },
   });
 }

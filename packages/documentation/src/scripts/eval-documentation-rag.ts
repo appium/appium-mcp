@@ -252,14 +252,14 @@ function aggregate(results: PerQueryResult[]): AggregateMetrics {
     failedCases: results.filter((r) => r.failures.length).length,
     count: n,
     answerSpanRecall: spanMean(spanResults.map((r) => r.answerSpanRecall)),
-    hitAnyAt1: results[0].hitAnyAt1 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt1!)),
-    hitAnyAt3: results[0].hitAnyAt3 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt3!)),
-    hitAnyAt5: results[0].hitAnyAt5 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt5!)),
-    hitAnyAt10: results[0].hitAnyAt10 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt10!)),
+    hitAnyAt1: results[0].hitAnyAt1 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt1 ?? 0)),
+    hitAnyAt3: results[0].hitAnyAt3 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt3 ?? 0)),
+    hitAnyAt5: results[0].hitAnyAt5 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt5 ?? 0)),
+    hitAnyAt10: results[0].hitAnyAt10 === null ? null : spanMean(spanResults.map((r) => r.hitAnyAt10 ?? 0)),
     mrr: spanMean(spanResults.map((r) => r.reciprocalRank)),
     contextEfficiency: hitResults.length ? mean(hitResults.map((r) => r.contextEfficiency)) : 0,
-    fileRecallAt5: results[0].fileRecallAt5 === null ? null : mean(results.map((r) => r.fileRecallAt5!)),
-    fileRecallAt10: results[0].fileRecallAt10 === null ? null : mean(results.map((r) => r.fileRecallAt10!)),
+    fileRecallAt5: results[0].fileRecallAt5 === null ? null : mean(results.map((r) => r.fileRecallAt5 ?? 0)),
+    fileRecallAt10: results[0].fileRecallAt10 === null ? null : mean(results.map((r) => r.fileRecallAt10 ?? 0)),
   };
 }
 
@@ -298,9 +298,12 @@ function printPerQueryTable(results: PerQueryResult[]): void {
 
 async function runEval(): Promise<void> {
   const datasetPath = resolveDatasetPath();
-  if (!Number.isSafeInteger(TOP_K) || TOP_K < 1) throw new Error('--top-k must be a positive integer');
-  if (!/^[a-zA-Z0-9_-]+$/.test(LABEL))
+  if (!Number.isSafeInteger(TOP_K) || TOP_K < 1) {
+    throw new Error('--top-k must be a positive integer');
+  }
+  if (!/^[a-zA-Z0-9_-]+$/.test(LABEL)) {
     throw new Error('--label must contain only letters, digits, underscores or hyphens');
+  }
   const datasetBytes = fs.readFileSync(datasetPath);
   const dataset = evalDatasetSchema.parse(JSON.parse(datasetBytes.toString('utf-8')));
   // Use the built corpus beside the production retriever, not the source copy.
@@ -344,13 +347,10 @@ async function runEval(): Promise<void> {
     const reciprocalRank = firstHitRank ? 1 / firstHitRank : 0;
     const contextEfficiency = firstHitRank !== null && topKChars > 0 ? (1000 * spansCovered.length) / topKChars : 0;
 
-    const fileMatched = (k: number): 0 | 1 => {
-      return chunks.some(
-        (c) => c.rank <= k && c.source && q.expectedSources.some((es) => endsWithExpected(c.source!, es)),
-      )
+    const fileMatched = (k: number): 0 | 1 =>
+      chunks.some((c) => c.rank <= k && c.source && q.expectedSources.some((es) => endsWithExpected(c.source, es)))
         ? 1
         : 0;
-    };
 
     const evidence = checkEvidence(q, chunks);
     perQuery.push({
@@ -413,7 +413,9 @@ async function runEval(): Promise<void> {
     printAggregate(d, byDifficulty[d]);
   }
   console.log('');
-  if (flagSet.has('--strict') && overall.failedCases) process.exitCode = 1;
+  if (flagSet.has('--strict') && overall.failedCases) {
+    process.exitCode = 1;
+  }
 
   if (!NO_SAVE) {
     const run: EvalRun = {

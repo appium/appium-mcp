@@ -87,6 +87,16 @@ test('Android WebView clears the web element rather than the native view', async
   expect(android.proxyCommand).toHaveBeenCalledWith('/element/web%2Ffield/clear', 'POST', {});
 });
 
+test('remote context commands preserve string IDs and extract IDs from detailed contexts', async () => {
+  const webview = {id: 'WEBVIEW_example', title: 'Example'};
+  const driver = adapterFor({
+    getAppiumContext: async () => webview,
+    getAppiumContexts: async () => ['NATIVE_APP', webview],
+  } as never);
+  await expect(driver.getCurrentContext()).resolves.toBe(webview.id);
+  await expect(driver.getContexts()).resolves.toEqual(['NATIVE_APP', webview.id]);
+});
+
 test('remote context and app commands propagate resolved protocol errors', async () => {
   const fail = async () => ({error: 'invalid session id', message: 'expired'});
   const driver = {getAppiumContext: fail, switchAppiumContext: fail, activateApp: fail} as never;

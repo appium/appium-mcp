@@ -15,7 +15,7 @@ import {fs} from '@appium/support';
 import {MemoryVectorStore} from '@langchain/classic/vectorstores/memory';
 import {Document} from '@langchain/core/documents';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {splitMarkdownByHeaders} from './markdown-header-splitter.js';
 // Initialize embeddings using sentence-transformers (no API key required)
 import {SentenceTransformersEmbeddings} from './sentence-transformers-embeddings.js';

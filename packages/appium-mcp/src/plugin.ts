@@ -8,7 +8,7 @@
 
 import type {ContentResult, FastMCP, FastMCPSessionAuth, Tool, ToolParameters} from 'fastmcp';
 
-import log from './logger.js';
+import {log} from './logger.js';
 import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
 import type {DriverInstance, SessionInfo} from './session-store.js';
