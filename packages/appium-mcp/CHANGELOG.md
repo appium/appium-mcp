@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.3.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.8...appium-mcp%403.3.9) (2026-12-21)
+
+### Performance Improvements
+
+* **locators:** reuse one DOM per page during locator generation ([#700](https://github.com/appium/appium-mcp/issues/700)) ([b1e0a28](https://github.com/appium/appium-mcp/commit/b1e0a284455d9a131d28dbf53b21ce6e80d103ed))
+
+
 ## [3.3.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.7...appium-mcp%403.3.8) (2026-12-21)
 
 **Note:** Version bump only for package appium-mcp
