@@ -1,19 +1,35 @@
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
-import * as XPath from 'xpath';
 
 import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
+import {selectNodes} from '../utils/xpath.js';
 import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
-type Select = (expression: string, context: XMLNode) => XPath.SelectReturnType;
-const xpathSelect: Select = (expression, context) => XPath.select(expression, context as any);
+type Select = (expression: string, context: XMLNode) => XMLNode[];
+
+const xpathSelect: Select = (expression, context) => {
+  if (!expression.includes('\r')) {
+    return selectNodes(expression, context);
+  }
+
+  // XPath normalizes CR in source literals. Bind the literals produced by
+  // xpathLiteral as variables for evaluation only, keeping the driver selector intact.
+  const variables: Record<string, string> = {};
+  let index = 0;
+  const query = expression.replace(/"[^"]*"|'[^']*'/g, (literal) => {
+    const name = `value${index++}`;
+    variables[name] = literal.slice(1, -1);
+    return `$${name}`;
+  });
+  return selectNodes(query, context, variables);
+};
 
 // A batch walks one immutable source. Reuse repeated matches in document order,
 // keeping document and window-relative queries separate.
 export function createBatchSelector(): Select {
-  const contexts = new Map<XMLNode, Map<string, XPath.SelectReturnType>>();
+  const contexts = new Map<XMLNode, Map<string, XMLNode[]>>();
   return (expression, context) => {
     let queries = contexts.get(context);
     if (!queries) {
@@ -26,7 +42,7 @@ export function createBatchSelector(): Select {
     }
     const result = xpathSelect(expression, context);
     // Unique values rarely recur and can be numerous on large screens.
-    if (Array.isArray(result) && result.length > 1) {
+    if (result.length > 1) {
       queries.set(expression, result);
     }
     return result;
@@ -78,7 +94,7 @@ export function areAttrAndValueUnique(
     return true;
   }
   const result = select(`//*[@${attrName}=${xpathLiteral(attrValue)}]`, sourceDoc);
-  return Array.isArray(result) ? result.length < 2 : false;
+  return result.length < 2;
 }
 
 /**
@@ -125,9 +141,9 @@ export function getComplexSuggestedLocators(
     switch (automationName) {
       case 'xcuitest':
       case 'mac2': {
-        const optimalClassChain = getOptimalClassChain(sourceDoc, domNode);
+        const optimalClassChain = getOptimalClassChain(sourceDoc, domNode, select);
         complexLocators['-ios class chain'] = optimalClassChain ? '**' + optimalClassChain : null;
-        complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode);
+        complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode, select);
         break;
       }
       case 'uiautomator2': {
@@ -309,7 +325,7 @@ export function getOptimalXPath(
 /**
  * Get an optimal class chain for a Node based on the getOptimalXPath method
  */
-export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string | null {
+export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode, select: Select = xpathSelect): string | null {
   try {
     // BASE CASE #1: If this isn't an element, we're above the root, return empty string
     // Also return empty for 'XCUIElementTypeApplication', which cannot be found via class chain
@@ -331,8 +347,7 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
 
       // If the XPath does not parse, move to the next unique attribute
       try {
-        const result = xpathSelect(xpath, doc);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, doc);
       } catch {
         continue;
       }
@@ -364,7 +379,7 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
     }
 
     // Make a recursive call to this nodes parents and prepend it to this xpath
-    return (domNode.parentNode ? getOptimalClassChain(doc, domNode.parentNode) : '') + classChain;
+    return (domNode.parentNode ? getOptimalClassChain(doc, domNode.parentNode, select) : '') + classChain;
   } catch (error) {
     // If there's an unexpected exception, abort
     logLocatorError('class chain', error);
@@ -376,7 +391,11 @@ export function getOptimalClassChain(doc: XMLDocument, domNode: XMLNode): string
  * Get an optimal predicate string for a Node based on the getOptimalXPath method
  * Only works for a single element - no parent/child scope
  */
-export function getOptimalPredicateString(doc: XMLDocument, domNode: XMLNode): string | null {
+export function getOptimalPredicateString(
+  doc: XMLDocument,
+  domNode: XMLNode,
+  select: Select = xpathSelect,
+): string | null {
   try {
     // BASE CASE #1: If this isn't an element, or we're above the root, return empty string
     if (!domNode.nodeName || domNode.nodeType !== 1) {
@@ -400,8 +419,7 @@ export function getOptimalPredicateString(doc: XMLDocument, domNode: XMLNode): s
 
       // If the XPath does not parse, move to the next attribute
       try {
-        const result = xpathSelect(xpath, doc);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, doc);
       } catch {
         continue;
       }
@@ -459,8 +477,7 @@ export function getOptimalUiAutomatorSelector(
 
       // If the XPath does not parse, move to the next unique attribute
       try {
-        const result = select(xpath, windowRoot);
-        othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+        othersWithAttr = select(xpath, windowRoot);
       } catch {
         continue;
       }
@@ -501,8 +518,7 @@ function determineXpathUniqueness(
 
   // If the XPath does not parse, move to the next unique attribute
   try {
-    const result = select(xpath, doc);
-    othersWithAttr = Array.isArray(result) ? (result as unknown as XMLNode[]) : [];
+    othersWithAttr = select(xpath, doc);
   } catch {
     return [false];
   }

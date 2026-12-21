@@ -5,6 +5,16 @@ import {summarizePageSource} from '../../../tools/interactions/page-source-summa
 const source =
   '<root><node name="target" visible="false" x="1"/><node name="shown" visible="true"/><node name="hidden" visible="false"/></root>';
 describe('page source summaries', () => {
+  test('supports XPath 3.1 string functions and returns elements in document order', () => {
+    const result = summarizePageSource(source, '//node[lower-case(@name) = ("shown", "target")]');
+    expect(result.matches.map(({node}) => node.name)).toEqual(['target', 'shown']);
+  });
+  test('compares boolean values separately from attribute presence', () => {
+    expect(summarizePageSource(source, '//node[@visible = true()]').matches.map(({node}) => node.name)).toEqual([
+      'shown',
+    ]);
+    expect(summarizePageSource(source, '//node[@visible]').matches).toHaveLength(3);
+  });
   test('selects nodes with visible siblings and bounds', () => {
     expect(summarizePageSource(source, '//*[@name="target"]')).toEqual({
       matches: [
