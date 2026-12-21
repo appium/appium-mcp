@@ -339,7 +339,7 @@ A ref-based double-tap uses `mobile: doubleTap` with the bound element ID on XCU
 Run the fixture benchmarks from the repository root with a supported Node.js version.
 
 ```sh
-npm ci
+npm install
 npm run build
 npm ci --prefix evals/agent-ui
 node evals/agent-ui/benchmark.mjs

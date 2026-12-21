@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - run: npm ci --ignore-scripts
+      - run: npm install --ignore-scripts
       - run: npm run install-docs-deps
       - run: mkdocs build --strict
       - uses: actions/upload-pages-artifact@v5

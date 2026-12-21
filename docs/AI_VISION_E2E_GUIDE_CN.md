@@ -50,7 +50,7 @@ git clone https://github.com/appium/appium-mcp.git
 cd appium-mcp
 
 # 安装依赖
-npm ci
+npm install
 
 # 构建项目
 npm run build
@@ -449,11 +449,11 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools
 
 ### 错误 9：`ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-检查 [Node.js 版本要求](getting-started.md#prerequisites)。在仓库根目录重新安装锁定版本的依赖，
+检查 [Node.js 版本要求](getting-started.md#prerequisites)。在仓库根目录安装依赖，
 然后通过编译后的入口启动 Inspector。
 
 ```sh
-npm ci
+npm install
 npm run build
 npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```

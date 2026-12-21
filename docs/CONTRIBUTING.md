@@ -7,7 +7,7 @@ Use this guide to add built-in tools and resources. To publish a link to an exte
 Use a [supported Node.js version](getting-started.md#prerequisites) and npm 10 or later. From the repository root, run
 
 ```sh
-npm ci
+npm install
 npm run build
 npm test
 ```
@@ -33,7 +33,7 @@ for submodule setup, package checks and independent releases.
 
 ## Preview the documentation
 
-Run these commands from the repository root after `npm ci`. Use a Python virtual environment
+Run these commands from the repository root after `npm install`. Use a Python virtual environment
 to keep the documentation dependencies separate from other projects.
 
 ```sh

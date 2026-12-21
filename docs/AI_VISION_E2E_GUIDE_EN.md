@@ -64,7 +64,7 @@ git clone https://github.com/appium/appium-mcp.git
 cd appium-mcp
 
 # Install dependencies
-npm ci
+npm install
 
 # Build the project
 npm run build
@@ -490,10 +490,10 @@ export PATH=$PATH:$ANDROID_HOME/platform-tools
 ### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED`
 
 Check the [Node.js requirement](getting-started.md#prerequisites). From the repository root,
-reinstall the locked dependencies and start Inspector with the compiled entry point.
+install the dependencies and start Inspector with the compiled entry point.
 
 ```sh
-npm ci
+npm install
 npm run build
 npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
