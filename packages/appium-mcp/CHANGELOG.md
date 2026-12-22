@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.12...appium-mcp%403.4.0) (2026-12-22)
+
+### Features
+
+* **appium-mcp:** stop suggesting Android UiSelector locators ([#703](https://github.com/appium/appium-mcp/issues/703)) ([a160c79](https://github.com/appium/appium-mcp/commit/a160c7992a3aa06f6a5e7fee9e08c5a0844b10c5))
+
+
 ## [3.3.12](https://github.com/appium/appium-mcp/compare/appium-mcp%403.3.11...appium-mcp%403.3.12) (2026-12-21)
 
 ### Bug Fixes
