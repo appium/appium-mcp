@@ -70,14 +70,17 @@ describe('generateAllElementLocators', () => {
     }
   });
 
-  test('counts the last window root and its descendants but ignores earlier windows', () => {
+  test('generates XPath across windows without suggesting UiSelector', () => {
     const xml = '<hierarchy><View text="OK"/><View text="OK"><View text="OK"/></View></hierarchy>';
     const elements = generateAllElementLocators(xml, true, 'uiautomator2');
-    expect(elements.map((element) => element.locators['-android uiautomator'])).toEqual([
-      undefined,
-      'new UiSelector().text("OK").instance(0)',
-      'new UiSelector().text("OK").instance(1)',
+    expect(elements.map((element) => element.locators.xpath)).toEqual([
+      '(//View[@text="OK"])[1]',
+      '(//View[@text="OK"])[2]',
+      '(//View[@text="OK"])[3]',
     ]);
+    for (const element of elements) {
+      expect(element.locators).not.toHaveProperty('-android uiautomator');
+    }
   });
 
   test('should return an array when given valid XML', () => {
@@ -318,26 +321,25 @@ test('a quoted iOS name is kept in the predicate and class chain', () => {
   expect(button?.locators.xpath).toBe(`//XCUIElementTypeButton[@name='Say "hi"']`);
 });
 
-test('a quoted Android text is kept in the uiautomator selector', () => {
+test('a quoted Android text is kept in XPath', () => {
   const xml =
     '<hierarchy><android.widget.FrameLayout><android.widget.Button text="Say &quot;hi&quot;" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
   const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
     (element) => element.tagName === 'android.widget.Button',
   );
   expect(button?.locators.xpath).toBe(`//android.widget.Button[@text='Say "hi"']`);
-  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().text("Say \\"hi\\"")`);
 });
 
-test('a backslash inside Android text is kept as is in the uiautomator selector', () => {
+test('a backslash inside Android text is kept in XPath', () => {
   const xml =
     '<hierarchy><android.widget.FrameLayout><android.widget.Button text="C:\\Temp" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
   const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
     (element) => element.tagName === 'android.widget.Button',
   );
-  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().text("C:\\Temp")`);
+  expect(button?.locators.xpath).toBe('//android.widget.Button[@text="C:\\Temp"]');
 });
 
-test('Android text ending in a backslash is not used in the uiautomator selector', () => {
+test('Android text ending in a backslash is kept in XPath', () => {
   const xml =
     '<hierarchy><android.widget.FrameLayout><android.widget.Button text="C:\\Temp\\" clickable="true" enabled="true" displayed="true"/></android.widget.FrameLayout></hierarchy>';
   const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
@@ -412,7 +414,7 @@ test('Android text and content-desc with a line break are reported as is', () =>
   expect(textView?.locators['accessibility id']).toBe('Hello\nWorld');
 });
 
-test('an Android text shared with an element of another class is not a unique uiautomator selector', () => {
+test('Android XPath distinguishes classes that share text', () => {
   const xml = `<hierarchy>
     <android.widget.FrameLayout class="android.widget.FrameLayout">
       <android.widget.TextView class="android.widget.TextView" text="Login" displayed="true"/>
@@ -422,10 +424,11 @@ test('an Android text shared with an element of another class is not a unique ui
   const button = generateAllElementLocators(xml, true, 'uiautomator2').find(
     (element) => element.tagName === 'android.widget.Button',
   );
-  expect(button?.locators['-android uiautomator']).toBe(`new UiSelector().className("android.widget.Button")`);
+  expect(button?.locators.xpath).toBe('//android.widget.Button[@text="Login"]');
+  expect(button?.locators).not.toHaveProperty('-android uiautomator');
 });
 
-test('the uiautomator instance counts matching elements across classes only in the last window', () => {
+test('Android XPath positions count only matching buttons', () => {
   const xml = `<hierarchy>
     <EarlierWindow text="OK"/>
     <android.widget.FrameLayout class="android.widget.FrameLayout">
@@ -438,8 +441,8 @@ test('the uiautomator instance counts matching elements across classes only in t
   const buttons = generateAllElementLocators(xml, true, 'uiautomator2').filter(
     (element) => element.tagName === 'android.widget.Button' && element.text === 'OK',
   );
-  expect(buttons.map((button) => button.locators['-android uiautomator'])).toEqual([
-    `new UiSelector().text("OK").instance(1)`,
-    `new UiSelector().text("OK").instance(2)`,
+  expect(buttons.map((button) => button.locators.xpath)).toEqual([
+    '(//android.widget.Button[@text="OK"])[1]',
+    '(//android.widget.Button[@text="OK"])[2]',
   ]);
 });

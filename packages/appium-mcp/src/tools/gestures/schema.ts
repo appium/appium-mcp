@@ -135,8 +135,8 @@ export const gestureSchema = z.object({
     .enum(LOCATOR_STRATEGIES)
     .optional()
     .describe(
-      'Required for scroll_to_element. Prefer accessibility id > id > platform-native ' +
-        '(iOS: -ios predicate string / -ios class chain; Android: -android uiautomator) > xpath (last resort: slow/brittle). ' +
+      'Required for scroll_to_element. Prefer accessibility id > id > xpath. ' +
+        'On iOS try -ios predicate string or -ios class chain before xpath. ' +
         'name is legacy; class name may match multiple elements; css selector is webview-only. ' +
         'Same priorities as appium_find_element.',
     ),

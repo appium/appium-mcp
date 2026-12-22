@@ -3,7 +3,7 @@ import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} fr
 import {log} from '../logger.js';
 import {isEmpty, omitNilValues} from '../utils/collection.js';
 import {selectNodes} from '../utils/xpath.js';
-import {childNodesOf, findDOMNodeByPath} from './source-parsing.js';
+import {findDOMNodeByPath} from './source-parsing.js';
 import type {JSONElement, ElementAttributes} from './source-parsing.js';
 import type {DriverName} from './types.js';
 
@@ -60,14 +60,6 @@ const MAYBE_UNIQUE_XPATH_ATTRIBUTES = ['label', 'text', 'value'];
 const CHECKED_CLASS_CHAIN_ATTRIBUTES = ['name', 'label', 'value'];
 
 const CHECKED_PREDICATE_ATTRIBUTES = ['name', 'label', 'value', 'type'];
-
-// Map of element attributes to their UiAutomator syntax, ordered by (likely) decreasing uniqueness
-const CHECKED_UIAUTOMATOR_ATTRIBUTES: [string, string][] = [
-  ['resource-id', 'resourceId'],
-  ['text', 'text'],
-  ['content-desc', 'description'],
-  ['class', 'className'],
-];
 
 // Map of element attributes to their matching simple (optimal) locator strategies
 const SIMPLE_STRATEGY_MAPPINGS: [string, string][] = [
@@ -137,20 +129,10 @@ export function getComplexSuggestedLocators(
 ): Record<string, string> {
   const complexLocators: Record<string, string | null> = {};
   const domNode = findDOMNodeByPath(path, sourceDoc);
-  if (isNative) {
-    switch (automationName) {
-      case 'xcuitest':
-      case 'mac2': {
-        const optimalClassChain = getOptimalClassChain(sourceDoc, domNode, select);
-        complexLocators['-ios class chain'] = optimalClassChain ? '**' + optimalClassChain : null;
-        complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode, select);
-        break;
-      }
-      case 'uiautomator2': {
-        complexLocators['-android uiautomator'] = getOptimalUiAutomatorSelector(sourceDoc, domNode, path, select);
-        break;
-      }
-    }
+  if (isNative && (automationName === 'xcuitest' || automationName === 'mac2')) {
+    const optimalClassChain = getOptimalClassChain(sourceDoc, domNode, select);
+    complexLocators['-ios class chain'] = optimalClassChain ? '**' + optimalClassChain : null;
+    complexLocators['-ios predicate string'] = getOptimalPredicateString(sourceDoc, domNode, select);
   }
   complexLocators.xpath = getOptimalXPath(sourceDoc, domNode, xpathAttributes, select);
 
@@ -189,8 +171,8 @@ export function getSuggestedLocators(
     // iOS priority: Accessibility Id > Id > Predicate > Class Chain > XPath > Class Name
     priorityOrder = ['accessibility id', 'id', '-ios predicate string', '-ios class chain', 'xpath', 'class name'];
   } else if (isNative && automationName === 'uiautomator2') {
-    // Android priority: Accessibility Id > Id > XPath > UiAutomator > Class Name
-    priorityOrder = ['accessibility id', 'id', 'xpath', '-android uiautomator', 'class name'];
+    // Android priority: Accessibility Id > Id > XPath > Class Name
+    priorityOrder = ['accessibility id', 'id', 'xpath', 'class name'];
   } else {
     priorityOrder = ['id', 'class name', 'xpath'];
   }
@@ -438,74 +420,6 @@ export function getOptimalPredicateString(
 }
 
 /**
- * Get an optimal UiAutomator selector for a Node
- * Only works for elements inside the last direct child of the hierarchy (xpath: /hierarchy/*[last()] )
- */
-export function getOptimalUiAutomatorSelector(
-  doc: XMLDocument,
-  domNode: XMLNode,
-  path: string,
-  select: Select = xpathSelect,
-): string | null {
-  try {
-    if (!domNode.nodeName || domNode.nodeType !== 1) {
-      return '';
-    }
-
-    // UiAutomator searches only the last window, including the window node itself.
-    const hierarchyChildren = doc.documentElement ? childNodesOf(doc.documentElement) : [];
-    const lastIndex = hierarchyChildren.length - 1;
-    if (lastIndex < 0 || path.split('.')[0] !== String(lastIndex)) {
-      return null;
-    }
-    const windowRoot = hierarchyChildren[lastIndex];
-
-    let uiSelector: string,
-      othersWithAttr: XMLNode[],
-      othersWithAttrMinCount: number | undefined,
-      mostUniqueSelector: string | undefined;
-
-    for (const [attrName, attrTranslation] of CHECKED_UIAUTOMATOR_ATTRIBUTES) {
-      const attrValue = (domNode as XMLElement).getAttribute?.(attrName);
-      // A trailing backslash escapes the closing quote in the UiAutomator2 parser
-      if (!attrValue || attrValue.endsWith('\\')) {
-        continue;
-      }
-
-      // UiSelector counts matches across all classes within the active window.
-      const xpath = `descendant-or-self::*[@${attrName}=${xpathLiteral(attrValue)}]`;
-      uiSelector = `new UiSelector().${attrTranslation}(${uiautomatorLiteral(attrValue)})`;
-
-      // If the XPath does not parse, move to the next unique attribute
-      try {
-        othersWithAttr = select(xpath, windowRoot);
-      } catch {
-        continue;
-      }
-
-      // If the attribute is unique, return it, otherwise save it and add an index,
-      // but only if it returns the least number of elements
-      if (othersWithAttr.length === 1) {
-        return uiSelector;
-      } else if (!othersWithAttrMinCount || othersWithAttr.length < othersWithAttrMinCount) {
-        othersWithAttrMinCount = othersWithAttr.length;
-        mostUniqueSelector = `${uiSelector}.instance(${othersWithAttr.indexOf(domNode)})`;
-      }
-    }
-
-    // Fall back to the selector with the fewest matches.
-    if (mostUniqueSelector) {
-      return mostUniqueSelector;
-    }
-  } catch (error) {
-    // If there's an unexpected exception, abort
-    logLocatorError('uiautomator selector', error);
-    return null;
-  }
-  return null;
-}
-
-/**
  * Return information about whether an xpath query results in a unique element, and the non-unique
  * index of the element in the document if not unique
  */
@@ -633,9 +547,4 @@ function predicateLiteral(value: string): string {
     return `'${escaped}'`;
   }
   return `"${escaped.replace(/"/g, '\\"')}"`;
-}
-
-/** UiAutomator2 only unescapes \" in selector arguments, so backslashes are left as is. */
-function uiautomatorLiteral(value: string): string {
-  return `"${value.replace(/"/g, '\\"')}"`;
 }

@@ -87,8 +87,18 @@ describe('LLM-facing MCP tool wording', () => {
     expect(strategyDescription).toMatch(/cross-platform.*fast.*stable/i);
     expect(strategyDescription).toMatch(/iOS prefer/i);
     expect(strategyDescription).toMatch(/Android prefer/i);
+    expect(strategyDescription).not.toContain('-android uiautomator');
     expect(strategyDescription).toMatch(/xpath last/i);
     expect(selectorDescription).toMatch(/Do not pass natural-language descriptions/i);
+  });
+
+  test('find and scroll still accept explicit Android UiSelector requests', async () => {
+    const {findElementSchema} = await import('../../tools/interactions/find.js');
+    const {gestureSchema} = await import('../../tools/gestures/schema.js');
+    const args = {strategy: '-android uiautomator', selector: 'new UiSelector().text("OK")'};
+    expect(findElementSchema.parse(args)).toMatchObject(args);
+    expect(gestureSchema.parse({...args, action: 'scroll_to_element'})).toMatchObject(args);
+    expect(gestureSchema.shape.strategy.description).not.toContain('-android uiautomator');
   });
 
   test('appium_session_management explains local vs remote session creation', async () => {
