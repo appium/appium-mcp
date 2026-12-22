@@ -102,7 +102,7 @@
     "@xmldom/xmldom": "^0.9.8",
     "appium-adb": "^18.0.0",
     "appium-ios-device": "^3.1.24",
-    "appium-uiautomator2-driver": "^9.3.0",
+    "appium-uiautomator2-driver": "^10.8.7",
     "appium-xcuitest-driver": "^13.11.1",
     "fastmcp": "^4.22.4",
     "fontoxpath": "^3.34.0",
