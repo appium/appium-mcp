@@ -46,7 +46,7 @@ export async function connectToSession(args: AttachRequest) {
   // correctly. Caller-provided capabilities take the lowest priority; the W3C
   // Appium extension endpoint wins.
   const [sessionCapabilities, deprecatedSessionCapabilities] = await Promise.all([
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/session_capabilities'),
+    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/capabilities'),
     fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId),
   ]);
 

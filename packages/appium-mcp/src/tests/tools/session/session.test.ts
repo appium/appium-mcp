@@ -457,7 +457,7 @@ describe('appium_session_management tool', () => {
       mockListSessions.mockReturnValue([{sessionId: 'borrowed', isActive: true, ownership: 'attached'}] as any);
       mockFetch.mockImplementation(async (input) => {
         const url = input instanceof Request ? input.url : input.toString();
-        if (url.includes('appium/session_capabilities')) {
+        if (url.includes('appium/capabilities')) {
           return {
             ok: true,
             json: async () => ({
@@ -534,7 +534,7 @@ describe('appium_session_management tool', () => {
       expect(requestUrls).toHaveLength(2);
       expect(requestUrls).toEqual(
         expect.arrayContaining([
-          'http://localhost:4723/wd/hub/session/borrowed%2F..%2F..%2Fstatus%3Fprobe%3Dtrue/appium/session_capabilities',
+          'http://localhost:4723/wd/hub/session/borrowed%2F..%2F..%2Fstatus%3Fprobe%3Dtrue/appium/capabilities',
           'http://localhost:4723/wd/hub/session/borrowed%2F..%2F..%2Fstatus%3Fprobe%3Dtrue',
         ]),
       );
@@ -545,7 +545,7 @@ describe('appium_session_management tool', () => {
       const tool = await getToolExecute();
       mockFetch.mockImplementation(async (input) => {
         const url = input instanceof Request ? input.url : input.toString();
-        if (url.includes('appium/session_capabilities')) {
+        if (url.includes('appium/capabilities')) {
           return {ok: false} as Response;
         }
         return {
@@ -578,6 +578,49 @@ describe('appium_session_management tool', () => {
           'appium:automationName': 'UiAutomator2',
           'appium:deviceName': 'Pixel 9 Pro XL',
           'appium:app': 'demo.apk',
+        },
+        'attached',
+        expect.any(String),
+      );
+    });
+
+    test('attaches on Appium 4 when GET /session/:id returns 405 and /appium/capabilities returns nested capabilities', async () => {
+      const tool = await getToolExecute();
+      mockFetch.mockImplementation(async (input) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        if (url.includes('appium/capabilities')) {
+          return {
+            ok: true,
+            json: async () => ({
+              value: {
+                capabilities: {
+                  platformName: 'Android',
+                  automationName: 'uiautomator2',
+                },
+              },
+            }),
+          } as Response;
+        }
+        return {ok: false, status: 405} as Response;
+      });
+
+      const result = await tool.execute(
+        {
+          action: 'attach',
+          remoteServerUrl: 'http://127.0.0.1:4723',
+          sessionId: 'borrowed',
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBeFalsy();
+      expect(result.content[0].text).toContain('Attached to existing session');
+      expect(mockSetSession).toHaveBeenCalledWith(
+        expect.anything(),
+        'borrowed',
+        {
+          platformName: 'Android',
+          'appium:automationName': 'uiautomator2',
         },
         'attached',
         expect.any(String),
