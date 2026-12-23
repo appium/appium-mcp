@@ -18,7 +18,7 @@ import {
   type PluginContext,
   type ToolCallContext,
   type ToolCallResult,
-} from '../dist/core.js';
+} from '../packages/appium-mcp/dist/core.js';
 
 const text = (value: string) => ({type: 'text' as const, text: value});
 const checkoutSummaryParameters = z.object({
@@ -239,7 +239,7 @@ class LoginGuardPlugin implements AppiumMcpPlugin {
   readonly name = 'login-guard';
   readonly version = '1.0.0';
 
-  async beforeCall(ctx: ToolCallContext): Promise<ToolCallResult | void> {
+  async beforeCall(ctx: ToolCallContext) {
     if (ctx.toolName === 'appium_gesture' && (ctx.args as {action?: string}).action === 'tap') {
       const sessionInfo = ctx.session.getSessionInfo();
       console.error(`[login-guard] Pre-tap check passed for session ${sessionInfo?.sessionId ?? 'none'}`);
@@ -253,7 +253,7 @@ class LoginGuardPlugin implements AppiumMcpPlugin {
     }
   }
 
-  async afterCall(ctx: ToolCallContext, result: ToolCallResult): Promise<ToolCallResult | void> {
+  async afterCall(ctx: ToolCallContext, result: ToolCallResult) {
     if (!result.isError) {
       return;
     }
@@ -286,7 +286,7 @@ class ArtifactPipelinePlugin implements AppiumMcpPlugin {
     console.error(`[artifact-pipeline] Connected. Loaded plugins: ${Array.from(ctx.plugins.keys()).join(', ')}`);
   }
 
-  async afterCall(ctx: ToolCallContext, result: ToolCallResult): Promise<ToolCallResult | void> {
+  async afterCall(ctx: ToolCallContext, result: ToolCallResult) {
     if (this.connected && result.isError) {
       console.error(`[artifact-pipeline] Upload failure artifacts for ${ctx.toolName}`);
     }

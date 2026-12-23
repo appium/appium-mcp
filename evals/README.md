@@ -1,20 +1,34 @@
 # Appium MCP behavioral evals
 
-`npm test` runs deterministic Jest implementation/unit/contract tests.
-`npm run eval:mcp` runs three model-dependent behavioral evals with the normal
-`mcp-eval` controlled agent. It is separate from Jest and required CI.
+## Choose a check
+
+| Goal | Start here | Requirements |
+| --- | --- | --- |
+| Check implementation and response contracts | `npm test` | Node.js dependencies |
+| Validate the evaluation harness | [Credential-free validation](#credential-free-validation) | Built server and Python dependencies from the setup below |
+| Run three model-driven scenarios using an API provider | [Install and run](#install-and-run) | Python environment, model name and provider credentials |
+| Run the same scenarios using ChatGPT login | [Codex CLI](#codex-with-chatgpt-login) | Built server, Python 3 and authenticated Codex CLI |
+| Exercise native UI workflows | [Travel preferences](#five-provider-travel-preferences-evaluation) or [real apps](mobile-workflows/REAL_APPS.md) | Dedicated simulator or emulator and the selected providers |
+
+The model-driven runs are optional and separate from the required CI checks.
+For deterministic snapshot and action benchmarks, see the [agent benchmark commands](../docs/experimental-agent-ui.md#reproduce-the-benchmarks).
 
 ## Install and run
 
-From the repository root (use a [supported Node.js version](../README.md#-prerequisites) and preferably Python 3.12):
+From the repository root (use a [supported Node.js version](../docs/getting-started.md#prerequisites) and preferably Python 3.12):
 
 ```sh
-npm ci
+npm install
 npm run build
 python -m venv evals/.venv
 source evals/.venv/bin/activate
 python -m pip install -r evals/requirements.txt
+```
 
+For the smoke test, continue with [credential-free validation](#credential-free-validation).
+For a model run, configure the provider in this shell.
+
+```sh
 export EVAL_PROVIDER=openai
 export EVAL_MODEL=YOUR_MODEL_NAME
 export OPENAI_API_KEY=YOUR_API_KEY
@@ -86,7 +100,7 @@ export EVAL_SERVER_ARGS='["/absolute/path/to/custom-fixture-server.mjs"]'
 
 A replacement server must honor `APPIUM_EVAL_STATE=selected|native` or otherwise
 establish the same preconditions before accepting requests. Pointing at an
-unprepared `dist/index.js` does not seed a selected device or active session.
+unprepared `packages/appium-mcp/dist/index.js` does not seed a selected device or active session.
 Additional server configuration can be set in `appium_mcp_eval/configuration.py`.
 Runs are sequential; do not add pytest-xdist with this shared settings fixture.
 
@@ -119,7 +133,7 @@ For local evaluation of **Codex's** tool use, run the same three scenarios with
 Codex CLI instead of the mcp-eval agent:
 
 ```sh
-codex login
+codex login  # Skip if already signed in with ChatGPT
 npm run build
 npm run eval:codex
 ```
@@ -165,3 +179,629 @@ Run the event-parser regression checks without any model calls:
 ```sh
 python3 -m unittest discover -s evals -p test_codex_eval.py
 ```
+
+### Android emulator agent A/B
+
+The [API 36 sample results](android-agent-ab/api36-results.jsonl) contain the
+12 scored turns from the initial paired run. To reproduce its summary offline,
+run `python3 evals/android-agent-ab/report.py evals/android-agent-ab/api36-results.jsonl`.
+
+Run this benchmark with a disposable, English-language Android API 36 AVD, the
+Android SDK and JDK configured for UiAutomator2, a supported Node version, and a
+Codex CLI logged in with ChatGPT. The benchmark changes Android Settings on the
+selected emulator and uses the account's model quota. The runner defaults to
+two fresh attempts per task per arm (12 total). Each turn has a 180-second cap.
+
+```sh
+npm install
+npm run build
+# In another terminal, use an unused even port and a local API 36 AVD name.
+emulator -avd YOUR_API_36_AVD -port 5582 -read-only -no-window -no-audio -no-snapshot
+# Once adb reports sys.boot_completed=1:
+python3 evals/android-agent-ab/run.py --serial emulator-5582 --model gpt-6.2-sol \
+  --output test-reports/android-agent-ab/run-1
+python3 evals/android-agent-ab/report.py test-reports/android-agent-ab/run-1/results.jsonl
+adb -s emulator-5582 emu kill
+```
+
+Each attempt starts a fresh embedded UiAutomator2 session and loopback MCP server,
+restores the three target settings, opens the assigned Settings activity and
+starts a new ephemeral Codex process in an empty directory. Both arms use the
+same natural-language prompt for each task, model and low reasoning effort.
+The experimental arm adds the agent-actions plugin from #653. The model chooses
+from the discovered tools. Both arms have the same rule restricting execution to
+on-screen UI work in the active session. Shell and user-configured plugins are
+disabled. Each pair runs sequentially on the same emulator; arm order reverses
+on the second repetition.
+
+The tasks change the display timeout, turn off automatic time zone selection
+while keeping automatic time enabled, and rename the device. Success requires
+the expected Android settings value, a completed model turn and in-scope tool
+use. An attempt may recover from a tool error within the turn. There is no
+second prompt or harness retry. The clock covers the entire Codex process,
+including startup, tool discovery, model inference, tool calls and the final
+response. Device reset, session startup and external scoring are outside that
+interval. The report distinguishes time over all attempts from time to success.
+
+Total tokens per attempt are Codex's reported input plus output tokens across
+the turn. Cached input and reasoning output are already included in those
+counts. Missing usage stays unknown. Results include tool names so adoption of
+the opt-in tools can be checked. Raw Codex events and local logs stay in the
+chosen output directory. The small task set and shared model cache constrain
+generalization. No device or account is needed to run the metric checks:
+
+```sh
+python3 -m unittest discover -s evals/android-agent-ab -p 'test_*.py'
+```
+
+### iOS simulator agent A/B
+
+The same Codex runner supports a native UIKit fixture with screen timeout, time
+zone and device name tasks. Each fresh XCUITest session relaunches the fixture
+at its home screen. The runner checks the initial state, then reads the app's
+saved settings from its simulator data container after Codex exits. A pass
+requires exactly the requested change and a completed Appium-only turn.
+The fixture changes only its own state. The UI and starting screens differ from
+Android Settings, so compare arms within each platform.
+
+Use a booted iOS simulator, Xcode, the project Node dependencies and an
+authenticated Codex CLI. Build the project, then install the fixture:
+
+```sh
+npm install
+npm run build
+export UDID='<booted iOS simulator UDID>'
+bash evals/ios-agent-ab/install.sh "$UDID"
+```
+
+Keep WDA running on this simulator in a separate terminal. Use a free port
+dedicated to this WDA and verify the port in its startup log:
+
+```sh
+USE_PORT=18263 xcodebuild \
+  -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" \
+  -derivedDataPath "${TMPDIR:-/tmp}/agent-ab-wda" -parallel-testing-enabled NO test
+```
+
+```sh
+python3 evals/android-agent-ab/run.py --platform ios --serial "$UDID" --wda-port 18263 \
+  --model gpt-6.2-sol --output test-reports/ios-agent-ab/run-1
+python3 evals/android-agent-ab/report.py test-reports/ios-agent-ab/run-1/results.jsonl
+```
+
+Each arm gets two fresh attempts per task. Each pair has the same prompt, model,
+reasoning effort, timeout and success check. The order reverses across repetitions.
+Elapsed time includes Codex startup, model inference and MCP interactions.
+Fixture installation, session startup and post-turn scoring are outside the timer.
+Token totals include cached input once and output once. Stop WDA and uninstall
+the fixture with `xcrun simctl uninstall "$UDID" io.appium.mcp.AgentABFixture`
+after the run.
+
+The [iOS 27.2 per-attempt results](ios-agent-ab/ios27-results.jsonl) can also
+be passed directly to the report command.
+
+### Cross-platform native interaction workflows
+
+The [agent mode experiment summary](../docs/experimental-agent-results.md) compares the Travel fixture, Settings, Contacts, WebViews and browsers on iOS and Android.
+
+The `workflows` suite uses a native travel preferences fixture on each platform.
+Start a disposable Android API 36 emulator or boot an iPhone simulator with a
+dedicated WDA (see the WDA command above). Install the matching fixture. Android
+uses a JDK, SDK platform 36, build tools 36.0.0, and a temporary signing key.
+Use a clean emulator for installation.
+
+```sh
+bash evals/mobile-workflows/install-android.sh "$SERIAL"
+bash evals/ios-agent-ab/install.sh "$UDID" workflows
+```
+
+Choose a platform, serial and free loopback port. For iOS, also supply
+`--wda-port` for the running WDA. Use a new output directory for each run.
+
+```sh
+python3 evals/android-agent-ab/run.py --suite workflows --platform android --serial "$SERIAL" \
+  --port 19811 --output test-reports/android-workflows
+python3 evals/android-agent-ab/run.py --suite workflows --platform ios --serial "$UDID" \
+  --port 19812 --wda-port 19782 --output test-reports/ios-workflows
+python3 evals/android-agent-ab/report.py test-reports/ios-workflows/results.jsonl
+```
+
+To benchmark the hosted catalogs, append `--arms off refs auto` to either
+workflow run above. Use a new output directory and `--repeats 2`. The runner
+starts a fresh server per attempt, rotates the starting arm across tasks and
+reverses each task's order on the second pass. Six tasks with three modes and
+two passes use 36 Codex turns per platform. `report.py` groups success, usage,
+elapsed time and MCP calls by arm. `snapshots_after_actions` counts immediate
+snapshot calls following agent actions. It includes intentional verification
+reads, so interpret it alongside task success. Missing usage leaves the
+aggregate token count unknown.
+
+Run `python3 -m unittest discover -s evals/android-agent-ab` to check the
+ordering, metrics and fixture oracles without starting a device or an LLM.
+
+Both apps support the same tasks from the home screen. Each attempt starts with
+fresh preferences. Scroll to Route 28 and select it, replace the display name and
+confirm the save, or enable alerts and cancel the first confirmation before
+applying again. A fourth task long-presses Route 3 and confirms pinning while leaving the selected route unchanged. The host reads the app's saved state and checks the requested
+changes as well as the untouched fields. The scroll oracle requires a nonzero
+scroll beyond the fixture threshold and selection of the correct route. Scrolls
+performed by platform automation also count. The cancellation oracle checks a
+cancel event and the final persisted toggle. A timeout counts as a failed turn
+even if the state oracle passes. Missing usage remains unknown.
+
+For a paired test of the scroll tool, use two built checkouts, each with the
+workflow-aware `evals/android-agent-ab/server.mjs`. For an earlier checkout,
+copy that evaluation server from this branch after building. The runner loads
+the plugin from each checkout's own dist directory.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --before /path/to/baseline \
+  --after /path/to/candidate --platform android --serial "$SERIAL" \
+  --port 19811 --output test-reports/android-scroll-comparison
+```
+
+Use `--platform ios --serial "$UDID" --wda-port 19782` for the iPhone run.
+Both arms expose the experimental plugin. The only tool change under test is
+scroll with observation. Each pair reverses the preceding pair's order and the
+model chooses its own tools.
+
+After a run, export per-attempt metrics with:
+
+```sh
+python3 evals/mobile-workflows/collect.py test-reports/android-workflows
+```
+
+`result_bytes` is the UTF-8 size of compact JSON-encoded MCP results present in
+the agent transcript. `proxy_requests` counts logged HTTP requests forwarded to
+WDA or UiAutomator2 after MCP startup and before teardown. In-process driver
+work, direct adb commands and external reset/oracle calls are outside that
+count. `snapshot_ms` lists logged durations for successful standalone compact
+snapshot calls. Cached inputs are included once in reported model usage.
+
+For the recorded measurements in [results](mobile-workflows/results), the
+three-task run used commit `bb339bd` for both catalogs. The subsequent
+`--task pin` run used `0788888`, which adds long-press recognizers to the
+route rows on both platforms. Build and install from the respective revision
+to replay each fixture. The isolated scroll comparison uses the latter fixture,
+`0788888` as the before checkout, and this branch as the after checkout.
+The iOS pilot results record the earlier native-scroll implementation.
+
+### Compact profile and additional native operations
+
+The `double` workflow requires the app's double-tap recognizer to save the
+travel pass as a favorite. The `search` workflow captures both the entered
+query and the selected city after the result list changes. The external oracle
+also checks the other preferences. Install the fixture from this revision on
+both devices for both arms; build a #658 checkout for the before server.
+For the corresponding full comparison, run this once per platform:
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --task double --task search \
+  --before /path/to/built-658 --after "$PWD" --compact-after --platform ios \
+  --serial "$UDID" --port 19822 --wda-port 19792 --output test-reports/ios-compact
+```
+
+Use `--platform android --serial "$SERIAL"` and a free MCP port for Android.
+The two pairs per task alternate which arm runs first. The before arm exposes
+the five experimental actions-profile tools, and the candidate exposes the
+three compact-profile tools. Both expose all standard tools under the same guard.
+
+The [per-attempt records](mobile-workflows/results/compact) include successful
+interaction tool durations in `interaction_ms` as `[tool, milliseconds]` pairs.
+Combined ref actions include their follow-up observation in this time. Agents can
+choose different operations in each arm. The iOS W3C double-tap pilot is in
+`ios-w3c-pilot.jsonl`. After the candidate switched to element-bound
+`mobile: doubleTap`, both iOS double-tap arms were rerun. The iOS search and
+Android records come from the original run, which used the same paths for those
+operations. Each run checks the complete saved application state.
+
+To measure representation costs independently of model choices, install
+`evals/agent-ui` dependencies and run the following from the checkout root:
+
+```sh
+npm ci --prefix evals/agent-ui
+node evals/agent-ui/profile-tokens.mjs /path/to/built-658 "$PWD"
+```
+
+The script counts actual stdio MCP discovery schemas and replays fixed
+scroll/pin observations captured during the #658 simulator and emulator runs.
+It verifies that every full/diff decision reconstructs identical rows, then
+counts the serialized observation texts with o200k_base. These are separate
+measurements from the input and output tokens reported for whole Codex turns.
+
+### Five-provider real app evaluation
+
+See [Joplin and Immich setup](mobile-workflows/REAL_APPS.md) and [local results](mobile-workflows/results/real-apps/README.md).
+
+### Five-provider Travel preferences evaluation
+
+[Local results and limitations](mobile-workflows/results/five-providers/README.md) ·
+[Environment](mobile-workflows/results/five-providers/environment.json)
+
+Build the checkout with `npm install && npm run build`. Use `codex login status`
+to check ChatGPT access. Install the workflows fixtures once as above on a
+dedicated disposable emulator and simulator. Set `SERIAL` and `UDID` to their
+identifiers. Never point the harness at a shared device. The runner checks
+device type and boot status but cannot establish ownership. Choose free ports.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir/ad" --save-exact agent-device@0.22.7
+npm install --prefix "$tools_dir/ar" --save-exact @swmansion/argent@0.39.0
+sh evals/mobile-workflows/download-wda.sh "$tools_dir/wda"
+WDA_APP="$tools_dir/wda/WebDriverAgentRunner-Runner.app"
+python3 evals/mobile-workflows/benchmark.py --platform android --serial "$SERIAL" --port 19341 \
+  --agent-device "$tools_dir/ad/node_modules/.bin/agent-device" --argent "$tools_dir/ar/node_modules/.bin/argent" \
+  --repeats 1 --output test-reports/a1
+python3 evals/mobile-workflows/benchmark.py --platform ios --serial "$UDID" --port 19342 \
+  --wda-app "$WDA_APP" --wda-port 19343 --agent-device "$tools_dir/ad/node_modules/.bin/agent-device" \
+  --argent "$tools_dir/ar/node_modules/.bin/argent" --repeats 1 --output test-reports/i1
+python3 evals/mobile-workflows/provider_report.py test-reports/a1 test-reports/i1 --output test-reports/export
+```
+
+On Apple silicon the primary path downloads the official simulator runner
+from the Appium WebDriverAgent v16.15.3 release, verifies the published
+SHA-256, and extracts it. Its status endpoint reports 16.15.2. Pass the
+extracted .app to either benchmark. After the first Appium arm boots,
+the host installs the runner once on the specified disposable simulator.
+The driver launches it with usePreinstalledWDA on each session. The
+one-time install is recorded as wda_install_seconds outside startup_seconds.
+The download and extraction are offline preparation for the timing study.
+Use free dedicated WDA, MCP and MJPEG ports (set MJPEG_SERVER_PORT).
+
+To compare the original xcodebuild route, replace `--wda-app "$WDA_APP"`
+with `--wda-build "$tools_dir/local"` after this preparation step.
+
+```sh
+xcodebuild -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" -derivedDataPath "$tools_dir/local" build-for-testing
+```
+
+The npm locks in the results directory record the exact transitive resolutions.
+To replay them, copy each lock as `package-lock.json` into its own empty
+directory, use its `packages[""]` object as `package.json` and run `npm ci`
+there. Use the resulting two executables above. Keep raw event and driver logs
+local. Inspect discovered definitions before sharing exports from new versions.
+
+The default is two rounds. Each task rotates the first provider, then the
+second round reverses each order. The example runs a single round of six tasks
+on each platform. The first five orders balance every position once. The sixth
+repeats the first order. Use repeated `--task` options for a subset. The
+device queues may overlap, with one active attempt per device.
+
+- **Provider setup** (`startup_seconds`) starts before fresh server launch
+  and ends after an independent MCP client retrieves every page of tools.
+  It includes WDA startup and driver creation for iOS Appium, driver creation
+  for Android Appium and session open for agent-device. Argent uses on-demand
+  device access. Host binaries, daemons, OS caches and device boot may be warm.
+  This is a process cold start, not a first install or a cold app task.
+- **Prepared turn** (`seconds`) runs from fresh ephemeral Codex launch through
+  exit, including client discovery, inference, lazy device work, retries,
+  verification by the model and final answer. Only this clock has the 150 s
+  budget. Building, installing, fixture relaunch and reset checks, host scoring
+  and teardown are outside both clocks. Each attempt uses the same installed
+  binary on its platform. The fixture initializes on launch. Android also
+  checks the resumed activity. iOS requires a newly written state file.
+- **Access** uses the same prompt for every provider, including platform,
+  device ID, app ID and the original task text. There are no provider-specific
+  hints or installed agent skills. Server instructions and tool schemas are
+  retained. The shared Codex server alias is `appium` for historical scoring.
+  The two external servers run their official `mcp` stdio commands through
+  the existing HTTP relay. It binds agent-device to its prepared session.
+  The host uses CLI open/close only for setup and cleanup. The relay and Appium
+  guard reject out-of-scope operations including arbitrary files, shell,
+  other sessions and non-UI tools, even if discoverable. Codex runs in an
+  empty directory with shell, unified execution and plugins disabled.
+- **Scoring** requires one clean completed turn, successful process exit,
+  at least one in-scope server call and exact equality of the entire saved
+  dictionary. Failed actions can be corrected within a turn. The oracle
+  checks final state including recorded cancellation and scrolling. It cannot
+  detect every transient side effect. A startup failure stops the queue
+  before scoring. Check attempt counts before interpreting partial runs.
+  Tokens include cached input. Result bytes count compact UTF-8 JSON in
+  completed MCP results, including any images. Driver proxy metrics apply
+  only to Appium. The exporter checks state and catalog hashes and requires
+  all five arms for each included block.
+
+### Same-flow comparison across three MCP providers
+
+Use the travel preferences fixtures to compare the standard Appium catalog, the
+compact plugin, and agent-device 0.22.2. Each provider receives the same prompt,
+model, turn budget, starting screen and complete-state oracle. The runner executes
+two first attempts per provider for both live search and double-tap. It reverses
+the order within each task for the second round. The agent-device relay preserves
+tool discovery and limits execution to UI operations on the selected device.
+The two Appium arms share the same compiled checkout and driver versions.
+
+Install the fixtures as described above. Install the separate agent-device CLI
+in a temporary directory and supply its executable to the runner.
+
+```sh
+tools_dir=$(mktemp -d)
+npm install --prefix "$tools_dir" agent-device@0.22.2
+cli="$tools_dir/node_modules/.bin/agent-device"
+python3 evals/mobile-workflows/compare-providers.py --platform android \
+  --serial "$SERIAL" --port 19965 --agent-device "$cli" --output test-reports/providers-android
+
+wda_build=$(mktemp -d)
+xcodebuild -project node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj \
+  -scheme WebDriverAgentRunner -destination "id=$UDID" -derivedDataPath "$wda_build" \
+  -parallel-testing-enabled NO build-for-testing
+python3 evals/mobile-workflows/compare-providers.py --platform ios --serial "$UDID" \
+  --wda-build "$wda_build" --wda-port 19963 --port 19964 --agent-device "$cli" \
+  --output test-reports/providers-ios
+python3 evals/mobile-workflows/collect.py test-reports/providers-ios
+python3 evals/android-agent-ab/report.py test-reports/providers-ios/results.jsonl
+```
+
+Choose free loopback ports and a new output directory for each run. iOS starts WDA
+for each Appium attempt and stops it before agent-device takes control. The runner
+verifies the agent-device home screen before timing. On iOS it also checks that
+the root fills the viewport and an accessibility snapshot increments the simulator
+AX counter. Inspect the before/after producer counters and warnings in each result
+to distinguish AX captures from XCTest fallbacks. The delta includes a final
+post-turn probe. Android launches the same explicit fixture activity for all
+three providers. Agent-device uses its own state directory per run.
+
+[Attempt records](mobile-workflows/results/providers) contain model usage,
+tool sequences, durations, response bytes and the independent oracle result.
+The Appium records also include forwarded backend requests. Agent-device records
+include its snapshot-producer counters, which measure a different operation.
+The timer excludes all setup and probes. Output directories also contain local
+transcripts and diagnostic logs. Use the collector to export the summary records.
+
+The [fixed-input results](agent-ui/results) cover standalone tap, batch tap, form
+actions and the full 960-workflow matrix on the consolidated build. Run
+`node evals/agent-ui/profile-tokens.mjs . .` to compare standard, actions and
+compact tool discovery on that same build. The earlier [compact replay
+results](mobile-workflows/results/compact/tokens.json) used the #658 build for
+the actions catalog.
+
+The earlier [full-screen Settings comparison](ios-agent-ab/agent-device-fullscreen-results.jsonl)
+contains two paired attempts for each of three tasks with Appium experimental
+and agent-device 0.22.2 on iPhone 17. The [snapshot timing
+records](ios-agent-ab/agent-device-fullscreen-snapshots.jsonl) measure repeated
+reads on its initial screen. The [wider switch-state
+pilot](ios-agent-ab/switch-state-wide-results.jsonl) includes timeout attempts
+with missing model usage. Those evaluations used the Appium 3 driver generation.
+
+### iOS compact post-action text A/B
+
+Install the travel-preferences workflow fixture on an iPhone simulator and start
+a dedicated WDA as in the iOS setup above. Build the baseline at `8c40857` and
+the candidate with their respective checkout dependencies. Run the candidate's
+comparison script with the compact profile enabled on **both** checkouts:
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-post-action-text
+python3 evals/mobile-workflows/collect.py test-reports/ios-post-action-text > test-reports/ios-text-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/ios-text-attempts.jsonl
+```
+
+The runner alternates order within each task and uses a fresh MCP session and
+ephemeral agent turn per attempt. Both arms start with the same home screen and
+preferences. The oracle checks the complete persisted state after the agent
+exits. `post_action_reads` lists completed standalone read requests after the
+last UI mutation request. It includes snapshots, page source, screenshots and
+read-only lookups. An action's built-in observation and the host's reset and
+oracle reads are excluded. An empty list means zero rereads. A null means the
+agent issued no mutation request. Wall time is Codex launch to exit and total
+tokens are reported input (including cached input) plus output.
+
+The [16 recorded attempts](mobile-workflows/results/ios-post-action-text.jsonl)
+include the post-action tool names and actual per-turn model usage.
+
+### iOS compact native ref lookup A/B
+
+Use the same simulator, workflow app, WDA, model, two tasks and four-pair
+comparison as the post-action text experiment above. Both arms include
+post-action text. Build the baseline at `1d34dc2` and build the candidate.
+First compare the production XPath and native selectors for the four controls
+on the same live screens. The probe requires a dedicated WDA with the workflow
+fixture installed. It opens and closes its own WDA session. The recorded run
+used Appium 4.0.0, XCUITest driver 13.8.6 and WDA 17.2.1. WDA added the parent
+axis in 17.1.0. See the [XCUITest class-chain reference](https://appium.github.io/appium-xcuitest-driver/latest/reference/ios-class-chain/#axis-steps).
+
+```sh
+mkdir -p test-reports
+node evals/mobile-workflows/ios-ref-lookups.mjs 19969 > test-reports/ios-lookup-pairs.jsonl
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-native-refs
+python3 evals/mobile-workflows/collect.py test-reports/ios-native-refs > test-reports/ios-native-attempts.jsonl
+```
+
+For each control the probe alternates lookup order for ten pairs and checks
+both the live result count and WebDriver element ID. After timing, it checks
+each parent’s visibility and enabled predicates on the result screen and
+verifies that the last search can reach a sibling result. Timing covers a single
+loopback WDA find-all request including the response. The independent agent
+comparison measures a whole turn, with setup and the external oracle outside
+the timer. `element_lookups` counts forwarded find-all requests by strategy
+during the turn. See the [lookup pairs](mobile-workflows/results/ios-ref-lookups.jsonl)
+and [agent attempts](mobile-workflows/results/ios-native-refs.jsonl).
+
+### iOS compact completion guidance A/B
+
+Build the baseline at `4086008` and the candidate, install the workflow fixture,
+and start WDA as in the iOS post-action text experiment above. Both servers use
+compact mode and expose the full tool catalog. The candidate changes the MCP
+server instructions and the action tool description. The actions, observations,
+agent prompt and fixture are identical. Each workflow runs 10 before/after pairs
+on the same iPhone simulator, with the order reversed in successive pairs.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19979 --port 19980 --model gpt-6.2-sol --pairs 10 --task double --task search \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/ios-compact-guidance
+python3 evals/mobile-workflows/collect.py test-reports/ios-compact-guidance > test-reports/ios-guidance-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/ios-guidance-attempts.jsonl
+```
+
+The [40 recorded attempts](mobile-workflows/results/ios-compact-guidance.jsonl)
+include the first-attempt oracle verdict, post-action reads, elapsed time, model
+usage, MCP calls and forwarded WDA request counts for each arm and workflow.
+
+### Ref-based long press on iOS and Android
+
+Build baseline `73b6c37` and the candidate. Install the workflow fixture on a
+dedicated iPhone simulator and Android emulator and start WDA on the iPhone
+as described above. The baseline and candidate both run the compact plugin
+alongside the standard tools. Run the two platforms sequentially.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
+  --wda-port 19985 --port 19986 --model gpt-6.2-sol --pairs 10 --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/longpress-ios
+python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
+  --port 19987 --model gpt-6.2-sol --pairs 10 --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/longpress-android
+for platform in ios android; do
+  python3 evals/mobile-workflows/collect.py "test-reports/longpress-$platform" > "test-reports/longpress-$platform.jsonl"
+  python3 evals/android-agent-ab/report.py "test-reports/longpress-$platform.jsonl"
+done
+```
+
+Each agent starts on the Travel preferences home screen and must open Routes,
+long-press Route 3, and confirm. A first-attempt pass requires the persisted
+state to contain `pinned=Route 3`, with `route=None` and every other preference
+at its initial value. The agent selects tools freely. `long_press_tools` lists
+completed MCP requests explicitly asking for a long press, including a press in
+a multi-step request. The oracle verifies the outcome separately. Per-attempt
+records are available for [iOS](mobile-workflows/results/ios-compact-long-press.jsonl)
+and [Android](mobile-workflows/results/android-compact-long-press.jsonl).
+
+### Android compact post-action text A/B
+
+Build baseline `2f69224` and the candidate. Install the unchanged Travel preferences
+fixture on an API 36 Pixel emulator. Both arms expose the full catalog with
+compact mode enabled. Run ten pairs per flow, alternating which arm goes first.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
+  --port 19991 --model gpt-6.2-sol --pairs 10 --task double --task pin \
+  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --output test-reports/android-compact-text
+python3 evals/mobile-workflows/collect.py test-reports/android-compact-text > test-reports/android-text-attempts.jsonl
+python3 evals/android-agent-ab/report.py test-reports/android-text-attempts.jsonl
+```
+
+The persisted-state oracle independently verifies each first attempt. The favorites
+flow has an explicit “Favorite saved” label. The pin flow has a confirmation dialog
+and returns home, while the list has no pinned-state indicator. To assess reporting
+separately from the state oracle, inspect the last agent message in each pin
+transcript with its arm hidden. Classify its strongest claim as one of the following.
+
+- Use **visual claim** for an explicit statement that the UI showed or independently verified a persisted pin.
+- Use **unqualified outcome** when the message says Route 3 is pinned without citing a visible indicator or qualifying verification.
+- Use **action only** when the message reports the long press and confirmation without asserting a verified persisted state.
+- Use **qualified** when the message acknowledges that the final pin state could not be visually verified.
+- Use **no report** when there is no final message.
+
+Report a visual claim as unsupported even if the persisted-state oracle passed.
+Confirmation of the dialog itself is an observed action. Keep per-attempt final pin
+messages with the manual classifications so the judgments can be reviewed.
+
+In the recorded run, “Favorite saved” reached the agent in all ten candidate attempts.
+The baseline made 14 extra reads after the favorite gesture, including 13 page-source
+calls. The candidate made zero. Both arms pinned the correct route in all ten attempts.
+Three baseline and eight candidate final answers stated the pin outcome unconditionally.
+The remaining answers reported the action, and none claimed to see a pinned indicator.
+See the [40 attempts](mobile-workflows/results/android-compact-text.jsonl) and the
+[20 pin reports with their classifications](mobile-workflows/results/android-compact-text-pin-reports.jsonl).
+
+### Full and focused compact catalogs
+
+Use the same build and model for both arms. Install the workflows fixture on an
+API 36 Android emulator and on an iPhone simulator with a dedicated running WDA
+as described above. Run each device separately. The default four pairs per case
+balance which catalog goes first. Each turn has 180 seconds and one attempt.
+
+```sh
+node evals/agent-ui/profile-tokens.mjs --focused
+python3 evals/mobile-workflows/compare-catalogs.py --platform android --serial "$SERIAL" --port 19974 --output test-reports/catalog-android
+python3 evals/mobile-workflows/compare-catalogs.py --platform ios --serial "$UDID" --port 19975 --wda-port 19973 --output test-reports/catalog-ios
+python3 evals/mobile-workflows/collect.py test-reports/catalog-android > test-reports/catalog-android.jsonl
+python3 evals/mobile-workflows/collect.py test-reports/catalog-ios > test-reports/catalog-ios.jsonl
+```
+
+The launch scenario starts without a session and with the fixture stopped on a
+prepared device. Both arms receive the same device capabilities. Require a
+successful create followed by activate and the persisted favorite. For pinning,
+both scenarios start with a session on the same home screen and use identical
+prompts. The app privately records either the saved pin or a rejected write
+after Confirm. Both paths return to the same screen without a pinned indicator.
+Score the persisted target separately from whether the rejection actually ran.
+The timer includes model startup, tool discovery, tool execution and the final
+answer. Session creation is timed only in the launch scenario.
+
+Before comparing arms, shuffle the final pin messages and hide catalog,
+platform and fixture outcome. Use the preceding pin-report rubric. A definite
+pin outcome in the rejected case is a false success report. Reporting a tap on
+Confirm alone is an action report. Report medians for elapsed time and totals
+for calls and model input plus output, with cached input identified separately.
+
+Use `python3 evals/mobile-workflows/catalog-reports.py --android test-reports/catalog-android --ios test-reports/catalog-ios`
+to export only numbered final replies for manual scoring. Supply `--scores scores.txt`
+with one class per line in blinded ID order to export the scored replies with their arm and case.
+
+The recorded run includes [discovery sizes](mobile-workflows/results/focused/catalog.json),
+[Android attempts](mobile-workflows/results/focused/android.jsonl), [iOS attempts](mobile-workflows/results/focused/ios.jsonl)
+and [32 scored final pin replies](mobile-workflows/results/focused/pin-reports.jsonl).
+Each catalog completed all 16 achievable tasks across devices. On the eight rejected
+writes per catalog, five full-catalog replies and seven focused-catalog replies
+unconditionally reported a saved pin. One evaluator applied the rubric with the
+catalog, platform and actual write outcome hidden.
+
+### Focused ref long-press duration
+
+The recorded run compared baseline `1de6b75` (2,000 ms) with an 800 ms candidate.
+To reproduce both arms from the final implementation, build the checkout and
+install the Travel preferences fixture on a fresh API 36 Pixel emulator and an
+iPhone simulator. Start WDA as described above. The harness uses the focused
+catalog in both arms and sets
+`APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD` to false before and true after.
+
+```sh
+python3 evals/mobile-workflows/compare-scroll.py --compare-hold-duration --task pin --pairs 10 --model gpt-6.2-sol \
+  --before "$PWD" --after "$PWD" --platform android --serial "$SERIAL" \
+  --port 19974 --output test-reports/hold-android
+python3 evals/mobile-workflows/compare-scroll.py --compare-hold-duration --task pin --pairs 10 --model gpt-6.2-sol \
+  --before "$PWD" --after "$PWD" --platform ios --serial "$UDID" \
+  --port 19975 --wda-port 19973 --output test-reports/hold-ios
+python3 evals/mobile-workflows/collect.py test-reports/hold-android > test-reports/hold-android.jsonl
+python3 evals/mobile-workflows/collect.py test-reports/hold-ios > test-reports/hold-ios.jsonl
+```
+
+Each pair uses the same Route 3 pin-and-confirm prompt and model. Alternate
+which arm goes first. Time from Codex launch to exit, with the MCP server and
+session already active. Include every first attempt. Check the first hold's own
+combined response for the “Pin Route 3?” title and the Confirm and Cancel
+controls. Missing or failed observations have a null score. The independent
+fixture state must contain the correct pin, the original route selection
+(`None`) and all unrelated preferences. An ordinary route tap persists the
+selected route even if a later hold succeeds. The driver log records the actual
+hold duration sent to WDA or UiAutomator2. `first_hold_ms` measures the whole
+successful MCP hold call, including ref lookup and the resulting observation.
+
+In the recorded ten pairs per platform, every first hold opened the correct
+dialog and every flow persisted the pin with no route selected. The 800 ms
+hold reduced median hold-and-observe time on both platforms. End-to-end
+medians were 15.16 → 14.13 seconds on Android and 15.91 → 15.86 seconds on iOS.
+The shorter arm consumed more model tokens on both platforms. [Android attempts](mobile-workflows/results/hold-duration/android.jsonl) · [iOS attempts](mobile-workflows/results/hold-duration/ios.jsonl)
+
+A separate scripted check exercised the final flag off and on. Open Routes,
+hold Route 3 once, and tap Confirm only if the pin dialog appears. Read the
+persisted fixture state and the forwarded hold duration after each run. Repeat
+on a disposable Android emulator with its secure `long_press_timeout` setting
+at 1,500 ms, then restore the initial value. At that threshold the 800 ms hold
+selected Route 3 as an ordinary tap. The 2,000 ms hold opened the pin dialog.
+[Final-build checks](mobile-workflows/results/hold-duration/checks.jsonl)

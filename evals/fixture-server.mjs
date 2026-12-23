@@ -1,6 +1,6 @@
 // Real Appium MCP discovery and handlers; only the device boundary is a fixture.
-import {createAppiumMcpServer, configureStdioTransportLogging} from '../dist/core.js';
-import {setSession} from '../dist/session-store.js';
+import {createAppiumMcpServer, configureStdioTransportLogging} from '../packages/appium-mcp/dist/core.js';
+import {setSession} from '../packages/appium-mcp/dist/session-store.js';
 
 configureStdioTransportLogging();
 // Expose the real AI alternative so choosing it is a meaningful failure.

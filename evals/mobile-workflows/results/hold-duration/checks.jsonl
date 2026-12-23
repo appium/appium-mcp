@@ -1,0 +1,6 @@
+{"platform":"ios","android_long_press_timeout_ms":null,"short_hold":false,"dispatched_hold_ms":2000,"dialog":true,"hold_completed":1,"route":"None","pinned":"Route 3"}
+{"platform":"ios","android_long_press_timeout_ms":null,"short_hold":true,"dispatched_hold_ms":800,"dialog":true,"hold_completed":1,"route":"None","pinned":"Route 3"}
+{"platform":"android","android_long_press_timeout_ms":400,"short_hold":false,"dispatched_hold_ms":2000,"dialog":true,"hold_completed":1,"route":"None","pinned":"Route 3"}
+{"platform":"android","android_long_press_timeout_ms":400,"short_hold":true,"dispatched_hold_ms":800,"dialog":true,"hold_completed":1,"route":"None","pinned":"Route 3"}
+{"platform":"android","android_long_press_timeout_ms":1500,"short_hold":false,"dispatched_hold_ms":2000,"dialog":true,"hold_completed":1,"route":"None","pinned":"Route 3"}
+{"platform":"android","android_long_press_timeout_ms":1500,"short_hold":true,"dispatched_hold_ms":800,"dialog":false,"hold_completed":1,"route":"Route 3","pinned":null}

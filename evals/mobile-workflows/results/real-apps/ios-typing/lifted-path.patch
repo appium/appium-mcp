@@ -1,0 +1,20 @@
+--- a/WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
++++ b/WebDriverAgentLib/Utilities/FBW3CActionsSynthesizer.m
+@@ -349,6 +349,17 @@
+     return @[[[XCPointerEventPath alloc] initForTouchAtPoint:self.screenPoint
+                                                       offset:FBMillisToSeconds(self.offset + self.duration)]];
+   }
++  // A move between contacts repositions the next pointerDown. Appending it
++  // to a lifted XCTest path can generate a second tap at the new point.
++  for (NSInteger i = (NSInteger)currentItemIndex - 1; i >= 0; --i) {
++    id prior = allItems[i];
++    if ([prior isKindOfClass:FBPointerUpItem.class]) {
++      return @[];
++    }
++    if ([prior isKindOfClass:FBPointerDownItem.class]) {
++      break;
++    }
++  }
+   [eventPath moveToPoint:self.screenPoint
+                 atOffset:FBMillisToSeconds(self.offset + self.duration)];
+   return @[];

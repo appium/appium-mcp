@@ -1,0 +1,29 @@
+{
+  "encoding": "o200k_base",
+  "compact": {
+    "tools": 35,
+    "agentTools": 3,
+    "tokens": 10253,
+    "agentTokens": 537
+  },
+  "focused": {
+    "tools": 12,
+    "agentTools": 3,
+    "tokens": 4167,
+    "agentTokens": 537
+  },
+  "focusedNames": [
+    "appium_session_management",
+    "appium_gesture",
+    "appium_find_element",
+    "appium_mobile_keyboard",
+    "appium_get_page_source",
+    "appium_alert",
+    "appium_screenshot",
+    "appium_app_lifecycle",
+    "appium_context",
+    "appium_agent_snapshot",
+    "appium_agent_scroll",
+    "appium_agent_actions"
+  ]
+}

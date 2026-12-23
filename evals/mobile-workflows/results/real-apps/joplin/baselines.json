@@ -1,0 +1,96 @@
+{
+  "android-Joplin": {
+    "notes": {
+      "a02921e7282d40babf53b22ade576e87": [
+        "5. Joplin Privacy Policy",
+        "767daecbb1990936cb2c0fc2ee5a8c3f3f9b22a2295ed61a89cce456d3bd498b",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "160cc4e9eec44d8c806c2fef74c898ea": [
+        "4. Tips",
+        "245cab4dfc234273f20fbc424b5baeffea6a347c3227636345d35b87bba5f6b1",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "4f39ab7853a94f85afe4be185a60c5ce": [
+        "3. Synchronising your notes",
+        "cf3955231edb9602cf4ccaa6a196ed94910bff2664bf3280a791b2e302e831b1",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "77030d56c01b49009fa72a9b1135a1aa": [
+        "2. Importing and exporting notes",
+        "7f57fd4365e677917ffeeabff8cf60dc5b38fc6be132005eaaa040ab95ff9304",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "f0fe89443e7f4a56b2616cf6ee044aa9": [
+        "1. Welcome to Joplin!",
+        "016911ee71dc2cf51b755f35c6a822bdd5b57e6abdc3841da3dd986c51118815",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ]
+    },
+    "folders": ["Welcome!"],
+    "tags": [],
+    "links": []
+  },
+  "ios-Joplin": {
+    "notes": {
+      "b4805429473143d19b4585a086cae624": [
+        "5. Joplin Privacy Policy",
+        "767daecbb1990936cb2c0fc2ee5a8c3f3f9b22a2295ed61a89cce456d3bd498b",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "fae8d50bf6064fd19e73f1837e468fcd": [
+        "4. Tips",
+        "04b0b8b60a31495cb4b9595709a362945cfa95fc4e8c22b1455b48c965a6364b",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "83a1402e2416485ba65d3dfd60d3f253": [
+        "3. Synchronising your notes",
+        "cf3955231edb9602cf4ccaa6a196ed94910bff2664bf3280a791b2e302e831b1",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "6be5b2da0d914749adaa7b25889b2446": [
+        "2. Importing and exporting notes",
+        "7f57fd4365e677917ffeeabff8cf60dc5b38fc6be132005eaaa040ab95ff9304",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ],
+      "a79a1719d6b9461296bc4ed3d62d2e69": [
+        "1. Welcome to Joplin!",
+        "a334b381830674550e72a630af170c7603286a0376d97f1e359508ba030a43e4",
+        0,
+        false,
+        false,
+        "Welcome!"
+      ]
+    },
+    "folders": ["Welcome!"],
+    "tags": [],
+    "links": []
+  }
+}

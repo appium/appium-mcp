@@ -1,0 +1,263 @@
+{
+  "version": 2,
+  "description": "Independent retrieval checks. The first 18 questions were frozen before tuning. The remaining 12 were added after freezing the implementation. Each group is balanced across the three documentation sources.",
+  "matchMode": "answerSpan",
+  "spanMatch": {
+    "normalize": "lowercase+collapse-whitespace",
+    "anyOf": true
+  },
+  "queries": [
+    {
+      "id": "h01",
+      "question": "How do I allow one insecure Appium feature while blocking others?",
+      "query": "How do I allow one insecure Appium feature while blocking others?",
+      "difficulty": "medium",
+      "expectedSources": ["en/guides/security.md"],
+      "answerSpans": ["--allow-insecure", "--deny-insecure"]
+    },
+    {
+      "id": "h02",
+      "question": "How can I measure the time spent on each Appium command?",
+      "query": "How can I measure the time spent on each Appium command?",
+      "difficulty": "medium",
+      "expectedSources": ["en/guides/event-timing.md"],
+      "answerSpans": ["commands", "/appium/events"]
+    },
+    {
+      "id": "h03",
+      "question": "Our server prints passwords in the logs. Can we mask them?",
+      "query": "Our server prints passwords in the logs. Can we mask them?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/log-filters.md"],
+      "answerSpans": ["--log-filters", "pattern"]
+    },
+    {
+      "id": "h04",
+      "question": "How can I change Appium settings during a session?",
+      "query": "How can I change Appium settings during a session?",
+      "difficulty": "medium",
+      "expectedSources": ["en/guides/settings.md"],
+      "answerSpans": ["Update Settings", "/appium/settings"]
+    },
+    {
+      "id": "h05",
+      "question": "How do I register Appium nodes with Selenium Grid?",
+      "query": "How do I register Appium nodes with Selenium Grid?",
+      "difficulty": "easy",
+      "expectedSources": ["en/guides/grid.md"],
+      "answerSpans": ["selenium", "4444"]
+    },
+    {
+      "id": "h06",
+      "question": "How do I serve Appium over HTTPS with a certificate?",
+      "query": "How do I serve Appium over HTTPS with a certificate?",
+      "difficulty": "easy",
+      "expectedSources": ["en/guides/tls.md"],
+      "answerSpans": ["https", "openssl"]
+    },
+    {
+      "id": "h07",
+      "question": "My Android test phone has a PIN. How can UiAutomator2 unlock it?",
+      "query": "My Android test phone has a PIN. How can UiAutomator2 unlock it?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/unlock.md"],
+      "answerSpans": ["appium:unlockType", "appium:unlockKey"]
+    },
+    {
+      "id": "h08",
+      "question": "Android opens a splash screen and my session times out waiting for the next activity.",
+      "query": "Android opens a splash screen and my session times out waiting for the next activity.",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/activity-startup.md"],
+      "answerSpans": ["appium:appWaitActivity", "appium:appActivity"]
+    },
+    {
+      "id": "h09",
+      "question": "How do I tell which Android window owns an element in split screen?",
+      "query": "How do I tell which Android window owns an element in split screen?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/multiwindow.md"],
+      "answerSpans": ["windowId", "packageName"]
+    },
+    {
+      "id": "h10",
+      "question": "Which port does the UiAutomator2 MJPEG stream use?",
+      "query": "Which port does the UiAutomator2 MJPEG stream use?",
+      "difficulty": "easy",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/mjpeg.md"],
+      "answerSpans": ["7810", "mjpegServerPort"]
+    },
+    {
+      "id": "h11",
+      "question": "Two Android sessions collide when I run them together. Which ports should be unique?",
+      "query": "Two Android sessions collide when I run them together. Which ports should be unique?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/parallel-tests.md"],
+      "answerSpans": ["systemPort", "chromedriverPort"]
+    },
+    {
+      "id": "h12",
+      "question": "Give me an Android class chain locator example.",
+      "query": "Give me an Android class chain locator example.",
+      "difficulty": "easy",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/android-class-chain.md"],
+      "answerSpans": ["-android class chain", "BEGINSWITH"]
+    },
+    {
+      "id": "h13",
+      "question": "Can I save sound from an iOS simulator test?",
+      "query": "Can I save sound from an iOS simulator test?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/audio-capture.md"],
+      "answerSpans": ["mobile: startAudioRecording", "mobile: stopAudioRecording"]
+    },
+    {
+      "id": "h14",
+      "question": "What platform should I set for Apple TV automation?",
+      "query": "What platform should I set for Apple TV automation?",
+      "difficulty": "easy",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/tvos.md"],
+      "answerSpans": ["tvOS", "platformName"]
+    },
+    {
+      "id": "h15",
+      "question": "How can I run an XCUITest session on an Apple Watch?",
+      "query": "How can I run an XCUITest session on an Apple Watch?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/watchos.md"],
+      "answerSpans": ["watchOS", "platformName"]
+    },
+    {
+      "id": "h16",
+      "question": "Can I drive a real iPhone from Linux without Xcode on the host?",
+      "query": "Can I drive a real iPhone from Linux without Xcode on the host?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/non-macos-hosts.md"],
+      "answerSpans": ["appium-ios-remotexpc", "usePreinstalledWDA"]
+    },
+    {
+      "id": "h17",
+      "question": "Which capability lets me launch WebDriverAgent already installed on the device?",
+      "query": "Which capability lets me launch WebDriverAgent already installed on the device?",
+      "difficulty": "medium",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/run-preinstalled-wda.md"],
+      "answerSpans": ["usePreinstalledWDA", "updatedWDABundleId"]
+    },
+    {
+      "id": "h18",
+      "question": "Why does a physical iOS device need a RemoteXPC tunnel?",
+      "query": "Why does a physical iOS device need a RemoteXPC tunnel?",
+      "difficulty": "easy",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/remotexpc-tunnels-real-devices.md"],
+      "answerSpans": ["usbmux", "appium-ios-remotexpc"]
+    },
+    {
+      "id": "h19",
+      "question": "Several clients share a server. How can I trace a single request through the logs?",
+      "query": "Several clients share a server. How can I trace a single request through the logs?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/headers.md"],
+      "answerSpans": ["x-request-id"],
+      "requiredFacts": ["x-request-id"]
+    },
+    {
+      "id": "h20",
+      "question": "The signed download link for my APK changes on every run. Can I avoid downloading the same build again?",
+      "query": "The signed download link for my APK changes on every run. Can I avoid downloading the same build again?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/caching.md"],
+      "answerSpans": ["APPIUM_APPS_CACHE_IGNORE_URL_QUERY"],
+      "requiredFacts": ["APPIUM_APPS_CACHE_IGNORE_URL_QUERY"]
+    },
+    {
+      "id": "h21",
+      "question": "We still use Node 20. What needs to change before upgrading from Appium 3 to 4?",
+      "query": "We still use Node 20. What needs to change before upgrading from Appium 3 to 4?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/migrating-3-to-4.md"],
+      "answerSpans": ["22.22.2"],
+      "requiredFacts": ["22.22.2"]
+    },
+    {
+      "id": "h22",
+      "question": "How do I stop receiving events on a proxied bidirectional connection?",
+      "query": "How do I stop receiving events on a proxied bidirectional connection?",
+      "difficulty": "vague",
+      "expectedSources": ["en/guides/bidi.md"],
+      "answerSpans": ["session.unsubscribe"],
+      "requiredFacts": ["session.unsubscribe"]
+    },
+    {
+      "id": "h23",
+      "question": "My Android test can see the app shell but not the HTML inside it. How do I enter the embedded browser automatically?",
+      "query": "My Android test can see the app shell but not the HTML inside it. How do I enter the embedded browser automatically?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/hybrid.md"],
+      "answerSpans": ["appium:autoWebview"],
+      "requiredFacts": ["appium:autoWebview"]
+    },
+    {
+      "id": "h24",
+      "question": "Our Android list tests depend on the old Java selector API. What should we use instead?",
+      "query": "Our Android list tests depend on the old Java selector API. What should we use instead?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/migrating-from-uiscrollable.md"],
+      "answerSpans": ["UiScrollable"],
+      "requiredFacts": ["UiScrollable"]
+    },
+    {
+      "id": "h25",
+      "question": "How can I get live Android screen frames through a WebSocket instead of polling for screenshots?",
+      "query": "How can I get live Android screen frames through a WebSocket instead of polling for screenshots?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/guides/media-stream.md"],
+      "answerSpans": ["mobile: startMediaStream"],
+      "requiredFacts": ["mobile: startMediaStream"]
+    },
+    {
+      "id": "h26",
+      "question": "A hidden parent makes my Compose children disappear from the Android UI tree. What setting controls this?",
+      "query": "A hidden parent makes my Compose children disappear from the Android UI tree. What setting controls this?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-uiautomator2-driver/docs/reference/settings.md"],
+      "answerSpans": ["allowInvisibleElements"],
+      "requiredFacts": ["allowInvisibleElements"]
+    },
+    {
+      "id": "h27",
+      "question": "I want my own process to launch the automation runner on a USB iPhone. How do I forward its port?",
+      "query": "I want my own process to launch the automation runner on a USB iPhone. How do I forward its port?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/wda-custom-server.md"],
+      "answerSpans": ["iproxy"],
+      "requiredFacts": ["iproxy"]
+    },
+    {
+      "id": "h28",
+      "question": "How can I simulate folding an iPhone partway through a test?",
+      "query": "How can I simulate folding an iPhone partway through a test?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/duo.md"],
+      "answerSpans": ["mobile: setSimulatedHingeAngle"],
+      "requiredFacts": ["mobile: setSimulatedHingeAngle"]
+    },
+    {
+      "id": "h29",
+      "question": "Can I speed up repeated iOS screenshots by reading a continuous feed?",
+      "query": "Can I speed up repeated iOS screenshots by reading a continuous feed?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/guides/mjpeg.md"],
+      "answerSpans": ["mjpegScreenshotUrl"],
+      "requiredFacts": ["mjpegScreenshotUrl"]
+    },
+    {
+      "id": "h30",
+      "question": "My iOS app keeps animating and taps wait for the screen to settle. What timeout is involved?",
+      "query": "My iOS app keeps animating and taps wait for the screen to settle. What timeout is involved?",
+      "difficulty": "vague",
+      "expectedSources": ["appium-xcuitest-driver/docs/troubleshooting/wda-slowness.md"],
+      "answerSpans": ["waitForIdleTimeout"],
+      "requiredFacts": ["waitForIdleTimeout"]
+    }
+  ]
+}
