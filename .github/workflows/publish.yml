@@ -44,6 +44,10 @@ jobs:
         if: steps.version.outputs.documentation == 'true'
         run: npm publish -w @appium/mcp-documentation --access public --provenance
 
+      - name: Publish images plugin
+        if: steps.version.outputs.images == 'true'
+        run: npm publish -w @appium/mcp-images-plugin --access public --provenance
+
       - name: Publish MCP server
         if: steps.version.outputs.appium-mcp == 'true'
         run: npm publish -w appium-mcp --access public --provenance

@@ -12,11 +12,13 @@ npm run build
 npm run check
 npm test
 npm run test:documentation
+npm run test:images
 npm run check:packages
 ```
 
 | Workspace | Published package | Tests |
 | --- | --- | --- |
+| [Images tools](packages/images) | `@appium/mcp-images-plugin` | `npm run test:images` |
 | [Server](packages/appium-mcp) | `appium-mcp` | `npm test` |
 | [Documentation tools](packages/documentation) | `@appium/mcp-documentation` | `npm run test:documentation` |
 
@@ -24,8 +26,10 @@ For server-only work, skip submodule checkout and use `npm run build -w appium-m
 For plugin work, run commands such as `npm run eval-docs -w @appium/mcp-documentation`.
 The retrieval evaluation workflow checks both packaged and rebuilt indexes.
 
-A workspace install links both packages locally. Published server installs keep the plugin
-as an optional peer. To enable it, install both packages and set `APPIUM_MCP_DOCS_ENABLED=true`.
+A workspace install links all three packages locally. Build the server before building
+the images plugin so its public types are available. Load it with `--plugin @appium/mcp-images-plugin`.
+The documentation plugin remains an optional peer of the server. To enable it,
+install it alongside the server and set `APPIUM_MCP_DOCS_ENABLED=true`.
 The [website](docs/README.md) is built separately. Packing the server copies the root README,
 license and Markdown guides into ignored paths under `packages/appium-mcp`.
 

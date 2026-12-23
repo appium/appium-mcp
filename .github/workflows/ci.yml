@@ -67,4 +67,5 @@ jobs:
         run: npm run verify:names
 
       - run: npm run test:documentation
+      - run: npm run test:images
       - run: npm run check:packages

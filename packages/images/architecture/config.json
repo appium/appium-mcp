@@ -1,0 +1,6 @@
+{
+  "sourceRoot": "src",
+  "entryPointScopes": ["@appium"],
+  "unusedEdges": "error",
+  "unresolvedImports": "error"
+}

@@ -1,0 +1,18 @@
+model {
+  appium-mcp-images = container '@appium/mcp-images-plugin' {
+    plugin = component 'plugin' {
+      description 'Register image tools and dispatch commands to the selected remote session.'
+      metadata { paths 'src/index.ts' }
+    }
+    files = component 'files' {
+      description 'Load templates from the configured image directory.'
+      metadata { paths 'src/files.ts' }
+    }
+    tests = component 'tests' {
+      description 'Exercise image tools through the plugin registry.'
+      metadata { paths 'src/tests/**' }
+    }
+  }
+  appium-mcp-images.plugin -> appium-mcp-images.files
+  appium-mcp-images.tests -> appium-mcp-images.plugin
+}
