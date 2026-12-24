@@ -60,7 +60,8 @@ export interface DeviceCommands {
   getCapabilities(): {automationName?: string; 'appium:automationName'?: string; browserName?: string};
   isSimulator(): boolean;
   isAppInstalled(id: string): Promise<boolean>;
-  listApps(type: 'User' | 'System'): Promise<InstalledApp[]>;
+  /** A simulator lists all its apps if `type` is omitted. Android ignores it. */
+  listApps(type?: 'User' | 'System'): Promise<InstalledApp[]>;
   deepLink(url: string, appId?: string, waitForLaunch?: boolean): Promise<void>;
   pressKey?(keycode: number, longPress: boolean): Promise<void>;
   pressButton?(name: string): Promise<void>;

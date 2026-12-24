@@ -4,6 +4,7 @@ import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 const mockRunSimctl = jest.fn<(...args: any[]) => Promise<{stdout: string} | undefined>>();
 const mockExec = jest.fn<(...args: any[]) => Promise<{stdout: string}>>();
+const mockTextResult = jest.fn();
 
 jest.unstable_mockModule('../../../drivers/identity', () => ({
   getPlatformName: jest.fn(() => 'iOS'),
@@ -13,9 +14,15 @@ jest.unstable_mockModule('../../../drivers/identity', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
+jest.unstable_mockModule('../../../session-store', () => ({
+  getPlatformName: jest.fn(() => 'iOS'),
+  PLATFORM: {ios: 'iOS', android: 'Android'},
+}));
+
 jest.unstable_mockModule('../../../tools/tool-response', () => ({
   resolveDriver: jest.fn(),
-  textResult: jest.fn(),
+  noActiveDriverSessionMessage: jest.fn(),
+  textResult: mockTextResult,
   errorResult: jest.fn(),
   toolErrorMessage: jest.fn(),
 }));
@@ -28,7 +35,8 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils', () => ({
 
 jest.unstable_mockModule('teen_process', () => ({exec: mockExec}));
 
-const {listAppsFromDevice} = await import('../../../tools/app-management/list-apps.js');
+const {list, listAppsFromDevice} = await import('../../../tools/app-management/list-apps.js');
+const {resolveAppId} = await import('../../../tools/app-management/resolve-app-id.js');
 
 describe('listAppsFromDevice', () => {
   const driver = {
@@ -51,7 +59,7 @@ describe('listAppsFromDevice', () => {
       expect(await readFile(temporaryPlistPath, 'utf8')).toBe(plist);
       return {
         stdout: JSON.stringify({
-          'com.example.app': {CFBundleDisplayName: 'Example'},
+          'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
         }),
       };
     });
@@ -71,5 +79,38 @@ describe('listAppsFromDevice', () => {
       throw new Error('plutil was not called with a temporary plist path');
     }
     await expect(access(temporaryPlistPath)).rejects.toThrow();
+  });
+
+  describe('with User and System apps installed', () => {
+    beforeEach(() => {
+      mockRunSimctl.mockResolvedValue({stdout: '<plist/>'});
+      mockExec.mockResolvedValue({
+        stdout: JSON.stringify({
+          'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
+          'com.apple.Preferences': {ApplicationType: 'System', CFBundleDisplayName: 'Settings'},
+        }),
+      });
+    });
+
+    test('keeps only the requested ApplicationType', async () => {
+      await expect(listAppsFromDevice(driver as never, 'User')).resolves.toEqual([
+        {packageName: 'com.example.app', appName: 'Example'},
+      ]);
+      await expect(listAppsFromDevice(driver as never, 'System')).resolves.toEqual([
+        {packageName: 'com.apple.Preferences', appName: 'Settings'},
+      ]);
+    });
+
+    test('action=list returns User apps by default', async () => {
+      await list(driver as never);
+      expect(mockTextResult).toHaveBeenCalledWith(expect.stringContaining('com.example.app'));
+      expect(mockTextResult).not.toHaveBeenCalledWith(expect.stringContaining('com.apple.Preferences'));
+    });
+
+    test('finds a System app by name with a single listapps call', async () => {
+      await expect(resolveAppId('Settings', driver as never)).resolves.toBe('com.apple.Preferences');
+      expect(mockRunSimctl).toHaveBeenCalledTimes(1);
+      expect(mockExec).toHaveBeenCalledTimes(1);
+    });
   });
 });

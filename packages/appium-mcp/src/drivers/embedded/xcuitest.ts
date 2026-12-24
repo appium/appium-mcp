@@ -14,7 +14,7 @@ export function xcuitestAdapter(driver: XCUITestDriver): DriverAdapter {
     isSimulator: () => driver.isSimulator(),
     isAppInstalled: (id) => driver.isAppInstalled(id),
     listApps: async (type) =>
-      driver.isSimulator() ? simulatorApps(driver) : iosApps((await driver.mobileListApps(type)) || {}),
+      driver.isSimulator() ? simulatorApps(driver, type) : iosApps((await driver.mobileListApps(type)) || {}),
     deepLink: async (url, id) => {
       await driver.mobileDeepLink(url, id);
     },

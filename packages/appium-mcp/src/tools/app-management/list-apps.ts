@@ -5,7 +5,7 @@ import type {DriverInstance} from '../../drivers/types.js';
 import {createUIResource, createAppListUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
 import {textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
-export function listAppsFromDevice(driver: DriverInstance, applicationType: 'User' | 'System' = 'User') {
+export function listAppsFromDevice(driver: DriverInstance, applicationType?: 'User' | 'System') {
   return adapterFor(driver).listApps(applicationType);
 }
 

@@ -129,7 +129,7 @@ async function getInstalledApps(
     }
   } else {
     // Android or iOS Simulator: single call returns all apps
-    apps = await listAppsFromDevice(driver, 'User');
+    apps = await listAppsFromDevice(driver);
   }
 
   appListCache.set(driver, {apps, timestamp: Date.now()});

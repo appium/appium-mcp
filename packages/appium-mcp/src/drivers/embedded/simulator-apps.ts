@@ -7,12 +7,15 @@ import {exec} from 'teen_process';
 
 import {iosApps} from '../apps.js';
 
-export async function simulatorApps(driver: XCUITestDriver) {
+export async function simulatorApps(driver: XCUITestDriver, type?: 'User' | 'System') {
   if (!driver.caps?.udid) {
     throw new Error('Could not determine simulator UDID from session capabilities');
   }
   const {stdout} = await driver.mobileSimctl('listapps', [], 5000);
-  return iosApps(JSON.parse(await convertPlistToJson(stdout)) || {});
+  const apps: Record<string, Record<string, unknown>> = JSON.parse(await convertPlistToJson(stdout)) || {};
+  return iosApps(
+    type ? Object.fromEntries(Object.entries(apps).filter(([, attrs]) => attrs.ApplicationType === type)) : apps,
+  );
 }
 
 async function convertPlistToJson(plist: string, timeout = 5000): Promise<string> {

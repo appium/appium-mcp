@@ -39,7 +39,7 @@ describe('resolveAppId on a persisted session', () => {
     await expect(resolveAppId('Calculator', 'persisted-1')).resolves.toBe('com.example.calc');
 
     expect(mockResolveDriver).toHaveBeenCalledWith('persisted-1');
-    expect(mockListAppsFromDevice).toHaveBeenCalledWith(rehydratedDriver, 'User');
+    expect(mockListAppsFromDevice).toHaveBeenCalledWith(rehydratedDriver);
   });
 
   test('reports no active driver session when the session cannot be resolved', async () => {
