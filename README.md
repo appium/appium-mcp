@@ -52,6 +52,7 @@ npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 
 Use `agent-compact` if the agent needs to discover or prepare devices. If your host already
 manages the session, consider `refs` to minimize tool definitions.
+[Use Focused to turn an explored workflow into a standalone Appium test](docs/experimental-agent-ui.md#write-a-standalone-appium-test-with-focused).
 [Compare success rates, time and token usage](docs/experimental-agent-ui.md#performance-comparison).
 
 [Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [Workspaces](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md) · [License](LICENSE)
