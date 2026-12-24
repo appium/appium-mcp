@@ -722,6 +722,46 @@ test('compact actions report new standalone iOS text without assigning refs or r
   expect(followUp.text).toBeUndefined();
 });
 
+test('only visible direct status labels cross an anonymous native full-window layout', () => {
+  const rect = {x: 0, y: 0, width: 375, height: 667};
+  const label = (text: string) => ({
+    ...wdaNode('StaticText', text),
+    traits: 'StaticText',
+    rect: {x: 22, y: 88, width: 180, height: 37},
+  });
+  const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0', rect});
+  const tree = {
+    ...wdaNode('Window', '', [
+      layout(
+        label('Trip booked!'),
+        wdaNode('Button', 'Start over'),
+        {...label('hidden'), isVisible: '0'},
+        {...label('disabled'), isEnabled: false},
+        {...label('offscreen'), rect: {...rect, x: -1}},
+        {...label('no bounds'), rect: undefined},
+        {...label('not a leaf'), children: [label('nested')]},
+        {...label('sensitive'), traits: 'SecureTextField'},
+        wdaNode('Other', '', [label('nested')]),
+        wdaNode('SecureTextField', '', [label('secret')]),
+      ),
+      {...layout(label('named')), name: 'group'},
+      {...layout(label('identified')), rawIdentifier: 'group'},
+      {...layout(label('partial')), rect: {...rect, height: 400}},
+      {...layout(label('interactive')), traits: 'Button'},
+      {...layout(label('value')), value: 'private'},
+      {...layout(label('disabled group')), isEnabled: false},
+      ...['Keyboard', 'SecureTextField', 'TextField', 'TextView', 'Button'].map((type) =>
+        wdaNode(type, '', [layout(label('private'))]),
+      ),
+      layout(layout(label('hidden ancestor'))),
+    ]),
+    rect,
+  };
+  const labels = new Set<string>();
+  controlsFromWda(tree, labels, true);
+  expect([...labels]).toEqual(['Trip booked!']);
+});
+
 test('WebKit status labels can cross an anonymous layout wrapper but never a hidden or private control', () => {
   const label = (text: string) => wdaNode('StaticText', text);
   const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0'});
