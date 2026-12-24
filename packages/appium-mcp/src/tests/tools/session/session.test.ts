@@ -635,64 +635,16 @@ describe('appium_session_management tool', () => {
       );
     });
 
-    test('falls back to deprecated session endpoint when /appium/capabilities returns empty capabilities', async () => {
+    test.each([
+      {reason: 'empty capabilities', value: {capabilities: {}}},
+      {reason: 'invalid nested capabilities', value: {capabilities: []}},
+      {reason: 'a null caps wrapper', value: {caps: null}},
+      {reason: 'an empty flat record', value: {}},
+    ])('falls back to deprecated session endpoint when /appium/capabilities returns $reason', async ({value}) => {
       const tool = await getToolExecute();
-      mockFetch.mockImplementation(async (input) => {
-        const url = input instanceof Request ? input.url : input.toString();
-        if (url.includes('appium/capabilities')) {
-          return {
-            ok: true,
-            json: async () => ({value: {capabilities: {}}}),
-          } as Response;
-        }
-        return {
-          ok: true,
-          json: async () => ({
-            value: {platformName: 'Android', automationName: 'uiautomator2'},
-          }),
-        } as Response;
-      });
-
-      const result = await tool.execute(
-        {
-          action: 'attach',
-          remoteServerUrl: 'http://127.0.0.1:4723',
-          sessionId: 'borrowed',
-        },
-        undefined,
-      );
-
-      expect(result.isError).toBeFalsy();
-      expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(mockSetSession).toHaveBeenCalledWith(
-        expect.anything(),
-        'borrowed',
-        {
-          platformName: 'Android',
-          'appium:automationName': 'uiautomator2',
-        },
-        'attached',
-        expect.any(String),
-      );
-    });
-
-    test('falls back to deprecated session endpoint when /appium/capabilities returns invalid nested capabilities', async () => {
-      const tool = await getToolExecute();
-      mockFetch.mockImplementation(async (input) => {
-        const url = input instanceof Request ? input.url : input.toString();
-        if (url.includes('appium/capabilities')) {
-          return {
-            ok: true,
-            json: async () => ({value: {capabilities: []}}),
-          } as Response;
-        }
-        return {
-          ok: true,
-          json: async () => ({
-            value: {platformName: 'Android', automationName: 'uiautomator2'},
-          }),
-        } as Response;
-      });
+      mockFetch
+        .mockResolvedValueOnce(Response.json({value}))
+        .mockResolvedValueOnce(Response.json({value: {platformName: 'Android', automationName: 'uiautomator2'}}));
 
       const result = await tool.execute(
         {
@@ -719,16 +671,9 @@ describe('appium_session_management tool', () => {
 
     test('returns error when /appium/capabilities returns empty capabilities and legacy endpoint fails', async () => {
       const tool = await getToolExecute();
-      mockFetch.mockImplementation(async (input) => {
-        const url = input instanceof Request ? input.url : input.toString();
-        if (url.includes('appium/capabilities')) {
-          return {
-            ok: true,
-            json: async () => ({value: {capabilities: {}}}),
-          } as Response;
-        }
-        return {ok: false, status: 405} as Response;
-      });
+      mockFetch
+        .mockResolvedValueOnce(Response.json({value: {capabilities: {}}}))
+        .mockResolvedValueOnce(new Response(null, {status: 405}));
 
       const result = await tool.execute(
         {
