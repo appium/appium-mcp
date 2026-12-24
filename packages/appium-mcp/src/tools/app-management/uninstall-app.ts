@@ -15,7 +15,7 @@ export async function uninstall(driver: DriverInstance, id: string, keepData?: b
       invalidateAppListCache(driver);
     }
     return textResult(
-      removed ? 'App uninstalled successfully' : `App "${id}" was not installed, nothing to uninstall.`,
+      removed ? `App uninstalled successfully: ${id}` : `App "${id}" was not installed, nothing to uninstall.`,
     );
   } catch (err: unknown) {
     return errorResult(`Failed to uninstall app. err: ${toolErrorMessage(err)}`);

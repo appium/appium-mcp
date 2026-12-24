@@ -49,7 +49,12 @@ const schema = z.object({
         'deep_link: requires url; id/name is optional.',
     ),
   id: z.string().optional().describe('Android package or iOS bundle ID; takes precedence over name.'),
-  name: z.string().optional().describe('Human-readable app name resolved to an ID; alternative to id.'),
+  name: z
+    .string()
+    .optional()
+    .describe(
+      'App name. Clear and uninstall require a unique exact display name. Use id for a package or bundle identifier. An explicit id takes precedence.',
+    ),
   path: z
     .string()
     .optional()
@@ -130,7 +135,7 @@ export default function app(server: FastMCP): void {
       let id = args.id;
       if (lookupName) {
         try {
-          id = await resolveAppId(lookupName, driver);
+          id = await resolveAppId(lookupName, driver, action === 'clear' || action === 'uninstall' ? 'exact' : 'fuzzy');
         } catch (err: unknown) {
           return lookupError(toolErrorMessage(err));
         }

@@ -10,7 +10,7 @@ export async function clear(driver: DriverInstance, id: string): Promise<Content
     const platform = getPlatformName(driver);
     const params = platform === PLATFORM.android ? {appId: id} : {bundleId: id};
     await adapterFor(driver).execute('mobile: clearApp', params);
-    return textResult('App data cleared successfully');
+    return textResult(`App data cleared successfully: ${id}`);
   } catch (err: unknown) {
     return errorResult(`Failed to clear app data. err: ${toolErrorMessage(err)}`);
   }

@@ -26,12 +26,16 @@ export function invalidateAppListCache(driver: DriverInstance): void {
  *
  * Throws if no unique best match is found.
  */
-export async function resolveAppId(name: string, target: DriverInstance | string): Promise<string> {
+export async function resolveAppId(
+  name: string,
+  target: DriverInstance | string,
+  match: 'exact' | 'fuzzy' = 'fuzzy',
+): Promise<string> {
   const query = name.toLowerCase().trim();
   if (!query) {
     throw new Error('App name must not be empty or whitespace.');
   }
-  const apps = await getInstalledApps(target);
+  const apps = await getInstalledApps(target, match === 'exact');
 
   type ScoredApp = {packageName: string; score: number};
   const scored: ScoredApp[] = [];
@@ -43,6 +47,8 @@ export async function resolveAppId(name: string, target: DriverInstance | string
 
     if (displayName === query) {
       scored.push({packageName: app.packageName, score: 100});
+    } else if (match === 'exact') {
+      continue;
     } else if (displayName.startsWith(query)) {
       scored.push({packageName: app.packageName, score: 80});
     } else if (displayName.includes(query)) {
@@ -55,6 +61,11 @@ export async function resolveAppId(name: string, target: DriverInstance | string
   }
 
   if (scored.length === 0) {
+    if (match === 'exact') {
+      throw new Error(
+        `No exact display name match for "${name}". Use action=list and pass the package or bundle identifier as id.`,
+      );
+    }
     throw new Error(
       `No installed app matched the name "${name}". Use appium_app_lifecycle with action=list to see available apps.`,
     );
@@ -70,7 +81,10 @@ export async function resolveAppId(name: string, target: DriverInstance | string
   return best.packageName;
 }
 
-async function getInstalledApps(target: DriverInstance | string): Promise<{packageName: string; appName: string}[]> {
+async function getInstalledApps(
+  target: DriverInstance | string,
+  requireCompleteList: boolean,
+): Promise<{packageName: string; appName: string}[]> {
   let driver: DriverInstance;
   if (typeof target === 'string') {
     const resolved = await resolveDriver(target);
@@ -82,7 +96,7 @@ async function getInstalledApps(target: DriverInstance | string): Promise<{packa
     driver = target;
   }
   const cached = appListCache.get(driver);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+  if (!requireCompleteList && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.apps;
   }
   const platform = getPlatformName(driver);
@@ -98,7 +112,7 @@ async function getInstalledApps(target: DriverInstance | string): Promise<{packa
       listAppsFromDevice(driver, 'System'),
     ]);
     const failures = results.filter((result) => result.status === 'rejected');
-    if (failures.length === results.length) {
+    if (failures.length === results.length || (requireCompleteList && failures.length > 0)) {
       throw failures[0].reason;
     }
     const seen = new Set<string>();
