@@ -11,7 +11,7 @@ import {attachToRemoteSession, getPortFromUrl, validateRemoteServerUrl} from '..
  * @returns A capability record when one can be derived, otherwise `undefined`.
  */
 function readCapabilities(value: unknown): SessionCapabilities | undefined {
-  if (!value || typeof value !== 'object') {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined;
   }
 
@@ -43,23 +43,26 @@ export async function connectToSession(args: AttachRequest) {
   // Fetch capabilities from the server BEFORE creating the WebDriver client.
   // This ensures WebDriver.attachToSession receives platformName so that
   // sessionEnvironmentDetector configures isMobile / isAndroid / isIOS
-  // correctly. Caller-provided capabilities take the lowest priority; the W3C
-  // Appium extension endpoint wins.
-  const [sessionCapabilities, deprecatedSessionCapabilities] = await Promise.all([
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/capabilities'),
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId),
-  ]);
+  // correctly. Prefer the W3C Appium extension endpoint and only fall back to
+  // the deprecated GET /session/:id endpoint when it fails or returns no usable
+  // capabilities. Caller-provided capabilities take the lowest priority.
+  let serverCapabilities = await fetchCapabilitiesFromServer(
+    args.remoteServerUrl,
+    args.sessionId,
+    'appium/capabilities',
+  );
+  if (!serverCapabilities || Object.keys(serverCapabilities).length === 0) {
+    const legacyCapabilities = await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId);
+    if (legacyCapabilities !== undefined) {
+      serverCapabilities = legacyCapabilities;
+    }
+  }
 
-  if (sessionCapabilities === undefined && deprecatedSessionCapabilities === undefined) {
+  if (serverCapabilities === undefined) {
     return null;
   }
-  const sources = [sessionCapabilities, deprecatedSessionCapabilities, args.capabilities];
-  const capabilities: SessionCapabilities = Object.assign(
-    {},
-    args.capabilities ?? {},
-    deprecatedSessionCapabilities ?? {},
-    sessionCapabilities ?? {},
-  );
+  const sources = [serverCapabilities, args.capabilities];
+  const capabilities: SessionCapabilities = Object.assign({}, args.capabilities ?? {}, serverCapabilities);
 
   const client: Client = await attachToRemoteSession({
     remoteServerUrl: args.remoteServerUrl,
