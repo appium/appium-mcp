@@ -83,28 +83,10 @@ To change the catalog during a session, see [runtime modes](experimental-agent-u
 
 ## Experimental native UI interactions
 
-For a prepared device, we recommend `agent-focused`. See the [performance comparison](experimental-agent-ui.md#performance-comparison)
-for the tradeoffs between Focused, Refs and Standard.
-
-| Catalog | How to select it | What the agent sees |
-| --- | --- | --- |
-| Standard | Start without an agent plugin | Built-in tools for setup, discovery and interaction |
-| Compact | Load `agent-compact` | Standard tools plus snapshot, actions and scroll |
-| Focused | Load `agent-focused` | 13 tools for a prepared device, including the three compact tools |
-| Refs | In a server host, call `server.setMode('refs')` | Only snapshot, actions and scroll. Start a session first. |
-| Auto | In a server host, call `server.setMode('auto')` | Starts with refs and can expand to focused. The client must refresh discovery to use the extra tools. |
-
-From a project with `appium-mcp` installed, load one plugin at startup.
-
-```sh
-npx appium-mcp --plugin appium-mcp/experimental/agent-focused
-```
-
-See [tool counts by plugin](experimental-agent-ui.md#plugin-reference),
-[runtime modes](experimental-agent-ui.md#runtime-modes),
-[client-side filtering](experimental-agent-ui.md#switch-tools-between-model-turns) and
-[host-controlled switching](experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
-Host changes affect all connected clients.
+[Choose an agent mode](experimental-agent-ui.md#choose-a-mode) and
+[compare the tools each plugin registers](experimental-agent-ui.md#plugin-reference).
+For an active session, you can [filter tools per client turn](experimental-agent-ui.md#switch-tools-between-model-turns)
+or [change the catalog for all connected clients](experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
 
 ## Compose a server programmatically
 

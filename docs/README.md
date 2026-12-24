@@ -1,14 +1,17 @@
 # Appium MCP documentation
 
 Appium MCP lets an assistant control Android and iOS apps through the Model Context Protocol.
-Start with the [installation guide](getting-started.md), then use the [tool reference](tools.md)
-to explore the operations available in a session.
 
 ## Connect and operate a device
 
-1. Check the [local or remote prerequisites](getting-started.md#prerequisites) and [configure your client](getting-started.md#installation).
-2. [Create or attach to a session](getting-started.md#start-a-session). For shared servers, review [disconnect cleanup](sessions.md#client-disconnect) and the [remote server trust model](security.md#remote-server-security-and-trust-model).
-3. Use the [tool catalog](tools.md) and [interaction examples](examples.md). To inspect a large UI tree, see [page source filtering](examples.md#page-source-file-output-and-filtered-summaries).
+| I want to… | Start here |
+| --- | --- |
+| Connect a device | [Install and verify the connection](getting-started.md) |
+| Use an existing Appium server | [Create or attach to a remote session](getting-started.md#start-a-session) |
+| Interact with an app | [Try a task](examples.md#first-task) or [look up a tool](tools.md) |
+| Run an autonomous task | [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) · [Compare measurements](experimental-agent-ui.md#performance-comparison) |
+| Turn a workflow into a regression test | [Write a standalone test](experimental-agent-ui.md#write-a-standalone-appium-test-with-focused) |
+| Fix a connection or session problem | [Troubleshoot setup](getting-started.md#troubleshooting) |
 
 ## Configure and operate the server
 
@@ -24,14 +27,9 @@ to explore the operations available in a session.
 
 ## Run an autonomous agent
 
-| Situation | Start with |
-| --- | --- |
-| The device is ready and the agent manages the session | [Focused (recommended)](experimental-agent-ui.md#focused-catalog) |
-| The agent needs device discovery and setup | [Compact](experimental-agent-ui.md#choose-a-mode) |
-| You want to compare time, tokens and success rates | [Performance comparison](experimental-agent-ui.md#performance-comparison) |
-| Your application controls the MCP server | [Fixed refs or automatic fallback](experimental-agent-ui.md#switch-the-server-catalog-at-runtime) |
-| Your application chooses tools for each model turn | [Client-side selection](experimental-agent-ui.md#switch-tools-between-model-turns) |
-| An action failed or a reference expired | [Interpreting observations and recovery](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure) |
+- [Use a local or remote session](experimental-agent-ui.md#local-and-remote-sessions)
+- [Choose tools per model turn](experimental-agent-ui.md#switch-tools-between-model-turns) or [change the server catalog](experimental-agent-ui.md#switch-the-server-catalog-at-runtime)
+- [Recover after an action fails](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure)
 
 For vision-assisted lookup, see [configuration](features.md#ai-vision-element-finding) and the
 walkthrough in [English](AI_VISION_E2E_GUIDE_EN.md) or [中文](AI_VISION_E2E_GUIDE_CN.md).

@@ -49,14 +49,31 @@ Ask the client to list the server's tools. In the default catalog, call
 | New remote session | Skip local selection. Use `action=create` with `remoteServerUrl`, `platform` and the capabilities required by the server. |
 | Existing remote session | Use `action=attach` with `remoteServerUrl` and `sessionId`. Use `action=detach` to stop managing it while leaving it running. |
 
-For example, after selecting a local Android device, send these arguments to `appium_session_management`.
+#### Verify the connection
 
-```json
-{"action": "create", "platform": "android"}
-```
+On a running Android emulator, try this prompt with the default catalog:
 
-Use `appium_get_window_size` to check the active session. When finished, use `action=delete` for
-a session you created. Pass the intended `sessionId` when managing multiple devices.
-Review [disconnect behavior](sessions.md#client-disconnect) before sharing a server.
+> Use Appium MCP to select my Android emulator. If several devices are available,
+> ask me which to use. Create a local Android session, report the window width
+> and height, then delete only the session you created.
 
-Try a [first task](examples.md#first-task) or [choose an agent catalog](plugins.md#experimental-native-ui-interactions).
+The assistant can use `select_device`, then call `appium_session_management` with
+`{"action":"create","platform":"android"}`. On any platform, `appium_get_window_size`
+should return a positive width and height. No test app is required.
+
+For a session you created, finish with `action=delete`. For an attached session,
+use `action=detach` to leave it running. Pass `sessionId` on every call when working
+with multiple sessions. Review [disconnect behavior](sessions.md#client-disconnect)
+before sharing a server.
+
+Next, [try an app task](examples.md#first-task) or [choose an agent mode](experimental-agent-ui.md#choose-a-mode).
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No Appium tools appear | Check the [Node.js version](#prerequisites) available to the client, reload its configuration and request `tools/list`. |
+| `select_device` is missing | Use the default catalog or [Compact](experimental-agent-ui.md#plugin-reference) for local discovery. Remote sessions skip this step. |
+| Android device missing | Run `adb devices` on the MCP host. Check [SDK paths](setup.md#android) in the client's environment. |
+| iOS device preparation fails | Check pairing and [WebDriverAgent signing](tools.md#prepare-a-real-ios-device). Wait for `ready: true` before creating the session. |
+| A session disappeared after reconnecting | By default, disconnecting a client cleans up all [MCP-owned sessions](sessions.md#client-disconnect) on that server. |

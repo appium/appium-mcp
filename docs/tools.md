@@ -96,6 +96,6 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 | Tool                         | Description                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------- |
 | `generate_locators`          | Generate intelligent locators for all interactive elements on the current screen                  |
-| `appium_generate_tests`      | Generate automated test code from natural language scenarios                                      |
+| `appium_generate_tests`      | Return instructions for the agent to execute `steps` and write a test from observed interactions. The agent needs workspace access to save it. See also [writing a test with Focused](experimental-agent-ui.md#write-a-standalone-appium-test-with-focused). |
 | `appium_documentation_query` | **Opt-in (gated by `APPIUM_MCP_DOCS_ENABLED`).** Query Appium documentation using RAG for help and guidance                                        |
 | `appium_skills`              | **Opt-in (gated by `APPIUM_MCP_DOCS_ENABLED`).** Return ordered setup or troubleshooting skills from `appium/skills` for local Appium environments |
