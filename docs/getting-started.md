@@ -1,5 +1,7 @@
 # Getting started
 
+For guided setup, [use Appium Skills](setup.md#set-up-with-appium-skills) to register the server and verify tool discovery. For manual setup, follow the steps below.
+
 ## Prerequisites
 
 Use Node.js 22.23.4 or later on the 22.x line, 24.22.1 or later on the 24.x line,

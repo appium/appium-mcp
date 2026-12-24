@@ -9,6 +9,8 @@ connect to an existing Appium server.
 
 ## Installation
 
+[Set up with Appium Skills](docs/setup.md#set-up-with-appium-skills) or configure your client manually.
+
 Use a [supported Node.js version](docs/getting-started.md#prerequisites) and npm 10 or newer.
 For MCP clients that use `mcpServers`, add this stdio configuration.
 

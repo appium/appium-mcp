@@ -2,6 +2,21 @@
 
 <a id="device-and-client-setup"></a>
 
+## Set up with Appium Skills
+
+If your agent has access to [Appium Skills](https://github.com/appium/skills),
+ask it to use [`setup-appium-mcp`](https://github.com/appium/skills/blob/main/skills/setup/integrations/setup-appium-mcp/SKILL.md).
+For example:
+
+> Use `setup-appium-mcp` to configure this project in Codex on macOS for a local Android
+> emulator. Check for an existing registration first, then verify that Codex
+> can list the Appium MCP tools.
+
+Adapt the client, OS and target to your environment. For help choosing a driver
+or preparing its prerequisites, start with the [`setup` skill](https://github.com/appium/skills/blob/main/skills/setup/SKILL.md).
+
+## Manual setup
+
 Check [Node.js and npm](getting-started.md#prerequisites), then choose one client.
 For clients that read `mcpServers`, use the [stdio configuration](getting-started.md#installation).
 
