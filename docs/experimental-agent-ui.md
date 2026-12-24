@@ -5,9 +5,30 @@ Choose one UI plugin per server.
 
 ## Choose a mode
 
-**We recommend [Focused](#focused-catalog) for autonomous tasks on a prepared device.**
-Its 13 tools let the agent create a session, launch the app and work with screen references.
-It can also handle alerts, inspect screenshots and use gestures without switching catalogs.
+### Refs or Focused?
+
+Both modes support autonomous navigation. Choose based on who manages the
+session and what the agent needs to verify or deliver.
+
+| Task | Mode | Why |
+| --- | --- | --- |
+| Complete a task in an open app and report the result | [Refs](#runtime-modes) | The host manages the session. The agent sees only `snapshot`, `actions` and `scroll`, keeping tool definitions small. |
+| Start a session, launch the app or handle an unexpected screen | [Focused](#focused-catalog) | The agent can also handle alerts, inspect screenshots and page source, or perform gestures such as pinch zoom. |
+| Turn an explored flow into a [standalone Appium test](#write-a-standalone-appium-test-with-focused) | Focused | The agent can inspect element attributes and check reusable locators while each screen is open. |
+
+For example, if a demo travel app is already open, use Refs to select a
+destination, choose a train and confirm the trip. Check the last action's
+response for the **Trip booked!** message. If it is delayed, request a
+snapshot with `includeText: true`. The `completed` count only tells you how
+many steps ran. If you still cannot verify the booking, report it as
+unverified. A host that supports [switching modes](#switch-tools-between-model-turns)
+can expose Focused tools for further inspection.
+
+For the same trip, choose Focused from the start if you need a regression
+test for CI. The agent can check each locator before leaving the screen,
+while the relevant control is still available.
+
+### Start Focused on a prepared device
 
 Run both commands from the same project directory. The server resolves plugin
 packages from that directory, so a copy in the `npx` cache alone is insufficient.

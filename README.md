@@ -42,17 +42,19 @@ See the [plugin API](docs/plugins.md) for programmatic registration.
 
 ## Agent mode
 
-**We recommend `agent-focused` for autonomous tasks on a prepared device.** It lets the agent
-start a session, launch the app and interact with the UI using 13 tools. From a project
-with Appium MCP installed, run
+If your host already manages the session and the agent can complete and verify
+the task from screen observations, use [Refs](docs/experimental-agent-ui.md#refs-or-focused).
+It exposes just three tools for taking snapshots, acting on controls and scrolling.
+
+Choose **Focused** when the agent needs to launch the app, inspect the UI in
+more detail or [write a standalone Appium test](docs/experimental-agent-ui.md#write-a-standalone-appium-test-with-focused).
+On a prepared device, start Focused from a project with Appium MCP installed.
 
 ```sh
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-Use `agent-compact` if the agent needs to discover or prepare devices. If your host already
-manages the session, consider `refs` to minimize tool definitions.
-[Use Focused to turn an explored workflow into a standalone Appium test](docs/experimental-agent-ui.md#write-a-standalone-appium-test-with-focused).
+Use `agent-compact` if the agent needs to discover or prepare devices.
 [Compare success rates, time and token usage](docs/experimental-agent-ui.md#performance-comparison).
 
 [Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [Workspaces](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md) · [License](LICENSE)
