@@ -1,10 +1,9 @@
-import {adapterFor} from '../../drivers/adapter.js';
-import {type DriverInstance, getPlatformName, PLATFORM} from '../../session-store.js';
+import {listInstalledApps} from '../../drivers/adapter.js';
+import type {DriverInstance, InstalledApp} from '../../drivers/types.js';
 import {noActiveDriverSessionMessage, resolveDriver} from '../tool-response.js';
-import {listAppsFromDevice} from './list-apps.js';
 
 interface CacheEntry {
-  apps: {packageName: string; appName: string}[];
+  apps: InstalledApp[];
   timestamp: number;
 }
 
@@ -16,8 +15,8 @@ export function invalidateAppListCache(driver: DriverInstance): void {
 }
 
 /**
- * Resolve a human-readable app name to an installed package/bundle ID using
- * fuzzy string matching. Matching priority (highest first):
+ * Exact lookup accepts only a unique display name and requires a fresh, complete list.
+ * Fuzzy matching priority (highest first):
  *   1. Exact display name match (case-insensitive)
  *   2. Display name starts with query
  *   3. Display name contains query
@@ -37,30 +36,11 @@ export async function resolveAppId(
   }
   const apps = await getInstalledApps(target, match === 'exact');
 
-  type ScoredApp = {packageName: string; score: number};
-  const scored: ScoredApp[] = [];
-
-  for (const app of apps) {
-    const displayName = (app.appName ?? '').toLowerCase();
-    const pkg = app.packageName.toLowerCase();
-    const pkgLastSegment = pkg.split('.').at(-1) ?? pkg;
-
-    if (displayName === query) {
-      scored.push({packageName: app.packageName, score: 100});
-    } else if (match === 'exact') {
-      continue;
-    } else if (displayName.startsWith(query)) {
-      scored.push({packageName: app.packageName, score: 80});
-    } else if (displayName.includes(query)) {
-      scored.push({packageName: app.packageName, score: 60});
-    } else if (pkgLastSegment.includes(query)) {
-      scored.push({packageName: app.packageName, score: 40});
-    } else if (pkg.includes(query)) {
-      scored.push({packageName: app.packageName, score: 20});
-    }
-  }
-
-  if (scored.length === 0) {
+  const ids =
+    match === 'exact'
+      ? new Set(apps.filter((app) => (app.appName ?? '').toLowerCase() === query).map((app) => app.packageName))
+      : bestMatchingIds(apps, query);
+  if (ids.size === 0) {
     if (match === 'exact') {
       throw new Error(
         `No exact display name match for "${name}". Use action=list and pass the package or bundle identifier as id.`,
@@ -71,20 +51,54 @@ export async function resolveAppId(
     );
   }
 
-  scored.sort((a, b) => b.score - a.score);
-  const best = scored[0];
-  if (scored.some((app) => app.score === best.score && app.packageName !== best.packageName)) {
+  if (ids.size > 1) {
     throw new Error(
       `App name "${name}" is ambiguous. Use action=list and pass the exact package or bundle identifier as id.`,
     );
   }
-  return best.packageName;
+  const [id] = ids;
+  return id;
+}
+
+function bestMatchingIds(apps: InstalledApp[], query: string): Set<string> {
+  const ids = new Set<string>();
+  let best = 0;
+  for (const app of apps) {
+    const displayName = (app.appName ?? '').toLowerCase();
+    const score = scoreAppMatch(displayName, app.packageName, query);
+    if (!score || score < best) {
+      continue;
+    }
+    if (score > best) {
+      best = score;
+      ids.clear();
+    }
+    ids.add(app.packageName);
+  }
+  return ids;
+}
+
+function scoreAppMatch(displayName: string, packageName: string, query: string): number {
+  if (displayName === query) {
+    return 5;
+  }
+  if (displayName.startsWith(query)) {
+    return 4;
+  }
+  if (displayName.includes(query)) {
+    return 3;
+  }
+  const pkg = packageName.toLowerCase();
+  if (pkg.slice(pkg.lastIndexOf('.') + 1).includes(query)) {
+    return 2;
+  }
+  return pkg.includes(query) ? 1 : 0;
 }
 
 async function getInstalledApps(
   target: DriverInstance | string,
   requireCompleteList: boolean,
-): Promise<{packageName: string; appName: string}[]> {
+): Promise<InstalledApp[]> {
   let driver: DriverInstance;
   if (typeof target === 'string') {
     const resolved = await resolveDriver(target);
@@ -99,39 +113,7 @@ async function getInstalledApps(
   if (!requireCompleteList && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.apps;
   }
-  const platform = getPlatformName(driver);
-
-  let apps: {packageName: string; appName: string}[];
-  const isSimulator = adapterFor(driver).isSimulator();
-
-  if (platform === PLATFORM.ios && !isSimulator) {
-    // Real iOS device: User and System app lists are separate — fetch both in parallel.
-    // Use allSettled so a failure on one type (e.g. System) doesn't discard the other.
-    const results = await Promise.allSettled([
-      listAppsFromDevice(driver, 'User'),
-      listAppsFromDevice(driver, 'System'),
-    ]);
-    const failures = results.filter((result) => result.status === 'rejected');
-    if (failures.length === results.length || (requireCompleteList && failures.length > 0)) {
-      throw failures[0].reason;
-    }
-    const seen = new Set<string>();
-    apps = [];
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        for (const app of result.value) {
-          if (!seen.has(app.packageName)) {
-            seen.add(app.packageName);
-            apps.push(app);
-          }
-        }
-      }
-    }
-  } else {
-    // Android or iOS Simulator: single call returns all apps
-    apps = await listAppsFromDevice(driver);
-  }
-
+  const apps = await listInstalledApps(driver, requireCompleteList);
   appListCache.set(driver, {apps, timestamp: Date.now()});
   return apps;
 }
