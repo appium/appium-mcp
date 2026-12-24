@@ -1,4 +1,4 @@
-import {checked} from '../drivers/remote/errors.js';
+import {sessionCommandSucceeded} from '../drivers/remote/errors.js';
 import {log} from '../logger.js';
 import {readAllPersistedSessions, removePersistedSession} from '../persistence.js';
 import {getDriver, setSession, type DriverInstance, type SessionCapabilities} from '../session-store.js';
@@ -49,7 +49,15 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
       });
       // attachToSession does not verify liveness on the remote server. Issue
       // a cheap call to confirm the session is still valid before adopting it.
-      await checked(client.getTimeouts());
+      if (!(await sessionCommandSucceeded(() => client.getTimeouts()))) {
+        const replacement = getDriver(sessionId);
+        if (replacement) {
+          return replacement;
+        }
+        log.warn(`Persisted session ${entry.sessionId} expired; pruning.`);
+        await removePersistedSession(entry.sessionId);
+        continue;
+      }
       const seedCaps: SessionCapabilities = {...entry.capabilities};
       if (entry.platform) {
         seedCaps.platformName = entry.platform;
@@ -73,8 +81,9 @@ async function rehydrateAttachedSession(sessionId: string): Promise<DriverInstan
       if (replacement) {
         return replacement;
       }
-      log.warn(`Persisted session ${entry.sessionId} no longer attachable (${toolErrorMessage(err)}); pruning.`);
-      await removePersistedSession(entry.sessionId);
+      log.warn(
+        `Persisted session ${entry.sessionId} could not be restored (${toolErrorMessage(err)}); keeping for retry.`,
+      );
     }
   }
   return null;

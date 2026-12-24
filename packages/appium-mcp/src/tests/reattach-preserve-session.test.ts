@@ -2,7 +2,7 @@ import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals
 
 const attachToSession = jest.fn<() => Promise<any>>();
 const readAllPersistedSessions = jest.fn<() => Promise<unknown[]>>(async () => []);
-const removePersistedSession = jest.fn(async () => {});
+const removePersistedSession = jest.fn(async (_id: string) => {});
 jest.unstable_mockModule('webdriver', () => ({default: {attachToSession}}));
 jest.unstable_mockModule('../persistence.js', () => ({
   readAllPersistedSessions,
@@ -113,10 +113,54 @@ test('failed liveness checks leave a newer attachment and its persistence intact
     sessionId,
     getTimeouts: async () => {
       await setSession(replacement as never, sessionId, {}, 'attached', replacementUrl);
-      throw new Error('old connection closed');
+      throw Object.assign(new Error('gone'), {error: 'invalid session id'});
     },
   });
   await resolveDriver(sessionId);
   expect(getSessionInfo(sessionId)?.driver).toBe(replacement);
   expect(removePersistedSession).not.toHaveBeenCalled();
+});
+
+test.each([
+  new Error('ECONNREFUSED'),
+  new Error('ETIMEDOUT'),
+  {status: 500, error: 'unknown error'},
+  {status: 401, error: 'unauthorized'},
+  {status: 403, error: 'forbidden'},
+  {status: 404, message: 'upstream mentioned invalid session id'},
+])('preserves an owned session for retry after %p', async (failure) => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  detachSession(sessionId);
+  removePersistedSession.mockClear();
+  const entries = [{sessionId, ownership: 'owned', remoteServerUrl: originalUrl}];
+  readAllPersistedSessions.mockResolvedValueOnce(entries).mockResolvedValueOnce(entries);
+  const client = {
+    sessionId,
+    getTimeouts: jest.fn<() => Promise<unknown>>().mockRejectedValueOnce(failure).mockResolvedValueOnce({}),
+    deleteSession: async () => {},
+  };
+  attachToSession.mockResolvedValue(client);
+  expect(await resolveDriver(sessionId)).toMatchObject({ok: false});
+  expect(removePersistedSession).not.toHaveBeenCalled();
+  expect(await resolveDriver(sessionId)).toMatchObject({ok: true, driver: client});
+  expect(getSessionInfo(sessionId)?.ownership).toBe('owned');
+  await safeDeleteAllSessions();
+});
+
+test.each(['throw', 'return'])('prunes an explicitly expired session (%s)', async (mode) => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  detachSession(sessionId);
+  removePersistedSession.mockClear();
+  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  attachToSession.mockResolvedValue({
+    sessionId,
+    getTimeouts: async () => {
+      if (mode === 'throw') {
+        throw Object.assign(new Error('gone'), {name: 'invalid session id'});
+      }
+      return {value: {error: 'invalid session id', message: 'gone'}};
+    },
+  });
+  expect(await resolveDriver(sessionId)).toMatchObject({ok: false});
+  expect(removePersistedSession).toHaveBeenCalledWith(sessionId);
 });
