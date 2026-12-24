@@ -17,6 +17,19 @@ npm install appium-mcp @appium/mcp-documentation
 APPIUM_MCP_DOCS_ENABLED=true npx appium-mcp
 ```
 
+### Image matching
+
+[**@appium/mcp-images-plugin**](https://github.com/appium/appium-mcp/tree/main/packages/images)
+adds `images_find_element`, `images_find_elements`, `images_click` and `images_compare`.
+Start Appium with the [images plugin](https://github.com/appium/appium/tree/master/packages/images-plugin)
+enabled and connect with `remoteServerUrl`. Store templates in a dedicated directory
+on the MCP host. The plugin sends the selected images to the Appium server.
+
+```sh
+npm install appium-mcp @appium/mcp-images-plugin
+APPIUM_MCP_IMAGES_DIR=/path/to/templates npx appium-mcp --plugin @appium/mcp-images-plugin
+```
+
 ### Experimental agent plugins
 
 These plugins ship with `appium-mcp`. Choose one per server.

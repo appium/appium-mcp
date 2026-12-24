@@ -40,6 +40,7 @@
     "test": "npm run test -w appium-mcp --",
     "test:locators": "npm run test:locators -w appium-mcp --",
     "build": "npm run build --workspaces",
+    "test:images": "npm test -w @appium/mcp-images-plugin",
     "test:documentation": "npm test -w @appium/mcp-documentation",
     "version:packages": "lerna version",
     "check:packages": "node scripts/check-packages.mjs"
@@ -59,7 +60,7 @@
     "deepmerge-ts": "^8.0.2"
   },
   "lint-staged": {
-    "packages/appium-mcp/src/**/*.ts": [
+    "packages/{appium-mcp,images}/src/**/*.ts": [
       "oxlint -c oxlint.config.mjs --fix",
       "oxfmt -c oxfmt.config.mjs --write"
     ],

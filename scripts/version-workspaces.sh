@@ -18,7 +18,7 @@ done
 
 before=$(git rev-parse HEAD)
 npm run version:packages -- --yes
-for name in appium-mcp documentation; do
+for name in appium-mcp documentation images; do
   path="packages/$name/package.json"
   previous=$(git show "$before:$path" | jq -er .version)
   current=$(jq -er .version "$path")

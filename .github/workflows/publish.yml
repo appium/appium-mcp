@@ -64,3 +64,22 @@ jobs:
         working-directory: packages/appium-mcp
         timeout-minutes: 15
         run: bash scripts/publish-mcp-registry.sh
+
+      # npm requires an existing package before a trusted publisher can be configured.
+      - name: Pack images plugin for manual publication
+        if: steps.version.outputs.images == 'true' && vars.IMAGES_NPM_TRUSTED_PUBLISHING != 'true'
+        run: |
+          npm pack -w @appium/mcp-images-plugin --pack-destination "$RUNNER_TEMP"
+          echo "::notice::Publish the images plugin artifact manually and enable trusted publishing. See WORKSPACES.md."
+
+      - name: Upload images plugin for manual publication
+        if: steps.version.outputs.images == 'true' && vars.IMAGES_NPM_TRUSTED_PUBLISHING != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: images-plugin
+          path: ${{ runner.temp }}/appium-mcp-images-plugin-*.tgz
+          if-no-files-found: error
+
+      - name: Publish images plugin
+        if: steps.version.outputs.images == 'true' && vars.IMAGES_NPM_TRUSTED_PUBLISHING == 'true'
+        run: npm publish -w @appium/mcp-images-plugin --access public --provenance
