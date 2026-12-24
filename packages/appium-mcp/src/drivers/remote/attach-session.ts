@@ -4,25 +4,35 @@ import type {SessionCapabilities} from '../../session/types.js';
 import {attachToRemoteSession, getPortFromUrl, validateRemoteServerUrl} from '../../utils/url.js';
 
 /**
- * Normalize capability payloads returned by Appium/WebdriverIO into a flat
- * capability record.
+ * Normalize capability payloads returned by Appium/WebdriverIO into a non-empty
+ * flat capability record.
  *
  * @param value - Raw response payload from session capability APIs.
- * @returns A capability record when one can be derived, otherwise `undefined`.
+ * @returns A non-empty capability record when one can be derived, otherwise `undefined`.
  */
 function readCapabilities(value: unknown): SessionCapabilities | undefined {
-  if (!value || typeof value !== 'object') {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined;
   }
 
   const record = value as Record<string, unknown>;
-  const nested = record.capabilities ?? record.caps;
+  let capabilities: unknown = record;
 
-  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-    return nested as SessionCapabilities;
+  if (Object.hasOwn(record, 'capabilities')) {
+    capabilities = record.capabilities;
+  } else if (Object.hasOwn(record, 'caps')) {
+    capabilities = record.caps;
   }
 
-  return record as SessionCapabilities;
+  if (!capabilities || typeof capabilities !== 'object' || Array.isArray(capabilities)) {
+    return undefined;
+  }
+
+  if (Object.keys(capabilities).length === 0) {
+    return undefined;
+  }
+
+  return capabilities as SessionCapabilities;
 }
 
 const METADATA_FIELDS = [
@@ -43,32 +53,22 @@ export async function connectToSession(args: AttachRequest) {
   // Fetch capabilities from the server BEFORE creating the WebDriver client.
   // This ensures WebDriver.attachToSession receives platformName so that
   // sessionEnvironmentDetector configures isMobile / isAndroid / isIOS
-  // correctly. Caller-provided capabilities take the lowest priority; the W3C
-  // Appium extension endpoint wins.
-  const [sessionCapabilities, deprecatedSessionCapabilities] = await Promise.all([
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/session_capabilities'),
-    fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId),
-  ]);
+  // correctly. Prefer the W3C Appium extension endpoint and only fall back to
+  // the deprecated GET /session/:id endpoint when it fails or returns no usable
+  // capabilities. Caller-provided capabilities take the lowest priority.
+  const serverCapabilities =
+    (await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/capabilities')) ??
+    (await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId));
 
-  if (sessionCapabilities === undefined && deprecatedSessionCapabilities === undefined) {
+  if (!serverCapabilities) {
     return null;
   }
-  const sources = [sessionCapabilities, deprecatedSessionCapabilities, args.capabilities];
-  const capabilities: SessionCapabilities = Object.assign(
-    {},
-    args.capabilities ?? {},
-    deprecatedSessionCapabilities ?? {},
-    sessionCapabilities ?? {},
-  );
+  const sources = [serverCapabilities, args.capabilities];
+  const capabilities: SessionCapabilities = Object.assign({}, args.capabilities ?? {}, serverCapabilities);
 
-  const client: Client = await attachToRemoteSession({
-    remoteServerUrl: args.remoteServerUrl,
-    sessionId: args.sessionId,
-    capabilities,
-  });
-
-  // Normalize metadata fields into their canonical prefixed forms for
-  // local session tracking.
+  // Normalize metadata fields into their canonical prefixed forms before
+  // creating the WebDriver client so server values take precedence during
+  // platform detection and local session tracking.
   for (const [plainKey, prefixedKey, targetKey] of METADATA_FIELDS) {
     const source = sources.find(
       (candidate) => candidate?.[plainKey] !== undefined || candidate?.[prefixedKey] !== undefined,
@@ -80,6 +80,12 @@ export async function connectToSession(args: AttachRequest) {
       capabilities[targetKey] = value;
     }
   }
+
+  const client: Client = await attachToRemoteSession({
+    remoteServerUrl: args.remoteServerUrl,
+    sessionId: args.sessionId,
+    capabilities,
+  });
 
   return {client, capabilities};
 }
