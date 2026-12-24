@@ -2,7 +2,7 @@ import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 const mockExecute = jest.fn<(...args: any[]) => Promise<void>>();
 
 jest.unstable_mockModule('../../../persistence.js', () => ({
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
 }));
 

@@ -1,7 +1,7 @@
 import {describe, test, expect, jest} from '@jest/globals';
 
 jest.unstable_mockModule('../../../persistence', () => ({
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
 }));
 

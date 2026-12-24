@@ -1,5 +1,5 @@
 import {type AttachRequest, connectToSession} from '../drivers/remote/attach-session.js';
-import {readAllPersistedSessions} from '../persistence.js';
+import {readPersistedSession} from '../persistence.js';
 import {getSessionOwnership, setSession, type SessionOwnership} from '../session-store.js';
 
 export type {AttachRequest};
@@ -17,8 +17,7 @@ export async function attachSession(args: AttachRequest) {
   // disconnect cleanup ownership when the server and base path also match.
   let desiredOwnership: SessionOwnership = 'attached';
   try {
-    const persisted = await readAllPersistedSessions();
-    const prior = persisted.find((p) => p.sessionId === args.sessionId);
+    const prior = await readPersistedSession(args.sessionId);
     if (
       prior?.ownership === 'owned' &&
       new URL(prior.remoteServerUrl).href.replace(/\/$/, '') === new URL(args.remoteServerUrl).href.replace(/\/$/, '')

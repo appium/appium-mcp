@@ -6,7 +6,7 @@ import type {DriverAdapter} from '../../../drivers/types.js';
 jest.unstable_mockModule('../../../persistence.js', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   getPersistenceDir: jest.fn(() => null),
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
   writePersistedSession: jest.fn(async () => {}),
 }));

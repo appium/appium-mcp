@@ -6,7 +6,12 @@ import path from 'node:path';
 
 import {afterEach, describe, expect, test} from '@jest/globals';
 
-import {readAllPersistedSessions, type PersistedSession, writePersistedSession} from '../persistence.js';
+import {
+  readPersistedSession,
+  readAllPersistedSessions,
+  type PersistedSession,
+  writePersistedSession,
+} from '../persistence.js';
 
 const originalPersistencePath = process.env.APPIUM_MCP_PERSIST_REMOTE_SESSIONS_PATH;
 const tempDirs: string[] = [];
@@ -171,3 +176,25 @@ async function expectCanonicalSession(dir: string, sessionId: string, remoteServ
   const raw = await readFile(filePath, 'utf8');
   expect(JSON.parse(raw)).toMatchObject({sessionId, remoteServerUrl});
 }
+
+test('a direct lookup leaves unrelated legacy files untouched and repairs permissions', async () => {
+  const dir = await createTempPersistenceDir();
+  const entry = persistedSession('selected', 'http://selected.example');
+  await writePersistedSession(entry);
+  const file = path.join(dir, hashedSessionFilename(entry.sessionId));
+  await chmod(file, 0o644);
+  await writeSessionFile(dir, 'older.json', persistedSession('older', 'http://older.example'));
+  expect(await readPersistedSession(entry.sessionId)).toEqual(entry);
+  expect((await stat(file)).mode & 0o777).toBe(0o600);
+  await expectFileExists(path.join(dir, 'older.json'));
+});
+
+test('a lookup migrates a legacy record but never adopts a mismatched id', async () => {
+  const dir = await createTempPersistenceDir();
+  const entry = persistedSession('legacy', 'http://legacy.example');
+  await writeSessionFile(dir, 'old-name.json', entry);
+  expect(await readPersistedSession(entry.sessionId)).toEqual(entry);
+  await expectCanonicalSession(dir, entry.sessionId, entry.remoteServerUrl);
+  await writeSessionFile(dir, hashedSessionFilename('other'), entry);
+  expect(await readPersistedSession('other')).toBeNull();
+});

@@ -3,7 +3,7 @@ import {describe, test, expect, jest, beforeEach} from '@jest/globals';
 import type {DriverAdapter} from '../../../drivers/types.js';
 
 jest.unstable_mockModule('../../../persistence.js', () => ({
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
 }));
 
