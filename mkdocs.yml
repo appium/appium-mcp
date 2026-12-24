@@ -12,26 +12,38 @@ docs_dir: docs
 site_dir: site
 nav:
   - Overview: README.md
-  - Getting started:
-      - Installation and first session: getting-started.md
-      - Devices and clients: setup.md
-  - Agent mode:
-      - Native UI interactions: experimental-agent-ui.md
-      - Benchmark results: experimental-agent-results.md
-  - Guides:
-      - Tool examples: examples.md
-      - Sessions and capabilities: sessions.md
-      - Screen capture, vision and MCP Apps: features.md
-      - HTTP and remote servers: security.md
-      - Plugin directory: plugin-directory.md
-      - Plugin API: plugins.md
+  - Get started:
+      - Quick start: getting-started.md
+      - MCP clients: setup.md
+      - Android: android.md
+      - iOS simulator: ios-simulator.md
+      - Physical iOS device: ios-device.md
+      - Remote Appium: remote.md
+  - Use Appium MCP:
+      - Find and interact with elements: examples.md
+      - Generate locators: locators.md
+      - Generate tests: generate-tests.md
+      - Screenshots, recordings and viewers: features.md
+      - Find elements by appearance: vision.md
       - Vision walkthrough: AI_VISION_E2E_GUIDE_EN.md
       - 视觉查找指南: AI_VISION_E2E_GUIDE_CN.md
+  - Agent mode:
+      - Choose a mode and operate an app: experimental-agent-ui.md
+      - Benchmark results: experimental-agent-results.md
+  - Troubleshooting: troubleshooting.md
+  - Advanced usage:
+      - Sessions, capabilities and CI: sessions.md
+      - HTTP and remote servers: security.md
+      - Logging and tracing: tracing.md
   - Reference:
       - Tools: tools.md
-      - Configuration and tracing: configuration.md
-  - Contributing:
-      - Development guide: CONTRIBUTING.md
+      - Environment variables: configuration.md
+      - Plugin directory: plugin-directory.md
+      - Appium 4 migration: migration.md
+  - Developers:
+      - Agent host integration: agent-host.md
+      - Plugin API and server integration: plugins.md
+      - Contributing: CONTRIBUTING.md
       - Historical proposals:
           - Vision design: AI_ELEMENT_FINDING_DESIGN.md
           - 视觉查找设计: AI_ELEMENT_FINDING_DESIGN_CN.md

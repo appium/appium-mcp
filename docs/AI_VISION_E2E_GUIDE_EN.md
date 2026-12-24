@@ -1,6 +1,6 @@
 # AI Vision Element Finding — End-to-End Debugging Guide (Beginner's Edition)
 
-> This document is designed for complete beginners who are unfamiliar with MCP and Node.js. It will guide you step-by-step from scratch to verify the complete end-to-end process of AI vision element finding (`appium_ai` action=find_element + `appium_gesture` action=tap).
+Already have Appium MCP? [Enable vision](vision.md) without building from source. This walkthrough uses MCP Inspector. [中文](AI_VISION_E2E_GUIDE_CN.md)
 
 ---
 

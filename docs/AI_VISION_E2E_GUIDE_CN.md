@@ -1,6 +1,6 @@
 # AI 视觉元素查找 — 端到端调试操作手册（新手版）
 
-> 本文档面向完全不了解 MCP 和 Node.js 的新手，手把手带你从零开始，验证 AI 视觉元素查找功能（`appium_ai` action=find_element + `appium_gesture` action=tap）的完整端到端流程。
+已安装 Appium MCP？可直接[启用视觉查找](vision.md)，无需从源码构建。本指南使用 MCP Inspector 进行调试。[English](AI_VISION_E2E_GUIDE_EN.md)
 
 ---
 

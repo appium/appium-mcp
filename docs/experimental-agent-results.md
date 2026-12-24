@@ -11,7 +11,7 @@ running, fixed `refs` completed the same 16 Settings and Contacts tasks as `off`
 
 > **Catalog versions.** The tables preserve the tool sets measured in PR #652.
 > The [current focused catalog](experimental-agent-ui.md#focused-catalog) exposes 13 tools,
-> including `appium_perform_actions`. Use the [reproduction steps](experimental-agent-ui.md#reproduce-the-benchmarks)
+> including `appium_perform_actions`. Use the [reproduction steps](#reproduce-the-benchmarks)
 > to measure a new build.
 
 ## How to read the results
@@ -66,6 +66,32 @@ The final evaluation recorded 87 model attempts. These included 48 stock-app att
 
 ## Running a follow-up
 
-Follow the [Travel fixture setup](https://github.com/appium/appium-mcp/blob/5cdda9fcf2bd5a176497f89d459817d7a0337e37/evals/README.md#cross-platform-native-interaction-workflows) and add `--arms off refs auto --repeats 2` to the workflow command. The bundled runner starts a fresh server per attempt. The historical comparisons used a host wrapper with a retained Appium session. The stock apps and HTML page used additional local adapters outside the bundled suite. The [fixture benchmarks](experimental-agent-ui.md#reproduce-the-benchmarks) cover tool size and simulated driver behavior separately.
+Follow the [Travel fixture setup](https://github.com/appium/appium-mcp/blob/5cdda9fcf2bd5a176497f89d459817d7a0337e37/evals/README.md#cross-platform-native-interaction-workflows) and add `--arms off refs auto --repeats 2` to the workflow command. The bundled runner starts a fresh server per attempt. The historical comparisons used a host wrapper with a retained Appium session. The stock apps and HTML page used additional local adapters outside the bundled suite. The [fixture benchmarks](#reproduce-the-benchmarks) cover tool size and simulated driver behavior separately.
 
 Treat these results as a small sample from one model. The comparison changes both tool availability and how actions execute. Physical devices, other models, arbitrary sites and DOM-context automation need separate measurements.
+
+## Reproduce the benchmarks
+
+Run the fixture benchmarks from the repository root with a supported Node.js version.
+
+```sh
+npm install
+npm run build
+npm ci --prefix evals/agent-ui
+node evals/agent-ui/benchmark.mjs
+node evals/agent-ui/benchmark.mjs --batch
+node evals/agent-ui/benchmark.mjs --form
+node evals/agent-ui/batch-matrix.mjs
+node evals/agent-ui/profile-tokens.mjs --focused
+```
+
+The profile check compares each host selection with the corresponding tools
+from stdio discovery. Its in-memory client fetches the list on every notification.
+It reports initial instruction tokens separately from the bytes returned by six
+catalog refreshes.
+
+The batch matrix starts with eight named buttons and requests 1, 2, 4 or 8 taps, with 0 or 2 ms of simulated delay per backend command. The stable case keeps the layout and IDs. The reorder case reverses the rows after each tap and preserves IDs. The replace case assigns a new WebDriver ID to the second target after the first tap while retaining its label. A multi-tap batch must stop after one confirmed click. Separate calls can use the new snapshot.
+
+The fixture verifies click IDs, order and final rows and exits nonzero on unexpected results. Each JSON line summarizes one scenario and mode over 20 measured trials after two warm-ups, with alternating mode order. Metric pairs give nearest-rank p50 and p95. `totalMs` runs from the initial snapshot through the last response, including client diff application on success. Setup, counter reads and tokenization are outside the timer. Check `stopped` for confirmed early stops when comparing latency.
+
+In a source checkout, `evals/README.md` covers simulator and emulator setup, model settings and scoring. The [recorded agent workflow comparison](https://github.com/appium/appium-mcp/blob/9579e662ad194e717519f85995578dabda27af17/evals/README.md#same-flow-comparison-across-three-mcp-providers) links to per-attempt results.

@@ -7,26 +7,15 @@ Choose one UI plugin per server.
 
 ### Refs or Focused?
 
-Both modes support autonomous navigation. Choose based on who manages the
-session and what the agent needs to verify or deliver.
+Start with **Focused** on a prepared device. Use **Refs** when the host manages the session and the agent only needs screen observations.
 
-| Task | Mode | Why |
-| --- | --- | --- |
-| Complete a task in an open app and report the result | [Refs](#runtime-modes) | The host manages the session. The agent sees only `snapshot`, `actions` and `scroll`, keeping tool definitions small. |
-| Start a session, launch the app or handle an unexpected screen | [Focused](#focused-catalog) | The agent can also handle alerts, inspect screenshots and page source, or perform gestures such as pinch zoom. |
-| Turn an explored flow into a [standalone Appium test](#write-a-standalone-appium-test-with-focused) | Focused | The agent can inspect element attributes and check reusable locators while each screen is open. |
+| Task | Mode |
+| --- | --- |
+| Discover or prepare a local device, then operate it | [Compact](#plugin-reference) keeps all standard tools alongside the agent tools. |
+| Create or attach to a session, launch an app or [write a standalone test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#focused-catalog) includes session management, inspection and gestures. |
+| Operate an open app in a host-managed session | [Refs](agent-host.md#runtime-modes) exposes only snapshot, actions and scroll. |
 
-For example, if a demo travel app is already open, use Refs to select a
-destination, choose a train and confirm the trip. Check the last action's
-response for the **Trip booked!** message. If it is delayed, request a
-snapshot with `includeText: true`. The `completed` count only tells you how
-many steps ran. If you still cannot verify the booking, report it as
-unverified. A host that supports [switching modes](#switch-tools-between-model-turns)
-can expose Focused tools for further inspection.
-
-For the same trip, choose Focused from the start if you need a regression
-test for CI. The agent can check each locator before leaving the screen,
-while the relevant control is still available.
+[Compare measured performance](#performance-comparison) or [see all plugin options](#plugin-reference).
 
 ### Start Focused on a prepared device
 
@@ -38,257 +27,28 @@ npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-- **The agent needs to find or prepare a device.** Use `agent-compact` to keep the standard setup tools alongside snapshot, actions and scroll.
-- **Your host already manages an active session.** Start with [fixed Refs](#switch-the-server-catalog-at-runtime) to expose just those three tools. Choose `auto` if the agent may need more tools and the client can refresh its tool list.
+For Compact, replace `agent-focused` with `agent-compact`.
 
-### Performance comparison
+### Local and remote sessions
 
-Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
-**Focused took the least total time and Refs used the fewest tokens.** Both passed all
-12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+Focused and Compact work with embedded drivers and remote Appium sessions.
+Keep the session in `NATIVE_APP`. For remote UiAutomator2 or XCUITest,
+make sure the session reports its `automationName` and the server supports
+the driver's [native commands](#platform-behavior).
 
-| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
-| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
-| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+- **Local, device setup required:** Start Compact and [select and prepare the device](getting-started.md#start-a-session) in that same server process. Keep using Compact for the task.
+- **Local, device ready:** Focused omits device selection and preparation. Selections from another process do not carry over. Call `appium_session_management` with `action=create`, `platform` and explicit capabilities. For iOS, include the WDA capabilities for your prepared device.
+- **Remote:** [Create or attach to a session](remote.md) with `appium_session_management`. Skip local device selection.
 
-Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
-Totals include failed attempts and retries within a turn. Time excludes server and device
-setup. Tokens include cached input and output. This run did not test `agent-compact` or `auto`.
-See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
+For example, to create a local session in Focused, replace the serial with the one from `adb devices`.
 
-### Plugin reference
-
-Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
-**Compact and Focused add the same three agent tools.** Compact keeps all standard tools
-available. Focused restricts them to [ten built-ins](#focused-catalog).
-
-The plugin and runtime tables use the default Appium MCP 3.3.7 catalog.
-Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
-Check `tools/list` for the tools your server exposes.
-
-| Startup plugin | Additional agent tools | Available standard tools | Total tools | Recommended use case |
-| --- | --- | --- | ---: | --- |
-| None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
-| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
-| `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
-| `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
-| `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
-| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
-
-For an active session managed by your host, see [runtime modes](#runtime-modes) for `refs` and `auto`.
-
-From the root of a built checkout, start the recommended plugin with
-
-```sh
-node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-focused.js
+```json
+{"action":"create","platform":"android","capabilities":"{\"appium:udid\":\"<device serial>\"}"}
 ```
 
-When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
-
-### Focused catalog
-
-Use `npx appium-mcp --plugin appium-mcp/experimental/agent-focused` on a prepared
-device. This profile includes the three compact tools and ten built-ins, all
-with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
-`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element`,
-`gesture` and `perform_actions`. Supply the selected device and session capabilities to the agent when
-starting a session. For device discovery, simulator preparation, or operations
-outside that list, use the full `agent-compact` catalog.
-
-Use `appium_gesture` with `pinch_zoom` for a standard pinch. For a rotation or
-three-finger swipe, send one touch pointer per finger in a single
-`appium_perform_actions` call. After either tool, take a fresh
-`appium_agent_snapshot` before using refs again.
-
-The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
-can further restrict that list. The same list applies to tools registered by other plugins.
-
-#### Write a standalone Appium test with Focused
-
-Use Focused when you want a coding agent to explore a native app and write a
-test you can run in CI. Both Focused and fixed Refs support navigation with
-screen references. Focused also provides `appium_get_page_source` and
-`appium_find_element` so the agent can inspect and check locators on each
-screen before moving on.
-
-Snapshot IDs and numeric refs belong to the current observation. A row such
-as `["Button", "Confirm trip"]` identifies a control for the next action,
-but its label may differ from its accessibility ID. Check the locator
-against the live app before using it in the test. Use demo data and limit
-page source requests to screens where you need them, since the source can
-include sensitive text.
-
-For example, start a demo travel app on its destination screen and give
-Codex or another coding agent this prompt. Adapt the task and expected
-message to your app.
-
-```text
-Use Appium MCP in Focused mode to book a simulated trip to Lake Kawaguchi
-on the 08:30 Express. Confirm the trip and verify that “Trip booked!” appears.
-
-Use snapshots and ref actions to explore. On each screen, inspect the page
-source as needed and use appium_find_element to check that each locator
-targets the intended element. Prefer stable accessibility IDs or resource IDs.
-
-Write a standalone WebdriverIO test using this project's Appium configuration.
-Use condition-based waits and assert the exact visible confirmation text.
-Avoid coordinates, fixed sleeps, snapshot IDs and refs.
-
-Restore the initial app state and run the test with the project's test runner.
-Report the command and result, or explain what prevented you from running it.
-```
-
-The coding agent needs workspace access to write the test and permission to
-run the project's test command. Once generated, the test uses your Appium
-driver and test runner directly. It can run without MCP or an LLM.
-
-#### Optional observations in an embedded host
-
-Hosts that construct the plugin directly can opt into three independent features.
-The CLI profile keeps its existing 13 tools by default.
-
-```js
-import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
-
-const plugin = new AgentFocusedPlugin({
-  iosTextInput: true,
-  iosInputRefs: true,
-  observeGestures: true,
-});
-```
-
-- `iosTextInput` adds `appium_agent_type`. Focus a non-secure native iOS text
-  input first. Pass `text` to insert, or also pass `replace: true` to clear first.
-  The response compares the entire resulting value with the supplied string.
-  Inserting into existing text can legitimately return `different`. Inspect the
-  screen before retrying if the value differs or readback is unavailable.
-- `iosInputRefs` uses a placeholder to identify an otherwise unlabeled iOS
-  text or search field when the placeholder identifies a unique control.
-- `observeGestures` appends a snapshot to successful gesture and pointer action
-  results when available. Use its new snapshot ID for subsequent refs. A screen
-  in transition may still need another observation. If the result has no
-  snapshot, request one before using refs.
-
-### Runtime modes
-
-These modes select which tools the agent can use. For example, `refs` exposes only the
-three agent tools. Use the [client helper](#switch-tools-between-model-turns) with
-`agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
-with `createAgentServer`. Only the server supports `auto`.
-
-| Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
-| --- | --- | --- | ---: | --- |
-| `off` | None | All 32 | 32 | Discover and prepare devices. |
-| `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
-| `interaction` | `snapshot`, `actions`, `scroll` | 3 (`appium_alert`, `appium_mobile_keyboard`, `appium_screenshot`) | 6 | Handle dialogs, dismiss the keyboard or capture a screen. |
-| `focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
-| `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
-
-The client helper can only select tools it discovered. If the host enables
-`appium_agent_type`, the helper also includes it in `focused`.
-
-### Switch tools between model turns
-
-If you control the MCP client, start the server once with `agent-compact`. Keep
-the full list returned by `tools/list` and choose a subset for each model turn.
-The client can switch modes without reconnecting or losing the Appium session.
-
-```ts
-import {selectAgentTools} from 'appium-mcp/experimental/agent-tools';
-
-const {tools} = await client.listTools();
-const setup = selectAgentTools(tools, 'off');
-const navigation = selectAgentTools(tools, 'refs');
-const fallback = selectAgentTools(tools, 'focused');
-```
-
-Pass the selected definitions to your model and dispatch only calls from that
-selection. Use the original list for each switch. Collect all pages if the
-server paginates, and refresh the list when the server reports a change.
-Start with `refs` when a session already exists. Expand to `interaction` for
-system alerts, keyboard dismissal or a screenshot. After using standard tools
-to change the screen, take a fresh snapshot before using refs again. Built-in
-gestures, text entry, context switches, alert responses and app changes
-invalidate old refs even if the command fails.
-
-This helper filters model input. It leaves the server's registered tools and
-permissions unchanged. A client connected to `agent-focused` can only select
-from its restricted catalog. Clients with a fixed tool list can choose the
-startup profiles above.
-
-### Switch the server catalog at runtime
-
-When you control the server host, use `createAgentServer` to change the tools
-available to **all connected clients**. Start in `off` for device setup. Once a
-session exists, the host can call `server.setMode('refs')` for native interaction
-and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
-connection and Appium session open. The host can also select `interaction` or
-`focused` from the [runtime modes table](#runtime-modes).
-
-#### Automatic fallback for a dedicated server
-
-Call `server.setMode('auto')` at the start of a task on an active session.
-The server starts with `refs` and expands to `focused` when it observes any of the following.
-
-- A plain snapshot has no controls or eligible status text.
-- Three consecutive plain snapshots in the same session show the same screen.
-- A targeted scroll finishes without finding its label.
-- Two attempts fail to resolve the same live selector before any action is dispatched.
-
-A second read can confirm an outcome. Asking for a diff with `since` or
-requesting status with `includeText` resets the read counter. The server
-never automatically repeats an action.
-
-The switch sends a tool-list change notification and retains the current
-snapshot and driver session. The wider selection
-stays in effect until the host calls `setMode` again. Call `setMode('auto')`
-to reset retry history and return to three tools, or `setMode('off')` to
-use standard tools. Fixed modes keep their existing behavior.
-
-This opt-in policy applies to **every client** of the server. Use a dedicated
-server per task or trust boundary. Clients that cache discovery for a whole
-turn must refresh before the next turn to use the additional tools.
-In testing, Codex CLI 0.172.0 needed a fresh connection to discover the
-extra tools. Keep the Appium session open across disconnects if needed
-with `APPIUM_MCP_ON_CLIENT_DISCONNECT=skip` and clean up the session
-when the task ends.
-`selectAgentTools` on the client continues to select a fixed catalog.
-
-#### Manual switching
-
-For example, this dedicated Node.js launcher toggles between standard tools
-and the three native tools on `SIGHUP` on macOS or Linux. Save it as
-`agent.mjs` and configure the client to run `node /absolute/path/to/agent.mjs`.
-Send `kill -HUP <launcher-pid>` to this launcher between turns.
-
-```js
-import {configureStdioTransportLogging} from 'appium-mcp/core';
-import {createAgentServer} from 'appium-mcp/experimental/agent-server';
-
-configureStdioTransportLogging();
-const server = await createAgentServer();
-let mode = 'off';
-process.on('SIGHUP', () => {
-  mode = mode === 'off' ? 'refs' : 'off';
-  server.setMode(mode);
-});
-await server.start({transportType: 'stdio'});
-```
-
-The factory includes the compact plugin. Pass host restrictions in `policy`
-at creation time. Every selection uses only tools admitted at startup. Invalid
-or empty selections throw and leave the previous catalog intact. A hidden tool
-cannot be invoked by name. An action already in progress can finish.
-
-Clients must refresh `tools/list` on `notifications/tools/list_changed`.
-The host publishes the new selection once, including when switching between
-disjoint catalogs. Selecting the same tools after policy filtering sends no
-notification. Each tool keeps its original access checks when it returns.
-Only the host chooses the switching policy. With automatic fallback enabled, a request from one client can expand discovery for all clients.
-[Tool discovery rules](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
-For independent choices on a shared server, use the client helper above.
+Call [`appium_agent_snapshot`](#interact-with-a-screen) with the session ID to inspect
+the screen. When finished, detach from an existing session or delete one you created.
+With Refs, the host handles both connection and cleanup.
 
 ## Interact with a screen
 
@@ -353,6 +113,70 @@ Refs belong to one session, native context and snapshot generation. Each accepte
 
 Execution stops on the first failure. Confirmed actions remain applied. If dispatch times out or the following observation fails, inspect the reported progress and take a full snapshot before deciding whether to retry. The device may still be animating when observed.
 
+## Write a standalone Appium test with Focused
+
+[Use the sample prompt](generate-tests.md#write-a-standalone-appium-test-with-focused) to turn a verified native workflow into a test you can run in CI.
+
+## Performance comparison
+
+Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
+**Focused took the least total time and Refs used the fewest tokens.** Both passed all
+12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+
+| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
+| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
+| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+
+In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
+Totals include failed attempts and retries within a turn. Time excludes server and device
+setup. Tokens include cached input and output. Remote latency, `agent-compact` and `auto` were not measured.
+See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
+
+## Plugin reference
+
+Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
+**Compact and Focused add the same three agent tools.** Compact keeps all standard tools
+available. Focused restricts them to [ten built-ins](#focused-catalog).
+
+The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP 3.3.7 catalog.
+Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
+Check `tools/list` for the tools your server exposes.
+
+| Startup plugin | Additional agent tools | Available standard tools | Total tools | Recommended use case |
+| --- | --- | --- | ---: | --- |
+| None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
+| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
+| `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
+| `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
+| `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
+| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
+
+For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
+
+From the root of a built checkout, start the recommended plugin with
+
+```sh
+node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-focused.js
+```
+
+When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
+
+### Focused catalog
+
+Focused includes the three compact tools and ten built-ins, all with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
+`alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element`,
+`gesture` and `perform_actions`. For operations outside this list, use `agent-compact`.
+
+Use `appium_gesture` with `pinch_zoom` for a standard pinch. For a rotation or
+three-finger swipe, send one touch pointer per finger in a single
+`appium_perform_actions` call. After either tool, take a fresh
+`appium_agent_snapshot` before using refs again.
+
+The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
+can further restrict that list. The same list applies to tools registered by other plugins.
+
 ## Platform behavior
 
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
@@ -396,26 +220,16 @@ A ref-based double-tap uses `mobile: doubleTap` with the bound element ID on XCU
 
 ## Reproduce the benchmarks
 
-Run the fixture benchmarks from the repository root with a supported Node.js version.
+See [fixture commands and methodology](experimental-agent-results.md#reproduce-the-benchmarks).
 
-```sh
-npm install
-npm run build
-npm ci --prefix evals/agent-ui
-node evals/agent-ui/benchmark.mjs
-node evals/agent-ui/benchmark.mjs --batch
-node evals/agent-ui/benchmark.mjs --form
-node evals/agent-ui/batch-matrix.mjs
-node evals/agent-ui/profile-tokens.mjs --focused
-```
+## Host integration
 
-The profile check compares each host selection with the corresponding tools
-from stdio discovery. Its in-memory client fetches the list on every notification.
-It reports initial instruction tokens separately from the bytes returned by six
-catalog refreshes.
+<a id="optional-observations-in-an-embedded-host"></a>
+<a id="runtime-modes"></a>
+<a id="switch-tools-between-model-turns"></a>
+<a id="switch-the-server-catalog-at-runtime"></a>
+<a id="automatic-fallback-for-a-dedicated-server"></a>
+<a id="manual-switching"></a>
 
-The batch matrix starts with eight named buttons and requests 1, 2, 4 or 8 taps, with 0 or 2 ms of simulated delay per backend command. The stable case keeps the layout and IDs. The reorder case reverses the rows after each tap and preserves IDs. The replace case assigns a new WebDriver ID to the second target after the first tap while retaining its label. A multi-tap batch must stop after one confirmed click. Separate calls can use the new snapshot.
-
-The fixture verifies click IDs, order and final rows and exits nonzero on unexpected results. Each JSON line summarizes one scenario and mode over 20 measured trials after two warm-ups, with alternating mode order. Metric pairs give nearest-rank p50 and p95. `totalMs` runs from the initial snapshot through the last response, including client diff application on success. Setup, counter reads and tokenization are outside the timer. Check `stopped` for confirmed early stops when comparing latency.
-
-In a source checkout, `evals/README.md` covers simulator and emulator setup, model settings and scoring. The [recorded agent workflow comparison](https://github.com/appium/appium-mcp/blob/9579e662ad194e717519f85995578dabda27af17/evals/README.md#same-flow-comparison-across-three-mcp-providers) links to per-attempt results.
+[Select a runtime mode](agent-host.md#runtime-modes), [filter tools per turn](agent-host.md#switch-tools-between-model-turns)
+or [switch catalogs for the server](agent-host.md#switch-the-server-catalog-at-runtime).

@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Quick start](getting-started.md#installation)
 
-These examples use the [standard catalog](tools.md) with an active session. Substitute identifiers from your own app. Vision examples require [additional configuration](features.md#ai-vision-element-finding).
+These examples use the [standard catalog](tools.md) with an active session. Substitute identifiers from your own app. Vision examples require [additional configuration](vision.md).
 
 [First task](#first-task) · [Find and interact with elements](#find-and-interact-with-elements) · [Page source file output and filtered summaries](#page-source-file-output-and-filtered-summaries)
 
@@ -11,8 +11,13 @@ These examples use the [standard catalog](tools.md) with an active session. Subs
 > On my selected Android emulator, open the test app, find its search field and search for Oslo.
 > Report the first matching destination and leave the result visible.
 
-Use a test app and specify the target device. You can write the task in any language your assistant supports. The assistant can choose tools from the active
-catalog. The examples below show individual calls for debugging a workflow.
+Use a test app with a known result for Oslo. To check the workflow manually:
+
+1. Find the search field with `appium_find_element` and pass its `elementId` as `elementUUID` to `appium_set_value`.
+2. Enter `Oslo`. If the app requires submission, find the search button and tap it with `appium_gesture`.
+3. Find the first result and read its label with `appium_get_text`. Compare it with the expected destination. If the list is empty, report that outcome.
+
+To reuse the flow, [check the locators](locators.md) and [generate a test](generate-tests.md).
 
 ## Find and interact with elements
 
@@ -149,7 +154,7 @@ The returned UUID (`ai-element:x,y:bbox`) flows directly into `appium_gesture`:
 
 - **Prefer `appium_find_element`** whenever a stable accessibility id, resource-id, or unique text exists — faster, free, deterministic.
 - **Use `appium_ai`** only when the element has no stable identifier, the page source is unavailable, or you must locate by visual cues (color, position, icon).
-- See [AI Vision Element Finding](features.md#ai-vision-element-finding) for setup and configuration.
+- See [AI Vision Element Finding](vision.md) for setup and configuration.
 
 ## Page source file output and filtered summaries
 

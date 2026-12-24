@@ -1,0 +1,150 @@
+# Integrate agent mode in a host application
+
+Use this guide when your application controls the MCP server or selects tools
+for a model. For CLI setup, see [Choose a mode](experimental-agent-ui.md#choose-a-mode).
+
+## Optional observations in an embedded host
+
+Hosts that construct the plugin directly can opt into three independent features.
+The CLI profile keeps its existing 13 tools by default.
+
+```js
+import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
+
+const plugin = new AgentFocusedPlugin({
+  iosTextInput: true,
+  iosInputRefs: true,
+  observeGestures: true,
+});
+```
+
+- `iosTextInput` adds `appium_agent_type`. Focus a non-secure native iOS text
+  input first. Pass `text` to insert, or also pass `replace: true` to clear first.
+  The response compares the entire resulting value with the supplied string.
+  Inserting into existing text can legitimately return `different`. Inspect the
+  screen before retrying if the value differs or readback is unavailable.
+- `iosInputRefs` uses a placeholder to identify an otherwise unlabeled iOS
+  text or search field when the placeholder identifies a unique control.
+- `observeGestures` appends a snapshot to successful gesture and pointer action
+  results when available. Use its new snapshot ID for subsequent refs. A screen
+  in transition may still need another observation. If the result has no
+  snapshot, request one before using refs.
+
+## Runtime modes
+
+These modes select which tools the agent can use. For example, `refs` exposes only the
+three agent tools. Use the [client helper](#switch-tools-between-model-turns) with
+`agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
+with `createAgentServer`. Only the server supports `auto`.
+
+| Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
+| --- | --- | --- | ---: | --- |
+| `off` | None | All 32 | 32 | Discover and prepare devices. |
+| `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
+| `interaction` | `snapshot`, `actions`, `scroll` | 3 (`appium_alert`, `appium_mobile_keyboard`, `appium_screenshot`) | 6 | Handle dialogs, dismiss the keyboard or capture a screen. |
+| `focused` | `snapshot`, `actions`, `scroll` | [10 selected](experimental-agent-ui.md#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
+| `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
+
+The client helper can only select tools it discovered. If the host enables
+`appium_agent_type`, the helper also includes it in `focused`.
+
+## Switch tools between model turns
+
+If you control the MCP client, start the server once with `agent-compact`. Keep
+the full list returned by `tools/list` and choose a subset for each model turn.
+The client can switch modes without reconnecting or losing the Appium session.
+
+```ts
+import {selectAgentTools} from 'appium-mcp/experimental/agent-tools';
+
+const {tools} = await client.listTools();
+const setup = selectAgentTools(tools, 'off');
+const navigation = selectAgentTools(tools, 'refs');
+const fallback = selectAgentTools(tools, 'focused');
+```
+
+Pass the selected definitions to your model and dispatch only calls from that
+selection. Use the original list for each switch. Collect all pages if the
+server paginates, and refresh the list when the server reports a change.
+Start with `refs` when a session already exists. Expand to `interaction` for
+system alerts, keyboard dismissal or a screenshot. After using standard tools
+to change the screen, take a fresh snapshot before using refs again. Built-in
+gestures, text entry, context switches, alert responses and app changes
+invalidate old refs even if the command fails.
+
+This helper filters model input. It leaves the server's registered tools and
+permissions unchanged. A client connected to `agent-focused` can only select
+from its restricted catalog. Clients with a fixed tool list can choose the
+[startup profiles](experimental-agent-ui.md#plugin-reference).
+
+## Switch the server catalog at runtime
+
+When you control the server host, use `createAgentServer` to change the tools
+available to **all connected clients**. Start in `off` for device setup. Once a
+session exists, the host can call `server.setMode('refs')` for native interaction
+and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
+connection and Appium session open. The host can also select `interaction` or
+`focused` from the [runtime modes table](#runtime-modes).
+
+### Automatic fallback for a dedicated server
+
+Call `server.setMode('auto')` at the start of a task on an active session.
+The server starts with `refs` and expands to `focused` when it observes any of the following.
+
+- A plain snapshot has no controls or eligible status text.
+- Three consecutive plain snapshots in the same session show the same screen.
+- A targeted scroll finishes without finding its label.
+- Two attempts fail to resolve the same live selector before any action is dispatched.
+
+A second read can confirm an outcome. Asking for a diff with `since` or
+requesting status with `includeText` resets the read counter. The server
+never automatically repeats an action.
+
+The switch sends a tool-list change notification and retains the current
+snapshot and driver session. The wider selection
+stays in effect until the host calls `setMode` again. Call `setMode('auto')`
+to reset retry history and return to three tools, or `setMode('off')` to
+use standard tools. Fixed modes keep their existing behavior.
+
+This opt-in policy applies to **every client** of the server. Use a dedicated
+server per task or trust boundary. Clients that cache discovery for a whole
+turn must refresh before the next turn to use the additional tools.
+In testing, Codex CLI 0.172.0 needed a fresh connection to discover the
+extra tools. Keep the Appium session open across disconnects if needed
+with `APPIUM_MCP_ON_CLIENT_DISCONNECT=skip` and clean up the session
+when the task ends.
+`selectAgentTools` on the client continues to select a fixed catalog.
+
+### Manual switching
+
+For example, this dedicated Node.js launcher toggles between standard tools
+and the three native tools on `SIGHUP` on macOS or Linux. Save it as
+`agent.mjs` and configure the client to run `node /absolute/path/to/agent.mjs`.
+Send `kill -HUP <launcher-pid>` to this launcher between turns.
+
+```js
+import {configureStdioTransportLogging} from 'appium-mcp/core';
+import {createAgentServer} from 'appium-mcp/experimental/agent-server';
+
+configureStdioTransportLogging();
+const server = await createAgentServer();
+let mode = 'off';
+process.on('SIGHUP', () => {
+  mode = mode === 'off' ? 'refs' : 'off';
+  server.setMode(mode);
+});
+await server.start({transportType: 'stdio'});
+```
+
+The factory includes the compact plugin. Pass host restrictions in `policy`
+at creation time. Every selection uses only tools admitted at startup. Invalid
+or empty selections throw and leave the previous catalog intact. A hidden tool
+cannot be invoked by name. An action already in progress can finish.
+
+Clients must refresh `tools/list` on `notifications/tools/list_changed`.
+The host publishes the new selection once, including when switching between
+disjoint catalogs. Selecting the same tools after policy filtering sends no
+notification. Each tool keeps its original access checks when it returns.
+Only the host chooses the switching policy. With automatic fallback enabled, a request from one client can expand discovery for all clients.
+[Tool discovery rules](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+For independent choices on a shared server, use the client helper above.

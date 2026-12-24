@@ -9,6 +9,8 @@ connect to an existing Appium server.
 
 ## Installation
 
+[Set up with Appium Skills](docs/setup.md#set-up-with-appium-skills) or configure your client manually.
+
 Use a [supported Node.js version](docs/getting-started.md#prerequisites) and npm 10 or newer.
 For MCP clients that use `mcpServers`, add this stdio configuration.
 
@@ -23,38 +25,29 @@ For MCP clients that use `mcpServers`, add this stdio configuration.
 }
 ```
 
-[Start your first session](docs/getting-started.md) using the bundled Android or iOS drivers
-or an existing Appium server. See [device and client setup](docs/setup.md) for platform requirements.
+## Try it
 
-## Plugins
+[Prepare your device and client](docs/setup.md), then ask your assistant:
 
-[Browse plugins](docs/plugin-directory.md) or [add your own](docs/plugin-directory.md#add-a-plugin).
+> Use Appium MCP to start a local session on my running Android emulator.
+> Report the window width and height, then delete only the session you created.
 
-Save the [example plugin](docs/plugins.md#load-plugins-from-the-command-line) as `checkout-plugin.mjs` in your project.
-Only load trusted plugins. They run in the server process.
+Expect two positive numbers. The package includes the Android and iOS drivers.
+See [your first session](docs/getting-started.md#start-a-session) for iOS or a remote Appium server.
 
-```sh
-npm install appium-mcp
-npx appium-mcp --plugin ./checkout-plugin.mjs
-```
-
-See the [plugin API](docs/plugins.md) for programmatic registration.
+[Try an app task](docs/examples.md) or [explore the available tools](docs/tools.md).
 
 ## Agent mode
 
-If your host already manages the session and the agent can complete and verify
-the task from screen observations, use [Refs](docs/experimental-agent-ui.md#refs-or-focused).
-It exposes just three tools for taking snapshots, acting on controls and scrolling.
+For native UI tasks on a prepared local or remote device, start with
+[Focused](docs/experimental-agent-ui.md#start-focused-on-a-prepared-device).
+[Choose a mode](docs/experimental-agent-ui.md#choose-a-mode),
+[compare time, tokens and success rates](docs/experimental-agent-ui.md#performance-comparison)
+or [write a standalone Appium test](docs/generate-tests.md).
 
-Choose **Focused** when the agent needs to launch the app, inspect the UI in
-more detail or [write a standalone Appium test](docs/experimental-agent-ui.md#write-a-standalone-appium-test-with-focused).
-On a prepared device, start Focused from a project with Appium MCP installed.
+## Plugins
 
-```sh
-npx appium-mcp --plugin appium-mcp/experimental/agent-focused
-```
+[Browse plugins](docs/plugin-directory.md) or [build your own](docs/plugins.md).
+Load only trusted plugins. They run in the server process.
 
-Use `agent-compact` if the agent needs to discover or prepare devices.
-[Compare success rates, time and token usage](docs/experimental-agent-ui.md#performance-comparison).
-
-[Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Tool reference](docs/tools.md) · [Agent guide](docs/experimental-agent-ui.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [Workspaces](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md) · [License](LICENSE)
+[Documentation](https://appium.github.io/appium-mcp/) · [Markdown guides](docs/README.md) · [Benchmarks](docs/experimental-agent-results.md) · [Contributing](docs/CONTRIBUTING.md) · [Workspaces](https://github.com/appium/appium-mcp/blob/main/WORKSPACES.md) · [License](LICENSE)

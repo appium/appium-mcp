@@ -1,5 +1,7 @@
 # Getting started
 
+For guided setup, [use Appium Skills](setup.md#set-up-with-appium-skills) to register the server and verify tool discovery. For manual setup, follow the steps below.
+
 ## Prerequisites
 
 Use Node.js 22.23.4 or later on the 22.x line, 24.22.1 or later on the 24.x line,
@@ -15,7 +17,7 @@ For local sessions, the MCP server starts drivers directly. You can skip install
 server and running `appium driver install`. For remote sessions, provide `remoteServerUrl` to
 `appium_session_management` when creating or attaching to a session.
 
-See [device and client setup](setup.md) for Android, iOS, Cursor, Gemini CLI and Claude Code.
+Choose [Codex, Cursor, Gemini CLI or Claude Code](setup.md), or use the JSON below.
 
 ## Installation
 
@@ -32,8 +34,9 @@ For a client that uses an `mcpServers` configuration, add this server entry and 
 }
 ```
 
-If your client does not inherit your shell environment, pass platform settings such as
-`ANDROID_HOME` in the server entry's `env` object. Set `CAPABILITIES_CONFIG` only when using
+For [local Android](android.md), include `ANDROID_HOME` and `JAVA_HOME` in the
+server entry’s `env` object if the client does not inherit them.
+Set `CAPABILITIES_CONFIG` only when using
 a [capabilities file](sessions.md#capabilities).
 
 ### Start a session
@@ -41,22 +44,33 @@ a [capabilities file](sessions.md#capabilities).
 Ask the client to list the server's tools. In the default catalog, call
 `appium_session_management` with `{"action":"list"}` to check connectivity without starting a driver.
 
-| Target | First steps with the default catalog |
+| Target | First step |
 | --- | --- |
-| Local Android | Use `select_device`, then create an `android` session. Omit `remoteServerUrl`. |
-| Local iOS simulator | Use `select_device` and `prepare_ios_simulator`, then create an `ios` session. Pass the returned `capabilitiesHint` as a JSON string in `capabilities`. |
-| Local iOS device | Use `select_device`, then [prepare signed WDA](tools.md#prepare-a-real-ios-device) with `appium_prepare_ios_real_device`. Create an `ios` session using the returned `capabilitiesHint` as a JSON string in `capabilities`. |
-| New remote session | Skip local selection. Use `action=create` with `remoteServerUrl`, `platform` and the capabilities required by the server. |
-| Existing remote session | Use `action=attach` with `remoteServerUrl` and `sessionId`. Use `action=detach` to stop managing it while leaving it running. |
+| [Android](android.md) | Check `adb devices` and select a device. |
+| [iOS simulator](ios-simulator.md) | Boot the simulator and prepare WebDriverAgent. |
+| [Physical iOS device](ios-device.md) | Pair the device and sign WebDriverAgent. |
+| [Remote Appium](remote.md) | Create a session or attach with a session ID. |
 
-For example, after selecting a local Android device, send these arguments to `appium_session_management`.
+### Verify the connection
 
-```json
-{"action": "create", "platform": "android"}
-```
+On a running Android emulator, try this prompt with the default catalog:
 
-Use `appium_get_window_size` to check the active session. When finished, use `action=delete` for
-a session you created. Pass the intended `sessionId` when managing multiple devices.
-Review [disconnect behavior](sessions.md#client-disconnect) before sharing a server.
+> Use Appium MCP to select my Android emulator. If several devices are available,
+> ask me which to use. Create a local Android session, report the window width
+> and height, then delete only the session you created.
 
-Try a [first task](examples.md#first-task) or [choose an agent catalog](plugins.md#experimental-native-ui-interactions).
+The assistant can use `select_device`, then call `appium_session_management` with
+`{"action":"create","platform":"android"}`. On any platform, `appium_get_window_size`
+should return a positive width and height, for example `Width: 1080, Height: 2400`.
+No test app is required.
+
+For a session you created, finish with `action=delete`. For an attached session,
+use `action=detach` to leave it running. Pass `sessionId` on every call when working
+with multiple sessions. Review [disconnect behavior](sessions.md#client-disconnect)
+before sharing a server.
+
+Next, [try an app task](examples.md#first-task) or [choose an agent mode](experimental-agent-ui.md#choose-a-mode).
+
+## Troubleshooting
+
+[Find your symptom](troubleshooting.md) if tools, devices or sessions are missing.
