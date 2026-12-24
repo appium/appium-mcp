@@ -1,6 +1,6 @@
 import {createRequire} from 'node:module';
 
-import type {Node} from '@xmldom/xmldom';
+import {MIME_TYPE, NAMESPACE, type Node} from '@xmldom/xmldom';
 import type * as FontoXPath from 'fontoxpath';
 
 // Node cannot import named exports from FontoXPath's CommonJS entry point.
@@ -11,6 +11,13 @@ export function selectNodes<T extends Node = Node>(
   context: Node,
   variables?: Record<string, string>,
 ): T[] {
+  // Match unprefixed element names in xmldom's HTML tree without adding
+  // namespace prefixes to the XPath sent to the browser.
+  const document = context.ownerDocument ?? context;
+  const namespaceResolver =
+    'contentType' in document && document.contentType === MIME_TYPE.HTML
+      ? (prefix: string) => (prefix === '' ? NAMESPACE.HTML : document.lookupNamespaceURI(prefix))
+      : undefined;
   // Keep selectors and generated UI text out of the process-wide cache.
-  return evaluateXPathToNodes<T>(expression, context, null, variables, {disableCache: true});
+  return evaluateXPathToNodes<T>(expression, context, null, variables, {disableCache: true, namespaceResolver});
 }

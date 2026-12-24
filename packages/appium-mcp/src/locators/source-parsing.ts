@@ -5,6 +5,8 @@ const domParser = new DOMParser();
 
 export const xmlToDOM = (string: string): XMLDocument => domParser.parseFromString(string, MIME_TYPE.XML_TEXT);
 
+export const htmlToDOM = (source: string): XMLDocument => domParser.parseFromString(source, MIME_TYPE.HTML);
+
 interface ElementAttributes {
   [key: string]: string;
 }

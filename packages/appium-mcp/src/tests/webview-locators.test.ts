@@ -39,7 +39,7 @@ describe('web locator generation', () => {
     'reads the live %s context before generating locators',
     async (automationName) => {
       let currentContext = 'WEBVIEW_app';
-      let source = html;
+      let source = browserSource;
       const driver = {
         sessionId: 'webview-locators-test',
         capabilities: {'appium:automationName': automationName},
@@ -72,4 +72,20 @@ describe('web locator generation', () => {
       expect(driver.getAppiumContext).toHaveBeenCalledTimes(2);
     },
   );
+});
+
+const browserSource =
+  '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Login</title></head>' +
+  '<body><form><input id="email" type="email"><br><button>Sign in</button>' +
+  '<button id="dup" name="same">One</button><button id="dup" name="same">Two</button></form></body></html>';
+
+test('HTML void elements and duplicate identifiers yield distinct browser XPath selectors', () => {
+  const elements = generateAllElementLocators(browserSource, false, 'uiautomator2', {fetchableOnly: true});
+  expect(elements.map((e) => e.locators.id)).toEqual(['email', undefined, undefined, undefined]);
+  expect(elements.map((e) => e.locators.xpath)).toEqual([
+    '//input[@id="email"]',
+    '//form/button[1]',
+    '(//button[@name="same"])[1]',
+    '(//button[@name="same"])[2]',
+  ]);
 });
