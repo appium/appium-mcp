@@ -5,9 +5,30 @@ Choose one UI plugin per server.
 
 ## Choose a mode
 
-**We recommend [Focused](#focused-catalog) for autonomous tasks on a prepared device.**
-Its 13 tools let the agent create a session, launch the app and work with screen references.
-It can also handle alerts, inspect screenshots and use gestures without switching catalogs.
+### Refs or Focused?
+
+Both modes support autonomous navigation. Choose based on who manages the
+session and what the agent needs to verify or deliver.
+
+| Task | Mode | Why |
+| --- | --- | --- |
+| Complete a task in an open app and report the result | [Refs](#runtime-modes) | The host manages the session. The agent sees only `snapshot`, `actions` and `scroll`, keeping tool definitions small. |
+| Start a session, launch the app or handle an unexpected screen | [Focused](#focused-catalog) | The agent can also handle alerts, inspect screenshots and page source, or perform gestures such as pinch zoom. |
+| Turn an explored flow into a [standalone Appium test](#write-a-standalone-appium-test-with-focused) | Focused | The agent can inspect element attributes and check reusable locators while each screen is open. |
+
+For example, if a demo travel app is already open, use Refs to select a
+destination, choose a train and confirm the trip. Check the last action's
+response for the **Trip booked!** message. If it is delayed, request a
+snapshot with `includeText: true`. The `completed` count only tells you how
+many steps ran. If you still cannot verify the booking, report it as
+unverified. A host that supports [switching modes](#switch-tools-between-model-turns)
+can expose Focused tools for further inspection.
+
+For the same trip, choose Focused from the start if you need a regression
+test for CI. The agent can check each locator before leaving the screen,
+while the relevant control is still available.
+
+### Start Focused on a prepared device
 
 Run both commands from the same project directory. The server resolves plugin
 packages from that directory, so a copy in the `npx` cache alone is insufficient.
@@ -83,6 +104,45 @@ three-finger swipe, send one touch pointer per finger in a single
 
 The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
+
+#### Write a standalone Appium test with Focused
+
+Use Focused when you want a coding agent to explore a native app and write a
+test you can run in CI. Both Focused and fixed Refs support navigation with
+screen references. Focused also provides `appium_get_page_source` and
+`appium_find_element` so the agent can inspect and check locators on each
+screen before moving on.
+
+Snapshot IDs and numeric refs belong to the current observation. A row such
+as `["Button", "Confirm trip"]` identifies a control for the next action,
+but its label may differ from its accessibility ID. Check the locator
+against the live app before using it in the test. Use demo data and limit
+page source requests to screens where you need them, since the source can
+include sensitive text.
+
+For example, start a demo travel app on its destination screen and give
+Codex or another coding agent this prompt. Adapt the task and expected
+message to your app.
+
+```text
+Use Appium MCP in Focused mode to book a simulated trip to Lake Kawaguchi
+on the 08:30 Express. Confirm the trip and verify that “Trip booked!” appears.
+
+Use snapshots and ref actions to explore. On each screen, inspect the page
+source as needed and use appium_find_element to check that each locator
+targets the intended element. Prefer stable accessibility IDs or resource IDs.
+
+Write a standalone WebdriverIO test using this project's Appium configuration.
+Use condition-based waits and assert the exact visible confirmation text.
+Avoid coordinates, fixed sleeps, snapshot IDs and refs.
+
+Restore the initial app state and run the test with the project's test runner.
+Report the command and result, or explain what prevented you from running it.
+```
+
+The coding agent needs workspace access to write the test and permission to
+run the project's test command. Once generated, the test uses your Appium
+driver and test runner directly. It can run without MCP or an LLM.
 
 #### Optional observations in an embedded host
 
