@@ -7,31 +7,33 @@ Appium MCP lets an assistant control Android and iOS apps through the Model Cont
 | I want to… | Start here |
 | --- | --- |
 | Connect a device | [Install and verify the connection](getting-started.md) |
-| Use an existing Appium server | [Create or attach to a remote session](getting-started.md#start-a-session) |
+| Use an existing Appium server | [Create or attach to a remote session](remote.md) |
 | Interact with an app | [Try a task](examples.md#first-task) or [look up a tool](tools.md) |
 | Run an autonomous task | [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) · [Compare measurements](experimental-agent-ui.md#performance-comparison) |
-| Turn a workflow into a regression test | [Write a standalone test](experimental-agent-ui.md#write-a-standalone-appium-test-with-focused) |
-| Fix a connection or session problem | [Troubleshoot setup](getting-started.md#troubleshooting) |
+| Find a reliable selector | [Generate and verify locators](locators.md) |
+| Turn a workflow into a regression test | [Write a standalone test](generate-tests.md) |
+| Fix a connection or session problem | [Troubleshoot setup](troubleshooting.md) |
 
 ## Configure and operate the server
 
 | Topic | Guide |
 | --- | --- |
-| Android, iOS, client setup and Appium 4 migration | [Device and client setup](setup.md) |
-| Environment variables, tracing and logging | [Configuration](configuration.md) |
+| Device and client setup | [MCP clients](setup.md) · [Android](android.md) · [iOS simulator](ios-simulator.md) · [Physical iOS device](ios-device.md) |
+| Upgrade embedded sessions | [Appium 4 migration](migration.md) |
+| Environment variables, tracing and logging | [Configuration](configuration.md) · [Logging and tracing](tracing.md) |
 | Capabilities, ownership and cleanup | [Sessions](sessions.md) |
 | HTTP transport and remote destinations | [Security](security.md) |
-| Screenshots, recordings, vision, MCP Apps and headless operation | [Client features](features.md) |
+| Screenshots, recordings, MCP Apps and headless operation | [Client features](features.md) |
 | Find a plugin or list your own | [Plugin directory](plugin-directory.md) |
 | Plugin loading and custom server composition | [Plugins](plugins.md) |
 
 ## Run an autonomous agent
 
 - [Use a local or remote session](experimental-agent-ui.md#local-and-remote-sessions)
-- [Choose tools per model turn](experimental-agent-ui.md#switch-tools-between-model-turns) or [change the server catalog](experimental-agent-ui.md#switch-the-server-catalog-at-runtime)
+- [Choose tools per model turn](agent-host.md#switch-tools-between-model-turns) or [change the server catalog](agent-host.md#switch-the-server-catalog-at-runtime)
 - [Recover after an action fails](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure)
 
-For vision-assisted lookup, see [configuration](features.md#ai-vision-element-finding) and the
+For vision-assisted lookup, see [vision setup](vision.md) and the
 walkthrough in [English](AI_VISION_E2E_GUIDE_EN.md) or [中文](AI_VISION_E2E_GUIDE_CN.md).
 The [original design](AI_ELEMENT_FINDING_DESIGN.md) and [中文设计稿](AI_ELEMENT_FINDING_DESIGN_CN.md)
 describe an earlier proposal. Use the opt-in `appium_ai` tool for vision requests.

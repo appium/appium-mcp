@@ -15,7 +15,7 @@ For local sessions, the MCP server starts drivers directly. You can skip install
 server and running `appium driver install`. For remote sessions, provide `remoteServerUrl` to
 `appium_session_management` when creating or attaching to a session.
 
-See [device and client setup](setup.md) for Android, iOS, Cursor, Gemini CLI and Claude Code.
+Choose [Codex, Cursor, Gemini CLI or Claude Code](setup.md), or use the JSON below.
 
 ## Installation
 
@@ -41,15 +41,14 @@ a [capabilities file](sessions.md#capabilities).
 Ask the client to list the server's tools. In the default catalog, call
 `appium_session_management` with `{"action":"list"}` to check connectivity without starting a driver.
 
-| Target | First steps with the default catalog |
+| Target | First step |
 | --- | --- |
-| Local Android | Use `select_device`, then create an `android` session. Omit `remoteServerUrl`. |
-| Local iOS simulator | Use `select_device` and `prepare_ios_simulator`, then create an `ios` session. Pass the returned `capabilitiesHint` as a JSON string in `capabilities`. |
-| Local iOS device | Use `select_device`, then [prepare signed WDA](tools.md#prepare-a-real-ios-device) with `appium_prepare_ios_real_device`. Create an `ios` session using the returned `capabilitiesHint` as a JSON string in `capabilities`. |
-| New remote session | Skip local selection. Use `action=create` with `remoteServerUrl`, `platform` and the capabilities required by the server. |
-| Existing remote session | Use `action=attach` with `remoteServerUrl` and `sessionId`. Use `action=detach` to stop managing it while leaving it running. |
+| [Android](android.md) | Check `adb devices` and select a device. |
+| [iOS simulator](ios-simulator.md) | Boot the simulator and prepare WebDriverAgent. |
+| [Physical iOS device](ios-device.md) | Pair the device and sign WebDriverAgent. |
+| [Remote Appium](remote.md) | Create a session or attach with a session ID. |
 
-#### Verify the connection
+### Verify the connection
 
 On a running Android emulator, try this prompt with the default catalog:
 
@@ -59,7 +58,8 @@ On a running Android emulator, try this prompt with the default catalog:
 
 The assistant can use `select_device`, then call `appium_session_management` with
 `{"action":"create","platform":"android"}`. On any platform, `appium_get_window_size`
-should return a positive width and height. No test app is required.
+should return a positive width and height, for example `Width: 1080, Height: 2400`.
+No test app is required.
 
 For a session you created, finish with `action=delete`. For an attached session,
 use `action=detach` to leave it running. Pass `sessionId` on every call when working
@@ -70,10 +70,4 @@ Next, [try an app task](examples.md#first-task) or [choose an agent mode](experi
 
 ## Troubleshooting
 
-| Symptom | Check |
-| --- | --- |
-| No Appium tools appear | Check the [Node.js version](#prerequisites) available to the client, reload its configuration and request `tools/list`. |
-| `select_device` is missing | Use the default catalog or [Compact](experimental-agent-ui.md#plugin-reference) for local discovery. Remote sessions skip this step. |
-| Android device missing | Run `adb devices` on the MCP host. Check [SDK paths](setup.md#android) in the client's environment. |
-| iOS device preparation fails | Check pairing and [WebDriverAgent signing](tools.md#prepare-a-real-ios-device). Wait for `ready: true` before creating the session. |
-| A session disappeared after reconnecting | By default, disconnecting a client cleans up all [MCP-owned sessions](sessions.md#client-disconnect) on that server. |
+[Find your symptom](troubleshooting.md) if tools, devices or sessions are missing.

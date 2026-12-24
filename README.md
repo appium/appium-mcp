@@ -41,7 +41,7 @@ For native UI tasks on a prepared local or remote device, start with
 [Focused](docs/experimental-agent-ui.md#start-focused-on-a-prepared-device).
 [Choose a mode](docs/experimental-agent-ui.md#choose-a-mode),
 [compare time, tokens and success rates](docs/experimental-agent-ui.md#performance-comparison)
-or [write a standalone Appium test](docs/experimental-agent-ui.md#write-a-standalone-appium-test-with-focused).
+or [write a standalone Appium test](docs/generate-tests.md).
 
 ## Plugins
 

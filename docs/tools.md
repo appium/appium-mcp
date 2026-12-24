@@ -18,10 +18,7 @@ The default catalog exposes 32 tools. Vision and documentation tools are opt-in.
 
 ### Prepare a real iOS device
 
-1. Enable Developer Mode, pair the device with your Mac and use `select_device` to select it.
-2. Call `appium_prepare_ios_real_device` with the device's `udid` to list provisioning profiles. Ask the user to choose a profile, highlighting entries with `recommendedForWda=true`.
-3. Call the same tool with the same `udid` and the chosen `provisioningProfileUuid`. The tool caches the download and unsigned IPA by WDA version and signs the IPA on each run.
-4. Once `ready` is `true`, serialize the returned `capabilitiesHint` object as a JSON string. Pass that string as `capabilities` to `appium_session_management` with `action=create` and `platform=ios` to install and launch WDA.
+Follow [the device pairing and WDA signing steps](ios-device.md#prepare-and-start-a-session).
 
 ## Session Management
 
@@ -52,7 +49,7 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 | `appium_get_active_element` | Get the currently focused element. |
 | `appium_get_element_attribute` | Read a named `attribute` from an `elementUUID`. |
 | `appium_find_elements` | Find all matching elements using the same locator strategies. Returns JSON `{elements: [{elementId, attributes?}]}`; no matches returns `{elements: []}`. Driver-provided attributes are preserved. |
-| `appium_ai`               | **Opt-in (gated by `AI_VISION_ENABLED=true`).** Vision-based element finding — fallback for when traditional locators don't work. `action=find_element` takes a natural-language `instruction` (e.g., "yellow search button at bottom") and returns a coordinate UUID consumable by **`appium_gesture`** (`tap` / `double_tap` / `long_press`). See [AI Vision Element Finding](features.md#ai-vision-element-finding) for setup.                                                                                                                                                                                                |
+| `appium_ai`               | **Opt-in (gated by `AI_VISION_ENABLED=true`).** Vision-based element finding — fallback for when traditional locators don't work. `action=find_element` takes a natural-language `instruction` (e.g., "yellow search button at bottom") and returns a coordinate UUID consumable by **`appium_gesture`** (`tap` / `double_tap` / `long_press`). See [AI Vision Element Finding](vision.md) for setup.                                                                                                                                                                                                |
 | `appium_gesture`          | Perform a touch gesture. `action` = `back`, `tap`, `double_tap`, `long_press`, `scroll`, `swipe`, `pinch_zoom`, or **`scroll_to_element`**. **`scroll_to_element`** scrolls vertically (`direction` = `up` \| `down`) until the locator matches, **page source stops changing** after a scroll (end of list), or **`maxScrollAttempts`** (default 10, max 80). Optional **`scrollDistance`** (0.05–1) or **`scrollDistancePreset`** = `small` \| `medium` \| `large`. Supports element UUIDs and raw coordinates for other actions. For swipe, use `speed` = `slow` \| `normal` \| `fast` (fast for pull-to-refresh). |
 | `appium_drag_and_drop`    | Perform a drag and drop gesture from a source location to a target location (supports element-to-element, element-to-coordinates, coordinates-to-element, and coordinates-to-coordinates)                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `appium_perform_actions`  | Execute raw W3C Actions API sequences for custom multi-touch gestures (rotate, three-finger swipe, edge swipes, precise timing). Prefer `appium_gesture` for standard gestures.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -95,7 +92,7 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 
 | Tool                         | Description                                                                                       |
 | ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `generate_locators`          | Generate intelligent locators for all interactive elements on the current screen                  |
-| `appium_generate_tests`      | Return instructions for the agent to execute `steps` and write a test from observed interactions. The agent needs workspace access to save it. See also [writing a test with Focused](experimental-agent-ui.md#write-a-standalone-appium-test-with-focused). |
+| `generate_locators`          | [Generate and check locator candidates](locators.md) for the current screen                  |
+| `appium_generate_tests`      | Return instructions for the agent to execute `steps` and write a test from observed interactions. The agent needs workspace access to save it. See also [test generation](generate-tests.md). |
 | `appium_documentation_query` | **Opt-in (gated by `APPIUM_MCP_DOCS_ENABLED`).** Query Appium documentation using RAG for help and guidance                                        |
 | `appium_skills`              | **Opt-in (gated by `APPIUM_MCP_DOCS_ENABLED`).** Return ordered setup or troubleshooting skills from `appium/skills` for local Appium environments |

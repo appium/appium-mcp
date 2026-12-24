@@ -79,14 +79,14 @@ and `appium_screenshot`. A direct `tools/call` for `appium_get_window_size` retu
 - A [host policy](#compose-a-server-programmatically) or another plugin can narrow the list
   further. The hook cannot enable a tool excluded by another allowlist.
 
-To change the catalog during a session, see [runtime modes](experimental-agent-ui.md#runtime-modes).
+To change the catalog during a session, see [runtime modes](agent-host.md#runtime-modes).
 
 ## Experimental native UI interactions
 
 [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) and
 [compare the tools each plugin registers](experimental-agent-ui.md#plugin-reference).
-For an active session, you can [filter tools per client turn](experimental-agent-ui.md#switch-tools-between-model-turns)
-or [change the catalog for all connected clients](experimental-agent-ui.md#switch-the-server-catalog-at-runtime).
+For an active session, you can [filter tools per client turn](agent-host.md#switch-tools-between-model-turns)
+or [change the catalog for all connected clients](agent-host.md#switch-the-server-catalog-at-runtime).
 
 ## Compose a server programmatically
 
