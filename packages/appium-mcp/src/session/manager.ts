@@ -1,3 +1,4 @@
+import {deleteDriverSession} from '../drivers/adapter.js';
 import {registerPlatform, identifyDriver} from '../drivers/identity.js';
 import {log} from '../logger.js';
 import {removePersistedSession, writePersistedSession} from '../persistence.js';
@@ -113,7 +114,7 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
 
   try {
     log.info(`Deleting session ${id}`);
-    await session.driver.deleteSession();
+    await deleteDriverSession(session.driver);
 
     // Attach may have replaced this entry while deletion was pending.
     if (removeSession(session)) {

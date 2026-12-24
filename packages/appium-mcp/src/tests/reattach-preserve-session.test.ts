@@ -164,3 +164,54 @@ test.each(['throw', 'return'])('prunes an explicitly expired session (%s)', asyn
   expect(await resolveDriver(sessionId)).toMatchObject({ok: false});
   expect(removePersistedSession).toHaveBeenCalledWith(sessionId);
 });
+
+test.each(['throw', 'return', 'wrapped'])('deleting an expired remote session cleans up once (%s)', async (mode) => {
+  const {deleteSessionAction} = await import('../tools/session/delete-session.js');
+  const failure = {error: 'invalid session id', message: 'gone'};
+  const driver = {
+    deleteSession: async () => {
+      if (mode === 'throw') {
+        throw Object.assign(new Error('gone'), {name: failure.error});
+      }
+      return mode === 'wrapped' ? {value: failure} : failure;
+    },
+  };
+  await setSession(driver as never, sessionId, {}, 'owned', originalUrl);
+  expect((await deleteSessionAction(sessionId)).isError).toBeFalsy();
+  expect(getSessionInfo(sessionId)).toBeNull();
+  expect(removePersistedSession).toHaveBeenCalledTimes(1);
+  expect(removePersistedSession).toHaveBeenCalledWith(sessionId);
+});
+
+test.each(['ECONNREFUSED', 'unauthorized', 'unknown error', 'unknown command'])(
+  'failed deletion retains the session and releases the lock (%s)',
+  async (code) => {
+    const {deleteSessionAction} = await import('../tools/session/delete-session.js');
+    const driver = {
+      deleteSession: async () => {
+        if (code === 'ECONNREFUSED') {
+          throw new Error(code);
+        }
+        return {value: {error: code, message: 'invalid session id'}};
+      },
+    };
+    await setSession(driver as never, sessionId, {}, 'attached', originalUrl);
+    expect((await deleteSessionAction(sessionId)).isError).toBe(true);
+    expect(getSessionInfo(sessionId)).toMatchObject({driver, ownership: 'attached', isDeletingSession: false});
+    expect(removePersistedSession).not.toHaveBeenCalled();
+  },
+);
+
+test('an expired delete response cannot remove a replacement session', async () => {
+  const {deleteSessionAction} = await import('../tools/session/delete-session.js');
+  const driver = {
+    deleteSession: async () => {
+      await setSession(originalDriver, sessionId, {}, 'attached', replacementUrl);
+      return {error: 'invalid session id'};
+    },
+  };
+  await setSession(driver as never, sessionId, {}, 'owned', originalUrl);
+  expect((await deleteSessionAction(sessionId)).isError).toBeFalsy();
+  expect(getSessionInfo(sessionId)?.driver).toBe(originalDriver);
+  expect(removePersistedSession).not.toHaveBeenCalled();
+});
