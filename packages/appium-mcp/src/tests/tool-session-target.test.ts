@@ -23,7 +23,7 @@ test('app name lookup and removal stay on the same device when selection changes
   await setSession({isAndroid: true, executeScript: second} as never, 'second');
   await setSession({isAndroid: true, executeScript: first} as never, 'first');
 
-  const result = await register(app)({action: 'uninstall', name: 'editor'});
+  const result = await register(app)({action: 'uninstall', name: 'org.example.editor'});
   expect(result.isError).toBeFalsy();
   expect(second).not.toHaveBeenCalled();
   expect(first).toHaveBeenCalledWith('mobile: removeApp', [{appId: 'org.example.editor', keepData: false}]);
@@ -120,4 +120,39 @@ test.each([
 ] as const)('keeps app lookup errors for an unavailable session (%#)', async (args, message) => {
   const result = await register(app)({...args, sessionId: 'missing'});
   expect(result).toMatchObject({isError: true, content: [{type: 'text', text: expect.stringContaining(message)}]});
+});
+
+test.each(['clear', 'uninstall'])('%s refuses partial and ambiguous names but honors explicit id', async (action) => {
+  const executeScript = jest.fn(async (cmd: string, _params: unknown[]) =>
+    cmd === 'mobile: listApps' ? ['com.example.keynotes.pro'] : true,
+  );
+  const activateApp = jest.fn(async (_id: string) => {});
+  await setSession({isAndroid: true, executeScript, activateApp} as never, 'android');
+  const run = register(app);
+  expect((await run({action, name: 'Notes'})).isError).toBe(true);
+  expect(executeScript).toHaveBeenCalledTimes(1);
+  expect((await run({action: 'activate', name: 'Notes'})).isError).toBeFalsy();
+  expect(activateApp).toHaveBeenCalledWith('com.example.keynotes.pro');
+  const explicit = await run({action, id: 'org.other', name: 'Notes'});
+  expect(explicit.isError).toBeFalsy();
+  expect(JSON.stringify(explicit)).toContain('org.other');
+  const apps = {'org.notes': {CFBundleDisplayName: 'Notes Backup'}, 'org.other': {CFBundleDisplayName: 'Notes Backup'}};
+  const ios = jest.fn(async (cmd: string, _params: unknown[]) => (cmd === 'mobile: listApps' ? apps : true));
+  await setSession({isIOS: true, executeScript: ios} as never, 'ios');
+  expect((await run({action, name: 'Notes Backup'})).isError).toBe(true);
+  expect(ios).toHaveBeenCalledTimes(2);
+});
+
+test('iOS clear requires a full display name', async () => {
+  const executeScript = jest.fn(async (cmd: string, _params: unknown[]) =>
+    cmd === 'mobile: listApps' ? {'org.notes': {CFBundleDisplayName: 'Notes Backup'}} : true,
+  );
+  await setSession({isIOS: true, executeScript} as never, 'ios');
+  const run = register(app);
+  expect((await run({action: 'clear', name: 'Notes'})).isError).toBe(true);
+  expect(executeScript).toHaveBeenCalledTimes(2);
+  const result = await run({action: 'clear', name: 'notes backup'});
+  expect(result.isError).toBeFalsy();
+  expect(JSON.stringify(result)).toContain('org.notes');
+  expect(executeScript).toHaveBeenCalledWith('mobile: clearApp', [{bundleId: 'org.notes'}]);
 });
