@@ -168,10 +168,54 @@ function wdaFlag(value: unknown): boolean {
   throw new Error('WDA JSON source is missing a valid visibility or enabled flag');
 }
 
+type Bounds = {x: number; y: number; width: number; height: number};
+
+function bounds(value: unknown): Bounds | undefined {
+  if (!value || typeof value !== 'object') {
+    return;
+  }
+  const {x, y, width, height} = value as Bounds;
+  if ([x, y, width, height].every(Number.isFinite) && width > 0 && height > 0) {
+    return {x, y, width, height};
+  }
+}
+
+// WDA can mark a full-window SwiftUI layout invisible while its direct children
+// are visible. Never reopen a subtree: only admit individual on-screen text leaves.
+function isVisibleAreaLabel(child: unknown, frame: Bounds) {
+  if (!child || typeof child !== 'object') {
+    return false;
+  }
+  const item = child as Record<string, unknown>;
+  if (
+    item.type !== 'StaticText' ||
+    item.traits !== 'StaticText' ||
+    (item.children !== undefined && !(Array.isArray(item.children) && !item.children.length))
+  ) {
+    return false;
+  }
+  const rect = bounds(item.rect);
+  return (
+    !!rect &&
+    rect.x >= frame.x &&
+    rect.y >= frame.y &&
+    rect.x + rect.width <= frame.x + frame.width &&
+    rect.y + rect.height <= frame.y + frame.height
+  );
+}
+
 function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
-  const pending = [{node: source, depth: 0, allowText: staticText !== undefined, inWebView: false}];
+  const pending = [
+    {
+      node: source,
+      depth: 0,
+      allowText: staticText !== undefined,
+      inWebView: false,
+      windowBounds: undefined as Bounds | undefined,
+    },
+  ];
   while (pending.length) {
-    const {node, depth, allowText, inWebView} = pending.pop() as (typeof pending)[number];
+    const {node, depth, allowText, inWebView, windowBounds} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
@@ -191,8 +235,22 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
       // are not independent status text. Still traverse their subtrees for the normal projection.
       // WebKit can mark an anonymous layout wrapper invisible while its status label is visible.
       // Keep the visibility check on the label itself and never restore text below a field.
-      const webLayout =
-        inWebView && node.type === 'Other' && !fields.name && !fields.label && !fields.value && !fields.traits;
+      const anonymousLayout = node.type === 'Other' && !fields.name && !fields.label && !fields.value && !fields.traits;
+      const webLayout = inWebView && anonymousLayout;
+      const frame = node.type === 'Window' ? bounds(fields.rect) : windowBounds;
+      const rect =
+        allowText && !visible && !inWebView && anonymousLayout && !fields.rawIdentifier && frame
+          ? bounds(fields.rect)
+          : undefined;
+      const nativeFrame =
+        rect &&
+        frame &&
+        rect.x === frame.x &&
+        rect.y === frame.y &&
+        rect.width === frame.width &&
+        rect.height === frame.height
+          ? frame
+          : undefined;
       const allowChildText =
         allowText &&
         (visible || webLayout) &&
@@ -201,7 +259,14 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
         node.type !== 'TextView';
       const web = inWebView || node.type === 'WebView';
       for (let i = fields.children.length - 1; i >= 0; i--) {
-        pending.push({node: fields.children[i], depth: depth + 1, allowText: allowChildText, inWebView: web});
+        const child: unknown = fields.children[i];
+        pending.push({
+          node: child,
+          depth: depth + 1,
+          allowText: allowChildText || (!!nativeFrame && isVisibleAreaLabel(child, nativeFrame)),
+          inWebView: web,
+          windowBounds: frame,
+        });
       }
     }
     // Children and static labels are handled above. Only projected roles need selectors.
