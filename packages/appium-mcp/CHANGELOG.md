@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.6...appium-mcp%403.4.7) (2026-12-24)
+
+### Bug Fixes
+
+* **app-management:** filter simulator app list by ApplicationType ([#638](https://github.com/appium/appium-mcp/issues/638)) ([cc72a23](https://github.com/appium/appium-mcp/commit/cc72a23f277700094c679ed8d2c97ebee8d0b494))
+
+
 ## [3.4.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.5...appium-mcp%403.4.6) (2026-12-24)
 
 ### Bug Fixes
