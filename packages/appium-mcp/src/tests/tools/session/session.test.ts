@@ -512,6 +512,53 @@ describe('appium_session_management tool', () => {
       );
     });
 
+    test('normalizes metadata fields before creating client so server values take precedence', async () => {
+      const tool = await getToolExecute();
+      let capturedCapabilities: Record<string, unknown> | undefined;
+      mockAttachToSession.mockImplementationOnce(async (options) => {
+        capturedCapabilities = {...(options.capabilities as Record<string, unknown>)};
+        return {
+          sessionId: 'attached-session-id',
+          capabilities: capturedCapabilities,
+        };
+      });
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          value: {
+            capabilities: {
+              platformName: 'Android',
+              'appium:automationName': 'UiAutomator2',
+              deviceName: 'Pixel 9',
+            },
+          },
+        }),
+      } as Response);
+
+      const result = await tool.execute(
+        {
+          action: 'attach',
+          remoteServerUrl: 'http://localhost:4723',
+          sessionId: 'borrowed',
+          capabilities: {
+            'appium:platformName': 'iOS',
+            automationName: 'XCUITest',
+            'appium:deviceName': 'iPhone 15',
+            'appium:app': 'demo.apk',
+          },
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBeFalsy();
+      expect(capturedCapabilities).toEqual({
+        platformName: 'Android',
+        'appium:automationName': 'UiAutomator2',
+        'appium:deviceName': 'Pixel 9',
+        'appium:app': 'demo.apk',
+      });
+    });
+
     test('encodes the session id as one URL path segment when fetching capabilities', async () => {
       const tool = await getToolExecute();
       mockFetch.mockImplementation(async (input) => {

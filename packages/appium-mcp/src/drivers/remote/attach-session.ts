@@ -66,14 +66,9 @@ export async function connectToSession(args: AttachRequest) {
   const sources = [serverCapabilities, args.capabilities];
   const capabilities: SessionCapabilities = Object.assign({}, args.capabilities ?? {}, serverCapabilities);
 
-  const client: Client = await attachToRemoteSession({
-    remoteServerUrl: args.remoteServerUrl,
-    sessionId: args.sessionId,
-    capabilities,
-  });
-
-  // Normalize metadata fields into their canonical prefixed forms for
-  // local session tracking.
+  // Normalize metadata fields into their canonical prefixed forms before
+  // creating the WebDriver client so server values take precedence during
+  // platform detection and local session tracking.
   for (const [plainKey, prefixedKey, targetKey] of METADATA_FIELDS) {
     const source = sources.find(
       (candidate) => candidate?.[plainKey] !== undefined || candidate?.[prefixedKey] !== undefined,
@@ -85,6 +80,12 @@ export async function connectToSession(args: AttachRequest) {
       capabilities[targetKey] = value;
     }
   }
+
+  const client: Client = await attachToRemoteSession({
+    remoteServerUrl: args.remoteServerUrl,
+    sessionId: args.sessionId,
+    capabilities,
+  });
 
   return {client, capabilities};
 }
