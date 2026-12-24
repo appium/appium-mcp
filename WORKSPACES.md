@@ -35,8 +35,9 @@ license and Markdown guides into ignored paths under `packages/appium-mcp`.
 
 ## Releases
 
-[Release](.github/workflows/publish.yml) runs on main. Before merging the migration, authorize
-`appium/appium-mcp` and `publish.yml` as an npm trusted publisher for **each** package.
+[Release](.github/workflows/publish.yml) runs on main. The server and documentation plugin
+use npm trusted publishing from `appium/appium-mcp` and `publish.yml`. Follow the
+[initial release steps](#first-images-plugin-release) for the images plugin.
 Stop releases from the old repository at cutover. Keep the old repository available for
 [plugin history through 7661e4a](https://github.com/appium/appium-mcp-documentation/commits/7661e4aa634e00508be0c45caea565c44bdb3662/).
 The import commit has that revision as a second parent. Squash merges omit the second parent.
@@ -61,3 +62,35 @@ npm run check:packages
 Commit the pins and `packages/documentation/src/uploads/documents.json` together.
 Review any moved sources in the retrieval dataset. The package check compares both
 the source and the rebuilt index with the pinned Markdown before versioning.
+
+### First images plugin release
+
+npm requires the package to exist before you can [configure trusted publishing](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
+Until the repository variable `IMAGES_NPM_TRUSTED_PUBLISHING` is set to `true`,
+each release that versions the images plugin uploads an `images-plugin` artifact
+for a maintainer to publish. Server and documentation releases remain automatic.
+
+1. Download and extract `images-plugin` from the Release run on `main`. In the
+   extracted directory, check the contents and version against the Lerna tag
+   `@appium/mcp-images-plugin@<version>`. Use an npm account with publish access
+   to the `@appium` scope and complete the npm authentication prompts.
+
+   ```sh
+   npm publish ./appium-mcp-images-plugin-*.tgz --access public --dry-run
+   npm publish ./appium-mcp-images-plugin-*.tgz --access public
+   ```
+
+2. Confirm the version on npm, then authorize the release workflow for direct
+   publishing. Set the GitHub variable only after the trust configuration succeeds.
+
+   ```sh
+   npm view @appium/mcp-images-plugin version
+   npm trust github @appium/mcp-images-plugin --repo appium/appium-mcp --file publish.yml --allow-publish
+   gh variable set IMAGES_NPM_TRUSTED_PUBLISHING --repo appium/appium-mcp --body true
+   ```
+
+Future version changes publish through OIDC with provenance. If the artifact
+expires, check out the corresponding Lerna tag, run `npm install`,
+`npm run build -w appium-mcp` and `npm pack -w @appium/mcp-images-plugin` to
+rebuild the tarball. Rerunning the workflow on an unchanged version will not
+set the `images` output again.
