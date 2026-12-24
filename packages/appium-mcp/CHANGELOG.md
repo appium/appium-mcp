@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.5...appium-mcp%403.4.6) (2026-12-24)
+
+### Bug Fixes
+
+* **locators:** parse WebView HTML and resolve XHTML element names ([#722](https://github.com/appium/appium-mcp/issues/722)) ([6daf13b](https://github.com/appium/appium-mcp/commit/6daf13b3f0769f99f46cbb89eb0e4738ae93adaf))
+* **session:** clean up expired remote sessions on delete ([#721](https://github.com/appium/appium-mcp/issues/721)) ([de07b5f](https://github.com/appium/appium-mcp/commit/de07b5f303979165f13927178af63e3523d68138))
+
+
 ## [3.4.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.4...appium-mcp%403.4.5) (2026-12-24)
 
 ### Bug Fixes
