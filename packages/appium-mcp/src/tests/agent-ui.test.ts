@@ -762,6 +762,76 @@ test('only visible direct status labels cross an anonymous native full-window la
   expect([...labels]).toEqual(['Trip booked!']);
 });
 
+test('a hidden full-window native host admits only a visible WebKit heading, never the page body', () => {
+  const rect = {x: 0, y: 0, width: 375, height: 667};
+  const box = (type: string, children: unknown[]) => ({...wdaNode(type, '', children), rect, traits: ''});
+  const host = (child: unknown) => ({...box('Other', [child]), isVisible: '0'});
+  const web = (...children: unknown[]) => box('WebView', children);
+  const title = 'Order complete';
+  const line = {x: 22, y: 85, width: 331, height: 37};
+  const leaf = {
+    ...wdaNode('StaticText', title),
+    name: title,
+    traits: 'Header, StaticText',
+    rect: {...line, width: 175},
+  };
+  const heading = {
+    ...wdaNode('Other', title, [leaf]),
+    name: title,
+    value: '1',
+    traits: 'Header',
+    rect: line,
+  };
+  const status = (...nodes: unknown[]) => {
+    const labels = new Set<string>();
+    controlsFromWda(box('Window', nodes), labels, true);
+    return [...labels];
+  };
+  const page = {...box('Other', [heading, wdaNode('StaticText', 'private body')]), label: 'Page', name: 'Page'};
+  expect(status(host(web(web(web(host(box('Other', [page])))))))).toEqual([title]);
+  expect(
+    status(
+      host(heading),
+      host(host(web(heading))),
+      {...host(web(heading)), rawIdentifier: 'private'},
+      {...host(web(heading)), rect: line},
+      {...host(web(heading)), children: [web(heading), web(heading)]},
+      host({...web(heading), isVisible: false}),
+      host({...web(heading), rect: line}),
+      host(
+        web(
+          wdaNode('StaticText', 'private'),
+          leaf,
+          {...heading, isVisible: false},
+          {...heading, isEnabled: false},
+          {...heading, value: '2'},
+          {...heading, traits: 'Button, Header'},
+          {...heading, rect: {...line, x: -1}},
+          {...heading, children: [leaf, leaf]},
+          {...heading, label: 'different'},
+          {...host(heading), name: 'hidden'},
+          {...host(heading), rawIdentifier: 'hidden'},
+          ...['Keyboard', 'SecureTextField', 'TextField', 'TextView', 'SearchField', 'Button', 'Link'].map((type) =>
+            box(type, [web(heading)]),
+          ),
+          ...[
+            {isVisible: false},
+            {isEnabled: false},
+            {traits: 'StaticText'},
+            {rawIdentifier: 'private'},
+            {label: 'private'},
+            {children: [leaf]},
+            {rect: {...line, y: 200}},
+          ].map((change) => ({...heading, children: [{...leaf, ...change}]})),
+        ),
+      ),
+      ...['Keyboard', 'SecureTextField', 'TextField', 'TextView', 'Button'].map((type) =>
+        box(type, [host(web(heading))]),
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test('WebKit status labels can cross an anonymous layout wrapper but never a hidden or private control', () => {
   const label = (text: string) => wdaNode('StaticText', text);
   const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0'});
