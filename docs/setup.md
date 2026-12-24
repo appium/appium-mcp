@@ -7,17 +7,31 @@ For clients that read `mcpServers`, use the [stdio configuration](getting-starte
 
 ## Codex CLI
 
+For **local Android**, [set both paths](android.md) first. In a POSIX shell,
+pass them explicitly when registering the server:
+
+```sh
+codex mcp add appium-mcp \
+  --env "ANDROID_HOME=$ANDROID_HOME" \
+  --env "JAVA_HOME=$JAVA_HOME" \
+  -- npx -y appium-mcp@latest
+```
+
+For **iOS or remote Appium**, use this command instead:
+
 ```sh
 codex mcp add appium-mcp -- npx -y appium-mcp@latest
-codex mcp list
 ```
+
+Run `codex mcp list` to check the registration. If you move the SDK or JDK,
+update the saved paths and restart the server.
 
 ## Cursor
 
 [![Install MCP Server](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en-US/install-mcp?name=appium-mcp&config=eyJkaXNhYmxlZCI6ZmFsc2UsInRpbWVvdXQiOjEwMCwidHlwZSI6InN0ZGlvIiwiZW52Ijp7IkFORFJPSURfSE9NRSI6Ii9Vc2Vycy94eXovTGlicmFyeS9BbmRyb2lkL3NkayJ9LCJjb21tYW5kIjoibnB4IGFwcGl1bS1tY3BAbGF0ZXN0In0%3D)
 
-For local Android, replace the example `ANDROID_HOME` with your SDK path.
-For other targets, remove it.
+For local Android, replace the example `ANDROID_HOME` and add `JAVA_HOME`
+in the server’s `env` object. For other targets, remove the example SDK path.
 
 ## Gemini CLI
 
@@ -38,7 +52,9 @@ Reload the client and ask it to list Appium MCP tools. With the default catalog,
 
 ## Android
 
-[Prepare an emulator or USB device](android.md). Make sure the client inherits `ANDROID_HOME` and `PATH`.
+[Prepare an emulator or USB device](android.md). If your client filters shell
+variables, set `ANDROID_HOME` and `JAVA_HOME` to absolute paths in the server
+environment and make sure `PATH` includes the SDK’s `platform-tools` directory.
 
 ## iOS (macOS only)
 

@@ -98,9 +98,24 @@ For CI and scripts, this skips interactive viewers. The tools still return their
 
 ## Documentation Tools (opt-in)
 
-[Install the documentation plugin](plugin-directory.md#documentation-and-skills) in the server project.
-Set `APPIUM_MCP_DOCS_ENABLED=true` in the client’s server environment and restart.
-Check `tools/list` for `appium_documentation_query` and `appium_skills`.
+[Install both packages](plugin-directory.md#documentation-and-skills) in the same
+project. In your MCP client, replace the quick-start `npx` command and arguments
+with the local server entry below. Use your absolute project path and keep any
+existing environment variables.
 
-The server skips these tools by default. If the flag is set and the package is
-missing, the server starts without them and logs an installation hint.
+```json
+{
+  "mcpServers": {
+    "appium-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/project/node_modules/appium-mcp/dist/index.js"],
+      "env": {"APPIUM_MCP_DOCS_ENABLED": "true"}
+    }
+  }
+}
+```
+
+Restart the server and check `tools/list` for `appium_documentation_query` and
+`appium_skills`. If both are missing, verify the entry point. A cached
+`npx -y appium-mcp@latest` server can start without finding the plugin installed
+in your project.

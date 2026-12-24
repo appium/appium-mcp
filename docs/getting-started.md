@@ -32,8 +32,9 @@ For a client that uses an `mcpServers` configuration, add this server entry and 
 }
 ```
 
-If your client does not inherit your shell environment, pass platform settings such as
-`ANDROID_HOME` in the server entry's `env` object. Set `CAPABILITIES_CONFIG` only when using
+For [local Android](android.md), include `ANDROID_HOME` and `JAVA_HOME` in the
+server entry’s `env` object if the client does not inherit them.
+Set `CAPABILITIES_CONFIG` only when using
 a [capabilities file](sessions.md#capabilities).
 
 ### Start a session

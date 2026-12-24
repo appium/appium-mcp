@@ -20,6 +20,10 @@ Run `adb devices` on the MCP host. If the command is missing, check the
 [SDK paths](android.md) inherited by the client. If the device is unauthorized,
 unlock it and approve USB debugging for your trusted computer. Retry once the status is `device`.
 
+If `adb devices` works but the session fails to start, check `JAVA_HOME` and
+`ANDROID_HOME` in the [server environment](setup.md#android). A successful
+device listing only confirms that ADB can see the device.
+
 ## iOS preparation fails
 
 - [Simulator](ios-simulator.md): check the selected UDID and installed runtime. Inspect `boot`, `wda_download` and `wda_install` for the first failed step.
