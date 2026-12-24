@@ -1,6 +1,6 @@
 {
   "name": "@appium/mcp-images-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Image-based element lookup, clicks and comparisons for Appium MCP",
   "keywords": [
     "appium",
