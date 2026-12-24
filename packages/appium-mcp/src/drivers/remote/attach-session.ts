@@ -4,11 +4,11 @@ import type {SessionCapabilities} from '../../session/types.js';
 import {attachToRemoteSession, getPortFromUrl, validateRemoteServerUrl} from '../../utils/url.js';
 
 /**
- * Normalize capability payloads returned by Appium/WebdriverIO into a flat
- * capability record.
+ * Normalize capability payloads returned by Appium/WebdriverIO into a non-empty
+ * flat capability record.
  *
  * @param value - Raw response payload from session capability APIs.
- * @returns A capability record when one can be derived, otherwise `undefined`.
+ * @returns A non-empty capability record when one can be derived, otherwise `undefined`.
  */
 function readCapabilities(value: unknown): SessionCapabilities | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -16,13 +16,23 @@ function readCapabilities(value: unknown): SessionCapabilities | undefined {
   }
 
   const record = value as Record<string, unknown>;
-  const nested = record.capabilities ?? record.caps;
+  let capabilities: unknown = record;
 
-  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-    return nested as SessionCapabilities;
+  if (Object.hasOwn(record, 'capabilities')) {
+    capabilities = record.capabilities;
+  } else if (Object.hasOwn(record, 'caps')) {
+    capabilities = record.caps;
   }
 
-  return record as SessionCapabilities;
+  if (!capabilities || typeof capabilities !== 'object' || Array.isArray(capabilities)) {
+    return undefined;
+  }
+
+  if (Object.keys(capabilities).length === 0) {
+    return undefined;
+  }
+
+  return capabilities as SessionCapabilities;
 }
 
 const METADATA_FIELDS = [
@@ -46,19 +56,11 @@ export async function connectToSession(args: AttachRequest) {
   // correctly. Prefer the W3C Appium extension endpoint and only fall back to
   // the deprecated GET /session/:id endpoint when it fails or returns no usable
   // capabilities. Caller-provided capabilities take the lowest priority.
-  let serverCapabilities = await fetchCapabilitiesFromServer(
-    args.remoteServerUrl,
-    args.sessionId,
-    'appium/capabilities',
-  );
-  if (!serverCapabilities || Object.keys(serverCapabilities).length === 0) {
-    const legacyCapabilities = await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId);
-    if (legacyCapabilities !== undefined) {
-      serverCapabilities = legacyCapabilities;
-    }
-  }
+  const serverCapabilities =
+    (await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId, 'appium/capabilities')) ??
+    (await fetchCapabilitiesFromServer(args.remoteServerUrl, args.sessionId));
 
-  if (serverCapabilities === undefined) {
+  if (!serverCapabilities) {
     return null;
   }
   const sources = [serverCapabilities, args.capabilities];

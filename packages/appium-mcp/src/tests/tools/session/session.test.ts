@@ -434,6 +434,10 @@ describe('appium_session_management tool', () => {
   });
 
   describe('action: attach', () => {
+    beforeEach(() => {
+      mockListSessions.mockReturnValue([]);
+    });
+
     test('returns error when remoteServerUrl is missing', async () => {
       const tool = await getToolExecute();
 
@@ -623,6 +627,75 @@ describe('appium_session_management tool', () => {
         'attached',
         expect.any(String),
       );
+    });
+
+    test('falls back to deprecated session endpoint when /appium/capabilities returns invalid nested capabilities', async () => {
+      const tool = await getToolExecute();
+      mockFetch.mockImplementation(async (input) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        if (url.includes('appium/capabilities')) {
+          return {
+            ok: true,
+            json: async () => ({value: {capabilities: []}}),
+          } as Response;
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            value: {platformName: 'Android', automationName: 'uiautomator2'},
+          }),
+        } as Response;
+      });
+
+      const result = await tool.execute(
+        {
+          action: 'attach',
+          remoteServerUrl: 'http://127.0.0.1:4723',
+          sessionId: 'borrowed',
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBeFalsy();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockSetSession).toHaveBeenCalledWith(
+        expect.anything(),
+        'borrowed',
+        {
+          platformName: 'Android',
+          'appium:automationName': 'uiautomator2',
+        },
+        'attached',
+        expect.any(String),
+      );
+    });
+
+    test('returns error when /appium/capabilities returns empty capabilities and legacy endpoint fails', async () => {
+      const tool = await getToolExecute();
+      mockFetch.mockImplementation(async (input) => {
+        const url = input instanceof Request ? input.url : input.toString();
+        if (url.includes('appium/capabilities')) {
+          return {
+            ok: true,
+            json: async () => ({value: {capabilities: {}}}),
+          } as Response;
+        }
+        return {ok: false, status: 405} as Response;
+      });
+
+      const result = await tool.execute(
+        {
+          action: 'attach',
+          remoteServerUrl: 'http://127.0.0.1:4723',
+          sessionId: 'borrowed',
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('Failed to fetch capabilities');
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockAttachToSession).not.toHaveBeenCalled();
     });
 
     test('returns error when both capability endpoints are unreachable', async () => {
