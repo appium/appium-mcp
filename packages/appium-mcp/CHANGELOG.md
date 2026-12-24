@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.1...appium-mcp%403.4.2) (2026-12-24)
+
+### Bug Fixes
+
+* **ios:** retain visible status labels under full-window native wrappers ([#711](https://github.com/appium/appium-mcp/issues/711)) ([e70217c](https://github.com/appium/appium-mcp/commit/e70217c539cc407003bc9281a48e2bd513411d51))
+
+
 ## [3.4.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.0...appium-mcp%403.4.1) (2026-12-22)
 
 **Note:** Version bump only for package appium-mcp
