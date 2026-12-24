@@ -1,0 +1,111 @@
+import type {Element as AppiumElement} from '@appium/types';
+import type {Client} from 'webdriver';
+
+import {androidApps, iosApps} from '../apps.js';
+import {getPlatformName, PLATFORM} from '../identity.js';
+import type {DriverAdapter} from '../types.js';
+import {checked} from './errors.js';
+
+function contextId(context: string | {id: string}): string {
+  return typeof context === 'string' ? context : context.id;
+}
+
+export function remoteAdapter(client: Client): DriverAdapter {
+  const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
+  return {
+    kind: 'remote',
+    getCapabilities: () => client.capabilities,
+    isSimulator: () => false,
+    async installApp(path) {
+      await execute('mobile: installApp', getPlatformName(client) === PLATFORM.android ? {appPath: path} : {app: path});
+    },
+    isAppInstalled: async (id) =>
+      Boolean(
+        await execute(
+          'mobile: isAppInstalled',
+          getPlatformName(client) === PLATFORM.android ? {appId: id} : {bundleId: id},
+        ),
+      ),
+    async listApps(applicationType) {
+      const platform = getPlatformName(client);
+      if (platform === PLATFORM.android) {
+        return androidApps(await execute('mobile: listApps', {}));
+      }
+      if (platform === PLATFORM.ios) {
+        return iosApps((await execute('mobile: listApps', {applicationType})) || {});
+      }
+      throw new Error(`listApps is not implemented for platform: ${platform}`);
+    },
+    async deepLink(url, id, waitForLaunch) {
+      const android = getPlatformName(client) === PLATFORM.android;
+      const params: Record<string, unknown> = {url};
+      if (id != null) {
+        params[android ? 'package' : 'bundleId'] = id;
+      }
+      if (android && waitForLaunch != null) {
+        params.waitForLaunch = waitForLaunch;
+      }
+      await execute('mobile: deepLink', params);
+    },
+    shake: async () => {
+      await execute('mobile: shake', {});
+    },
+    openNotifications: async () => {
+      await execute('mobile: openNotifications', {});
+    },
+    pressKey: async (keycode, isLongPress) => {
+      await execute('mobile: pressKey', {keycode, isLongPress});
+    },
+    pressButton: async (name) => {
+      await execute('mobile: pressButton', {name});
+    },
+
+    execute,
+    queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
+    getSessionDriverSettings: () => client.getSettings(),
+    updateSessionDriverSettings: async (settings) => {
+      await checked(client.updateSettings(settings));
+    },
+    activateApp: (id) => checked(client.activateApp(id)),
+    getCurrentContext: async () => contextId(await checked(client.getAppiumContext())),
+    getContexts: async () => (await checked(client.getAppiumContexts())).map(contextId),
+    async setContext(name) {
+      if (!name) {
+        throw new Error('Context name is required');
+      }
+      await checked(client.switchAppiumContext(name));
+    },
+    setValue: (id, text) => checked(client.elementSendKeys(id, text)),
+    clearElement: async (id) => {
+      await checked(client.elementClear(id));
+    },
+    elementClick: async (id) => {
+      await checked(client.elementClick(id));
+    },
+    findElement: (strategy, selector) => checked(client.findElement(strategy, selector)),
+    findElements: (strategy, selector) => checked(client.findElements(strategy, selector)),
+    getElementRect: (id) => checked(client.getElementRect(id)),
+    getWindowRect: () => checked(client.getWindowRect()),
+    performActions: async (actions) => {
+      await checked(client.performActions(actions));
+    },
+    getPageSource: () => checked(client.getPageSource()),
+    getScreenshot: (id) => checked(id ? client.takeElementScreenshot(id) : client.takeScreenshot()),
+    getElementText: (id) => checked(client.getElementText(id)),
+    getElementAttribute: (id, name) => checked(client.getElementAttribute(id, name)),
+    getActiveElement: async () => (await checked(client.getActiveElement())) as unknown as AppiumElement,
+    getOrientation: async () => (await checked(client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
+    setOrientation: async (orientation) => {
+      await checked(client.setOrientation(orientation));
+    },
+    async startRecordingScreen() {
+      throw new Error('startRecordingScreen is not supported for this driver');
+    },
+    async stopRecordingScreen() {
+      throw new Error('stopRecordingScreen is not supported for this driver');
+    },
+    back: async () => {
+      await checked(client.back());
+    },
+  };
+}

@@ -1,0 +1,1348 @@
+import {expect, jest, test} from '@jest/globals';
+
+import {adapterFor} from '../drivers/adapter.js';
+import AgentActionsPlugin from '../experimental/agent-actions.js';
+import AgentBatchPlugin from '../experimental/agent-batch.js';
+import AgentCompactPlugin from '../experimental/agent-compact.js';
+import AgentFocusedPlugin from '../experimental/agent-focused.js';
+import AgentUiPlugin from '../experimental/agent-ui.js';
+import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
+import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
+
+const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
+const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
+
+function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) {
+  const driver = {
+    executeScript: jest.fn(async (_command: string, _args: unknown[]): Promise<unknown> => ({})),
+    getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
+    getPageSource: jest.fn(async () => xml('One', 'Two')),
+    findElements: jest.fn(async (_strategy: string, _selector: string): Promise<unknown[]> => [{ELEMENT: 'button-id'}]),
+    getWindowRect: jest.fn(async () => ({x: 0, y: 0, width: 400, height: 800})),
+    getElementRect: jest.fn(async (_id: string) => ({x: 0, y: 100, width: 400, height: 400})),
+    performActions: jest.fn(async (_actions: unknown[]) => {}),
+    elementClear: jest.fn(async (_id: string) => {}),
+    elementSendKeys: jest.fn(async (_id: string, _text: string) => {}),
+    elementClick: jest.fn(async (_id: string) => {}),
+  };
+  const sessions = new Map(['a', 'b'].map((sessionId) => [sessionId, {sessionId, driver, metadata: {automationName}}]));
+  const core = {getSessionInfo: (id = 'a') => sessions.get(id)};
+  type Execute = (args: object) => Promise<{isError?: boolean; content: {text: string}[]}>;
+  const tools = new Map<string, Execute>();
+  plugin.register(
+    {
+      addTool: ({name, execute}: {name: string; execute: Execute}) => tools.set(name, execute),
+    } as unknown as McpRegistry,
+    core as unknown as AppiumMcpCore,
+  );
+  function call(name: string, args: object) {
+    const execute = tools.get(name);
+    if (!execute) {
+      throw new Error('Missing tool ' + name);
+    }
+    return execute(args);
+  }
+  const snapshot = (args = {}) => call('appium_agent_snapshot', args);
+  const full = async (sessionId = 'a') => JSON.parse((await snapshot({sessionId})).content[0].text);
+  const tap = (snapshot: string, ref = 0, sessionId = 'a') => call('appium_agent_tap', {snapshot, ref, sessionId});
+  const batch = (snapshot: string, refs: number[], sessionId = 'a') =>
+    call('appium_agent_batch_tap', {snapshot, refs, sessionId});
+  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call};
+}
+
+test('native filtering, hidden subtrees, duplicate controls and secure fields', () => {
+  const controls = controlsFromXml(`<app><layout displayed="false">${button('hidden')}</layout>
+    <XCUIElementTypeStaticText name="decoration"/>${button('repeat')}${button('repeat')}
+    <node class="android.widget.EditText" resource-id="password" password="true" text="secret"/>
+    <XCUIElementTypeButton label="Say &quot;it's ok&quot;" selected="true"/></app>`);
+  expect(controls.map((c) => c.row)).toEqual([
+    ['EditText', 'password'],
+    ['Button', `Say "it's ok" (selected)`],
+  ]);
+  expect(JSON.stringify(controls)).not.toContain('secret');
+  expect(controls[1].selector).toContain('concat(');
+});
+
+test('refs require the latest generation of the same session instance', async () => {
+  const {full, tap, sessions, driver} = fixture();
+  const a = await full();
+  const b = await full('b');
+  expect((await tap(a.snapshot, 0, 'b')).isError).toBe(true);
+  expect((await tap(b.snapshot)).isError).toBe(true);
+  expect((await tap(a.snapshot, 20)).isError).toBe(true);
+  await full();
+  expect((await tap(a.snapshot)).isError).toBe(true);
+  sessions.set('b', {sessionId: 'b', driver, metadata: {automationName: 'UiAutomator2'}});
+  expect((await tap(b.snapshot, 0, 'b')).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('full, unchanged, changed, inserted and removed rows reconstruct each screen', async () => {
+  const {driver, full, snapshot, tap} = fixture();
+  const {rows, snapshot: base} = await full();
+  expect(rows).toEqual([
+    ['Button', 'One'],
+    ['Button', 'Two'],
+  ]);
+  const same = JSON.parse((await snapshot({since: base})).content[0].text);
+  expect(same).toMatchObject({base, length: 2, updates: []});
+  driver.getPageSource.mockResolvedValue(xml('One', 'Three', 'Four'));
+  const changed = JSON.parse((await tap(same.snapshot, 1)).content[0].text);
+  expect(driver.elementClick).toHaveBeenCalledWith('button-id');
+  expect(changed).toMatchObject({
+    base: same.snapshot,
+    length: 3,
+    updates: [
+      [1, ['Button', 'Three']],
+      [2, ['Button', 'Four']],
+    ],
+  });
+  driver.getPageSource.mockResolvedValue(xml('One'));
+  expect(JSON.parse((await snapshot({since: changed.snapshot})).content[0].text)).toMatchObject({
+    length: 1,
+    updates: [],
+  });
+});
+
+test.each([[], [{ELEMENT: 'a'}, {ELEMENT: 'b'}], [{}]])(
+  'fails closed on missing or ambiguous live match %#',
+  async (...matches) => {
+    const {driver, full, tap} = fixture();
+    driver.findElements.mockResolvedValue(matches);
+    const {snapshot} = await full();
+    expect((await tap(snapshot)).isError).toBe(true);
+    expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  },
+);
+
+test('session or context change during lookup prevents tap', async () => {
+  const {driver, full, tap, snapshot} = fixture();
+  expect((await snapshot({sessionId: 'missing'})).isError).toBe(true);
+  const initial = await full();
+  driver.getAppiumContext.mockResolvedValueOnce('NATIVE_APP').mockResolvedValueOnce('WEBVIEW_1');
+  expect((await tap(initial.snapshot)).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('concurrent tap on the same generation dispatches once', async () => {
+  const {driver, full, tap} = fixture();
+  const {snapshot} = await full();
+  const [first, second] = await Promise.all([tap(snapshot), tap(snapshot)]);
+  expect(first.isError).toBeFalsy();
+  expect(second.content[0].text).toMatch(/busy/i);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('reports uncertain and completed action outcomes and consumes the ref on failure', async () => {
+  const {driver, full, tap} = fixture();
+  const first = await full();
+  driver.elementClick.mockRejectedValueOnce(new Error('timeout'));
+  expect((await tap(first.snapshot)).content[0].text).toMatch(/outcome unknown/);
+  const second = await full();
+  driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
+  expect((await tap(second.snapshot)).content[0].text).toMatch(/Tap completed, observation failed/);
+  expect((await tap(second.snapshot)).content[0].text).toMatch(/Stale/);
+});
+
+test('an MCP context switch invalidates the generation even after returning to native', async () => {
+  const {plugin, core, full, tap, driver} = fixture();
+  const {snapshot} = await full();
+  await plugin.beforeCall({
+    toolName: 'appium_context',
+    args: {action: 'switch'},
+    session: core as unknown as AppiumMcpCore,
+  });
+  expect((await tap(snapshot)).content[0].text).toMatch(/Stale/);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('requests WDA JSON with source-side exclusions and keeps actionable descendants in source order', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  const node = (type: string, label: string, extra: Record<string, unknown> = {}) => ({
+    type,
+    label,
+    isEnabled: '1',
+    isVisible: '1',
+    ...extra,
+  });
+  const button = node('Button', 'Continue');
+  driver.executeScript.mockResolvedValue(
+    node('Application', 'Demo', {
+      children: [
+        node('StaticText', 'Heading'),
+        node('Other', '', {children: [button]}),
+        node('Other', '', {isVisible: '0', children: [node('Button', 'Add')]}),
+        node('Button', 'Disabled', {isEnabled: '0'}),
+        node('Button', ''),
+        node('Button', 'Repeated'),
+        node('Button', 'Repeated'),
+        node('Link', 'Details'),
+      ],
+    }),
+  );
+  const initial = await full();
+  expect(initial.rows).toEqual([
+    ['Button', 'Continue'],
+    ['Button', 'Add'],
+    ['Link', 'Details'],
+  ]);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
+    {
+      format: 'json',
+      excludedAttributes:
+        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,customActions,placeholderValue,minValue,maxValue,traits',
+    },
+  ]);
+  driver.executeScript.mockResolvedValue(node('Application', '', {children: [node('Button', 'Done')]}));
+  const result = await tap(initial.snapshot);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({length: 1, updates: [[0, ['Button', 'Done']]]});
+  expect(driver.findElements).toHaveBeenCalledWith('xpath', expect.stringContaining('@type="XCUIElementTypeButton"'));
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
+test('rejects malformed WDA JSON and invalidates the old snapshot', async () => {
+  const {driver, full, snapshot, tap} = fixture('XCUITest');
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', name: 'Start', isEnabled: '1', isVisible: '1'});
+  const initial = await full();
+  driver.executeScript.mockResolvedValue({type: 'Button', name: 'Unknown visibility', isEnabled: '1'});
+  expect((await snapshot({since: initial.snapshot})).isError).toBe(true);
+  expect((await tap(initial.snapshot)).content[0].text).toMatch(/Stale/);
+});
+
+const batchFixture = () => fixture('UiAutomator2', new AgentBatchPlugin());
+
+test('batch discovery is opt-in, rejects invalid requests before mutating the driver', async () => {
+  expect(fixture().tools.has('appium_agent_batch_tap')).toBe(false);
+  const {full, batch, driver} = batchFixture();
+  const {snapshot} = await full();
+  for (const refs of [[], Array(9).fill(0), [-1], [0.5]]) {
+    await expect(batch(snapshot, refs)).rejects.toThrow();
+  }
+  expect((await batch(snapshot, [0, 2])).isError).toBe(true);
+  expect((await batch(snapshot, [0], 'b')).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('serializes batch with other tools, emits a single diff and consumes the input generation', async () => {
+  const {driver, full, batch, tap} = batchFixture();
+  const {snapshot} = await full();
+  driver.findElements.mockImplementation(async (_, selector) => [{ELEMENT: selector.includes('One') ? 'id1' : 'id2'}]);
+  driver.getPageSource.mockResolvedValue(xml('Done'));
+  const [result, overlap] = await Promise.all([batch(snapshot, [1, 0]), tap(snapshot)]);
+  expect(overlap.content[0].text).toMatch(/busy/i);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    completed: 2,
+    base: snapshot,
+    length: 1,
+    updates: [[0, ['Button', 'Done']]],
+  });
+  expect(driver.elementClick.mock.calls).toEqual([['id2'], ['id1']]);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await batch(snapshot, [0])).isError).toBe(true);
+});
+
+test('preflight failure dispatches nothing, and replacement after a tap stops the remainder', async () => {
+  const {driver, full, batch} = batchFixture();
+  driver.findElements.mockResolvedValueOnce(['a']).mockResolvedValueOnce([]);
+  expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 0\/2/);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  driver.findElements.mockResolvedValueOnce(['b']).mockResolvedValueOnce(['a']).mockResolvedValueOnce(['replacement']);
+  expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 1\/2.*replaced/);
+  expect(driver.elementClick.mock.calls).toEqual([['a']]);
+});
+
+test('reports confirmed progress on ambiguous dispatch and observation errors', async () => {
+  const {driver, full, batch} = batchFixture();
+  const first = await full();
+  driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('timeout'));
+  expect((await batch(first.snapshot, [0, 1, 0])).content[0].text).toMatch(/Confirmed 1\/3.*outcome unknown/);
+  const second = await full();
+  driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
+  expect((await batch(second.snapshot, [1, 0])).content[0].text).toMatch(/Confirmed 2\/2.*observation failed/);
+});
+
+const actionsFixture = () => fixture('UiAutomator2', new AgentActionsPlugin());
+const form = (value: string) =>
+  `<app><android.widget.EditText resource-id="id/name" text="${value}" enabled="true"/>${button('Submit')}</app>`;
+
+test('mixed actions are opt-in, edit a bound field then tap, and return one final diff', async () => {
+  expect(batchFixture().tools.has('appium_agent_actions')).toBe(false);
+  const {driver, full, call, tap} = actionsFixture();
+  let text = 'old';
+  driver.getPageSource.mockImplementation(async () => form(text));
+  driver.findElements.mockImplementation(async (_, selector) => {
+    if (selector.includes('@text="old"') && text !== 'old') {
+      return [];
+    }
+    return [selector.includes('id/name') ? 'field' : 'submit'];
+  });
+  driver.elementClear.mockImplementation(async () => {
+    text = '';
+  });
+  driver.elementSendKeys.mockImplementation(async (_, input) => {
+    text += input;
+  });
+  const {snapshot} = await full();
+  const [result, concurrent] = await Promise.all([
+    call('appium_agent_actions', {
+      snapshot,
+      steps: [
+        {action: 'clear', ref: 0},
+        {action: 'type', ref: 0, text: '東京'},
+        {action: 'tap', ref: 1},
+      ],
+    }),
+    tap(snapshot),
+  ]);
+  expect(concurrent.content[0].text).toMatch(/busy/i);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    base: snapshot,
+    completed: 3,
+    updates: [[0, ['EditText', '東京']]],
+  });
+  expect(driver.elementClear).toHaveBeenCalledWith('field');
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('field', '東京');
+  expect(driver.elementClick).toHaveBeenCalledWith('submit');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('rejects malformed steps and non-editable targets before the first mutation', async () => {
+  const {driver, full, call} = actionsFixture();
+  const {snapshot} = await full();
+  for (const step of [
+    {action: 'type', ref: 0},
+    {action: 'clear', ref: 0, text: 'unused'},
+    {action: 'swipe', ref: 0},
+    {action: 'long_press', ref: 0},
+  ]) {
+    await expect(call('appium_agent_actions', {snapshot, steps: [step]})).rejects.toThrow();
+  }
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'tap', ref: 0},
+      {action: 'type', ref: 1, text: 'x'},
+    ],
+  });
+  expect(result.isError).toBe(true);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('stops on uncertain input without echoing driver text or replaying the batch', async () => {
+  const {driver, full, call, tap} = actionsFixture();
+  driver.getPageSource.mockResolvedValue(form(''));
+  driver.elementSendKeys.mockRejectedValueOnce(new Error('sendKeys failed: private input'));
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'private input'},
+      {action: 'tap', ref: 1},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/Confirmed 1\/3 actions.*Text entry outcome unknown/);
+  expect(result.content[0].text).not.toContain('private input');
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
+});
+
+test('stops before typing when an edited field is replaced', async () => {
+  const {driver, full, call} = actionsFixture();
+  driver.getPageSource.mockResolvedValue(form('old'));
+  driver.findElements.mockResolvedValueOnce(['field']).mockResolvedValueOnce(['replacement']);
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'x'},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/Confirmed 1\/2 actions.*replaced/);
+  expect(driver.elementSendKeys).not.toHaveBeenCalled();
+});
+
+test('embedded drivers clear and type into the resolved field ID', async () => {
+  const {setValue} = await import('../command.js');
+  class Embedded {
+    clear = jest.fn(async (_id: string) => {});
+    setValue = jest.fn(async (_text: string, _id: string) => {});
+  }
+  class XCUITestDriver extends Embedded {}
+  class AndroidUiautomator2Driver extends Embedded {
+    isWebContext() {
+      return false;
+    }
+  }
+  for (const driver of [new XCUITestDriver(), new AndroidUiautomator2Driver()]) {
+    await adapterFor(driver as never).clearElement('field-id');
+    await setValue(driver as never, 'field-id', '東京');
+    expect(driver.clear).toHaveBeenCalledWith('field-id');
+    expect(driver.setValue).toHaveBeenCalledWith('東京', 'field-id');
+  }
+  const remote = {elementClear: async () => ({error: 'stale element reference', message: 'field disappeared'})};
+  await expect(adapterFor(remote as never).clearElement('field-id')).rejects.toThrow(/field disappeared/);
+});
+
+test('compact iOS search fields support clear and type using the same native ref', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('SearchField', 'Search cities')]));
+  const {snapshot, rows} = await full();
+  expect(rows).toEqual([['SearchField', 'Search cities']]);
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'Oslo'},
+    ],
+  });
+  expect(JSON.parse(result.content[0].text).completed).toBe(2);
+  expect(driver.elementClear).toHaveBeenCalledWith('button-id');
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('button-id', 'Oslo');
+  expect(driver.findElements).toHaveBeenCalledTimes(2);
+  expect(driver.findElements).toHaveBeenCalledWith(
+    '-ios class chain',
+    expect.stringContaining('XCUIElementTypeSearchField'),
+  );
+});
+
+test('Android rechecks the content description and bound ID after a clear without a resource ID', async () => {
+  const {driver, full, call} = actionsFixture();
+  driver.getPageSource.mockResolvedValue('<android.widget.EditText content-desc="Display name" text="Guest"/>');
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'Alex'},
+    ],
+  });
+  expect(JSON.parse(result.content[0].text).completed).toBe(2);
+  const selectors = driver.findElements.mock.calls.map(([, selector]) => selector);
+  expect(selectors).toHaveLength(2);
+  expect(selectors[0]).toContain('@text="Guest"');
+  expect(selectors[1]).toContain('@content-desc="Display name"');
+  expect(selectors[1]).not.toContain('@text=');
+});
+
+test('WDA secure fields use element-scoped typing even when their compact row stays unchanged', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  driver.executeScript.mockResolvedValue({
+    type: 'SecureTextField',
+    name: 'PIN',
+    label: 'PIN',
+    value: '••••',
+    isVisible: '1',
+    isEnabled: '1',
+  });
+  const first = await full();
+  const response = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'type', ref: 0, text: '4567'}],
+  });
+  expect(driver.elementSendKeys).toHaveBeenCalledWith('button-id', '4567');
+  expect(JSON.parse(response.content[0].text)).toMatchObject({completed: 1, updates: []});
+  expect(response.content[0].text).not.toContain('4567');
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
+test('reports known iOS switch state and emits state-only changes in tap diffs', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  const toggle = {type: 'Switch', label: 'Automatic Time Zone', isVisible: true, isEnabled: true};
+  driver.executeScript.mockResolvedValueOnce({...toggle, value: '1'}).mockResolvedValueOnce({...toggle, value: '0'});
+  const initial = await full();
+  expect(initial.rows).toEqual([['Switch', toggle.label, true]]);
+  const result = await tap(initial.snapshot);
+  expect(JSON.parse(result.content[0].text).updates).toEqual([[0, ['Switch', toggle.label, false]]]);
+  driver.executeScript.mockResolvedValueOnce({...toggle, value: null});
+  expect((await full()).rows).toEqual([['Switch', toggle.label]]);
+});
+
+test.each([
+  ['XCUITest', 'mobile: touchAndHold', undefined, 2],
+  ['UiAutomator2', 'mobile: longClickGesture', undefined, 2000],
+  ['XCUITest', 'mobile: touchAndHold', 'true', 0.8],
+  ['UiAutomator2', 'mobile: longClickGesture', 'true', 800],
+] as const)(
+  'compact long press on %s uses %s with short hold %s and duration %d',
+  async (automation, command, shortHold, duration) => {
+    const env = jest.replaceProperty(process, 'env', {...process.env});
+    let plugin;
+    try {
+      if (shortHold === undefined) {
+        delete process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD;
+      } else {
+        process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD = shortHold;
+      }
+      plugin = new AgentCompactPlugin();
+    } finally {
+      env.restore();
+    }
+    const {driver, full, call} = fixture(automation, plugin);
+    let label = 'Route 3';
+    driver.getPageSource.mockImplementation(async () => xml(label));
+    driver.executeScript.mockImplementation(async (name) => {
+      if (name === command) {
+        label = 'Confirm';
+        return null;
+      }
+      return {type: 'Button', label, isVisible: true, isEnabled: true};
+    });
+    const {snapshot} = await full();
+    const request = {snapshot, steps: [{action: 'long_press', ref: 0}]};
+    const result = await call('appium_agent_actions', request);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({rows: [['Button', 'Confirm']], completed: 1});
+    expect(driver.executeScript).toHaveBeenCalledWith(command, [{elementId: 'button-id', duration}]);
+    expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/stale/i);
+    expect(driver.executeScript.mock.calls.filter(([name]) => name === command)).toHaveLength(1);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  },
+);
+
+test('an uncertain long press invalidates refs without retrying or issuing the next action', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  driver.executeScript.mockRejectedValueOnce(new Error('response lost'));
+  const request = {
+    snapshot,
+    steps: [
+      {action: 'long_press', ref: 0},
+      {action: 'tap', ref: 1},
+    ],
+  };
+  expect((await call('appium_agent_actions', request)).content[0].text).toMatch(
+    /Confirmed 0\/2 actions.*Long press outcome unknown/,
+  );
+  expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/stale/i);
+  expect(driver.executeScript).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('an unsupported long press rejects the whole request before any mutation', async () => {
+  const {driver, full, call} = fixture('Espresso', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'tap', ref: 0},
+      {action: 'long_press', ref: 1},
+    ],
+  });
+  expect(result.content[0].text).toMatch(/No action dispatched.*requires XCUITest or UiAutomator2/);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('scroll observes current labels, rotates refs, and stops after revealing a target', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  Object.assign(driver, {isIOS: true});
+  let label = 'Route 1';
+  driver.executeScript.mockImplementation(async (command) => {
+    if (command === 'mobile: swipe') {
+      label = 'Route 28';
+      return null;
+    }
+    return {type: 'Button', label, isVisible: '1', isEnabled: '1'};
+  });
+  const initial = await full();
+  const args = {snapshot: initial.snapshot, direction: 'down', untilLabel: 'Route 28'};
+  const scroll = async (params: object) => call('appium_agent_scroll', params);
+  const result = JSON.parse((await scroll(args)).content[0].text);
+  expect(result).toMatchObject({base: initial.snapshot, updates: [[0, ['Button', 'Route 28']]], scrolls: 1});
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: swipe', [{direction: 'up'}]);
+  expect((await scroll(args)).isError).toBe(true);
+  const alreadyVisible = JSON.parse((await scroll({...args, snapshot: result.snapshot})).content[0].text);
+  expect(alreadyVisible).toMatchObject({updates: [], scrolls: 0});
+  const missing = JSON.parse(
+    (await scroll({...args, snapshot: alreadyVisible.snapshot, untilLabel: 'Absent'})).content[0].text,
+  );
+  expect(missing.scrolls).toBe(4);
+});
+
+test('failed experimental scroll invalidates its snapshot and never retries the gesture', async () => {
+  const {driver, full, call, tap} = fixture('XCUITest', new AgentActionsPlugin());
+  Object.assign(driver, {isIOS: true});
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Start', isVisible: '1', isEnabled: '1'});
+  const initial = await full();
+  driver.executeScript.mockRejectedValueOnce(new Error('interrupted'));
+  const result = await call('appium_agent_scroll', {snapshot: initial.snapshot, direction: 'down'});
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('Scroll outcome unknown');
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+  expect((await tap(initial.snapshot)).isError).toBe(true);
+});
+
+test('compact exposes three tools and reconstructs replacements and sparse diffs', async () => {
+  const {driver, tools, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  expect([...tools.keys()].sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
+  const first = await full();
+  driver.getPageSource.mockResolvedValueOnce(xml('New'));
+  const replacement = JSON.parse(
+    (
+      await call('appium_agent_actions', {
+        snapshot: first.snapshot,
+        steps: [{action: 'tap', ref: 0}],
+      })
+    ).content[0].text,
+  );
+  expect(replacement).toMatchObject({rows: [['Button', 'New']], completed: 1});
+  expect(replacement.base).toBeUndefined();
+  expect((await snapshot({since: first.snapshot})).isError).toBe(true);
+  const labels = Array.from({length: 20}, (_, index) => String(index));
+  driver.getPageSource.mockResolvedValue(xml(...labels));
+  const large = await full();
+  labels[5] = 'updated';
+  driver.getPageSource.mockResolvedValue(xml(...labels));
+  const patch = JSON.parse((await snapshot({since: large.snapshot})).content[0].text);
+  expect(patch).toMatchObject({base: large.snapshot, length: 20, updates: [[5, ['Button', 'updated']]]});
+});
+
+test('iOS double-tap dispatches once to the bound id and observes a new generation', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const node = {type: 'Button', label: 'Pass', isVisible: true, isEnabled: true};
+  driver.executeScript.mockResolvedValue(node);
+  const first = await full();
+  const args = {snapshot: first.snapshot, steps: [{action: 'double_tap', ref: 0}]};
+  const response = await call('appium_agent_actions', args);
+  expect(JSON.parse(response.content[0].text).completed).toBe(1);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: doubleTap', [{elementId: 'button-id'}]);
+  expect((await call('appium_agent_actions', args)).isError).toBe(true);
+});
+
+test('Android double-tap does not dispatch after native context changes during rectangle lookup', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const performActions = jest.fn();
+  Object.assign(driver, {
+    performActions,
+    getElementRect: async () => {
+      driver.getAppiumContext.mockResolvedValue('WEBVIEW');
+      return {x: 0, y: 0, width: 32, height: 32};
+    },
+  });
+  const first = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'double_tap', ref: 0}],
+  });
+  expect(result.isError).toBe(true);
+  expect(performActions).not.toHaveBeenCalled();
+});
+
+test('an uncertain iOS double-tap invalidates its ref and is never replayed', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Pass', isVisible: true, isEnabled: true});
+  const initial = await full();
+  driver.executeScript.mockClear().mockRejectedValueOnce(new Error('Lost driver response'));
+  const args = {snapshot: initial.snapshot, steps: [{action: 'double_tap', ref: 0}]};
+  const failed = await call('appium_agent_actions', args);
+  expect(failed.isError).toBe(true);
+  expect(failed.content[0].text).toContain('Confirmed 0/1 actions. Double tap outcome unknown');
+  expect((await call('appium_agent_actions', args)).content[0].text).toContain('Stale snapshot');
+  expect(driver.executeScript).toHaveBeenCalledTimes(1);
+});
+
+function wdaNode(type: string, label: string, children: unknown[] = []) {
+  return {type, label, children, isVisible: true, isEnabled: true};
+}
+
+const androidLabel = (text: string, attrs = '') =>
+  `<node class="android.widget.TextView" displayed="true" text="${text}" ${attrs}/>`;
+
+test('compact UiAutomator2 actions return newly displayed text from the existing source; labels have no refs', async () => {
+  const {driver, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const screen = (name: string, labels: string) => `<hierarchy>${button(name)}${labels}</hierarchy>`;
+  driver.getPageSource.mockResolvedValue(screen('Save', androidLabel('Travel preferences')));
+  const first = await full();
+  expect(first.text).toBeUndefined();
+  driver.getPageSource.mockResolvedValue(
+    screen('Done', androidLabel('Travel preferences') + androidLabel('Favorite saved')),
+  );
+  const act = async (id: string) =>
+    JSON.parse((await call('appium_agent_actions', {snapshot: id, steps: [{action: 'tap', ref: 0}]})).content[0].text);
+  const saved = await act(first.snapshot);
+  expect(saved).toMatchObject({completed: 1, rows: [['Button', 'Done']], text: ['Favorite saved']});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await act(saved.snapshot)).text).toBeUndefined();
+  expect(JSON.parse((await snapshot()).content[0].text).text).toBeUndefined();
+});
+
+test('Android text skips controls, fields, input-method subtrees and ineligible labels without pruning their controls', () => {
+  const labels = new Set<string>();
+  const child = androidLabel('private');
+  const tree = `<hierarchy>
+    <node enabled="false">${child}</node><node displayed="false">${child}</node>
+    <node class="android.widget.EditText">${child}</node><node password="true">${child}</node>
+    <node clickable="true">${child}${button('Child control')}</node>
+    <node resource-id="android:id/candidatesArea">${child}</node><node class="android.inputmethodservice.KeyboardView">${child}</node>
+    ${androidLabel('key', 'text-entry-key="true"')}${androidLabel('hint', 'showing-hint="true"')}
+    <android.widget.TextView text="unknown visibility"/>
+    ${androidLabel('Child control')}${androidLabel('')}${androidLabel('x'.repeat(97))}
+    <android.widget.TextView displayed="true" text="  Favorite   saved "/>${androidLabel('Favorite saved')}
+    ${androidLabel('東京')}${androidLabel('x'.repeat(96))}
+  </hierarchy>`;
+  expect(controlsFromXml(tree, labels).map((c) => c.row)).toContainEqual(['Button', 'Child control']);
+  expect([...labels]).toEqual(['Favorite saved', '東京', 'x'.repeat(96)]);
+});
+
+test('UiAutomator2 text is bounded on a diff and legacy tools keep their original observations', async () => {
+  const screen = (labels: string) =>
+    '<hierarchy>' + Array.from({length: 15}, (_, i) => button('B' + i)).join('') + labels + '</hierarchy>';
+  for (const plugin of [new AgentCompactPlugin(), new AgentActionsPlugin()]) {
+    const {driver, full, call} = fixture('UiAutomator2', plugin);
+    driver.getPageSource
+      .mockResolvedValueOnce(screen(''))
+      .mockResolvedValueOnce(screen(['First', 'Second', 'Third', 'Fourth'].map((x) => androidLabel(x)).join('')));
+    const {snapshot} = await full();
+    const r = JSON.parse(
+      (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}]})).content[0].text,
+    );
+    expect(r).toMatchObject({base: snapshot, updates: [], completed: 1});
+    expect(r.text).toEqual(plugin instanceof AgentCompactPlugin ? ['First', 'Second', 'Third'] : undefined);
+  }
+});
+
+test('compact actions report new standalone iOS text without assigning refs or reading a second source', async () => {
+  const {driver, full, call, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const label = (s: string) => wdaNode('StaticText', s);
+  const tree = (...children: unknown[]) => wdaNode('Application', '', children);
+  const select = wdaNode('Button', 'Oslo Central', [label('Oslo Central')]);
+  driver.executeScript.mockResolvedValue(tree(label('City search'), select));
+  const first = await full();
+  expect(first.text).toBeUndefined();
+  expect(first.rows).toEqual([['Button', 'Oslo Central']]);
+  driver.executeScript.mockResolvedValue(tree(label('Oslo Central')));
+  const args = {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]};
+  const result = JSON.parse((await call('appium_agent_actions', args)).content[0].text);
+  expect(result).toMatchObject({rows: [], completed: 1, text: ['Oslo Central']});
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+  expect((await call('appium_agent_actions', {...args, snapshot: result.snapshot})).isError).toBe(true);
+  const followUp = JSON.parse((await snapshot({since: result.snapshot})).content[0].text);
+  expect(followUp.text).toBeUndefined();
+});
+
+test('only visible direct status labels cross an anonymous native full-window layout', () => {
+  const rect = {x: 0, y: 0, width: 375, height: 667};
+  const label = (text: string) => ({
+    ...wdaNode('StaticText', text),
+    traits: 'StaticText',
+    rect: {x: 22, y: 88, width: 180, height: 37},
+  });
+  const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0', rect});
+  const tree = {
+    ...wdaNode('Window', '', [
+      layout(
+        label('Trip booked!'),
+        wdaNode('Button', 'Start over'),
+        {...label('hidden'), isVisible: '0'},
+        {...label('disabled'), isEnabled: false},
+        {...label('offscreen'), rect: {...rect, x: -1}},
+        {...label('no bounds'), rect: undefined},
+        {...label('not a leaf'), children: [label('nested')]},
+        {...label('sensitive'), traits: 'SecureTextField'},
+        wdaNode('Other', '', [label('nested')]),
+        wdaNode('SecureTextField', '', [label('secret')]),
+      ),
+      {...layout(label('named')), name: 'group'},
+      {...layout(label('identified')), rawIdentifier: 'group'},
+      {...layout(label('partial')), rect: {...rect, height: 400}},
+      {...layout(label('interactive')), traits: 'Button'},
+      {...layout(label('value')), value: 'private'},
+      {...layout(label('disabled group')), isEnabled: false},
+      ...['Keyboard', 'SecureTextField', 'TextField', 'TextView', 'Button'].map((type) =>
+        wdaNode(type, '', [layout(label('private'))]),
+      ),
+      layout(layout(label('hidden ancestor'))),
+    ]),
+    rect,
+  };
+  const labels = new Set<string>();
+  controlsFromWda(tree, labels, true);
+  expect([...labels]).toEqual(['Trip booked!']);
+});
+
+test('WebKit status labels can cross an anonymous layout wrapper but never a hidden or private control', () => {
+  const label = (text: string) => wdaNode('StaticText', text);
+  const layout = (...children: unknown[]) => ({...wdaNode('Other', '', children), isVisible: '0'});
+  const web = (...children: unknown[]) => wdaNode('WebView', '', children);
+  const source = wdaNode('Application', '', [
+    layout(label('outside WebKit')),
+    web(
+      layout(wdaNode('Other', '', [label('Saved Juniper'), wdaNode('Button', 'Change trail')])),
+      layout({...label('hidden'), isVisible: false}),
+      {...layout(label('disabled')), isEnabled: false},
+      {...layout(label('named')), name: 'hidden group'},
+      {...layout(label('interactive')), traits: 'Button'},
+      wdaNode('SecureTextField', '', [layout(label('private'))]),
+      layout(wdaNode('Keyboard', '', [label('key')])),
+    ),
+    layout(web(label('hidden ancestor'))),
+  ]);
+  const status = new Set<string>();
+  expect(controlsFromWda(source, status, true).map((c) => c.row)).toEqual([['Button', 'Change trail']]);
+  expect([...status]).toEqual(['Saved Juniper']);
+});
+
+test('iOS text in a diff is bounded, deduplicated, and excludes fields, keyboard and control labels', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const label = (s: string) => wdaNode('StaticText', s);
+  const buttons = Array.from({length: 16}, (_, i) => wdaNode('Button', 'Button ' + i));
+  const field = (type: string) => wdaNode(type, 'Input', [wdaNode('Other', '', [label('private content')])]);
+  const tree = (...nodes: unknown[]) => wdaNode('Application', '', [...buttons, label('unchanged'), ...nodes]);
+  driver.executeScript.mockResolvedValue(tree());
+  const first = await full();
+  const changed = tree(
+    wdaNode('Other', '', [{...label('hidden'), isVisible: false}]),
+    {...wdaNode('Other', '', [label('disabled')]), isEnabled: false},
+    field('SecureTextField'),
+    field('TextField'),
+    field('TextView'),
+    field('SearchField'),
+    field('Keyboard'),
+    wdaNode('Button', 'Container', [label('embedded')]),
+    label('Button 1'),
+    label(''),
+    label('x'.repeat(97)),
+    label('Favorite\n saved'),
+    label('Favorite saved'),
+    label('東京'),
+    label('x'.repeat(96)),
+    label('fourth'),
+  );
+  driver.executeScript.mockResolvedValue(changed);
+  const step = {action: 'tap', ref: 1};
+  const act = async (snapshot: string) =>
+    JSON.parse((await call('appium_agent_actions', {snapshot, steps: [step]})).content[0].text);
+  const second = await act(first.snapshot);
+  expect(second.base).toBe(first.snapshot);
+  expect(second.text).toEqual(['Favorite saved', '東京', 'x'.repeat(96)]);
+  expect((await act(second.snapshot)).text).toBeUndefined();
+});
+
+test('legacy iOS observations keep their payload when the title changes', async () => {
+  const {driver, full, tap} = fixture('XCUITest');
+  driver.executeScript.mockResolvedValue(wdaNode('Button', 'Continue'));
+  const before = await full();
+  driver.executeScript.mockResolvedValue(wdaNode('StaticText', 'Saved'));
+  const after = JSON.parse((await tap(before.snapshot)).content[0].text);
+  expect(after).toEqual({snapshot: after.snapshot, base: before.snapshot, length: 0, updates: []});
+});
+
+test('compact iOS scroll compares the final screen with the base and skips text on a zero-scroll result', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const screen = (title: string, button: string) =>
+    wdaNode('Application', '', [wdaNode('StaticText', title), wdaNode('Button', button)]);
+  const home = screen('Routes', 'First');
+  driver.executeScript.mockResolvedValue(home);
+  const base = await full();
+  const scroll = async (snapshot: string, untilLabel: string) =>
+    JSON.parse((await call('appium_agent_scroll', {snapshot, direction: 'down', untilLabel})).content[0].text);
+  driver.executeScript.mockResolvedValueOnce(screen('Already changed', 'First'));
+  const noop = await scroll(base.snapshot, 'First');
+  expect(noop.scrolls).toBe(0);
+  expect(noop.text).toBeUndefined();
+  driver.executeScript
+    .mockResolvedValueOnce(home)
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce(screen('Intermediate', 'Middle'))
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce(screen('Last page', 'Last'));
+  const result = await scroll(noop.snapshot, 'Last');
+  expect(result).toMatchObject({text: ['Last page'], scrolls: 2});
+});
+
+test('native ref queries check each parent to the application root and repeat identity over the entire app', () => {
+  const target = {...wdaNode('TextField', 'Search cities'), name: 'searchInput'};
+  const tree = wdaNode('Application', '', [wdaNode('Window', '', [target])]);
+  const [control] = controlsFromWda(tree, undefined, true);
+  const eligible = 'enabled == 1 AND visible == 1';
+  const field = 'XCUIElementTypeTextField[`name == "searchInput" AND label == "Search cities" AND ' + eligible + '`]';
+  expect(control.iosClassChain).toBe(
+    '*/' +
+      field +
+      '/..[`' +
+      'enabled == 1 AND (visible == 1 OR type == "XCUIElementTypeOther" OR type == "XCUIElementTypeCollectionView")' +
+      '`]/..[`type == "XCUIElementTypeApplication" AND ' +
+      eligible +
+      '`]/**/' +
+      field,
+  );
+  expect(controlsFromWda(tree)[0].iosClassChain).toBeUndefined();
+  expect(controlsFromWda(wdaNode('Application', '', [target, target]), undefined, true)).toEqual([]);
+});
+
+test('native refs preserve localized identities, class-chain delimiters and available identity attributes', () => {
+  const control = (type: string, name: string | null, label: string | null) =>
+    controlsFromWda(
+      wdaNode('Application', '', [{...wdaNode(type, ''), name, label, value: 'private'}]),
+      undefined,
+      true,
+    )[0];
+  const quoted = control('Button', null, '予約 "`A`" \\50%');
+  expect(quoted.iosClassChain).toContain('label == "予約 \\"``A``\\" \\\\50%"');
+  expect(quoted.iosClassChain).not.toContain('name ==');
+  expect(control('TextField', '検索', null).iosClassChain).toContain('name == "検索" AND enabled');
+  for (const role of ['Switch', 'Cell', 'Link', 'SecureTextField', 'CheckBox', 'RadioButton']) {
+    const target = control(role, '通知', 'お知らせ🔔');
+    expect(target.iosClassChain).toContain(`XCUIElementType${role}[\`name == "通知" AND label == "お知らせ🔔"`);
+    expect(target.iosClassChain).not.toContain('private');
+  }
+});
+
+test('compact iOS resolves a localized switch with just its label in one native lookup', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Switch', '通知🔔')]));
+  const observed = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot: observed.snapshot,
+    steps: [{action: 'tap', ref: 0}],
+  });
+  expect(result.isError).toBeFalsy();
+  expect(driver.findElements.mock.calls).toEqual([
+    ['-ios class chain', expect.stringContaining('XCUIElementTypeSwitch[`label == "通知🔔"')],
+  ]);
+  expect(driver.elementClick.mock.calls).toEqual([['button-id']]);
+});
+
+test('out-of-bounds depth and unsafe or oversized predicate literals keep their guarded XPath', () => {
+  const button = {...wdaNode('Button', 'City search'), name: 'ID'};
+  for (const label of ['A'.repeat(97), 'Line\nbreak', 'Null\u0000', 'Lone\ud800', 'Line\u2028end']) {
+    const [target] = controlsFromWda(wdaNode('Application', '', [{...button, label}]), undefined, true);
+    expect(target.iosClassChain).toBeUndefined();
+    expect(target.selector).toContain('not(ancestor-or-self::');
+  }
+  let tree = wdaNode('Window', '', [button]);
+  for (let i = 0; i < 16; i++) {
+    tree = wdaNode('Other', '', [tree]);
+  }
+  expect(controlsFromWda(tree, undefined, true)[0].iosClassChain).toBeUndefined();
+});
+
+function nativeRefFixture() {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(
+    wdaNode('Application', '', [{...wdaNode('Button', 'Travel pass'), name: 'Travel pass'}]),
+  );
+  const act = (snapshot: string, count = 1) =>
+    call('appium_agent_actions', {
+      snapshot,
+      steps: Array.from({length: count}, () => ({action: 'tap', ref: 0})),
+    });
+  return {driver, full, act};
+}
+
+test('a unique native result dispatches once without XPath or another source read', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  const first = await full();
+  expect((await act(first.snapshot)).isError).toBeFalsy();
+  expect(driver.findElements.mock.calls.map(([strategy]) => strategy)).toEqual(['-ios class chain']);
+  expect(driver.elementClick).toHaveBeenCalledWith('button-id');
+  expect(driver.executeScript).toHaveBeenCalledTimes(2);
+});
+
+test.each(['moved', 'duplicate', 'unsupported'])('falls back to the full guarded XPath for %s', async (reason) => {
+  const {driver, full, act} = nativeRefFixture();
+  if (reason === 'unsupported') {
+    driver.findElements.mockRejectedValueOnce(new Error('invalid selector: unsupported parent axis'));
+  } else {
+    driver.findElements.mockResolvedValueOnce(
+      reason === 'moved' ? [] : [{ELEMENT: 'hidden-ancestor'}, {ELEMENT: 'live'}],
+    );
+  }
+  driver.findElements.mockResolvedValueOnce([{ELEMENT: 'live'}]);
+  expect((await act((await full()).snapshot)).isError).toBeFalsy();
+  expect(driver.findElements.mock.calls.map(([strategy]) => strategy)).toEqual(['-ios class chain', 'xpath']);
+  expect(driver.findElements.mock.calls[1][1]).toContain('not(ancestor-or-self::');
+  expect(driver.elementClick.mock.calls).toEqual([['live']]);
+});
+
+test('ambiguous XPath fallback consumes the ref and native transport failure does not retry', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  const first = await full();
+  driver.findElements.mockResolvedValueOnce([]).mockResolvedValueOnce([{ELEMENT: 'a'}, {ELEMENT: 'b'}]);
+  expect((await act(first.snapshot)).content[0].text).toContain('ambiguous');
+  expect((await act(first.snapshot)).content[0].text).toContain('Stale snapshot');
+  const second = await full();
+  driver.findElements.mockClear().mockRejectedValueOnce(new Error('Connection lost'));
+  expect((await act(second.snapshot)).content[0].text).toContain('No action dispatched');
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('a later native lookup cannot replace the element already bound in a batch', async () => {
+  const {driver, full, act} = nativeRefFixture();
+  driver.findElements.mockResolvedValueOnce(['original']).mockResolvedValueOnce(['new']);
+  expect((await act((await full()).snapshot, 2)).content[0].text).toMatch(
+    /Confirmed 1\/2 actions.*Target was replaced/,
+  );
+  expect(driver.elementClick.mock.calls).toEqual([['original']]);
+});
+
+test('compact snapshots can read a text-only result and catch delayed changes without exposing field contents', async () => {
+  const {driver, full, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const screen = (...text: string[]) =>
+    wdaNode('Application', '', [
+      wdaNode('SecureTextField', '', [wdaNode('StaticText', 'private')]),
+      ...text.map((label) => wdaNode('StaticText', label)),
+    ]);
+  driver.executeScript.mockResolvedValue(screen('Pending'));
+  const first = await full();
+  expect(first).toMatchObject({rows: [], text: ['Pending']});
+  driver.executeScript.mockResolvedValue(screen('Pending', 'Saved', 'Saved', 'One', 'Two', 'Three'));
+  const changed = JSON.parse((await snapshot({since: first.snapshot})).content[0].text);
+  expect(changed.text).toEqual(['Saved', 'One', 'Two']);
+  expect(JSON.parse((await snapshot({since: changed.snapshot})).content[0].text).text).toBeUndefined();
+  expect(driver.executeScript).toHaveBeenCalledTimes(3);
+});
+
+test('Android text-only snapshots keep read-only labels separate from refs', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue('<hierarchy>' + androidLabel('Receipt') + '</hierarchy>');
+  const first = await full();
+  expect(first).toMatchObject({rows: [], text: ['Receipt']});
+  const response = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(response.content[0].text).toContain('Unknown ref');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('Android compact checkable rows keep the same label across toggles and expose false explicitly', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const toggle = (on: boolean) => `<hierarchy>
+    <android.widget.Switch text="Alerts" checkable="true" checked="${on}"/>
+    <android.widget.Button text="Apply" checked="false" checkable="false"/>
+  </hierarchy>`;
+  driver.getPageSource.mockResolvedValueOnce(toggle(false)).mockResolvedValue(toggle(true));
+  const first = await full();
+  expect(first.rows).toEqual([
+    ['Switch', 'Alerts', false],
+    ['Button', 'Apply'],
+  ]);
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(JSON.parse(result.content[0].text).rows[0]).toEqual(['Switch', 'Alerts', true]);
+  expect(controlsFromXml(toggle(true))[0].row).toEqual(['Switch', 'Alerts (checked)']);
+  expect(driver.findElements.mock.calls[0][1]).toContain('@checked="false"');
+});
+
+test('compact targeted scroll tolerates a stalled swipe and compares more than projected rows', async () => {
+  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const tree = (label: string, page: string) =>
+    wdaNode('Application', '', [wdaNode('Button', label), wdaNode('StaticText', page)]);
+  const first = tree('Repeated', 'Page 1');
+  const second = tree('Repeated', 'Page 2');
+  const last = tree('Target', 'Page 3');
+  const screens = [first, first, first, second, second, last];
+  driver.executeScript.mockImplementation(async (cmd) =>
+    cmd === 'mobile: swipe' ? null : structuredClone(screens.shift() ?? last),
+  );
+  const scroll = async (snapshot: string, untilLabel: string) =>
+    JSON.parse((await call('appium_agent_scroll', {snapshot, direction: 'down', untilLabel})).content[0].text);
+  const found = await scroll((await full()).snapshot, 'Target');
+  expect(found).toMatchObject({scrolls: 4, rows: [['Button', 'Target']]});
+  expect(await scroll(found.snapshot, 'Absent')).toMatchObject({scrolls: 2});
+});
+
+test('switching to a built-in mutation invalidates only the affected session, while reads preserve refs', async () => {
+  const {plugin, core, full, tap, driver} = fixture();
+  const before = (toolName: string, action: string) =>
+    plugin.beforeCall({
+      toolName,
+      args: {sessionId: 'a', action},
+      session: core as unknown as AppiumMcpCore,
+    });
+  const a = await full();
+  const b = await full('b');
+  await before('appium_app_lifecycle', 'query_state');
+  await before('appium_alert', 'get_text');
+  await before('appium_mobile_keyboard', 'is_shown');
+  expect((await tap(a.snapshot)).isError).toBeFalsy();
+  for (const [tool, action] of [
+    ['appium_gesture', 'back'],
+    ['appium_alert', 'accept'],
+    ['appium_mobile_keyboard', 'hide'],
+    ['appium_app_lifecycle', 'activate'],
+  ]) {
+    const {snapshot} = await full();
+    await before(tool, action);
+    expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
+  }
+  expect((await tap(b.snapshot, 0, 'b')).isError).toBeFalsy();
+  expect(driver.elementClick).toHaveBeenCalledTimes(2);
+});
+
+test('visible iOS controls survive invisible layout wrappers without admitting hidden controls or private text', () => {
+  const hidden = (type: string, children: unknown[]) => ({...wdaNode(type, '', children), isVisible: false});
+  const add = wdaNode('Button', 'Add');
+  const labels = new Set<string>();
+  const tree = wdaNode('Application', '', [
+    hidden('Other', [
+      hidden('CollectionView', [add]),
+      wdaNode('StaticText', 'private'),
+      {...add, label: 'Offscreen', isVisible: false},
+    ]),
+    hidden('Window', [add]),
+    hidden('Cell', [add]),
+    {...hidden('Other', [add]), isEnabled: false},
+  ]);
+  const controls = controlsFromWda(tree, labels, true);
+  expect(controls.map((c) => c.row)).toEqual([['Button', 'Add']]);
+  expect(controls[0].selector).toContain('XCUIElementTypeOther');
+  expect(controls[0].iosClassChain).toContain('XCUIElementTypeOther');
+  expect(labels.size).toBe(0);
+  expect(controlsFromWda(wdaNode('Application', '', [add, hidden('Other', [add])]))).toEqual([]);
+});
+
+test('Android rows bind a passive caption to its clickable parent and disambiguate by title', () => {
+  const row = (body: string) => `<node class="android.view.View" clickable="true">${body}</node>`;
+  const title = androidLabel('Display &amp; touch', 'resource-id="android:id/title"');
+  const nested = `<node class="android.widget.RelativeLayout">${title}${androidLabel('Summary')}</node>`;
+  const contact = row(androidLabel('Kate Bell'));
+  const [settings, card] = controlsFromXml(`<hierarchy>${row(nested)}${contact}</hierarchy>`, undefined, true);
+  expect(settings.row[1]).toBe('Display & touch');
+  expect(settings.selector).toContain('@text="Display & touch"');
+  expect(card.row[1]).toBe('Kate Bell');
+  expect(card.selector).toContain('@clickable="true"');
+  expect(card.selector).toContain('@text="Kate Bell"');
+  expect(controlsFromXml(`<hierarchy>${contact}${contact}</hierarchy>`, undefined, true)).toEqual([]);
+});
+
+test('Android rows skip hidden, sensitive, interactive and ambiguous child captions', () => {
+  for (const body of [
+    androidLabel('One') + androidLabel('Two'),
+    androidLabel('private', 'password="true"'),
+    androidLabel('hint', 'showing-hint="true"'),
+    `<node class="android.widget.EditText">${androidLabel('private')}</node>`,
+    `<node class="android.widget.LinearLayout" displayed="false">${androidLabel('private')}</node>`,
+    `<node class="android.widget.LinearLayout" enabled="false">${androidLabel('private')}</node>`,
+    androidLabel('x'.repeat(97)),
+  ]) {
+    expect(controlsFromXml(`<node class="android.view.View" clickable="true">${body}</node>`, undefined, true)).toEqual(
+      [],
+    );
+  }
+});
+
+test('WDA selected traits annotate controls without adding a nonexistent XPath attribute', () => {
+  const [selected, other] = controlsFromWda(
+    wdaNode('Application', '', [
+      {...wdaNode('Button', 'Dark'), traits: 'Selected, Button'},
+      {...wdaNode('Button', 'Light'), value: '1', traits: 'Button'},
+    ]),
+    undefined,
+    true,
+  );
+  expect(selected.row).toEqual(['Button', 'Dark (selected)']);
+  expect(other.row).toEqual(['Button', 'Light']);
+  expect(selected.selector).not.toMatch(/@selected|@traits/);
+  expect(selected.iosClassChain).toContain('label == "Dark"');
+});
+
+test('compact Android tap re-reads the outgoing list once without replaying the tap', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource
+    .mockResolvedValueOnce(xml('A', 'B', 'C'))
+    .mockResolvedValueOnce(xml('A', 'B'))
+    .mockResolvedValue(xml('New'));
+  const first = await full();
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 1}]});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, rows: [['Button', 'New']]});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('explicit compact status reads use the same projection and suppress input content', async () => {
+  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue(
+    `<app>${button('Done')}${androidLabel('Saved')}<node class="android.widget.EditText">${androidLabel('secret')}</node></app>`,
+  );
+  const first = JSON.parse((await snapshot()).content[0].text);
+  expect(first.text).toBeUndefined();
+  const next = await snapshot({since: first.snapshot, includeText: true});
+  expect(JSON.parse(next.content[0].text).text).toEqual(['Saved']);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('compact Android role aliases never change the locator or promote custom editable roles', () => {
+  const classes = [
+    'android.view.View',
+    'com.google.android.material.floatingactionbutton.FloatingActionButton',
+    'custom.EditText',
+  ];
+  const source = '<app>' + classes.map((c) => `<node class="${c}" clickable="true" text="Label"/>`).join('') + '</app>';
+  const compact = controlsFromXml(source, undefined, true);
+  expect(compact.map((c) => c.row[0])).toEqual(['View', 'FloatingActionButton', 'custom.EditText']);
+  expect(compact.map((c) => c.selector)).toEqual(controlsFromXml(source).map((c) => c.selector));
+});
+
+test('a changed session during Android settling prevents any further driver read or tap', async () => {
+  const {driver, full, call, sessions} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const first = await full();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    sessions.delete('a');
+    return xml();
+  });
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  expect(result.isError).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [2, 60, 120],
+  [0.5, 120, 60],
+])('pinch zoom at scale %s uses synchronized touch pointers and observes once', async (scale, start, end) => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {snapshot} = await full();
+  const request = {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]};
+  const result = await call('appium_agent_actions', request);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, snapshot: expect.any(String)});
+  expect(driver.getElementRect).toHaveBeenCalledWith('button-id');
+  expect(driver.performActions).toHaveBeenCalledWith(
+    [-1, 1].map((side, index) => ({
+      type: 'pointer',
+      id: `finger${index + 1}`,
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', duration: 0, x: 200 + side * start, y: 300},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerMove', duration: 454, x: 200 + side * end, y: 300},
+        {type: 'pointerUp', button: 0},
+      ],
+    })),
+  );
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect((await call('appium_agent_actions', request)).isError).toBe(true);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('pinch rejects invalid scales and offscreen refs without sending touch events', async () => {
+  const {driver, full, call} = fixture('UiAutomator2', new AgentActionsPlugin());
+  const {snapshot} = await full();
+  const pinch = (scale?: number) =>
+    call('appium_agent_actions', {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]});
+  for (const scale of [undefined, -1, 0, 1]) {
+    await expect(pinch(scale)).rejects.toThrow();
+  }
+  driver.getElementRect.mockResolvedValue({x: 500, y: 100, width: 300, height: 300});
+  expect((await pinch(2)).content[0].text).toMatch(/No action dispatched/);
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('focused typing is opt-in, compares the entire value, and never resends partial input', async () => {
+  expect(fixture('XCUITest', new AgentFocusedPlugin()).tools.has('appium_agent_type')).toBe(false);
+  const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+  Object.assign(driver, {
+    getActiveElement: async () => ({ELEMENT: 'edit'}),
+    getElementAttribute: async (_id: string, attr: string) =>
+      attr === 'type' ? 'XCUIElementTypeTextField' : 'partial',
+  });
+  driver.executeScript.mockResolvedValue({type: 'Application', isVisible: true, isEnabled: true, children: []});
+  const result = await call('appium_agent_type', {text: 'private', replace: true});
+  expect(driver.elementClear).toHaveBeenCalledWith('edit');
+  expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
+  expect(result.content[0].text).toContain('"readback":"different"');
+  expect(result.content[0].text).not.toMatch(/partial|private/);
+});
+
+test('focused typing fails closed on secure fields, lost focus and uncertain sends', async () => {
+  const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+  let type = 'XCUIElementTypeSecureTextField';
+  const active = jest.fn(async () => ({ELEMENT: 'edit'}));
+  Object.assign(driver, {getActiveElement: active, getElementAttribute: async () => type});
+  const enter = () => call('appium_agent_type', {text: 'private', replace: true});
+  expect((await enter()).content[0].text).toContain('[INVALID_INPUT]');
+  type = 'XCUIElementTypeTextView';
+  active.mockResolvedValueOnce({ELEMENT: 'edit'}).mockResolvedValueOnce({ELEMENT: 'other'});
+  expect((await enter()).content[0].text).toContain('[FOCUS_CHANGED]');
+  expect(driver.elementClear).not.toHaveBeenCalled();
+  driver.elementSendKeys.mockRejectedValueOnce(new Error('private'));
+  const error = await enter();
+  expect(error.isError).toBe(true);
+  expect(error.content[0].text).toContain('[SEND_FAILED]');
+  expect(error.content[0].text).not.toContain('private');
+  expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
+});
+
+test.each(['FOCUS_CHECK_FAILED', 'CLEAR_FAILED', 'READBACK_FAILED'])(
+  'focused typing identifies %s without exposing driver text or retrying',
+  async (code) => {
+    const {driver, call} = fixture('XCUITest', new AgentFocusedPlugin({iosTextInput: true}));
+    const fail = () => {
+      throw new Error('private driver data');
+    };
+    Object.assign(driver, {
+      getActiveElement: async () => (code === 'FOCUS_CHECK_FAILED' ? fail() : {ELEMENT: 'edit'}),
+      getElementAttribute: async (_id: string, attr: string) => (attr === 'type' ? 'XCUIElementTypeTextField' : fail()),
+    });
+    if (code === 'CLEAR_FAILED') {
+      driver.elementClear.mockRejectedValueOnce(new Error('private driver data'));
+    }
+    const result = await call('appium_agent_type', {text: 'private input', replace: true});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(`[${code}]`);
+    expect(result.content[0].text).not.toContain('private');
+    expect(driver.elementSendKeys).toHaveBeenCalledTimes(code === 'READBACK_FAILED' ? 1 : 0);
+  },
+);
+
+test('opt-in iOS input refs use unique placeholders without publishing values or secure hints', () => {
+  const field = (type: string, placeholderValue: string) => ({
+    ...wdaNode(type, ''),
+    placeholderValue,
+    value: 'private',
+  });
+  const source = wdaNode('Application', '', [
+    field('TextField', "Friend's name"),
+    field('SearchField', 'Search'),
+    field('SecureTextField', 'secret'),
+    field('TextField', 'Duplicate'),
+    field('TextField', 'Duplicate'),
+  ]);
+  expect(controlsFromWda(source, undefined, true)).toHaveLength(0);
+  const controls = controlsFromWda(source, undefined, true, true);
+  expect(controls.map((c) => c.row)).toEqual([
+    ['TextField', "Friend's name"],
+    ['SearchField', 'Search'],
+  ]);
+  expect(controls[0].selector).toContain('@placeholderValue=');
+  expect(JSON.stringify(controls)).not.toMatch(/private|secret/);
+});
+
+test.each(['appium_gesture', 'appium_perform_actions'])('%s can include usable focused refs', async (toolName) => {
+  const plugin = new AgentFocusedPlugin({observeGestures: true});
+  const {driver, core, call} = fixture('XCUITest', plugin);
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Save')]));
+  const ctx = {toolName, args: {}, session: core} as unknown as ToolCallContext;
+  const result: ToolCallResult = {isError: false, content: [{type: 'text', text: 'Done'}]};
+  await plugin.beforeCall(ctx);
+  const updated = await plugin.afterCall(ctx, result);
+  expect(updated?.content[0]).toEqual(result.content[0]);
+  const block = updated?.content[1];
+  if (block?.type !== 'text') {
+    throw new Error('Missing snapshot');
+  }
+  const state = JSON.parse(block.text);
+  expect(state.rows[0]).toContain('Save');
+  expect(
+    (await call('appium_agent_actions', {snapshot: state.snapshot, steps: [{action: 'tap', ref: 0}]})).isError,
+  ).toBeFalsy();
+});
+
+test.each(['disabled', 'failed', 'superseded', 'unavailable'])(
+  'preserve the original gesture result when %s',
+  async (mode) => {
+    const plugin = new AgentFocusedPlugin({observeGestures: mode !== 'disabled'});
+    const {driver, core} = fixture('XCUITest', plugin);
+    const ctx = {toolName: 'appium_gesture', args: {}, session: core} as unknown as ToolCallContext;
+    await plugin.beforeCall(ctx);
+    if (mode === 'superseded') {
+      await plugin.beforeCall({...ctx});
+    }
+    driver.getAppiumContext.mockRejectedValue(new Error('Unavailable'));
+    expect(await plugin.afterCall(ctx, {isError: mode === 'failed', content: []})).toBeUndefined();
+    if (mode !== 'unavailable') {
+      expect(driver.getAppiumContext).not.toHaveBeenCalled();
+    }
+  },
+);

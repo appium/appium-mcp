@@ -1,0 +1,9 @@
+order,profile,setup_s,discovery_s,oracle,node_imports,driver_init,config,device_setup,wda_launch,wda_session,settings,mcp
+1,default,9.353,0.155,True,1756,220,3,1348,3677,2129,15,7
+2,lean,6.249,0.242,True,2787,308,1,230,2510,110,14,9
+3,no-logs,7.973,0.165,True,1788,1272,2,242,2222,2205,9,10
+4,host-launch,7.68,0.173,True,2823,294,2,1333,2794,68,10,8
+5,host-launch,6.991,0.196,True,1488,241,1,2352,2483,62,8,10
+6,no-logs,7.708,0.165,True,1664,1134,2,231,2208,2241,18,9
+7,lean,5.474,0.212,True,2628,336,1,169,1897,163,11,9
+8,default,8.153,0.21,True,1685,303,2,1605,2209,1993,14,10

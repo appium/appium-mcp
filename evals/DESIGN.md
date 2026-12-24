@@ -37,10 +37,10 @@ They validate implementation behavior such as:
 Examples include:
 
 ```text
-src/tests/tools/session/
-src/tests/tools/context/
-src/tests/tools/llm-wording.test.ts
-src/tests/create-server.test.ts
+packages/appium-mcp/src/tests/tools/session/
+packages/appium-mcp/src/tests/tools/context/
+packages/appium-mcp/src/tests/tools/llm-wording.test.ts
+packages/appium-mcp/src/tests/create-server.test.ts
 ```
 
 These tests answer:

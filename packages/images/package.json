@@ -1,0 +1,49 @@
+{
+  "name": "@appium/mcp-images-plugin",
+  "version": "0.2.0",
+  "description": "Image-based element lookup, clicks and comparisons for Appium MCP",
+  "keywords": [
+    "appium",
+    "images",
+    "mcp"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/appium/appium-mcp.git",
+    "directory": "packages/images"
+  },
+  "files": [
+    "dist",
+    "!dist/tests",
+    "CHANGELOG.md"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rimraf dist tsconfig.tsbuildinfo && tsc -b",
+    "test": "npm run build && node --test --enable-source-maps dist/tests/*.test.js",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@appium/tsconfig": "^2.0.0",
+    "@types/node": "^26.6.12",
+    "rimraf": "^6.1.6"
+  },
+  "peerDependencies": {
+    "appium-mcp": "^3.4.1"
+  }
+}

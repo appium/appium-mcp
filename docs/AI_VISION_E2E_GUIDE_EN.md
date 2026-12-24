@@ -1,6 +1,6 @@
 # AI Vision Element Finding — End-to-End Debugging Guide (Beginner's Edition)
 
-> This document is designed for complete beginners who are unfamiliar with MCP and Node.js. It will guide you step-by-step from scratch to verify the complete end-to-end process of AI vision element finding (`appium_find_element` AI mode + `appium_gesture` action=tap).
+Already have Appium MCP? [Enable vision](vision.md) without building from source. This walkthrough uses MCP Inspector. [中文](AI_VISION_E2E_GUIDE_CN.md)
 
 ---
 
@@ -32,7 +32,7 @@ Traditional methods require writing XPath or ID to locate elements. AI mode only
 **Overall Call Chain:**
 ```
 Your description
-  → appium_find_element (strategy=ai_instruction)
+  → appium_ai (action=find_element)
     → Screenshot current device screen
     → Compress image
     → Call vision model API
@@ -48,7 +48,7 @@ Your description
 
 ### 2.1 Install Node.js
 
-Ensure you have Node.js installed (v20 or higher):
+Use a [supported Node.js version](getting-started.md#prerequisites). Check your installation with
 
 ```bash
 node --version
@@ -70,13 +70,13 @@ npm install
 npm run build
 ```
 
-`npm run build` compiles TypeScript source code to the `dist/` directory. **You need to rebuild after every source code modification.**
+`npm run build` compiles TypeScript source code to the `packages/appium-mcp/dist/` directory. **You need to rebuild after every source code modification.**
 
-Build success indicator: Command exits normally, `dist/index.js` file exists.
+Build success indicator: Command exits normally, `packages/appium-mcp/dist/index.js` file exists.
 
 ```bash
 # Verify build artifacts exist
-ls dist/index.js
+ls packages/appium-mcp/dist/index.js
 ```
 
 ### 2.3 Configure ADB (Required for Android)
@@ -124,22 +124,11 @@ ls dist/index.js
    # Should show the same version as Android SDK's ADB
    ```
 
-### 2.4 Install Appium
+### 2.4 Use the embedded driver
 
-```bash
-npm install -g appium
-```
-
-Start Appium server (keep it running in a separate terminal):
-
-```bash
-appium
-```
-
-Verify Appium is running:
-```bash
-curl http://localhost:4723/status
-```
+This local Android walkthrough uses the bundled UiAutomator2 driver. Omit `remoteServerUrl`
+when creating the session. You can skip installing and starting a separate Appium server.
+See [session setup](getting-started.md#start-a-session) for remote devices.
 
 ---
 
@@ -151,26 +140,26 @@ AI vision finding requires calling a vision model API. You need to configure the
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `API_BASE_URL` | Vision model API endpoint | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
-| `API_TOKEN` | API Key | `sk-xxxxxxxxxxxxxxxx` |
-| `AI_VISION_MODEL` | Model name | `Qwen3-VL-235B-A22B-Instruct` |
+| `AI_VISION_ENABLED` | Must be `true`, otherwise `appium_ai` is not registered | `true` |
+| `AI_VISION_API_BASE_URL` | Vision model API endpoint | `https://dashscope.aliyuncs.com/compatible-mode/v1` |
+| `AI_VISION_API_KEY` | API Key | `sk-xxxxxxxxxxxxxxxx` |
+| `AI_VISION_MODEL` | Model name (optional, default `Qwen3-VL-235B-A22B-Instruct`) | `Qwen3-VL-235B-A22B-Instruct` |
 | `ANDROID_HOME` | Android SDK path | `/Users/yourname/Library/Android/sdk` |
-| `MCP_TOOL_TIMEOUT` | Tool call timeout (milliseconds) | `180000` (3 minutes) |
 
 ### 3.2 Supported Vision Model Providers
 
 This project supports any OpenAI-compatible vision model API, including:
 
 - **Alibaba Cloud DashScope** (Qwen series)
-  - API_BASE_URL: `https://dashscope.aliyuncs.com/compatible-mode/v1`
+  - AI_VISION_API_BASE_URL: `https://dashscope.aliyuncs.com/compatible-mode/v1`
   - Models: `Qwen3-VL-235B-A22B-Instruct`, `qwen-vl-max`, etc.
 
 - **OpenAI**
-  - API_BASE_URL: `https://api.openai.com/v1`
+  - AI_VISION_API_BASE_URL: `https://api.openai.com/v1`
   - Models: `gpt-4o`, `gpt-4-vision-preview`
 
 - **Alibaba Internal FAI API**
-  - API_BASE_URL: `https://xxxxxxx` (internal address)
+  - AI_VISION_API_BASE_URL: `https://xxxxxxx` (internal address)
   - Models: Custom internal models
 
 - **Other OpenAI-compatible APIs**
@@ -193,147 +182,58 @@ This project supports any OpenAI-compatible vision model API, including:
 
 ## 4. Launch Method Selection
 
-There are two ways to start MCP Inspector: **Command Line** and **VSCode**. Choose based on your preference.
+Save the following settings in `$HOME/.appium-mcp-vision.env` outside the repository.
+Replace the placeholders with your provider settings and SDK path. Keep the file private
+and restrict access to your account. Node reads this file in the Appium MCP process,
+so the key stays out of the Inspector command line and VS Code configuration.
 
-### Method 1: Command Line Launch
-
-**Advantages:**
-- ✅ Flexible, can quickly modify environment variables
-- ✅ Suitable for temporary testing
-- ✅ No IDE dependency
-
-**Disadvantages:**
-- ❌ Need to manually input long commands each time
-- ❌ Need to manually run `npm run build` before starting
-
-**Usage:**
-
-```bash
-# Build first
-npm run build
-
-# Then start Inspector with environment variables
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
-AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
-ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
-MCP_TOOL_TIMEOUT="180000" \
-npm run inspect:built
+```dotenv
+AI_VISION_ENABLED=true
+AI_VISION_API_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+AI_VISION_API_KEY=YOUR_API_KEY
+AI_VISION_MODEL=Qwen3-VL-235B-A22B-Instruct
+ANDROID_HOME=/absolute/path/to/Android/sdk
 ```
 
-### Method 2: VSCode Launch (Recommended)
+### Command line
 
-**Prerequisites:** Project already has `.vscode/launch.json` configured
+From the repository root, run
 
-**Configuration example:**
+```sh
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
+```
+
+### VS Code
+
+Add this entry to `configurations` in `.vscode/launch.json`. Select **Appium MCP Inspector**
+in Run and Debug and press F5.
 
 ```json
 {
-  "name": "MCP Inspector (DashScope)",
+  "name": "Appium MCP Inspector",
   "type": "node",
   "request": "launch",
-  "runtimeExecutable": "npm",
+  "runtimeExecutable": "npx",
   "runtimeArgs": [
-    "run",
-    "inspect:built"
+    "@modelcontextprotocol/inspector@2", "--", "node",
+    "--env-file=${userHome}/.appium-mcp-vision.env", "packages/appium-mcp/dist/index.js"
   ],
   "cwd": "${workspaceFolder}",
   "console": "integratedTerminal",
-  "env": {
-    "AI_VISION_API_BASE_URL": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    "AI_VISION_API_KEY": "sk-xxxxx",
-    "AI_VISION_MODEL": "Qwen3-VL-235B-A22B-Instruct",
-    "AI_VISION_COORD_TYPE": "normalized",
-    "AI_VISION_IMAGE_MAX_WIDTH": "1080",
-    "AI_VISION_IMAGE_QUALITY": "80",
-    "ANDROID_HOME": "/Users/youngfreefjs/Library/Android/sdk",
-    "MCP_TOOL_TIMEOUT": "180000"
-  },
   "preLaunchTask": "npm: build"
 }
 ```
 
-**Similar configurations available:**
-- MCP Inspector (FAI API) - For Alibaba internal FAI API
-- MCP Inspector (DMX) - For DMX API
-
-**Advantages:**
-- ✅ Auto-build (configured with `preLaunchTask: "npm: build"`)
-- ✅ Pre-configured environment variables
-- ✅ Timeout set to 180 seconds
-- ✅ Supports breakpoint debugging
-- ✅ One-click launch, no manual command input needed
-
-**Configuration file location:** `.vscode/launch.json`
-
-**What needs to be modified:**
-- If using DashScope, replace `API_TOKEN` with your actual token
-- If `ANDROID_HOME` path is different, modify to your actual path
-
----
-
 ## 5. Phase 1: Verify Tool Registration with MCP Inspector
 
-> **Goal**: Verify MCP server starts normally and tools are correctly registered.
-
-### 5.1 Start MCP Inspector
-
-**Method 1: Command Line Launch**
-
-```bash
-API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1" \
-API_TOKEN="sk-xxxxxxxxxxxxxxxx" \
-AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct" \
-ANDROID_HOME="/Users/yourname/Library/Android/sdk" \
-MCP_TOOL_TIMEOUT="180000" \
-npm run inspect:built
-```
-
-**Method 2: VSCode Launch**
-
-Press `F5`, select `MCP Inspector (DashScope)` configuration.
-
-**Success indicators:**
-
-Terminal will display something similar to:
-
-```
-npm warn exec The following package was not found and will be installed: @modelcontextprotocol/inspector@0.15.0
-Starting MCP inspector...
-⚙️ Proxy server listening on 127.0.0.1:6277
-🔑 Session token: 275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288
-
-🔗 Open inspector with token pre-filled:
-   http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=275fb57a...
-
-🔍 MCP Inspector is up and running at http://127.0.0.1:6274 🚀
-```
-
-### 5.2 Connect to Inspector
-
-**Method 1 (Recommended):** Directly click the URL with token from terminal output
-
-**Method 2:** Manual access
-1. Open browser and visit `http://localhost:6274`
-2. Paste the token from terminal output into the **Proxy Session Token** input box
-3. Click **Connect**
-
-**Important Notes:**
-- ✅ **Do NOT** fill in anything in Command or Arguments input boxes
-- ✅ **Only** fill in the Proxy Session Token
-- ✅ Inspector will automatically connect to the running MCP server
-
-### 5.3 Verify Tools are Registered
-
-In the Inspector interface:
-
-1. Click the **"Tools"** tab on the left
-2. Find **`appium_find_element`** in the tool list
-3. Click it to view parameter descriptions on the right
+1. Leave the terminal running. Use the browser tab opened by [Inspector v2](https://github.com/modelcontextprotocol/inspector/blob/main/docs/v1-to-v2-migration.md) or open the full URL printed under **MCP Inspector Web is up and running at**. The web UI uses port `6274` by default. Keep the URL private because it can contain `MCP_INSPECTOR_API_TOKEN`.
+2. Select the supplied `node` stdio server and connect if prompted. Inspector starts `packages/appium-mcp/dist/index.js` with the environment file from section 4.
+3. Open **Tools**, select `appium_ai` and inspect its input schema. You can check registration before starting a device session.
 
 **Verification points:**
-- ✅ `strategy` parameter enum values include `ai_instruction`
-- ✅ `ai_instruction` parameter exists (natural language description)
+- ✅ `action` includes `find_element`
+- ✅ `instruction` is the natural language description, required for `find_element`
 - ✅ `appium_gesture` tool has `action` and `elementUUID` parameters
 
 **This step verifies: AI finding functionality is correctly registered in the MCP server.**
@@ -392,15 +292,15 @@ If you need to customize device configuration, create `capabilities.json` in pro
 
 > **Tip**: This uses Android's built-in "Settings" app as test target, no need to install additional APK.
 
-If you don't create this file, the system will use default configuration.
+To use this file, set `CAPABILITIES_CONFIG` to its absolute path in the environment file and restart Inspector.
 
 ### 6.3 Ensure Inspector is Running
 
 If Inspector hasn't started yet, refer to [Chapter 4](#4-launch-method-selection) to start it.
 
-### 6.4 Step 1: Select Platform
+### 6.4 Step 1: Select the device
 
-Call `select_platform` in Inspector:
+Call `select_device` in Inspector:
 
 ```json
 {
@@ -408,23 +308,29 @@ Call `select_platform` in Inspector:
 }
 ```
 
+With one connected Android device, that device is selected. With more than one, the tool lists them and you call it again with `deviceUdid`.
+
 **Expected response:**
 ```
-✅ Android platform selected
-
-Found 1 Android device: d49f6aaf
-
-You can now create an Android session using the create_session tool with platform='android'.
+{
+  "message": "✅ Device selected: d49f6aaf",
+  "instructions": "🚀 You can now create a session by calling appium_session_management with action=create and:",
+  "platform": "android",
+  "capabilities": {
+    "appium:udid": "d49f6aaf"
+  }
+}
 ```
 
 **Execution time:** About 2-5 seconds (first time may need to initialize ADB)
 
 ### 6.5 Step 2: Create Appium Session
 
-Call `create_session`:
+Call `appium_session_management`:
 
 ```json
 {
+  "action": "create",
   "platform": "android"
 }
 ```
@@ -457,12 +363,12 @@ Screenshot saved to /Users/yourname/Desktop/code/github/appium-mcp/screenshot_20
 
 ### 6.7 Step 4: Use AI to Find Element
 
-Call `appium_find_element` using AI mode:
+Call `appium_ai`:
 
 ```json
 {
-  "strategy": "ai_instruction",
-  "ai_instruction": "search button"
+  "action": "find_element",
+  "instruction": "search button"
 }
 ```
 
@@ -470,8 +376,8 @@ Call `appium_find_element` using AI mode:
 
 **Expected response:**
 ```
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 ```
 
 **Response breakdown:**
@@ -501,38 +407,37 @@ Successfully tapped at AI element coordinates (540, 156).
 
 ### 6.9 Step 6: Clean Up Session
 
-After testing, call `delete_session` to close the session:
+After testing, call `appium_session_management` to close the session:
 
 ```json
-{}
+{
+  "action": "delete"
+}
 ```
 
 **Expected response:**
 ```
-Session deleted successfully
+Active session deleted successfully.
 ```
 
 ---
 
 ## 7. Common Error Troubleshooting
 
-### Error 1: `API_BASE_URL environment variable is required`
+### Error 1: `AI_VISION_ENABLED=true but required env vars are missing`
 
-**Cause**: Environment variables not set when starting Inspector.
+**Cause**: `AI_VISION_ENABLED` is `true`, but `AI_VISION_API_BASE_URL` or `AI_VISION_API_KEY` is not set, so the server does not start.
 
-**Solution**: Ensure environment variables are added before `npm run inspect` command:
-```bash
-API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
-```
+Check all three required vision settings in the environment file, then restart Inspector as shown in section 4.
 
 ### Error 2: `Vision API call failed: HTTP 401`
 
 **Cause**: API Token is invalid or expired.
 
 **Solution**:
-1. Check if `API_TOKEN` is correctly copied (no extra spaces)
+1. Check if `AI_VISION_API_KEY` is correctly copied (no extra spaces)
 2. Log in to the corresponding platform console to confirm API Key status is normal
-3. Confirm `API_BASE_URL` matches the API Key provider
+3. Confirm `AI_VISION_API_BASE_URL` matches the API Key provider
 
 ### Error 3: `Vision API call failed: HTTP 429`
 
@@ -553,7 +458,7 @@ API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
 
 **Cause**: Appium Session not created yet, or Session has expired.
 
-**Solution**: Call `create_session` to create a Session first, then call AI finding tool.
+**Solution**: Call `appium_session_management` with `action` set to `create` first, then call the AI finding tool.
 
 ### Error 6: `Failed to get image dimensions from screenshot`
 
@@ -565,16 +470,8 @@ API_BASE_URL="https://..." API_TOKEN="sk-..." npm run inspect
 
 ### Error 7: `Cannot connect to Appium server`
 
-**Cause**: Appium server is not started.
-
-**Solution**:
-```bash
-# Start Appium in a new terminal window
-appium
-
-# Confirm Appium is listening
-curl http://localhost:4723/status
-```
+For the local workflow, omit `remoteServerUrl` and check that `adb devices` lists the intended device.
+For an explicitly remote session, check the configured Appium server URL, base path and connectivity from the MCP host.
 
 ### Error 8: `adb: command not found`
 
@@ -590,175 +487,49 @@ export ANDROID_HOME=~/Library/Android/sdk
 export PATH=$PATH:$ANDROID_HOME/platform-tools
 ```
 
-### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED` - unicorn-magic Package Error
+### Error 9: `ERR_PACKAGE_PATH_NOT_EXPORTED`
 
-**Error message:**
-```
-Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: No "exports" main defined in 
-/Users/xxx/node_modules/unicorn-magic/package.json
-npm warn exec The following package was not found and will be installed: tsx@4.21.0
-```
+Check the [Node.js requirement](getting-started.md#prerequisites). From the repository root,
+install the dependencies and start Inspector with the compiled entry point.
 
-**Cause**: This is a compatibility issue between the `unicorn-magic` package and the `tsx` runtime in Node.js v20 environment. The `fastmcp inspect` command internally uses `tsx` to run files, causing this error.
-
-**Solution:**
-
-1. **Ensure project is built:**
-   ```bash
-   npm run build
-   ```
-
-2. **Check inspect command in `package.json`:**
-   
-   Should be:
-   ```json
-   "inspect": "npx @modelcontextprotocol/inspector node dist/index.js"
-   ```
-   
-   Not:
-   ```json
-   "inspect": "npx fastmcp inspect src/index.js"  // ❌ Wrong (uses tsx)
-   "inspect": "npx fastmcp inspect dist/index.js" // ❌ Still wrong (fastmcp uses tsx internally)
-   ```
-
-3. **Restart Inspector:**
-   ```bash
-   npm run inspect
-   ```
-
-**Why does this solve it?**
-- Directly use `@modelcontextprotocol/inspector` instead of `fastmcp inspect`
-- Use `node dist/index.js` instead of letting fastmcp internally call `tsx`
-- Completely avoid `tsx` runtime, bypassing `unicorn-magic` compatibility issue
-
-**Technical details:**
-- `fastmcp inspect` automatically uses `tsx` to run any file (including `.js` files)
-- `@modelcontextprotocol/inspector` allows us to directly specify the run command (like `node`)
-- This completely bypasses the compatibility issue between `tsx` and `unicorn-magic`
-
-### Error 10: `MCP error -32001: Request timed out` - Tool Call Timeout
-
-**Error message:**
-```
-MCP error -32001: Request timed out
+```sh
+npm install
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
-**Cause**: Tool execution time exceeds MCP Inspector's default timeout (usually 60 seconds). The `select_platform` tool needs to initialize ADB and scan devices, which may take longer.
+### Error 10: Device selection times out
 
-**Solution:**
+Run `adb devices -l` and confirm the intended device is online and authorized. Check
+`ANDROID_HOME` in the environment file. Restart Inspector and retry `select_device`.
 
-**Method 1: Increase Timeout (Recommended)**
+### Error 11: Inspector cannot connect
 
-Set a longer timeout when starting MCP Inspector:
-
-```bash
-MCP_TOOL_TIMEOUT=180000 npm run inspect
-```
-
-Or add environment variable in VSCode's `launch.json`:
-```json
-{
-  "env": {
-    "MCP_TOOL_TIMEOUT": "180000",
-    // ... other environment variables
-  }
-}
-```
-
-**Recommended timeout values:**
-- `select_platform`: 120 seconds (2 minutes) usually sufficient
-- `create_session`: 180 seconds (3 minutes) safer, because it needs to:
-  - Initialize ADB
-  - Install/verify Appium Settings APK
-  - Install/verify UiAutomator2 Server APK
-  - Start UiAutomator2 Server
-  - Establish connection
-
-**Method 2: Ensure ADB Works Properly**
-
-1. Verify ADB can access device normally:
-   ```bash
-   adb devices
-   ```
-
-2. If device shows as `offline` or `unauthorized`:
-   ```bash
-   adb kill-server
-   adb start-server
-   adb devices
-   ```
-
-3. Ensure `ANDROID_HOME` environment variable is correctly set:
-   ```bash
-   echo $ANDROID_HOME
-   # Should output something like: /Users/yourname/Library/Android/sdk
-   ```
-
-**Method 3: Restart MCP Inspector**
-
-Sometimes ADB initialization gets stuck, restarting Inspector can solve it:
-1. Stop current Inspector (Ctrl+C)
-2. Re-run `npm run inspect`
-
-**Why does it timeout?**
-- ADB initialization takes time (default 60 second timeout)
-- Scanning connected devices takes time
-- If there are multiple devices or emulators, scanning takes longer
-- Network issues may cause slow ADB connection
-
-### Error 11: MCP Inspector Shows "Connection Error - Did you add the proxy session token in Configuration?"
-
-**Cause**: This is the most common beginner mistake! You filled in incorrect configuration in the Inspector interface.
-
-**Correct approach:**
-1. ✅ **Do NOT** fill in anything in the Command input box (like `mcp-server-everything`, `appium-mcp`, etc.)
-2. ✅ **Do NOT** fill in anything in the Arguments input box
-3. ✅ **Only** fill in the **Proxy Session Token** (copy from terminal output)
-4. ✅ Or directly click the URL with token from terminal output
-
-**Why does this error occur?**
-- `npm run inspect` has already automatically started the MCP server and proxy
-- The Command/Arguments in Inspector interface are for **manually starting** the server (we don't need this)
-- We only need to connect to the already running proxy server via **Session Token**
-
-**Correct connection methods (choose one):**
-
-**Method 1 (Recommended):** Directly click the URL from terminal output
-```
-🔗 Open inspector with token pre-filled:
-   http://localhost:6274/?MCP_PROXY_AUTH_TOKEN=275fb57a...
-```
-
-**Method 2:** Manually fill in token
-1. Open `http://localhost:6274`
-2. Find the **Proxy Session Token** input box in the **Configuration** area
-3. Paste the token from terminal output (e.g., `275fb57a76ddbfe7d710e6259af7dc73b8f93c0c68d94e1df51332c34b3a1288`)
-4. Click **Connect**
-
----
+Close any stale Inspector tab. Check the launch terminal for errors, verify that
+`packages/appium-mcp/dist/index.js` and the environment file exist, and open the full URL from the current run.
+If you see a proxy token prompt, restart with the v2 command in section 4.
 
 ## 8. Success Verification Criteria
 
 ### Phase 1 (MCP Inspector Tool Registration Verification) Success Criteria
 
-- [x] `npm run inspect:built` command starts normally, browser can open `http://localhost:6274`
-- [x] Can see `appium_find_element` in tool list
-- [x] `appium_find_element`'s `strategy` enum values include `ai_instruction`
-- [x] Returns `No driver found` error when called (not tool not found error)
+- [x] Inspector opens the URL printed in the terminal.
+- [x] Can see `appium_ai` in the tool list
+- [x] `appium_ai` `action` includes `find_element`, and `instruction` is required for that action
 
 ### Phase 2 (End-to-End Testing) Success Criteria
 
-- [x] `create_session` returns Session ID, app successfully opens on emulator/device
-- [x] `appium_find_element` returns UUID with `ai-element:` prefix, coordinates are reasonable
+- [x] `appium_session_management` action=create returns a session ID, and the app opens on the emulator or device
+- [x] `appium_ai` returns a UUID with the `ai-element:` prefix, and the coordinates are reasonable
 - [x] `appium_gesture` (action=tap) returns `Successfully tapped at AI element coordinates`
 - [x] Observe emulator/device screen, element at corresponding position is indeed tapped (UI changes)
 
 ### Complete Success Output Example
 
 ```
-# appium_find_element success output
+# appium_ai success output
+elementId 'ai-element:540,156:42,130,1038,182'
 Successfully found "Search" at coordinates (540, 156) using AI vision.
-Element id ai-element:540,156:42,130,1038,182
 
 # appium_gesture (action=tap) success output
 Successfully tapped at AI element coordinates (540, 156).
@@ -768,29 +539,22 @@ Successfully tapped at AI element coordinates (540, 156).
 
 ## 9. Appendix: Quick Reference
 
-### Environment Variable One-Click Setup Template
+### Restart Inspector
 
-```bash
-# Copy the following, replace YOUR_* parts, then execute in terminal
-export API_BASE_URL="https://dashscope.aliyuncs.com/compatible-mode/v1"
-export API_TOKEN="YOUR_DASHSCOPE_API_KEY"
-export AI_VISION_MODEL="Qwen3-VL-235B-A22B-Instruct"
-export ANDROID_HOME="YOUR_ANDROID_SDK_PATH"
-export CAPABILITIES_CONFIG="$(pwd)/capabilities.json"
-
-# Then start Inspector
-npm run inspect:built
+```sh
+npm run build
+npx @modelcontextprotocol/inspector@2 -- node --env-file="$HOME/.appium-mcp-vision.env" packages/appium-mcp/dist/index.js
 ```
 
 ### Tool Call Sequence Quick Reference
 
 ```
-1. select_platform    → Select android or ios
-2. create_session     → Create Appium Session (open app)
+1. select_device      → Select android or ios
+2. appium_session_management (action=create) → Create Appium Session (open app)
 3. appium_screenshot  → Screenshot to confirm current screen
-4. appium_find_element (strategy=ai_instruction) → AI find element, get UUID
+4. appium_ai (action=find_element) → AI find element, get UUID
 5. appium_gesture (action=tap, elementUUID=ai-element:...) → Tap AI-found element
-6. delete_session     → Close session
+6. appium_session_management (action=delete) → Close session
 ```
 
 ### AI Finding UUID Format Explanation
