@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.4...appium-mcp%403.4.5) (2026-12-24)
+
+### Bug Fixes
+
+* **app-management:** require exact names for clear and uninstall ([#719](https://github.com/appium/appium-mcp/issues/719)) ([14b68e3](https://github.com/appium/appium-mcp/commit/14b68e3d24638ed1b01230813d3aea482b163397))
+* **session:** retain persisted sessions on inconclusive probes ([#720](https://github.com/appium/appium-mcp/issues/720)) ([d62d540](https://github.com/appium/appium-mcp/commit/d62d540ec2ba61afd6df2c681c7fe43922464fe9))
+
+
 ## [3.4.4](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.3...appium-mcp%403.4.4) (2026-12-24)
 
 **Note:** Version bump only for package appium-mcp
