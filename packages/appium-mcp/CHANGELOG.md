@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.2...appium-mcp%403.4.3) (2026-12-24)
+
+### Bug Fixes
+
+* **appium-mcp:** use appium/capabilities endpoint when attaching to a session ([#710](https://github.com/appium/appium-mcp/issues/710)) ([5756a26](https://github.com/appium/appium-mcp/commit/5756a26e3daa578a560e111729a5fa2205fa3591)), closes [#709](https://github.com/appium/appium-mcp/issues/709)
+
+
 ## [3.4.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.1...appium-mcp%403.4.2) (2026-12-24)
 
 ### Bug Fixes
