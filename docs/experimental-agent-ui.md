@@ -179,6 +179,27 @@ can further restrict that list. The same list applies to tools registered by oth
 
 ## Platform behavior
 
+### Desktop observations
+
+Compact and focused profiles select a desktop reader using remote session capabilities.
+They retain the same snapshot IDs, rows, text, diffs and zero-based refs. Desktop refs support
+tap only. The current window must match the original window. Re-read the screen after a
+failed action and verify the outcome before continuing.
+
+- A desktop browser session with a nonempty `browserName` uses a fixed read-only DOM script.
+  It returns visible named buttons and links, plus headings, alerts and status labels.
+  It does not inspect input values, frames or shadow roots. Each tap rechecks the label and
+  WebDriver element identity. The client must support script execution and window handles.
+- A native Windows session requires UI Automation XML with a Window root and explicit
+  visibility and enabled flags. It uses button and text names, omitting title bars,
+  editable and password subtrees. Taps require the advertised `windows: invoke` extension.
+  A failed invocation never falls back to a pointer click.
+
+Both readers omit controls with duplicate labels. Mobile browser sessions still require
+the native context. These readers do not change session creation or attachment.
+
+### Mobile observations
+
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
 On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.

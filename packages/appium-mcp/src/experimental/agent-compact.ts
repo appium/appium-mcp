@@ -13,7 +13,7 @@ export default class AgentCompactPlugin extends AgentActionsPlugin {
     'Check rows, updates and new text for the outcome. The completed count confirms steps only. Report unverified saves as attempts. Inspect after failure.';
 
   getInteractionInstructions() {
-    return '- For native UI, prefer snapshot, ref actions and scroll when available. Use standard tools otherwise.';
+    return '- Prefer snapshots and ref actions for native UI and desktop browsers. Desktop refs support tap only. Use standard tools otherwise.';
   }
 
   override register(registry: McpRegistry, core: AppiumMcpCore) {

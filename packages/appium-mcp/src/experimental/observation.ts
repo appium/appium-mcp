@@ -7,6 +7,7 @@ export interface Screen {
 
 export interface Snapshot extends Screen {
   id: string;
+  windowHandle?: string;
 }
 
 export function snapshotResponse(
