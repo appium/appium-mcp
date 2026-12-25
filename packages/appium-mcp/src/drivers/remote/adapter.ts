@@ -46,22 +46,27 @@ export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
   // Each adapter belongs to one client. Share concurrent probes and retry failures.
   let simulator: Promise<boolean> | undefined;
-  function isSimulator() {
+  async function probeSimulator(): Promise<boolean> {
+    const info = await execute('mobile: deviceInfo', {});
+    if (typeof info?.isSimulator !== 'boolean') {
+      throw new Error('mobile: deviceInfo did not return a boolean isSimulator');
+    }
+    return info.isSimulator;
+  }
+
+  async function isSimulator() {
     if (getPlatformName(client) !== PLATFORM.ios) {
       return false;
     }
-    simulator ??= execute('mobile: deviceInfo', {})
-      .then((info) => {
-        if (typeof info?.isSimulator !== 'boolean') {
-          throw new Error('mobile: deviceInfo did not return a boolean isSimulator');
-        }
-        return info.isSimulator as boolean;
-      })
-      .catch((error) => {
+    const pending = (simulator ??= probeSimulator());
+    try {
+      return await pending;
+    } catch (error) {
+      if (simulator === pending) {
         simulator = undefined;
-        throw error;
-      });
-    return simulator;
+      }
+      throw error;
+    }
   }
 
   return {
