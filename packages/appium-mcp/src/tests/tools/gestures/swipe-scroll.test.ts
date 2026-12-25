@@ -8,7 +8,7 @@ jest.unstable_mockModule('node:timers/promises', () => ({setTimeout: sleep}));
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
   getPersistenceDir: jest.fn(() => null),
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
   writePersistedSession: jest.fn(async () => {}),
 }));
