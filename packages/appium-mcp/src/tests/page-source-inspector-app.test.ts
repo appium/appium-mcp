@@ -71,6 +71,7 @@ function inspector() {
       return event;
     },
     generate: () => dispatch('generateButton:click'),
+    message: (data: unknown, source: unknown = parent) => onMessage({source, data}),
     reply: (result: unknown, error?: unknown) => {
       const request = parent.postMessage.mock.calls.at(-1)?.[0] as {id: number};
       onMessage({source: parent, data: {jsonrpc: '2.0', id: request.id, result, error}});
@@ -90,6 +91,36 @@ function inspector() {
       }),
   };
 }
+
+test('routes an error for a tool call before the initialization reply', async () => {
+  const ui = inspector();
+  const pending = ui.generate();
+  expect(ui.sent).toHaveBeenNthCalledWith(1, expect.objectContaining({method: 'ui/initialize', id: 1}), '*');
+  expect(ui.sent).toHaveBeenNthCalledWith(2, expect.objectContaining({method: 'tools/call', id: 2}), '*');
+
+  ui.message({jsonrpc: '2.0', id: 2, error: {message: 'Permission denied'}});
+  await pending;
+  expect(ui.controls.get('locatorStatus')?.textContent).toContain('Permission denied');
+  expect(ui.sent).toHaveBeenCalledTimes(2);
+
+  ui.message({jsonrpc: '2.0', id: 1, result: {}});
+  await Promise.resolve();
+  expect(ui.sent).toHaveBeenLastCalledWith({jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {}}, '*');
+});
+
+test('ignores replies from other windows, unsupported JSON-RPC versions and unknown IDs', async () => {
+  const ui = inspector();
+  const reply = {jsonrpc: '2.0', id: 1, result: {}};
+  ui.message(reply, {});
+  ui.message({...reply, jsonrpc: '1.0'});
+  ui.message({...reply, id: 99});
+  await Promise.resolve();
+  expect(ui.sent).toHaveBeenCalledTimes(1);
+
+  ui.message(reply);
+  await Promise.resolve();
+  expect(ui.sent).toHaveBeenCalledTimes(2);
+});
 
 test('formats only on button click, preserves search, and resets to raw XML on a new result', () => {
   const ui = inspector();
