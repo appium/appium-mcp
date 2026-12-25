@@ -11,14 +11,32 @@ import type {Control} from './snapshot.js';
 // Fixed, read-only projection. Never interpolate page data or tool arguments into script.
 const readDom = `
 const rows = [];
+const excluded = '[hidden],[inert],[aria-hidden="true"],[contenteditable],input,textarea,select,script,style';
+const visible = el => el.getClientRects().length && getComputedStyle(el).visibility === 'visible' &&
+  (!el.checkVisibility || el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}));
+function safeText(el) {
+  if (!el.querySelector(excluded)) return el.innerText || '';
+  const parts = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const parent = walker.currentNode.parentElement;
+    if (!parent.closest(excluded) && visible(parent)) parts.push(walker.currentNode.data);
+  }
+  return parts.join(' ');
+}
+function referencedName(node) {
+  const ids = node.getAttribute('aria-labelledby')?.trim();
+  if (!ids) return '';
+  return ids.split(/\\s+/u).map(id => {
+    const ref = document.getElementById(id);
+    return ref && !ref.closest(excluded) && visible(ref) ? safeText(ref) : '';
+  }).join(' ').trim();
+}
 for (const node of document.querySelectorAll('button,a[href],h1,h2,[role="status"],[role="alert"]')) {
-  if (node.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],[contenteditable],input,textarea,select') ||
-      node.matches(':disabled') || node.querySelector('input,textarea,select,[contenteditable],[aria-hidden="true"]') ||
-      !node.getClientRects().length || getComputedStyle(node).visibility !== 'visible' ||
-      (node.checkVisibility && !node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))) continue;
+  if (node.closest(excluded + ',[aria-disabled="true"]') || node.matches(':disabled') || !visible(node)) continue;
   const role = node.matches('button') ? 'Button' : node.matches('a[href]') ? 'Link' : 'Text';
   if (role === 'Text' && (node.closest('button,a') || node.querySelector('button,a'))) continue;
-  const label = (node.getAttribute('aria-label') || node.innerText || '').trim().replace(/\\s+/gu, ' ');
+  const label = (referencedName(node) || node.getAttribute('aria-label')?.trim() || safeText(node)).trim().replace(/\\s+/gu, ' ');
   if (label && label.length <= 96) rows.push({role, label, element:role === 'Text' ? null : node});
 }
 return rows;`;

@@ -493,12 +493,42 @@ function desktopFixture(browserName?: string, platform = 'Windows') {
     getWindowHandle: jest.fn(async () => 'window-1'),
     getAppiumExtensions: jest.fn(async (): Promise<unknown> => ({rest: {driver: {'windows: invoke': {}}}})),
   });
-  const act = (snapshot: string, action = 'tap') =>
-    f.call('appium_agent_actions', {snapshot, steps: [{action, ref: 0}]});
+  const act = (snapshot: string, action = 'tap', ref = 0) =>
+    f.call('appium_agent_actions', {snapshot, steps: [{action, ref}]});
   return {...f, driver, act};
 }
 
 const webButton = {role: 'Button', label: 'Book', element: {ELEMENT: 'stable'}};
+
+test('desktop DOM uses referenced names and ignores decorative icons without dropping their controls', async () => {
+  const {driver, full, act} = desktopFixture('browser');
+  const makeNode = (innerText: string, attrs: Record<string, string> = {}) => ({
+    innerText,
+    getAttribute: (key: string) => attrs[key],
+    matches: (selector: string) => selector === 'button',
+    closest: () => null,
+    querySelector: (selector: string) => (selector.includes('aria-hidden') && !innerText ? {} : null),
+    getClientRects: () => [{}],
+  });
+  const close = {...makeNode('', {'aria-label': 'Close'}), ELEMENT: 'close'};
+  const train = {...makeNode('Select', {'aria-labelledby': 'time name', 'aria-label': 'fallback'}), ELEMENT: 'train'};
+  const labels: Record<string, string> = {time: '08:30', name: 'Express'};
+  driver.executeScript.mockImplementation(async (script) =>
+    runInNewContext(`(() => {${script}})()`, {
+      document: {querySelectorAll: () => [close, train], getElementById: (id: string) => makeNode(labels[id])},
+      getComputedStyle: () => ({visibility: 'visible'}),
+    }),
+  );
+  const before = await full();
+  expect(before.rows).toEqual([
+    ['Button', 'Close'],
+    ['Button', '08:30 Express'],
+  ]);
+  labels.name = 'Local';
+  const result = await act(before.snapshot, 'tap', 1);
+  expect(result.isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
 
 test('desktop browser snapshots read rendered controls and revalidate element identity before dispatch', async () => {
   const {driver, full, act} = desktopFixture('browser', 'linux');
