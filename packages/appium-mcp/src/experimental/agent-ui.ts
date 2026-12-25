@@ -26,6 +26,7 @@ import {
   controlsFromWda,
   controlsFromXml,
   editableRoles,
+  targetLocator,
   wdaSourceExclusions,
   type Control,
 } from './snapshot.js';
@@ -37,6 +38,14 @@ const snapshotArgs = z.object({
   since: z.string().optional().describe('Latest snapshot ID for a diff.'),
 });
 const compactSnapshotArgs = snapshotArgs.extend({
+  locatorFor: z
+    .string()
+    .min(1)
+    .max(96)
+    .optional()
+    .describe(
+      'Exact current row label. Returns target {ref,labelSource,locator} for a unique control. After a failure report omit since. Verify uniqueness before use.',
+    ),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -73,6 +82,7 @@ interface ObservationRequest {
   progressUnit?: 'taps' | 'actions';
   scroll?: ScrollRequest;
   includeText?: boolean;
+  locatorFor?: string;
   report?: {
     refs?: number[];
     render: (before: Snapshot, after: Screen) => string;
@@ -176,7 +186,18 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], progressUnit, scroll, includeText, attributes, report, webview}: ObservationRequest,
+    {
+      entry,
+      base,
+      steps = [],
+      progressUnit,
+      scroll,
+      includeText,
+      attributes,
+      report,
+      webview,
+      locatorFor,
+    }: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -186,6 +207,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       return errorResult('Session busy. Wait for the pending operation.');
     }
     if (webview) {
+      if (locatorFor !== undefined) {
+        return errorResult('WebView timeline rows do not have actionable refs.');
+      }
       if (base !== undefined) {
         return errorResult('Use since only with native snapshots.');
       }
@@ -305,12 +329,13 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {}),
         ...status,
+        ...(locatorFor !== undefined ? {target: targetLocator(screen.controls, locatorFor)} : {}),
         ...projection?.project(screen.controls, status.text),
       });
       this.snapshots.set(session, {id, windowHandle, ...screen});
       if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
         notify({type: 'missed'});
-      } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection) {
+      } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection && !locatorFor) {
         notify({type: 'read', screen});
       } else {
         notify({type: 'reset'});

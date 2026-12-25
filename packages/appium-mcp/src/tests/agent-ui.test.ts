@@ -500,6 +500,78 @@ function desktopFixture(browserName?: string, platform = 'Windows') {
 
 const webButton = {role: 'Button', label: 'Book', element: {ELEMENT: 'stable'}};
 
+test('locatorFor reports only the requested label and stays current even when rows do not change', async () => {
+  const {driver, snapshot, full} = desktopFixture('browser');
+  const row = {...webButton, source: 'aria-label', value: 'Book'};
+  const rows = [
+    row,
+    ...Array.from({length: 12}, (_, i) => ({...row, label: 'Link ' + i, element: {ELEMENT: 'link' + i}})),
+  ];
+  driver.executeScript.mockResolvedValue(rows);
+  const baseline = await full();
+  expect(baseline).not.toHaveProperty('target');
+  const read = async (since: string) => JSON.parse((await snapshot({since, locatorFor: 'Book'})).content[0].text);
+  const next = await read(baseline.snapshot);
+  expect(next.updates).toEqual([]);
+  expect(next.target).toEqual({
+    ref: 0,
+    labelSource: 'aria-label',
+    locator: {strategy: 'css selector', selector: 'button[aria-label="Book"]'},
+  });
+  driver.executeScript.mockResolvedValue([{...row, source: 'innerText'}, ...rows.slice(1)]);
+  const changed = await read(next.snapshot);
+  expect(changed.updates).toEqual([]);
+  expect(changed.target).toEqual({
+    ref: 0,
+    labelSource: 'innerText',
+    locator: {strategy: 'xpath', selector: '//button[normalize-space(.)="Book"]'},
+  });
+  expect(driver.executeScript).toHaveBeenCalledTimes(3);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
+test('browser candidates escape quotes and backslashes, and never emit browser element IDs', async () => {
+  const {driver, snapshot} = desktopFixture('browser');
+  const value = 'Go "east" \\ west';
+  driver.executeScript.mockResolvedValue([{...webButton, role: 'Link', label: value, source: 'aria-label', value}]);
+  const raw = (await snapshot({locatorFor: value})).content[0].text;
+  expect(raw).not.toContain('stable');
+  expect(JSON.parse(raw).target.locator.selector).toEqual('a[href][aria-label="Go \\"east\\" \\\\ west"]');
+});
+
+test('Windows locatorFor uses the observed Name rather than a positional AutomationId or RuntimeId', async () => {
+  const {driver, snapshot} = desktopFixture();
+  driver.getPageSource.mockResolvedValue(uiaScreen('Ready'));
+  const raw = (await snapshot({locatorFor: 'Book'})).content[0].text;
+  expect(JSON.parse(raw).target).toEqual({ref: 0, labelSource: 'Name', locator: {strategy: 'name', selector: 'Book'}});
+  expect(raw).not.toMatch(/42\.123|submit|private/);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+});
+
+test('native locatorFor follows the label precedence and omits ambiguous, sensitive or missing targets', async () => {
+  const {driver, snapshot} = fixture('Espresso', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue(`<app>
+    <android.widget.Button content-desc="Book" text="Other"/>
+    <android.widget.Button text="Repeat" resource-id="a"/>
+    <android.widget.Button text="Repeat" resource-id="b"/>
+    <android.widget.EditText resource-id="input" text="Private"/>
+    <android.widget.Button password="true" content-desc="Password"/>
+  </app>`);
+  const read = async (locatorFor: string) => JSON.parse((await snapshot({locatorFor})).content[0].text).target;
+  expect(await read('Book')).toEqual({
+    ref: 0,
+    labelSource: 'content-desc',
+    locator: {strategy: 'accessibility id', selector: 'Book'},
+  });
+  for (const label of ['Repeat', 'Password', 'Private', 'Missing']) {
+    expect(await read(label)).toBeNull();
+  }
+  await expect(snapshot({locatorFor: ''})).rejects.toThrow();
+  await expect(snapshot({locatorFor: 'x'.repeat(97)})).rejects.toThrow();
+  expect((await snapshot({webview: 'diff', locatorFor: 'Book'})).isError).toBe(true);
+});
+
 test('desktop DOM uses referenced names and ignores decorative icons without dropping their controls', async () => {
   const {driver, full, act} = desktopFixture('browser');
   const makeNode = (innerText: string, attrs: Record<string, string> = {}) => ({
