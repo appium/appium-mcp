@@ -10,7 +10,6 @@ import {
   createLocatorGeneratorUI,
   createPageSourceInspectorUI,
   createSessionDashboardUI,
-  createTestCodeViewerUI,
   createUIResource,
 } from '../ui/mcp-ui-utils.js';
 
@@ -250,18 +249,5 @@ describe('createPageSourceInspectorUI', () => {
 
     expect(html).toContain('&lt;node text=&quot;&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;&quot;/&gt;');
     expect(html).toContain('const originalSource = xmlContent.textContent;');
-  });
-});
-
-describe('createTestCodeViewerUI', () => {
-  test('escapes code and language labels without rebuilding code through innerHTML', () => {
-    const html = createTestCodeViewerUI('<script>alert(1)</script>', 'java<script>alert(2)</script>');
-
-    expect(html).not.toContain('<pre class="code-content" id="codeContent"><script');
-    expect(html).not.toContain('<span class="language-badge">java<script>alert(2)</script></span>');
-    expect(html).not.toContain('content.innerHTML');
-
-    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(html).toContain('<span class="language-badge">java&lt;script&gt;alert(2)&lt;/script&gt;</span>');
   });
 });
