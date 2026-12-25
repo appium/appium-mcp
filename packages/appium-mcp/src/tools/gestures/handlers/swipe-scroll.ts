@@ -1,5 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 
+import type {Rect} from '@appium/types';
 import type {ContentResult} from 'fastmcp';
 
 import {adapterFor} from '../../../drivers/adapter.js';
@@ -9,16 +10,10 @@ import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
 import {aiDisabledResult, isAiElementUUID, resolveTargetRect} from './ai-element.js';
+import {visibleRect, clampPointToWindow} from './geometry.js';
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 type Coords = {startX: number; startY: number; endX: number; endY: number};
-
-interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
 
 const SCROLL_DURATION_MS = 800;
 const SCROLL_INITIAL_PAUSE_MS = 250;
@@ -183,31 +178,14 @@ export async function handleSwipe(driver: DriverInstance, args: GestureArgs): Pr
  * bbox or fallback rect can extend past the screenshot edges.
  */
 export function rectVisibleWithinWindow(elementRect: Rect, window: Rect): Rect {
-  const windowLeft = window.x ?? 0;
-  const windowTop = window.y ?? 0;
-  const windowRight = windowLeft + window.width;
-  const windowBottom = windowTop + window.height;
-
-  const visibleLeft = Math.max(windowLeft, elementRect.x);
-  const visibleTop = Math.max(windowTop, elementRect.y);
-  const visibleRight = Math.min(windowRight, elementRect.x + elementRect.width);
-  const visibleBottom = Math.min(windowBottom, elementRect.y + elementRect.height);
-
-  const width = Math.max(0, visibleRight - visibleLeft);
-  const height = Math.max(0, visibleBottom - visibleTop);
-
-  if (width > 0 && height > 0) {
-    return {x: visibleLeft, y: visibleTop, width, height};
+  const visible = visibleRect(elementRect, window);
+  if (visible.width > 0 && visible.height > 0) {
+    return visible;
   }
 
   const cx = elementRect.x + elementRect.width / 2;
   const cy = elementRect.y + elementRect.height / 2;
-  return {
-    x: Math.floor(clamp(cx, windowLeft, windowRight - 1)),
-    y: Math.floor(clamp(cy, windowTop, windowBottom - 1)),
-    width: 1,
-    height: 1,
-  };
+  return {...clampPointToWindow(cx, cy, window), width: 1, height: 1};
 }
 
 /** Keep swipe/scroll pointer coords inside the window (inclusive pixel indices). */

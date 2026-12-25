@@ -34,10 +34,27 @@ jest.unstable_mockModule('../../../tools/ai/config', () => ({
 const {execute, getElementRect, getWindowRect, performActions} = commands;
 const {getPlatformName} = await import('../../../session-store.js');
 const {parseAiElement} = await import('../../../tools/gestures/handlers/ai-element.js');
+const {resolveElementPinchTarget} = await import('../../../tools/gestures/handlers/pinch.js');
 const {clampDirectionCoordsToWindow, handleScroll, performVerticalScroll, rectVisibleWithinWindow} =
   await import('../../../tools/gestures/handlers/swipe-scroll.js');
 
 const PHONE_WINDOW = {x: 0, y: 0, width: 400, height: 800};
+
+describe('gesture targets in an offset window', () => {
+  const window = {x: 10, y: 20, width: 400, height: 800};
+
+  test('uses the visible part of a partially clipped element', () => {
+    const rect = {x: -50, y: 0, width: 100, height: 120};
+    expect(rectVisibleWithinWindow(rect, window)).toEqual({x: 10, y: 20, width: 40, height: 100});
+    expect(resolveElementPinchTarget(rect, window)).toEqual({cx: 30, cy: 70, spread: 20});
+  });
+
+  test('only pinch keeps the visible axis when the other axis misses the window', () => {
+    const rect = {x: -50, y: 850, width: 100, height: 120};
+    expect(rectVisibleWithinWindow(rect, window)).toEqual({x: 10, y: 819, width: 1, height: 1});
+    expect(resolveElementPinchTarget(rect, window)).toEqual({cx: 30, cy: 819, spread: 1});
+  });
+});
 
 describe('rectVisibleWithinWindow', () => {
   test('clips ai-element fallback rect that extends past the left edge', () => {
