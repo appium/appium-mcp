@@ -263,7 +263,6 @@ async function readObservation(
   beforeTap?: Snapshot,
   inputRefs = false,
 ) {
-  const collectText = compact && (xcuitest || uiautomator2);
   const excludedAttributes = xcuitest ? wdaSourceExclusions(compact, inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
@@ -277,7 +276,7 @@ async function readObservation(
       unchanged++;
       return lastRead.screen;
     }
-    const staticText = collectText ? new Set<string>() : undefined;
+    const staticText = compact ? new Set<string>() : undefined;
     const controls = xcuitest
       ? controlsFromWda(source, staticText, compact, inputRefs)
       : controlsFromXml(source, staticText, compact);
