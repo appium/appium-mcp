@@ -72,6 +72,10 @@ interface ObservationRequest {
   progressUnit?: 'taps' | 'actions';
   scroll?: ScrollRequest;
   includeText?: boolean;
+  report?: {
+    refs?: number[];
+    render: (before: Snapshot, after: Screen) => string;
+  };
   attributes?: (typeof androidAttributeNames)[number][];
 }
 
@@ -171,7 +175,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], progressUnit, scroll, includeText, attributes, webview}: ObservationRequest,
+    {entry, base, steps = [], progressUnit, scroll, includeText, attributes, report, webview}: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -206,6 +210,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     const previous = this.snapshots.get(session);
     if (base !== undefined && previous?.id !== base) {
       return errorResult('Stale snapshot. Request a full snapshot.');
+    }
+    if (report?.refs?.some((ref) => !previous?.controls[ref])) {
+      return errorResult('Unknown pre-operation ref. Check the baseline rows.');
     }
     const targets: Control[] = [];
     for (const step of steps) {
@@ -268,8 +275,13 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         projection,
       );
       await checkScope();
-      const id = randomBytes(9).toString('base64url');
       const baseline = base ? previous : undefined;
+      if (report && baseline) {
+        // Evidence is not an actionable snapshot. Leave old refs invalidated.
+        notify({type: 'reset'});
+        return textResult(report.render(baseline, screen));
+      }
+      const id = randomBytes(9).toString('base64url');
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
       const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
@@ -324,7 +336,6 @@ async function readObservation(
   inputRefs = false,
   projection?: AndroidSnapshotAttributes,
 ) {
-  const collectText = compact && (xcuitest || uiautomator2);
   const excludedAttributes = xcuitest ? wdaSourceExclusions(compact, inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
@@ -338,7 +349,7 @@ async function readObservation(
       unchanged++;
       return lastRead.screen;
     }
-    const staticText = collectText ? new Set<string>() : undefined;
+    const staticText = compact ? new Set<string>() : undefined;
     const controls = xcuitest
       ? controlsFromWda(source, staticText, compact, inputRefs)
       : controlsFromXml(source, staticText, compact, projection);

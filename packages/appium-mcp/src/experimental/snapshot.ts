@@ -97,11 +97,19 @@ const unsafeCaptionFlags = [
   'password',
   'text-entry-key',
   'showing-hint',
+  'hint',
 ];
 const passive =
   "not(@enabled='false' or @displayed='false' or @visible='false' or " +
   unsafeCaptionFlags.map((key) => `@${key}='true'`).join(' or ') +
   ')';
+
+// Both callers already reject hidden subtrees. Require positive evidence on the
+// label itself and reuse the source's visibility attribute for live lookups.
+function labelVisibility(attr: SourceNode['attr']) {
+  const key = attr('displayed') === null ? 'visible' : 'displayed';
+  return attr(key) === 'true' ? key : undefined;
+}
 
 function androidCaption(parent: Element) {
   const candidates: {text: string; predicate: string; title: boolean}[] = [];
@@ -124,17 +132,13 @@ function androidCaption(parent: Element) {
         continue;
       }
       const text = attr('text');
-      if (
-        role !== 'android.widget.TextView' ||
-        attr('displayed') !== 'true' ||
-        !text?.trim() ||
-        text.length > maxStaticTextLength
-      ) {
+      const visibility = labelVisibility(attr);
+      if (role !== 'android.widget.TextView' || !visibility || !text?.trim() || text.length > maxStaticTextLength) {
         continue;
       }
       const title = attr('resource-id') === 'android:id/title';
       const id = title ? " and @resource-id='android:id/title'" : '';
-      const predicate = `${prefix}*[${passive} and @class='android.widget.TextView' and @displayed='true' and @text=${xpathLiteral(text)}${id}]`;
+      const predicate = `${prefix}*[${passive} and @class='android.widget.TextView' and @${visibility}='true' and @text=${xpathLiteral(text)}${id}]`;
       candidates.push({text, predicate, title});
     }
   }
@@ -193,7 +197,7 @@ function* xmlNodes(
     if (
       staticText &&
       allowChildText &&
-      attr('displayed') === 'true' &&
+      labelVisibility(attr) &&
       (className === 'android.widget.TextView' ||
         (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
     ) {

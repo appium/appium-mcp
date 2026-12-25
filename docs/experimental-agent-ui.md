@@ -188,11 +188,56 @@ Check `tools/list` for the tools your server exposes.
 | None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
+| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure` | All 32 | 36 | [Collect native failure evidence](#native-failure-evidence) in a test runner. |
 | `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
+
+### Native failure evidence
+
+Start the server with `--plugin appium-mcp/experimental/agent-trace`. Have your
+runner call `appium_agent_snapshot` immediately before an operation. Record
+the serial WebDriver commands in the runner using elapsed milliseconds from
+one monotonic clock. After a failure, send the latest snapshot ID and the
+timings to `appium_agent_failure` in the same MCP process and native session.
+
+```json
+{
+  "since": "REPLACE_WITH_SNAPSHOT_ID",
+  "commands": [
+    {"op": "click", "startMs": 0, "endMs": 83},
+    {"op": "find", "startMs": 84, "endMs": 291},
+    {"op": "displayed", "startMs": 292, "endMs": 410}
+  ],
+  "at": 2,
+  "reason": "stale",
+  "refs": [1]
+}
+```
+
+- Supply 1–32 commands. `at` identifies the suspect command by zero-based
+  index. The runner reports the reason, including assertion failures and
+  premature actions that can look successful to the driver. Never send raw
+  command arguments, input values or error messages.
+- The tool reads the current UI once. The result includes up to two commands
+  on either side of `at`. `first` is the index of the first returned command
+  in the supplied list. `total` counts all supplied commands.
+- `lengths` gives the two compact row counts. `changed` counts changed
+  positions. `rows` contains up to four `[index, before, after]` examples,
+  prioritizing up to three optional baseline `refs`. A missing row is
+  `null`. An out-of-range ref can be corrected using the same baseline
+  without reading the UI again. Labels are limited to 96 characters. Set `includeText: true` to
+  include up to three status labels per observation in `text`.
+- The observation can lag the failure. Equal rows can hide replaced handles.
+  Positions do not establish identity. The report consumes the baseline and
+  supplies no actionable refs. Request a fresh snapshot before acting.
+  Other MCP screen changes or a newer snapshot can invalidate the baseline.
+
+Pass only the report to the model and keep the trace tool in the runner.
+Treat UI content as untrusted and redact sensitive labels before sharing.
+The plugin does not intercept other clients or store a command log.
 
 From the root of a built checkout, start the recommended plugin with
 
@@ -220,7 +265,7 @@ can further restrict that list. The same list applies to tools registered by oth
 
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
-On XCUITest and UiAutomator2, compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of displayed, noninteractive `android.widget.TextView` elements from the XML already used for the observation. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+Compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of noninteractive `android.widget.TextView` elements from the XML already used for the observation. A label must report `displayed="true"` (as in UiAutomator2) or, when `displayed` is absent, `visible="true"` (as in Espresso). Either flag set to `false` hides the subtree. The XML format determines eligibility regardless of the driver name. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
 
 With compact snapshots, pass `{"includeText":true}` to see up to three
 eligible status labels even when they were present before. This uses the
@@ -252,7 +297,7 @@ are unknown. The maps omit empty strings, strings longer than 96 UTF-16
 code units, password controls and ambiguous normalized status labels.
 Attribute values come from the app and do not establish locator uniqueness.
 
-After a compact Android tap, a blank result, a fragment of the previous
+After a compact UiAutomator2 tap, a blank result, a fragment of the previous
 screen or a list reduced from four or more controls to at most one can
 indicate an unfinished transition. When there is no new status text,
 the plugin waits 180 ms and reads once more in the same session.
