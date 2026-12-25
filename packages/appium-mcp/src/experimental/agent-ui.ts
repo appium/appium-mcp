@@ -19,7 +19,7 @@ import {
 } from './agent-action.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
-import {controlsFromWda, controlsFromXml, editableRoles, wdaExcludedAttributes, type Control} from './snapshot.js';
+import {controlsFromWda, controlsFromXml, editableRoles, wdaSourceExclusions, type Control} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({
@@ -264,20 +264,14 @@ async function readObservation(
   inputRefs = false,
 ) {
   const collectText = compact && (xcuitest || uiautomator2);
+  const excludedAttributes = xcuitest ? wdaSourceExclusions(compact, inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
   let lastRead: {source: unknown; screen: Screen} | undefined;
   let unchanged = 0;
   const readScreen = async (): Promise<Screen> => {
     const source = xcuitest
-      ? await adapterFor(driver).execute('mobile: source', {
-          format: 'json',
-          excludedAttributes: inputRefs
-            ? wdaExcludedAttributes.replace('placeholderValue,', '')
-            : compact
-              ? wdaExcludedAttributes
-              : wdaExcludedAttributes + ',traits',
-        })
+      ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
       : await adapterFor(driver).getPageSource();
     if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
       unchanged++;
