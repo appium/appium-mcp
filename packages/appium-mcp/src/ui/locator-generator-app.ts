@@ -1,3 +1,5 @@
+import {MCP_APP_HOST_SCRIPT} from './mcp-app-host-script.js';
+
 /**
  * Static MCP App used by generate_locators.
  *
@@ -105,20 +107,9 @@ export function createLocatorGeneratorAppUI(): string {
   </main>
   <script>
     (() => {
+      ${MCP_APP_HOST_SCRIPT}
       const locatorGrid = document.getElementById('locatorGrid');
       const status = document.getElementById('status');
-      let nextRequestId = 1;
-      const pendingRequests = new Map();
-
-      function sendRequest(method, params) {
-        const id = nextRequestId++;
-        window.parent.postMessage({jsonrpc: '2.0', id, method, params}, '*');
-        return new Promise((resolve, reject) => pendingRequests.set(id, {resolve, reject}));
-      }
-
-      function sendNotification(method, params) {
-        window.parent.postMessage({jsonrpc: '2.0', method, params}, '*');
-      }
 
       function locatorsFromToolResult(result) {
         const textBlock = result && Array.isArray(result.content)
@@ -250,26 +241,7 @@ export function createLocatorGeneratorAppUI(): string {
         renderLocators(elements);
       }
 
-      window.addEventListener('message', (event) => {
-        if (event.source !== window.parent) return;
-        const message = event.data;
-        if (!message || message.jsonrpc !== '2.0') return;
-
-        if (message.id !== undefined && pendingRequests.has(message.id)) {
-          const pending = pendingRequests.get(message.id);
-          pendingRequests.delete(message.id);
-          if (message.error) {
-            pending.reject(new Error(message.error.message || 'MCP App request failed'));
-          } else {
-            pending.resolve(message.result);
-          }
-          return;
-        }
-
-        if (message.method === 'ui/notifications/tool-result') {
-          setToolResult(message.params);
-        }
-      });
+      const {sendRequest, sendNotification} = connectToHost(setToolResult);
 
       sendRequest('ui/initialize', {
         protocolVersion: '2026-01-26',

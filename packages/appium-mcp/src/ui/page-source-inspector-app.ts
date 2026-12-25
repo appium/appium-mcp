@@ -1,4 +1,5 @@
 import {INSPECTOR_SCREENSHOT_SCRIPT} from './inspector-screenshot-script.js';
+import {MCP_APP_HOST_SCRIPT} from './mcp-app-host-script.js';
 import {XML_FORMAT_SCRIPT, XML_SEARCH_SCRIPT} from './xml-inspector-scripts.js';
 
 /**
@@ -111,6 +112,7 @@ export function createPageSourceInspectorAppUI(): string {
   </details>
   <script>
     (() => {
+      ${MCP_APP_HOST_SCRIPT}
       ${XML_FORMAT_SCRIPT}
       ${XML_SEARCH_SCRIPT}
       ${INSPECTOR_SCREENSHOT_SCRIPT}
@@ -125,22 +127,10 @@ export function createPageSourceInspectorAppUI(): string {
       const xmlSearch = createXmlSearch(xmlContent, document.getElementById('searchStatus'));
       let source = '';
       let savedFile;
-      let nextRequestId = 1;
-      const pendingRequests = new Map();
 
       const screenshotInspector = createScreenshotInspector(
         (name, args) => sendRequest('tools/call', {name, arguments: args}), setSource, sourceFromToolResult,
       );
-
-      function sendRequest(method, params) {
-        const id = nextRequestId++;
-        window.parent.postMessage({jsonrpc: '2.0', id, method, params}, '*');
-        return new Promise((resolve, reject) => pendingRequests.set(id, {resolve, reject}));
-      }
-
-      function sendNotification(method, params) {
-        window.parent.postMessage({jsonrpc: '2.0', method, params}, '*');
-      }
 
       function sourceFromToolResult(result) {
         savedFile = undefined;
@@ -293,26 +283,7 @@ export function createPageSourceInspectorAppUI(): string {
         }
       }
 
-      window.addEventListener('message', (event) => {
-        if (event.source !== window.parent) return;
-        const message = event.data;
-        if (!message || message.jsonrpc !== '2.0') return;
-
-        if (message.id !== undefined && pendingRequests.has(message.id)) {
-          const pending = pendingRequests.get(message.id);
-          pendingRequests.delete(message.id);
-          if (message.error) {
-            pending.reject(new Error(message.error.message || 'MCP App request failed'));
-          } else {
-            pending.resolve(message.result);
-          }
-          return;
-        }
-
-        if (message.method === 'ui/notifications/tool-result') {
-          setSource(sourceFromToolResult(message.params));
-        }
-      });
+      const {sendRequest, sendNotification} = connectToHost((result) => setSource(sourceFromToolResult(result)));
 
       searchBox.addEventListener('input', () => {
         renderSource();
