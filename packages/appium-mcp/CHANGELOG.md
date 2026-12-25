@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.7.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.6.0...appium-mcp%403.7.0) (2026-12-25)
+
+### Features
+
+* correlate native snapshots with a bounded runner command trace ([#738](https://github.com/appium/appium-mcp/issues/738)) ([7336772](https://github.com/appium/appium-mcp/commit/7336772570ece42a734dc1ebdfed268da39b89bc))
+
+### Bug Fixes
+
+* read compact Android status labels from native XML across drivers ([#739](https://github.com/appium/appium-mcp/issues/739)) ([eb0ff06](https://github.com/appium/appium-mcp/commit/eb0ff06a2626e8e6129cedad3c14a1888bb61e7a))
+
+
 ## [3.6.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.8...appium-mcp%403.6.0) (2026-12-25)
 
 ### Features
