@@ -19,7 +19,9 @@ for (const el of document.querySelectorAll('body [id],button,a[href],input,selec
   const id = el.id && el.id.length <= 64 ? '#' + CSS.escape(el.id) : '';
   const key = id && !seen.has(id) ? id : '@' + rows.length;
   seen.add(key);
-  const skipText = tag === 'select' || (!control && el.childElementCount);
+  // A parent role or live region can include a nested editor's current text.
+  const skipText = tag === 'select' || (!control && el.childElementCount) ||
+    el.querySelector('input,select,textarea,[contenteditable]');
   const label = el.getAttribute('aria-label') || (skipText ? '' : el.innerText || '');
   const state = [tag, label.trim().replace(/\\s+/g, ' ').slice(0, 80)];
   if (el.matches(':disabled,[aria-disabled="true"]')) state.push('disabled');

@@ -1,3 +1,5 @@
+import {runInNewContext} from 'node:vm';
+
 import {expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
@@ -64,6 +66,29 @@ function webFixture() {
 const frame = (...rows: [string, string, string][]) => ({
   truncated: false,
   rows: rows.map(([key, label, id]) => ({key, state: ['button', label], element: {ELEMENT: id}})),
+});
+
+test('WebView timeline skips the inner text of containers with editable descendants', async () => {
+  const {driver, read} = webFixture();
+  const group = {
+    localName: 'div',
+    innerText: 'private input',
+    getClientRects: () => [{}],
+    closest: () => null,
+    matches: (selector: string) => selector.includes('[role]'),
+    getAttribute: () => null,
+    querySelector: (selector: string) => (selector.includes('[contenteditable]') ? {} : null),
+  };
+  driver.executeScript.mockImplementation(async (script) =>
+    runInNewContext(`(() => {${script}})()`, {
+      document: {querySelectorAll: () => [group, {...group, innerText: 'Ready', querySelector: () => null}]},
+      getComputedStyle: () => ({visibility: 'visible'}),
+    }),
+  );
+  expect((await read('diff')).rows).toEqual([
+    ['@0', 'div', ''],
+    ['@1', 'div', 'Ready'],
+  ]);
 });
 
 test('compact WebView diff detects a new ID with identical text and a later change without returning IDs', async () => {
