@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.6.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.8...appium-mcp%403.6.0) (2026-12-25)
+
+### Features
+
+* select Android attributes in compact snapshots ([#737](https://github.com/appium/appium-mcp/issues/737)) ([88e897c](https://github.com/appium/appium-mcp/commit/88e897cef79ed7bccf80eb2ad0f1d9e9971c1937))
+
+
 ## [3.5.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.7...appium-mcp%403.5.8) (2026-12-25)
 
 **Note:** Version bump only for package appium-mcp
