@@ -20,6 +20,7 @@ import {
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {controlsFromWda, controlsFromXml, editableRoles, wdaSourceExclusions, type Control} from './snapshot.js';
+import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({
@@ -27,7 +28,16 @@ const snapshotArgs = z.object({
   since: z.string().optional().describe('Latest snapshot ID for a diff.'),
 });
 const compactSnapshotArgs = snapshotArgs.extend({
-  includeText: z.boolean().optional().describe('Include up to three visible status labels, even if unchanged.'),
+  webview: z
+    .enum(['start', 'mark', 'diff'])
+    .optional()
+    .describe(
+      'WebView: start before action, mark on failure, diff for live state + changes. Fetch source only for missing details.',
+    ),
+  includeText: z
+    .boolean()
+    .optional()
+    .describe('Native: include up to three status labels. WebView always includes text.'),
 });
 const tapArgs = z.object({...snapshotScope, ref});
 
@@ -39,6 +49,7 @@ interface ScrollRequest {
 }
 
 interface ObservationRequest {
+  webview?: 'start' | 'mark' | 'diff';
   entry?: TextEntry;
   base?: string;
   steps?: AgentAction[];
@@ -87,6 +98,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   // The host may opt into expanding discovery after a failed navigation attempt.
   onNavigation?: (session: SessionInfo, event: NavigationEvent) => void;
   private snapshots = new WeakMap<SessionInfo, Snapshot>();
+  private timeline = new WebviewTimeline();
   private busy = new WeakSet<SessionInfo>();
   private screenEpoch = new WeakMap<SessionInfo, number>();
 
@@ -100,6 +112,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       if (entry) {
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
+        if (toolName === 'appium_context' || toolName === 'appium_app_lifecycle') {
+          this.timeline.clear(entry);
+        }
         this.screenEpoch.set(entry, this.currentEpoch(entry) + 1);
       }
     }
@@ -125,7 +140,8 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     registry.addTool({
       name: 'appium_agent_snapshot',
       description:
-        'Native [role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.',
+        'Native [role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
+        (this.adaptive ? ' WebView diff: apply changes to initial rows. Replaced = new element ID.' : ''),
       parameters,
       annotations: {readOnlyHint: true},
       execute: async (args) => {
@@ -138,7 +154,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], progressUnit, scroll, includeText}: ObservationRequest,
+    {entry, base, steps = [], progressUnit, scroll, includeText, webview}: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -146,6 +162,29 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     }
     if (this.busy.has(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
+    }
+    if (webview) {
+      if (base !== undefined) {
+        return errorResult('Use since only with native snapshots.');
+      }
+      this.snapshots.delete(session);
+      this.busy.add(session);
+      const epoch = this.currentEpoch(session);
+      try {
+        const result = await this.timeline.capture(
+          session,
+          webview,
+          () =>
+            core.getSessionInfo(session.sessionId) === session &&
+            !session.isDeletingSession &&
+            this.currentEpoch(session) === epoch,
+        );
+        return textResult(JSON.stringify(result));
+      } catch (err) {
+        return errorResult(toolErrorMessage(err));
+      } finally {
+        this.busy.delete(session);
+      }
     }
     const previous = this.snapshots.get(session);
     if (base !== undefined && previous?.id !== base) {
