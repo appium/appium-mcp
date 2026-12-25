@@ -30,6 +30,7 @@ const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', '
 
 interface SourceNode {
   tag: string;
+  hint?: string;
   wdaDepth?: number;
   caption?: {text: string; predicate: string};
   attr: (key: string) => string | null;
@@ -104,16 +105,17 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
   if (!root) {
     throw new Error('Missing source root');
   }
-  const pending = [{element: root, allowText: true}];
+  const pending = [{element: root, allowText: true, inWebView: false}];
   for (let node = pending.pop(); node; node = pending.pop()) {
-    const {element, allowText} = node;
+    const {element, allowText, inWebView} = node;
     const attr = (key: string) => element.getAttribute(key);
     if (['visible', 'displayed', 'enabled'].some((key) => attr(key) === 'false')) {
       continue;
     }
+    const className = attr('class') || element.tagName;
+    const childInWebView = inWebView || className === 'android.webkit.WebView';
     let allowChildText = allowText;
     if (allowText) {
-      const className = attr('class') || element.tagName;
       const role = className.replace(/^android\.widget\./u, '');
       // Controls can contain TextViews for their captions, input contents or IME candidates.
       allowChildText =
@@ -122,26 +124,39 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
         !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
         !className.startsWith('android.inputmethodservice.') &&
         !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '');
-      if (staticText && allowChildText && className === 'android.widget.TextView' && attr('displayed') === 'true') {
-        addStaticText(staticText, attr('text') ?? '');
+      if (staticText && allowChildText && attr('displayed') === 'true') {
+        // Chromium can expose status text as a passive leaf in the accessibility tree.
+        const webLabel =
+          inWebView &&
+          className === 'android.view.View' &&
+          !element.firstChild &&
+          attr('focusable') === 'false' &&
+          attr('clickable') === 'false' &&
+          !attr('input-type') &&
+          !attr('hint');
+        if (className === 'android.widget.TextView' || webLabel) {
+          addStaticText(staticText, attr('text') ?? '');
+        }
       }
     }
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
-        pending.push({element: child as Element, allowText: allowChildText});
+        pending.push({element: child as Element, allowText: allowChildText, inWebView: childInWebView});
       }
     }
     const caption =
       allowText &&
       attr('clickable') === 'true' &&
-      androidLayout.test(attr('class') || element.tagName) &&
+      androidLayout.test(className) &&
       !attr('text') &&
       !attr('content-desc') &&
       !attr('resource-id') &&
       !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
         ? androidCaption(element)
         : undefined;
-    yield {tag: element.tagName, attr, caption};
+    // A WebView can expose the only stable label for an input as an Android hint.
+    const hint = inWebView && className === 'android.widget.EditText' ? attr('hint') : null;
+    yield {tag: element.tagName, attr, caption, hint: hint?.trim() ? hint : undefined};
   }
 }
 
@@ -576,17 +591,19 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
-  for (const {tag, attr, wdaDepth, caption} of nodes) {
+  for (const {tag, attr, wdaDepth, caption, hint} of nodes) {
     const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
     if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
       continue;
     }
     const sensitive = attr('password') === 'true' || role === 'SecureTextField';
-    const keys = sensitive ? ['resource-id', 'content-desc', 'name', 'label'] : identityAttributes;
+    const useText = !sensitive && !hint;
+    const keys = useText ? identityAttributes : ['resource-id', 'content-desc', 'name', 'label'];
     const label =
       attr('label') ||
       attr('content-desc') ||
-      (!sensitive && attr('text')) ||
+      hint ||
+      (useText && attr('text')) ||
       attr('name') ||
       attr('resource-id') ||
       caption?.text ||
@@ -595,6 +612,9 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
       continue;
     }
     const predicates = [`name()=${xpathLiteral(tag)}`];
+    if (hint) {
+      predicates.push(`@hint=${xpathLiteral(hint)}`);
+    }
     if (wdaDepth !== undefined && attr('placeholderValue')) {
       predicates.push(`@placeholderValue=${xpathLiteral(label)}`);
     }
@@ -606,8 +626,7 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
     }
     // Android text can be part of the source selector and change after our own edit.
     // Keep a stable attribute and recheck the bound WebDriver ID after editing.
-    const mutableText =
-      role === 'EditText' && !sensitive && attr('text') && (attr('resource-id') || attr('content-desc'));
+    const mutableText = role === 'EditText' && useText && attr('text') && (attr('resource-id') || attr('content-desc'));
     // Ancestor visibility can change between observing the source and resolving a ref.
     if (caption) {
       predicates.push(
