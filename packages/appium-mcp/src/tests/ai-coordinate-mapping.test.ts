@@ -15,7 +15,7 @@ jest.unstable_mockModule('../ai-finder/vision-finder.js', () => ({
 }));
 
 const {handleFindElement} = await import('../tools/ai/handlers/find-element.js');
-const {handleTap} = await import('../tools/gestures/handlers/tap.js');
+const {handleTap, handleDoubleTap, handleLongPress} = await import('../tools/gestures/handlers/tap.js');
 const {parseAiElement} = await import('../tools/gestures/handlers/ai-element.js');
 const {gestureSchema} = await import('../tools/gestures/schema.js');
 let sharpSpy: jest.SpiedFunction<typeof imageUtil.requireSharp>;
@@ -46,6 +46,39 @@ class XCUITestDriver {
 }
 
 describe('AI coordinate tokens', () => {
+  describe.each([
+    ['tap', handleTap],
+    ['double_tap', handleDoubleTap],
+    ['long_press', handleLongPress],
+  ] as const)('%s', (action, handle) => {
+    test('uses the token center without resolving a WebDriver element', async () => {
+      const driver = new XCUITestDriver();
+      const args = gestureSchema.parse({action, elementUUID: 'ai-element:42,84'});
+      const result = await handle(driver as never, args);
+      expect(result.isError).toBeFalsy();
+      expect(driver.performActions).toHaveBeenCalledWith([
+        expect.objectContaining({
+          actions: expect.arrayContaining([expect.objectContaining({type: 'pointerMove', x: 42, y: 84})]),
+        }),
+      ]);
+    });
+
+    test('checks vision enablement before parsing the token', async () => {
+      const driver = new XCUITestDriver();
+      const args = gestureSchema.parse({action, elementUUID: 'ai-element:bad'});
+      process.env.AI_VISION_ENABLED = 'false';
+      const disabled = await handle(driver as never, args);
+      expect(disabled.isError).toBe(true);
+      expect(disabled.content).toEqual([expect.objectContaining({text: expect.stringContaining('AI_VISION_ENABLED')})]);
+
+      process.env.AI_VISION_ENABLED = 'true';
+      const invalid = await handle(driver as never, args);
+      expect(invalid.isError).toBe(true);
+      expect(invalid.content).toEqual([expect.objectContaining({text: expect.stringContaining('Invalid ai-element')})]);
+      expect(driver.performActions).not.toHaveBeenCalled();
+    });
+  });
+
   test.each(['embedded', 'remote'])('maps a Retina screenshot to iOS touch coordinates (%s)', async (mode) => {
     const embedded = new XCUITestDriver();
     const driver =
