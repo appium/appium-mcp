@@ -113,6 +113,45 @@ Refs belong to one session, native context and snapshot generation. Each accepte
 
 Execution stops on the first failure. Confirmed actions remain applied. If dispatch times out or the following observation fails, inspect the reported progress and take a full snapshot before deciding whether to retry. The device may still be animating when observed.
 
+### Inspect changes in a WebView
+
+With Compact and a driver that supports JavaScript execution in a WebView,
+switch to the WebView first. Use `appium_agent_snapshot` on the same MCP
+server and session throughout the test. For example, a test runner can
+record two samples and let a troubleshooting agent request the comparison.
+
+| When | Arguments | Result |
+| --- | --- | --- |
+| Before the test action | `{"webview":"start"}` | Clear earlier samples and save the initial screen. |
+| On failure | `{"webview":"mark"}` | Save the failure state. Only the two latest saved samples are kept. |
+| During diagnosis | `{"webview":"diff"}` | Compare the saved samples and the current screen without advancing the history. |
+
+Without saved samples, `diff` returns just the current rows. For example,
+after refreshing a seat map and trying to click a cached element, the
+result might look like this.
+
+```json
+{
+  "rows": [["#seat", "button", "Seat 5A"]],
+  "changes": [{"afterMs": 150, "replaced": ["#seat"]}, {"afterMs": 2050}]
+}
+```
+
+Rows contain a key, tag, label and optional `disabled` or `checked` flags.
+Each interval reports elapsed milliseconds since the previous observation.
+Apply `removed`, upsert the rows in `changed`, and follow `order` when present.
+`replaced` means a matching DOM ID returned a different WebDriver element ID.
+Keys starting with `@` are positions only. These rows cannot be used as native
+action refs. Use `since` only in native mode. WebView rows always include
+labels, regardless of the native `includeText` option.
+
+The snapshot samples up to 32 rendered controls and labels in document order
+in the current frame, with labels limited to 80 characters. A `truncated`
+flag indicates additional rows. A missing row can reflect filtering or
+truncation. Samples may miss intermediate states and do not guarantee
+clickability. Start a new timeline for each test, page or frame. Switching
+contexts through MCP clears the saved samples.
+
 ## Write a standalone Appium test with Focused
 
 [Use the sample prompt](generate-tests.md#write-a-standalone-appium-test-with-focused) to turn a verified native workflow into a test you can run in CI.

@@ -1,3 +1,5 @@
+import {runInNewContext} from 'node:vm';
+
 import {expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
@@ -185,6 +187,120 @@ test('trace includes status text only on request, and does not infer success fro
     reason: 'stale',
     text: [['Ready'], ['Done']],
   });
+});
+
+function webFixture() {
+  const f = fixture('UiAutomator2', new AgentCompactPlugin());
+  f.driver.getAppiumContext.mockResolvedValue('WEBVIEW_demo');
+  const read = async (webview: string, sessionId = 'a') => {
+    const result = await f.snapshot({sessionId, webview});
+    expect(result.isError).toBeFalsy();
+    return JSON.parse(result.content[0].text);
+  };
+  return {...f, read};
+}
+
+const frame = (...rows: [string, string, string][]) => ({
+  truncated: false,
+  rows: rows.map(([key, label, id]) => ({key, state: ['button', label], element: {ELEMENT: id}})),
+});
+
+test('WebView timeline skips the inner text of containers with editable descendants', async () => {
+  const {driver, read} = webFixture();
+  const group = {
+    localName: 'div',
+    innerText: 'private input',
+    getClientRects: () => [{}],
+    closest: () => null,
+    matches: (selector: string) => selector.includes('[role]'),
+    getAttribute: () => null,
+    querySelector: (selector: string) => (selector.includes('[contenteditable]') ? {} : null),
+  };
+  driver.executeScript.mockImplementation(async (script) =>
+    runInNewContext(`(() => {${script}})()`, {
+      document: {querySelectorAll: () => [group, {...group, innerText: 'Ready', querySelector: () => null}]},
+      getComputedStyle: () => ({visibility: 'visible'}),
+    }),
+  );
+  expect((await read('diff')).rows).toEqual([
+    ['@0', 'div', ''],
+    ['@1', 'div', 'Ready'],
+  ]);
+});
+
+test('compact WebView diff detects a new ID with identical text and a later change without returning IDs', async () => {
+  const {driver, read} = webFixture();
+  driver.executeScript
+    .mockResolvedValueOnce(frame(['#seat', '5A', 'old-id']))
+    .mockResolvedValueOnce(frame(['#seat', '5A', 'new-id']))
+    .mockResolvedValue(frame(['#seat', 'Booked', 'new-id']));
+  expect(await read('start')).toEqual({saved: 'start'});
+  expect(await read('mark')).toEqual({saved: 'mark'});
+  const result = await read('diff');
+  expect(result).toEqual({
+    rows: [['#seat', 'button', '5A']],
+    changes: [
+      {afterMs: expect.any(Number), replaced: ['#seat']},
+      {afterMs: expect.any(Number), changed: [['#seat', 'button', 'Booked']]},
+    ],
+  });
+  expect((await read('diff')).changes).toHaveLength(2);
+  expect((await read('diff', 'b')).changes).toEqual([]);
+});
+
+test('WebView timeline bounds history and reports order, insertions, removals and truncation', async () => {
+  const {driver, read} = webFixture();
+  driver.executeScript
+    .mockResolvedValueOnce(frame())
+    .mockResolvedValueOnce(frame(['#a', 'A', 'a'], ['#b', 'B', 'b']))
+    .mockResolvedValueOnce(frame(['#b', 'B', 'b'], ['#a', 'A', 'a']))
+    .mockResolvedValue({...frame(['#c', 'C', 'c']), truncated: true});
+  await read('start');
+  await read('mark');
+  await read('mark');
+  expect(await read('diff')).toEqual({
+    rows: [
+      ['#a', 'button', 'A'],
+      ['#b', 'button', 'B'],
+    ],
+    changes: [
+      {afterMs: expect.any(Number), order: ['#b', '#a']},
+      {afterMs: expect.any(Number), changed: [['#c', 'button', 'C']], removed: ['#b', '#a'], order: ['#c']},
+    ],
+    truncated: true,
+  });
+  await read('start');
+  expect((await read('diff')).changes).toEqual([{afterMs: expect.any(Number)}]);
+});
+
+test('WebView samples reject mixed options and native contexts and invalidate on a context switch', async () => {
+  const {driver, read, snapshot, plugin, core} = webFixture();
+  expect((await snapshot({webview: 'diff', since: 'native'})).isError).toBe(true);
+  driver.getAppiumContext.mockResolvedValueOnce('NATIVE_APP');
+  expect((await snapshot({webview: 'start'})).isError).toBe(true);
+  expect(driver.executeScript).not.toHaveBeenCalled();
+  driver.executeScript.mockResolvedValue(frame());
+  expect((await snapshot({webview: 'diff', includeText: true})).isError).toBeFalsy();
+  await read('start');
+  await plugin.beforeCall({
+    toolName: 'appium_context',
+    args: {action: 'switch'},
+    session: core,
+  } as unknown as ToolCallContext);
+  expect((await read('diff')).changes).toEqual([]);
+  driver.getAppiumContext.mockResolvedValueOnce('WEBVIEW_demo').mockResolvedValueOnce('WEBVIEW_other');
+  expect((await snapshot({webview: 'mark'})).isError).toBe(true);
+  expect((await read('diff')).changes).toEqual([]);
+});
+
+test('WebView samples share the session lock and discard results after session replacement', async () => {
+  const {driver, read, snapshot, sessions} = webFixture();
+  driver.executeScript.mockResolvedValue(frame());
+  const pending = snapshot({webview: 'start'});
+  expect((await snapshot({webview: 'mark'})).isError).toBe(true);
+  sessions.set('a', {sessionId: 'a', driver, metadata: {automationName: 'UiAutomator2'}});
+  expect((await pending).isError).toBe(true);
+  expect((await read('diff')).changes).toEqual([]);
 });
 
 test('native filtering, hidden subtrees, duplicate controls and secure fields', () => {
