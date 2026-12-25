@@ -214,6 +214,14 @@ WebKit can mark an anonymous `Other` layout as invisible. A visible, enabled
 static label below it can still report the outcome of an action. The wrapper
 must have no name, label, value or traits. Field and keyboard exclusions still apply.
 
+On some iPhones, WDA also marks the native container *outside* a WKWebView
+as invisible. If that anonymous container fills the window and its only child
+is a visible full-window WebView, compact snapshots can report a visible
+level-one heading through full-window layout wrappers. The heading and its
+single static text leaf must agree on the label and fit within their bounds.
+This exception excludes body text, editable controls and keyboards. A visible
+heading can still contain personal data. Use demo data for shared traces.
+
 For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
 
 A ref-based double-tap uses `mobile: doubleTap` with the bound element ID on XCUITest. Android uses the center of the element's rectangle and a W3C touch sequence. The iOS fixture uses a native UIKit recognizer. JavaScript-bridged recognizers may process these sequences differently.

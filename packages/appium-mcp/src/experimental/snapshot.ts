@@ -182,19 +182,29 @@ function bounds(value: unknown): Bounds | undefined {
 
 // WDA can mark a full-window SwiftUI layout invisible while its direct children
 // are visible. Never reopen a subtree: only admit individual on-screen text leaves.
-function isVisibleAreaLabel(child: unknown, frame: Bounds) {
+function isVisibleAreaLabel(child: unknown, frame: Bounds, heading?: string) {
   if (!child || typeof child !== 'object') {
     return false;
   }
   const item = child as Record<string, unknown>;
   if (
     item.type !== 'StaticText' ||
-    item.traits !== 'StaticText' ||
+    item.traits !== (heading === undefined ? 'StaticText' : 'Header, StaticText') ||
+    (heading !== undefined && (item.label !== heading || item.name !== heading || item.rawIdentifier)) ||
     (item.children !== undefined && !(Array.isArray(item.children) && !item.children.length))
   ) {
     return false;
   }
-  const rect = bounds(item.rect);
+  return inside(bounds(item.rect), frame);
+}
+
+function fillsWindow(rect: Bounds | undefined, frame: Bounds) {
+  return (
+    !!rect && rect.x === frame.x && rect.y === frame.y && rect.width === frame.width && rect.height === frame.height
+  );
+}
+
+function inside(rect: Bounds | undefined, frame: Bounds) {
   return (
     !!rect &&
     rect.x >= frame.x &&
@@ -211,11 +221,12 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
       depth: 0,
       allowText: staticText !== undefined,
       inWebView: false,
+      headingOnly: false,
       windowBounds: undefined as Bounds | undefined,
     },
   ];
   while (pending.length) {
-    const {node, depth, allowText, inWebView, windowBounds} = pending.pop() as (typeof pending)[number];
+    const {node, depth, allowText, inWebView, headingOnly, windowBounds} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
@@ -242,14 +253,31 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
         allowText && !visible && !inWebView && anonymousLayout && !fields.rawIdentifier && frame
           ? bounds(fields.rect)
           : undefined;
-      const nativeFrame =
-        rect &&
+      const nativeFrame = frame && fillsWindow(rect, frame) ? frame : undefined;
+      // A hidden full-window native host can wrap a visible WKWebView. Carry a
+      // separate permission through full-window layout nodes, never allowText.
+      const webRect = headingOnly && frame && !fields.rawIdentifier ? bounds(fields.rect) : undefined;
+      const passHeading = !!(
+        webRect &&
         frame &&
-        rect.x === frame.x &&
-        rect.y === frame.y &&
-        rect.width === frame.width &&
-        rect.height === frame.height
-          ? frame
+        fillsWindow(webRect, frame) &&
+        (node.type === 'WebView' || (node.type === 'Other' && (visible || anonymousLayout))) &&
+        !fields.traits &&
+        !fields.value
+      );
+      const heading =
+        webRect &&
+        frame &&
+        visible &&
+        node.type === 'Other' &&
+        fields.traits === 'Header' &&
+        fields.value === '1' &&
+        fields.children.length === 1 &&
+        typeof fields.label === 'string' &&
+        fields.label &&
+        fields.name === fields.label &&
+        inside(webRect, frame)
+          ? fields.label
           : undefined;
       const allowChildText =
         allowText &&
@@ -263,7 +291,18 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
         pending.push({
           node: child,
           depth: depth + 1,
-          allowText: allowChildText || (!!nativeFrame && isVisibleAreaLabel(child, nativeFrame)),
+          allowText:
+            allowChildText ||
+            (!!nativeFrame && isVisibleAreaLabel(child, nativeFrame)) ||
+            (!!heading && !!webRect && isVisibleAreaLabel(child, webRect, heading)),
+          headingOnly:
+            passHeading ||
+            (!!nativeFrame &&
+              fields.children.length === 1 &&
+              !!child &&
+              typeof child === 'object' &&
+              'type' in child &&
+              child.type === 'WebView'),
           inWebView: web,
           windowBounds: frame,
         });
