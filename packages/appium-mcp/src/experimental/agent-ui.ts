@@ -127,6 +127,14 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     return this.screenEpoch.get(session) ?? 0;
   }
 
+  protected latestSnapshot(session: SessionInfo) {
+    return this.snapshots.get(session);
+  }
+
+  protected clearTimelines(session: SessionInfo) {
+    this.timeline.clear(session);
+  }
+
   async beforeCall({toolName, args, session}: ToolCallContext) {
     if (changesScreen(toolName, args.action)) {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
@@ -134,7 +142,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
         if (toolName === 'appium_context' || toolName === 'appium_app_lifecycle') {
-          this.timeline.clear(entry);
+          this.clearTimelines(entry);
         }
         this.screenEpoch.set(entry, this.currentEpoch(entry) + 1);
       }

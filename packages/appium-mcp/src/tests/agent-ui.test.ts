@@ -54,6 +54,119 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
 }
 
 const traceTool = 'appium_agent_failure';
+const record = 'appium_agent_record';
+const history = 'appium_agent_history';
+
+test('runner history samples existing snapshots without polling or consuming the latest refs', async () => {
+  const compact = fixture('UiAutomator2', new AgentCompactPlugin());
+  expect(compact.tools.has(history)).toBe(false);
+  expect(compact.tools.has(record)).toBe(false);
+  const {call, driver, full, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async (sessionId = 'a') => JSON.parse((await call(history, {sessionId})).content[0].text);
+  const first = await full();
+  await call(record, {action: 'start', snapshot: first.snapshot, atMs: 0, refs: [1, 0]});
+  const commands = [{op: 'click', startMs: 1, endMs: 5}];
+  const second = await full();
+  await call(record, {action: 'mark', snapshot: second.snapshot, atMs: 6, commands});
+  driver.getPageSource.mockResolvedValueOnce(xml('Two'));
+  const last = await full();
+  await call(record, {action: 'mark', snapshot: last.snapshot, atMs: 20});
+  const evidence = await read();
+  const rows = [
+    ['Button', 'Two'],
+    ['Button', 'One'],
+  ];
+  expect(evidence).toEqual({
+    refs: [1, 0],
+    samples: [
+      {atMs: 0, commands: [], length: 2, rows},
+      {atMs: 6, commands, length: 2, rows},
+      {atMs: 20, commands: [], length: 1, rows: [null, ['Button', 'Two']]},
+    ],
+  });
+  expect(await read()).toEqual(evidence);
+  expect((await read('b')).samples).toEqual([]);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect((await snapshot({since: last.snapshot})).isError).toBeFalsy();
+  await call(record, {action: 'clear'});
+  expect((await read()).samples).toEqual([]);
+});
+
+test('history rejects invalid marks without losing the preceding evidence', async () => {
+  const {call, full, core, plugin} = fixture('UiAutomator2', new AgentTracePlugin());
+  const first = await full();
+  const start = {action: 'start', snapshot: first.snapshot, atMs: 4, refs: [0]};
+  expect((await call(record, {...start, refs: [2]})).isError).toBe(true);
+  await call(record, start);
+  expect((await call(record, {action: 'mark', snapshot: first.snapshot, atMs: 7})).isError).toBe(true);
+  const mark = {action: 'mark', snapshot: (await full()).snapshot, atMs: 9};
+  expect((await call(record, start)).isError).toBe(true);
+  for (const [startMs, endMs] of [
+    [2, 5],
+    [6, 10],
+    [7, 5],
+  ]) {
+    expect((await call(record, {...mark, commands: [{op: 'click', startMs, endMs}]})).isError).toBe(true);
+  }
+  await expect(call(record, {...mark, commands: [{op: 'type', startMs: 4, endMs: 8, value: 'raw'}]})).rejects.toThrow();
+  await call(record, mark);
+  expect((await call(record, {...mark, action: 'clear'})).isError).toBe(true);
+  expect(JSON.parse((await call(history, {})).content[0].text).samples).toHaveLength(2);
+  await plugin.beforeCall({
+    toolName: 'appium_context',
+    args: {action: 'switch'},
+    session: core,
+  } as unknown as ToolCallContext);
+  expect(JSON.parse((await call(history, {})).content[0].text).samples).toEqual([]);
+});
+
+test('history preserves a selection before a delayed reorder even when the final status is unchanged', async () => {
+  const {call, driver, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const screen = (status: string, ...items: string[]) =>
+    '<app><android.widget.TextView displayed="true" text="' + status + '"/>' + items.map(button).join('') + '</app>';
+  driver.getPageSource
+    .mockResolvedValueOnce(screen('Ready', 'A', 'B'))
+    .mockResolvedValueOnce(screen('A selected', 'A', 'B'))
+    .mockResolvedValueOnce(screen('A selected', 'B', 'A'));
+  await call(record, {action: 'start', snapshot: (await full()).snapshot, atMs: 0, refs: [0], includeText: true});
+  const commands = [
+    {op: 'click', startMs: 1, endMs: 2},
+    {op: 'click', startMs: 3, endMs: 4},
+  ];
+  await call(record, {action: 'mark', snapshot: (await full()).snapshot, atMs: 5, commands});
+  await call(record, {action: 'mark', snapshot: (await full()).snapshot, atMs: 10});
+  expect(JSON.parse((await call(history, {})).content[0].text).samples).toMatchObject([
+    {text: ['Ready'], rows: [['Button', 'A']]},
+    {text: ['A selected'], rows: [['Button', 'A']], commands},
+    {text: ['A selected'], rows: [['Button', 'B']], commands: []},
+  ]);
+});
+
+test('history bounds all commands and samples, then starts cleanly with optional status text', async () => {
+  const {call, full, driver, sessions} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async () => JSON.parse((await call(history, {})).content[0].text);
+  const mark = async (atMs: number, commands: object[] = []) =>
+    call(record, {action: 'mark', snapshot: (await full()).snapshot, atMs, commands});
+  await call(record, {action: 'start', snapshot: (await full()).snapshot, atMs: 0, refs: [1]});
+  const click = {op: 'click', startMs: 0, endMs: 0};
+  expect((await mark(0, Array(32).fill(click))).isError).toBeFalsy();
+  expect((await mark(0, [click])).isError).toBe(true);
+  for (let i = 1; i <= 6; i++) {
+    expect((await mark(i)).isError).toBeFalsy();
+  }
+  expect((await mark(7)).isError).toBe(true);
+  expect((await read()).samples).toHaveLength(8);
+  driver.getPageSource.mockResolvedValueOnce(
+    '<hierarchy><android.widget.TextView displayed="true" text="Accepted"/></hierarchy>',
+  );
+  await call(record, {action: 'start', snapshot: (await full()).snapshot, atMs: 0, includeText: true});
+  expect((await read()).samples).toEqual([{atMs: 0, commands: [], length: 0, rows: [], text: ['Accepted']}]);
+  sessions.set('a', {sessionId: 'a', driver, metadata: {automationName: 'UiAutomator2'}});
+  expect((await read()).samples).toEqual([]);
+  sessions.delete('a');
+  expect((await call(history, {})).isError).toBe(true);
+});
+
 const trace = {
   commands: Array.from({length: 9}, (_, i) => ({op: i === 4 ? 'click' : 'find', startMs: i * 10, endMs: i * 10 + 5})),
   at: 4,

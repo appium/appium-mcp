@@ -1,6 +1,8 @@
 import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
+import type {SessionInfo} from '../session-store.js';
+import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
 import AgentCompactPlugin from './agent-compact.js';
 import {screenText, type Screen, type Snapshot} from './observation.js';
 import type {Control} from './snapshot.js';
@@ -12,8 +14,36 @@ const command = z.strictObject({
   startMs: elapsed,
   endMs: elapsed,
 });
-const parameters = z.object({
-  sessionId: z.string().optional(),
+type Command = z.infer<typeof command>;
+
+function serial(commands: Command[], from = 0) {
+  return commands.every((c, i) => c.endMs >= c.startMs && c.startMs >= (i ? commands[i - 1].endMs : from));
+}
+
+const scope = z.object({sessionId: z.string().optional()});
+const record = scope
+  .extend({
+    action: z.enum(['start', 'mark', 'clear']),
+    snapshot: z.string().min(1).optional().describe('Latest snapshot ID for start or mark.'),
+    atMs: elapsed.optional().describe('Elapsed time when the snapshot returned, on the runner command clock.'),
+    refs: z
+      .array(z.number().int().nonnegative())
+      .max(8)
+      .optional()
+      .describe('Start only: positions to sample throughout.'),
+    includeText: z.boolean().optional().describe('Start only: retain up to three status labels per sample.'),
+    commands: z.array(command).max(32).optional().describe('Mark only: serial commands since the preceding sample.'),
+  })
+  .strict();
+
+interface History {
+  last: string;
+  refs: number[];
+  includeText: boolean;
+  samples: {atMs: number; commands: Command[]; length: number; rows: ReturnType<typeof row>[]; text?: string[]}[];
+}
+
+const parameters = scope.extend({
   since: z.string().min(1).describe('Latest native snapshot, taken before the operation.'),
   commands: z
     .array(command)
@@ -77,8 +107,97 @@ function report(before: Snapshot, after: Screen, args: z.infer<typeof parameters
 
 /** Opt-in runner integration. Keep the regular compact tool catalog unchanged. */
 export default class AgentTracePlugin extends AgentCompactPlugin {
+  private readonly histories = new WeakMap<SessionInfo, History>();
+
+  protected override clearTimelines(session: SessionInfo) {
+    super.clearTimelines(session);
+    this.histories.delete(session);
+  }
+
+  private capture(session: SessionInfo, args: z.infer<typeof record>) {
+    const {action, snapshot, atMs, commands = []} = args;
+    if (action === 'clear') {
+      if (Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
+        return errorResult('Clear accepts only action and sessionId.');
+      }
+      this.histories.delete(session);
+      return textResult('Cleared');
+    }
+    const screen = this.latestSnapshot(session);
+    if (!screen || screen.id !== snapshot || atMs === undefined) {
+      return errorResult('Expected the latest snapshot ID and atMs.');
+    }
+    let history = this.histories.get(session);
+    if (action === 'start') {
+      const refs = [...new Set(args.refs)];
+      if (commands.length || (!refs.length && !args.includeText) || refs.some((i) => !screen.controls[i])) {
+        return errorResult('Start with valid positions or includeText and no commands.');
+      }
+      history = {refs, includeText: !!args.includeText, samples: [], last: snapshot};
+    } else {
+      if (!history || history.last === snapshot) {
+        return errorResult('Start a history first, then mark a fresh snapshot in the same session.');
+      }
+      const from = history.samples[history.samples.length - 1].atMs;
+      if (
+        args.refs ||
+        args.includeText !== undefined ||
+        !serial(commands, from) ||
+        (commands.at(-1)?.endMs ?? from) > atMs
+      ) {
+        return errorResult('Keep the start options and supply serial timings between samples.');
+      }
+      if (
+        history.samples.length >= 8 ||
+        history.samples.reduce((n, s) => n + s.commands.length, commands.length) > 32
+      ) {
+        return errorResult('History full (8 samples or 32 commands). Read before restarting.');
+      }
+    }
+    history.samples.push({
+      atMs,
+      commands,
+      length: screen.controls.length,
+      rows: history.refs.map((i) => row(screen.controls[i])),
+      ...(history.includeText ? {text: (screenText(screen).text ?? []).map(clip)} : {}),
+    });
+    history.last = snapshot;
+    this.histories.set(session, history);
+    return textResult(JSON.stringify({samples: history.samples.length}));
+  }
+
   override register(registry: McpRegistry, core: AppiumMcpCore) {
     super.register(registry, core);
+    registry.addTool({
+      name: 'appium_agent_record',
+      description:
+        'Runner only. Start or mark history from an existing snapshot, or clear it. No driver calls. Never send raw arguments.',
+      parameters: record,
+      annotations: {readOnlyHint: false, idempotentHint: false},
+      execute: async (input) => {
+        const args = record.parse(input);
+        const session = core.getSessionInfo(args.sessionId);
+        return session && !session.isDeletingSession
+          ? this.capture(session, args)
+          : noActiveDriverSessionResult(args.sessionId);
+      },
+    });
+    registry.addTool({
+      name: 'appium_agent_history',
+      description:
+        'Read recorded runner actions and UI samples in order, including passing tests. Each sample follows its commands. Rows correspond to positions in refs, not element identities. Transitions between samples may be unseen.',
+      parameters: scope,
+      annotations: {readOnlyHint: true},
+      execute: async (input) => {
+        const {sessionId} = scope.parse(input);
+        const session = core.getSessionInfo(sessionId);
+        if (!session || session.isDeletingSession) {
+          return noActiveDriverSessionResult(sessionId);
+        }
+        const history = this.histories.get(session);
+        return textResult(JSON.stringify({refs: history?.refs ?? [], samples: history?.samples ?? []}));
+      },
+    });
     registry.addTool({
       name: 'appium_agent_failure',
       description:
@@ -87,10 +206,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
       annotations: {readOnlyHint: true},
       execute: async (input) => {
         const args = parameters.parse(input);
-        if (
-          args.at >= args.commands.length ||
-          args.commands.some((c, i) => c.endMs < c.startMs || (i > 0 && c.startMs < args.commands[i - 1].endMs))
-        ) {
+        if (args.at >= args.commands.length || !serial(args.commands)) {
           throw new Error('Expected a valid command index and serial command timings');
         }
         return this.observe(core, args.sessionId, {
