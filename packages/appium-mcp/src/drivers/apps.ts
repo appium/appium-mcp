@@ -5,9 +5,7 @@ export function androidApps(result: Record<string, unknown> | string[]): Install
   return ids.map((packageName) => ({packageName, appName: packageName}));
 }
 
-export function iosApps(
-  result: Record<string, Record<string, unknown> | undefined>,
-): {packageName: string; appName: string}[] {
+export function iosApps(result: Record<string, Record<string, unknown> | undefined>): InstalledApp[] {
   return Object.entries(result).map(([id, attrs]) => ({
     packageName: id,
     appName: (attrs?.CFBundleDisplayName || attrs?.CFBundleName || (attrs as any)?.name || '') as string,
