@@ -583,11 +583,32 @@ test('desktop DOM uses referenced names and ignores decorative icons without dro
     getClientRects: () => [{}],
   });
   const close = {...makeNode('', {'aria-label': 'Close'}), ELEMENT: 'close'};
+  const retry = {...makeNode(''), ELEMENT: 'retry'};
+  const icon = {...makeNode('×'), closest: () => ({})};
+  const createTreeWalker = () => {
+    const nodes = [
+      {parentElement: retry, data: 'Re'},
+      {parentElement: makeNode('try'), data: 'try'},
+      {parentElement: icon, data: '×'},
+    ];
+    let index = -1;
+    return {
+      get currentNode() {
+        return nodes[index];
+      },
+      nextNode: () => nodes[++index],
+    };
+  };
   const train = {...makeNode('Select', {'aria-labelledby': 'time name', 'aria-label': 'fallback'}), ELEMENT: 'train'};
   const labels: Record<string, string> = {time: '08:30', name: 'Express'};
   driver.executeScript.mockImplementation(async (script) =>
     runInNewContext(`(() => {${script}})()`, {
-      document: {querySelectorAll: () => [close, train], getElementById: (id: string) => makeNode(labels[id])},
+      document: {
+        querySelectorAll: () => [close, train, retry],
+        getElementById: (id: string) => makeNode(labels[id]),
+        createTreeWalker,
+      },
+      NodeFilter: {SHOW_TEXT: 4},
       getComputedStyle: () => ({visibility: 'visible'}),
     }),
   );
@@ -595,11 +616,22 @@ test('desktop DOM uses referenced names and ignores decorative icons without dro
   expect(before.rows).toEqual([
     ['Button', 'Close'],
     ['Button', '08:30 Express'],
+    ['Button', 'Retry'],
   ]);
   labels.name = 'Local';
   const result = await act(before.snapshot, 'tap', 1);
   expect(result.isError).toBe(true);
   expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('ambiguous desktop controls do not suppress a matching heading', async () => {
+  const {driver, snapshot} = desktopFixture('browser');
+  driver.executeScript.mockResolvedValue([
+    {role: 'Text', label: 'Book', element: null},
+    webButton,
+    {...webButton, element: {ELEMENT: 'other'}},
+  ]);
+  expect(JSON.parse((await snapshot({includeText: true})).content[0].text)).toMatchObject({rows: [], text: ['Book']});
 });
 
 test('desktop browser snapshots read rendered controls and revalidate element identity before dispatch', async () => {
