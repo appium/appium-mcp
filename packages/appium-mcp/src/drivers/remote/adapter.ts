@@ -1,7 +1,9 @@
 import type {Element as AppiumElement} from '@appium/types';
+import {parse as parseOpenStep} from '@plist/openstep.parse';
 import type {Client} from 'webdriver';
+import {z} from 'zod';
 
-import {androidApps, iosApps} from '../apps.js';
+import {androidApps, iosApps, iosSimulatorApps} from '../apps.js';
 import {getPlatformName, PLATFORM} from '../identity.js';
 import type {DriverAdapter} from '../types.js';
 import {checked} from './errors.js';
@@ -10,12 +12,50 @@ function contextId(context: string | {id: string}): string {
   return typeof context === 'string' ? context : context.id;
 }
 
+// XCUITest returns the resolved CoreSimulator UUID as udid. An attached
+// session may instead supply the namespaced capability.
+function isIOSSimulator(client: Client): boolean {
+  const caps = client.capabilities;
+  const udid = (caps && 'udid' in caps ? caps.udid : undefined) ?? caps?.['appium:udid'];
+  return (
+    typeof udid === 'string' &&
+    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(udid) &&
+    getPlatformName(client) === PLATFORM.ios
+  );
+}
+
+const simulatorAppList = z.record(
+  z.string(),
+  z.object({
+    ApplicationType: z.string(),
+    CFBundleDisplayName: z.string().optional(),
+    CFBundleName: z.string().optional(),
+    name: z.string().optional(),
+  }),
+);
+
+function parseSimulatorApps(result: {stdout?: unknown; code?: unknown}) {
+  if (typeof result?.stdout !== 'string' || (result.code != null && result.code !== 0 && result.code !== '0')) {
+    throw new Error('Could not retrieve the simulator app list');
+  }
+  // simctl prints OpenStep plists with uppercase Unicode escapes. Leave
+  // escaped backslashes intact. The MCP host may not have Apple's plutil.
+  const apps = parseOpenStep(
+    result.stdout.replace(/\\\\|\\U(?=[\da-fA-F]{4})/g, (token) => (token === '\\U' ? '\\u' : token)),
+  );
+  const parsed = simulatorAppList.safeParse(apps);
+  if (!parsed.success) {
+    throw new Error('Invalid simulator app list');
+  }
+  return parsed.data;
+}
+
 export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
   return {
     kind: 'remote',
     getCapabilities: () => client.capabilities,
-    isSimulator: () => false,
+    isSimulator: () => isIOSSimulator(client),
     async installApp(path) {
       await execute('mobile: installApp', getPlatformName(client) === PLATFORM.android ? {appPath: path} : {app: path});
     },
@@ -32,6 +72,10 @@ export function remoteAdapter(client: Client): DriverAdapter {
         return androidApps(await execute('mobile: listApps', {}));
       }
       if (platform === PLATFORM.ios) {
+        if (isIOSSimulator(client)) {
+          const result = await execute('mobile: simctl', {command: 'listapps', timeout: 5000});
+          return iosSimulatorApps(parseSimulatorApps(result), applicationType);
+        }
         return iosApps((await execute('mobile: listApps', {applicationType})) || {});
       }
       throw new Error(`listApps is not implemented for platform: ${platform}`);

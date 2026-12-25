@@ -13,3 +13,12 @@ export function iosApps(
     appName: (attrs?.CFBundleDisplayName || attrs?.CFBundleName || (attrs as any)?.name || '') as string,
   }));
 }
+
+export function iosSimulatorApps(
+  apps: Record<string, Record<string, unknown>>,
+  type?: 'User' | 'System',
+): InstalledApp[] {
+  return iosApps(
+    type ? Object.fromEntries(Object.entries(apps).filter(([, attrs]) => attrs.ApplicationType === type)) : apps,
+  );
+}
