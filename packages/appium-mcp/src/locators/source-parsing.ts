@@ -50,21 +50,6 @@ export function findDOMNodeByPath(path: string, sourceDoc: XMLDocument): XMLNode
   return selectedElement;
 }
 
-/**
- * Look up an element in the JSON source using the provided path
- *
- * @param {string} path a dot-separated string of indices
- * @param {JSONElement} sourceJSON app source in JSON format
- * @returns {JSONElement} element details in JSON format
- */
-export function findJSONElementByPath(path: string, sourceJSON: JSONElement): JSONElement {
-  let selectedElement = sourceJSON;
-  for (const index of path.split('.')) {
-    selectedElement = selectedElement.children[parseInt(index, 10)];
-  }
-  return {...selectedElement};
-}
-
 export function domToJSON(sourceDoc: XMLDocument): JSONElement {
   const translateRecursively = (
     domNode: XMLNode,
