@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.5.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.1...appium-mcp%403.5.2) (2026-12-25)
+
+### Bug Fixes
+
+* include Android WebView input hints and status text in agent snapshots ([#729](https://github.com/appium/appium-mcp/issues/729)) ([7134562](https://github.com/appium/appium-mcp/commit/71345628d597e99b387d5ff722ebb5595e9435cc))
+
+
 ## [3.5.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.0...appium-mcp%403.5.1) (2026-12-25)
 
 ### Bug Fixes
