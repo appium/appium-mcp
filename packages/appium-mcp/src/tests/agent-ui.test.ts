@@ -1527,6 +1527,85 @@ test('explicit compact status reads use the same projection and suppress input c
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
+test('compact Android projects only requested attributes from the same read, even for unchanged rows', async () => {
+  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const source = (id: string) => `<app>
+    <node class="android.widget.Button" content-desc="Reserve" resource-id="${id}" enabled="true"/>
+    <node class="android.widget.Button" text="Two" enabled="true"/>
+    <node class="android.widget.Button" text="Three"/>
+    <node class="android.widget.Button" text="Four"/>
+    ${androidLabel('Seats available', 'resource-id="status" enabled="true"')}
+  </app>`;
+  driver.getPageSource.mockResolvedValue(source('old'));
+  const first = JSON.parse((await snapshot({includeText: true, attributes: ['resource-id']})).content[0].text);
+  expect(first.attributes).toEqual({0: {'resource-id': 'old'}});
+  expect(first.textAttributes).toEqual({0: {'resource-id': 'status'}});
+  driver.getPageSource.mockResolvedValue(source('new'));
+  const next = await snapshot({
+    since: first.snapshot,
+    includeText: true,
+    attributes: ['resource-id', 'content-desc', 'enabled'],
+  });
+  const result = JSON.parse(next.content[0].text);
+  expect(result).toMatchObject({base: first.snapshot, updates: [], text: ['Seats available']});
+  expect(result.attributes).toEqual({
+    0: {'resource-id': 'new', 'content-desc': 'Reserve', enabled: true},
+    1: {enabled: true},
+  });
+  expect(result.textAttributes).toEqual({0: {'resource-id': 'status', enabled: true}});
+  const plain = JSON.parse((await snapshot({since: result.snapshot})).content[0].text);
+  expect(plain).toEqual({snapshot: expect.any(String), base: result.snapshot, length: 4, updates: []});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect(driver.findElements).not.toHaveBeenCalled();
+});
+
+test('attribute indexes follow filtered refs and returned text, skipping ambiguous or sensitive values', async () => {
+  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  driver.getPageSource.mockResolvedValue(`<app>
+    ${button('repeat')}${button('repeat')}
+    <node class="android.widget.Button" resource-id="disabled" enabled="false"/>
+    <node class="android.widget.EditText" resource-id="pin" password="true" text="secret"/>
+    <node class="android.widget.Button" content-desc="Save" resource-id="${'x'.repeat(97)}"/>
+    ${androidLabel('Save', 'resource-id="title"')}
+    ${androidLabel(' Ready ', 'resource-id="a"')}${androidLabel('Ready', 'resource-id="b"')}
+    ${androidLabel('Confirmed', 'resource-id="status"')}${androidLabel('Other')}${androidLabel('Fourth', 'resource-id="extra"')}
+  </app>`);
+  const args = {includeText: true, attributes: ['resource-id', 'content-desc']};
+  const result = JSON.parse((await snapshot(args)).content[0].text);
+  expect(result.rows).toEqual([
+    ['EditText', 'pin'],
+    ['Button', 'Save'],
+  ]);
+  expect(result.attributes).toEqual({1: {'content-desc': 'Save'}});
+  expect(result.text).toEqual(['Ready', 'Confirmed', 'Other']);
+  expect(result.textAttributes).toEqual({1: {'resource-id': 'status'}});
+  expect(JSON.stringify(result)).not.toContain('secret');
+});
+
+test('attribute selection is limited to compact UiAutomator2 reads and allowlisted keys', async () => {
+  const {snapshot, driver} = fixture('UiAutomator2', new AgentCompactPlugin());
+  for (const attributes of [[], ['text'], ['password'], ['enabled', 'enabled', 'enabled', 'enabled']]) {
+    await expect(snapshot({attributes})).rejects.toThrow();
+  }
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+  const ios = fixture('XCUITest', new AgentCompactPlugin());
+  ios.driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Save')]));
+  for (const client of [ios, fixture()]) {
+    const result = JSON.parse((await client.snapshot({attributes: ['enabled']})).content[0].text);
+    expect(result.rows.length).toBeGreaterThan(0);
+    expect(result.attributes).toBeUndefined();
+  }
+});
+
+test('ignored Android attributes still count as an ordinary XCUITest read for auto discovery', async () => {
+  const {plugin, driver, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', []));
+  const observe = jest.fn();
+  plugin.onNavigation = observe;
+  await snapshot({attributes: ['enabled']});
+  expect(observe).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({type: 'read'}));
+});
+
 test('compact Android role aliases never change the locator or promote custom editable roles', () => {
   const classes = [
     'android.view.View',
