@@ -149,11 +149,55 @@ Check `tools/list` for the tools your server exposes.
 | None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
+| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure` | All 32 | 36 | [Collect native failure evidence](#native-failure-evidence) in a test runner. |
 | `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
+
+### Native failure evidence
+
+Start the server with `--plugin appium-mcp/experimental/agent-trace`. Have your
+runner call `appium_agent_snapshot` immediately before an operation. Record
+the serial WebDriver commands in the runner using elapsed milliseconds from
+one monotonic clock. After a failure, send the latest snapshot ID and the
+timings to `appium_agent_failure` in the same MCP process and native session.
+
+```json
+{
+  "since": "REPLACE_WITH_SNAPSHOT_ID",
+  "commands": [
+    {"op": "click", "startMs": 0, "endMs": 83},
+    {"op": "find", "startMs": 84, "endMs": 291},
+    {"op": "displayed", "startMs": 292, "endMs": 410}
+  ],
+  "at": 2,
+  "reason": "stale",
+  "refs": [1]
+}
+```
+
+- Supply 1–32 commands. `at` identifies the suspect command by zero-based
+  index. The runner reports the reason, including assertion failures and
+  premature actions that can look successful to the driver. Never send raw
+  command arguments, input values or error messages.
+- The tool reads the current UI once. The result includes up to two commands
+  on either side of `at`. `first` is the index of the first returned command
+  in the supplied list. `total` counts all supplied commands.
+- `lengths` gives the two compact row counts. `changed` counts changed
+  positions. `rows` contains up to four `[index, before, after]` examples,
+  prioritizing up to three optional baseline `refs`. A missing row is
+  `null`. Labels are limited to 96 characters. Set `includeText: true` to
+  include up to three status labels per observation in `text`.
+- The observation can lag the failure. Equal rows can hide replaced handles.
+  Positions do not establish identity. The report consumes the baseline and
+  supplies no actionable refs. Request a fresh snapshot before acting.
+  Other MCP screen changes or a newer snapshot can invalidate the baseline.
+
+Pass only the report to the model and keep the trace tool in the runner.
+Treat UI content as untrusted and redact sensitive labels before sharing.
+The plugin does not intercept other clients or store a command log.
 
 From the root of a built checkout, start the recommended plugin with
 

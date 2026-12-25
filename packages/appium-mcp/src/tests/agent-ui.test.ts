@@ -5,6 +5,7 @@ import AgentActionsPlugin from '../experimental/agent-actions.js';
 import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
+import AgentTracePlugin from '../experimental/agent-trace.js';
 import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
@@ -49,6 +50,132 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
     call('appium_agent_batch_tap', {snapshot, refs, sessionId});
   return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call};
 }
+
+const traceTool = 'appium_agent_failure';
+const trace = {
+  commands: Array.from({length: 9}, (_, i) => ({op: i === 4 ? 'click' : 'find', startMs: i * 10, endMs: i * 10 + 5})),
+  at: 4,
+  reason: 'stale',
+};
+
+test('trace is opt-in and reports bounded command and UI evidence, never actionable refs', async () => {
+  expect(fixture('UiAutomator2', new AgentCompactPlugin()).tools.has(traceTool)).toBe(false);
+  const {call, full, driver, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
+  const labels = Array.from({length: 72}, (_, i) => 'Item ' + i);
+  driver.getPageSource.mockResolvedValueOnce(xml(...labels)).mockResolvedValueOnce(xml(...labels.reverse()));
+  const {snapshot: since} = await full();
+  const result = await call(traceTool, {...trace, since, refs: [24]});
+  const report = JSON.parse(result.content[0].text);
+  expect(report).toMatchObject({
+    base: since,
+    at: 4,
+    first: 2,
+    total: 9,
+    reason: 'stale',
+    commands: trace.commands.slice(2, 7),
+    lengths: [72, 72],
+    changed: 72,
+  });
+  expect(report.rows).toEqual([24, 0, 1, 2].map((i) => [i, ['Button', 'Item ' + i], ['Button', 'Item ' + (71 - i)]]));
+  expect(report).not.toHaveProperty('snapshot');
+  expect(report).not.toHaveProperty('text');
+  expect((await snapshot({since})).isError).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('trace reports unchanged, added and removed rows and clips the window at the edges', async () => {
+  const {call, full, driver} = fixture('XCUITest', new AgentTracePlugin());
+  const screen = (...labels: string[]) => ({
+    type: 'Application',
+    isEnabled: '1',
+    isVisible: '1',
+    children: labels.map((name) => ({type: 'Button', name, isEnabled: '1', isVisible: '1'})),
+  });
+  const from = screen('One', 'Two');
+  const to = screen('One', 'Two', 'Three');
+  driver.executeScript
+    .mockResolvedValueOnce(from)
+    .mockResolvedValueOnce(to)
+    .mockResolvedValueOnce(to)
+    .mockResolvedValueOnce(from);
+  const read = async (at: number) =>
+    JSON.parse(
+      (
+        await call(traceTool, {
+          ...trace,
+          since: (await full()).snapshot,
+          refs: [0],
+          at,
+        })
+      ).content[0].text,
+    );
+  expect(await read(0)).toMatchObject({
+    first: 0,
+    commands: trace.commands.slice(0, 3),
+    changed: 1,
+    rows: [
+      [0, ['Button', 'One'], ['Button', 'One']],
+      [2, null, ['Button', 'Three']],
+    ],
+  });
+  expect(await read(8)).toMatchObject({
+    first: 6,
+    commands: trace.commands.slice(6),
+    changed: 1,
+    rows: [
+      [0, ['Button', 'One'], ['Button', 'One']],
+      [2, ['Button', 'Three'], null],
+    ],
+  });
+});
+
+test('trace refuses unrelated sessions, invalid windows and protocol payloads', async () => {
+  const {call, full, driver} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  const request = (overrides: object) => call(traceTool, {...trace, since, ...overrides});
+  expect((await request({sessionId: 'b'})).isError).toBe(true);
+  await expect(request({at: 9})).rejects.toThrow();
+  for (const commands of [
+    [],
+    Array(33).fill(trace.commands[0]),
+    [{op: 'type', startMs: 0, endMs: 1, value: 'private'}],
+    [{op: 'click', startMs: 2, endMs: 1}],
+    trace.commands.slice(0, 2).reverse(),
+  ]) {
+    await expect(request({commands, at: 0})).rejects.toThrow();
+  }
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  driver.getAppiumContext.mockResolvedValue('WEBVIEW_app');
+  expect((await request({})).isError).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+});
+
+test('trace limits long labels, counts changes outside the prefix and rejects unknown refs', async () => {
+  const {call, full, driver} = fixture('UiAutomator2', new AgentTracePlugin());
+  const prefix = 'x'.repeat(94);
+  driver.getPageSource.mockResolvedValueOnce(xml(prefix + '🚂 ABC')).mockResolvedValueOnce(xml(prefix + '🚂 DEF'));
+  const result = await call(traceTool, {...trace, since: (await full()).snapshot});
+  const clipped = ['Button', prefix + '…'];
+  expect(JSON.parse(result.content[0].text)).toMatchObject({changed: 1, rows: [[0, clipped, clipped]]});
+  const invalid = await call(traceTool, {...trace, since: (await full()).snapshot, refs: [2]});
+  expect(invalid.isError).toBe(true);
+  expect(invalid.content[0].text).toContain('Unknown pre-operation ref');
+});
+
+test('trace includes status text only on request, and does not infer success from identical rows', async () => {
+  const {call, full, driver} = fixture('UiAutomator2', new AgentTracePlugin());
+  const status = (s: string) => '<app><android.widget.TextView text="' + s + '" displayed="true"/></app>';
+  driver.getPageSource.mockResolvedValueOnce(status('Ready')).mockResolvedValueOnce(status('Done'));
+  const since = (await full()).snapshot;
+  const r = await call(traceTool, {...trace, since, includeText: true});
+  expect(JSON.parse(r.content[0].text)).toMatchObject({
+    changed: 0,
+    rows: [],
+    reason: 'stale',
+    text: [['Ready'], ['Done']],
+  });
+});
 
 test('native filtering, hidden subtrees, duplicate controls and secure fields', () => {
   const controls = controlsFromXml(`<app><layout displayed="false">${button('hidden')}</layout>

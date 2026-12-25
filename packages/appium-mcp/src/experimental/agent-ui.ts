@@ -45,6 +45,7 @@ interface ObservationRequest {
   progressUnit?: 'taps' | 'actions';
   scroll?: ScrollRequest;
   includeText?: boolean;
+  report?: (before: Snapshot, after: Screen) => string;
 }
 
 export type NavigationEvent =
@@ -138,7 +139,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], progressUnit, scroll, includeText}: ObservationRequest,
+    {entry, base, steps = [], progressUnit, scroll, includeText, report}: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -210,8 +211,13 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         this.inputRefs,
       );
       await checkScope();
-      const id = randomBytes(9).toString('base64url');
       const baseline = base ? previous : undefined;
+      if (report && baseline) {
+        // Evidence is not an actionable snapshot. Leave old refs invalidated.
+        notify({type: 'reset'});
+        return textResult(report(baseline, screen));
+      }
+      const id = randomBytes(9).toString('base64url');
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
       const result = snapshotResponse(id, screen.controls, baseline, this.adaptive, {
