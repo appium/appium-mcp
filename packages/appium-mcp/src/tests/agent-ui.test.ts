@@ -1460,6 +1460,15 @@ test('attribute selection is limited to compact UiAutomator2 reads and allowlist
   }
 });
 
+test('ignored Android attributes still count as an ordinary XCUITest read for auto discovery', async () => {
+  const {plugin, driver, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  driver.executeScript.mockResolvedValue(wdaNode('Application', '', []));
+  const observe = jest.fn();
+  plugin.onNavigation = observe;
+  await snapshot({attributes: ['enabled']});
+  expect(observe).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({type: 'read'}));
+});
+
 test('compact Android role aliases never change the locator or promote custom editable roles', () => {
   const classes = [
     'android.view.View',

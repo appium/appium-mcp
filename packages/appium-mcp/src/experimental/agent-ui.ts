@@ -243,7 +243,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, ...screen});
       if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
         notify({type: 'missed'});
-      } else if (!entry && !steps.length && !scroll && !base && !includeText && !attributes) {
+      } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection) {
         notify({type: 'read', screen});
       } else {
         notify({type: 'reset'});
