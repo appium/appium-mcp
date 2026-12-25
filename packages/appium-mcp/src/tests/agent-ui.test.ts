@@ -573,7 +573,7 @@ test('native locatorFor follows the label precedence and omits ambiguous, sensit
 });
 
 test('desktop DOM uses referenced names and ignores decorative icons without dropping their controls', async () => {
-  const {driver, full, act} = desktopFixture('browser');
+  const {driver, full, snapshot, act} = desktopFixture('browser');
   const makeNode = (innerText: string, attrs: Record<string, string> = {}) => ({
     innerText,
     getAttribute: (key: string) => attrs[key],
@@ -583,7 +583,7 @@ test('desktop DOM uses referenced names and ignores decorative icons without dro
     getClientRects: () => [{}],
   });
   const close = {...makeNode('', {'aria-label': 'Close'}), ELEMENT: 'close'};
-  const retry = {...makeNode(''), ELEMENT: 'retry'};
+  const retry = {...makeNode(''), textContent: 'Retry×', ELEMENT: 'retry'};
   const icon = {...makeNode('×'), closest: () => ({})};
   const createTreeWalker = () => {
     const nodes = [
@@ -618,8 +618,10 @@ test('desktop DOM uses referenced names and ignores decorative icons without dro
     ['Button', '08:30 Express'],
     ['Button', 'Retry'],
   ]);
+  const retrySnapshot = JSON.parse((await snapshot({locatorFor: 'Retry'})).content[0].text);
+  expect(retrySnapshot.target).toEqual({ref: 2, labelSource: 'innerText', locator: null});
   labels.name = 'Local';
-  const result = await act(before.snapshot, 'tap', 1);
+  const result = await act(retrySnapshot.snapshot, 'tap', 1);
   expect(result.isError).toBe(true);
   expect(driver.elementClick).not.toHaveBeenCalled();
 });

@@ -31,7 +31,7 @@ interface LabelOrigin {
 // Only use the label's own attribute. Internal selectors may contain runtime IDs,
 // layout, transient state or editable values and must never become test locators.
 function candidate(control: Control, {source, value}: LabelOrigin) {
-  if (value.length > maxStaticTextLength || /[\p{Cc}\p{Cs}]/u.test(value)) {
+  if (!value || value.length > maxStaticTextLength || /[\p{Cc}\p{Cs}]/u.test(value)) {
     return null;
   }
   switch (source) {

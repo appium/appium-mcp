@@ -42,7 +42,10 @@ for (const node of document.querySelectorAll('button,a[href],h1,h2,[role="status
   const label = (referenced || aria?.trim() || safeText(node)).trim().replace(/\\s+/gu, ' ');
   if (!label || label.length > 96) continue;
   const source = referenced ? 'aria-labelledby' : aria?.trim() ? 'aria-label' : 'innerText';
-  const value = referenced ? node.getAttribute(source) : source === 'aria-label' ? aria : label;
+  // XPath normalize-space(.) includes hidden descendant text. Never export that text.
+  const value = source === 'innerText'
+    ? (node.textContent?.replace(/[\\t\\r\\n ]+/gu, ' ').trim() === label ? label : '')
+    : node.getAttribute(source);
   rows.push({role, label, source, value, element:role === 'Text' ? null : node});
 }
 return rows;`;
@@ -89,7 +92,7 @@ function browserScreen(result: unknown): Screen {
       controls.push({
         row: [role, label],
         selector: id,
-        origin: source && value ? {source, value} : undefined,
+        origin: source && value !== undefined ? {source, value} : undefined,
       });
     }
   }
