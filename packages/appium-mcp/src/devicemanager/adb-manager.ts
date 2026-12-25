@@ -57,57 +57,6 @@ export class ADBManager {
   }
 
   /**
-   * Get the current ADB instance
-   * @returns ADB instance or null if not initialized
-   */
-  public getADBInstance(): ADB | null {
-    return this.adbInstance;
-  }
-
-  /**
-   * Check if ADB is initialized
-   * @returns boolean indicating initialization status
-   */
-  public isADBInitialized(): boolean {
-    return this.isInitialized && this.adbInstance !== null;
-  }
-
-  /**
-   * Reset the ADB instance (for testing or cleanup)
-   */
-  public async reset(): Promise<void> {
-    if (this.adbInstance) {
-      try {
-        // Cleanup any existing ADB instance
-        log.info('Resetting ADB instance');
-        this.adbInstance = null;
-        this.isInitialized = false;
-        this.initializationPromise = null;
-      } catch (error) {
-        log.error(`Error resetting ADB instance: ${String(error)}`);
-      }
-    }
-  }
-
-  /**
-   * Get ADB instance for specific device operations
-   * This method ensures we reuse the singleton instance
-   * @param udid Optional device UDID for device-specific operations
-   * @returns Promise<ADB> The ADB instance
-   */
-  public async getADBForDevice(udid?: string): Promise<ADB> {
-    if (!this.isADBInitialized()) {
-      await this.initialize({udid});
-    }
-
-    if (!this.adbInstance) {
-      throw new Error('ADB instance not available');
-    }
-
-    return this.adbInstance;
-  }
-
-  /**
    * Create ADB instance with proper error handling
    * @param options ADB configuration options
    * @returns Promise<ADB> The created ADB instance
@@ -130,27 +79,4 @@ export class ADBManager {
       throw new Error(`ADB initialization failed: ${String(error)}`, {cause: error});
     }
   }
-}
-
-/**
- * Global ADB Manager instance
- * Use this throughout the application to access ADB functionality
- */
-export const adbManager = ADBManager.getInstance();
-
-/**
- * Convenience function to get ADB instance
- * @param options ADB configuration options
- * @returns Promise<ADB> The ADB instance
- */
-export async function getADBInstance(options: {adbExecTimeout?: number; udid?: string} = {}): Promise<ADB> {
-  return await adbManager.getADBForDevice(options.udid);
-}
-
-/**
- * Convenience function to get existing ADB instance (without initialization)
- * @returns ADB instance or null if not initialized
- */
-export function getExistingADBInstance(): ADB | null {
-  return adbManager.getADBInstance();
 }
