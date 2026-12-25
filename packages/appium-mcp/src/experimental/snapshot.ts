@@ -175,17 +175,20 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
 }
 
 // WDA's JSON source uses unprefixed exclusion keys and is-prefixed boolean fields.
-export const wdaExcludedAttributes = [
-  'accessible',
-  'nativeAccessibilityElement',
-  'frame',
-  'nativeFrame',
-  'focused',
-  'customActions',
-  'placeholderValue',
-  'minValue',
-  'maxValue',
-].join(',');
+export function wdaSourceExclusions(compact: boolean, inputRefs: boolean): string {
+  const excluded = ['accessible', 'nativeAccessibilityElement', 'frame', 'nativeFrame', 'focused', 'customActions'];
+  if (!inputRefs) {
+    excluded.push('placeholderValue');
+  }
+  excluded.push('minValue', 'maxValue');
+  if (!compact && !inputRefs) {
+    excluded.push('traits');
+  }
+  return excluded.join(',');
+}
+
+// The iOS reference lookup evaluation uses compact observations without input refs.
+export const wdaExcludedAttributes = wdaSourceExclusions(true, false);
 
 function wdaFlag(value: unknown): boolean {
   if ([true, 1, '1', 'true'].some((flag) => flag === value)) {

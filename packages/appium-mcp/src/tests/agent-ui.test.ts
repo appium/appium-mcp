@@ -157,6 +157,27 @@ test('an MCP context switch invalidates the generation even after returning to n
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
 
+test.each([
+  {compact: false, inputRefs: false, excluded: 'placeholderValue,minValue,maxValue,traits'},
+  {compact: true, inputRefs: false, excluded: 'placeholderValue,minValue,maxValue'},
+  {compact: false, inputRefs: true, excluded: 'minValue,maxValue'},
+  {compact: true, inputRefs: true, excluded: 'minValue,maxValue'},
+])('selects WDA exclusions for compact=$compact and inputRefs=$inputRefs', async ({compact, inputRefs, excluded}) => {
+  class TestPlugin extends AgentUiPlugin {
+    protected override readonly adaptive = compact;
+    protected override inputRefs = inputRefs;
+  }
+  const {driver, full} = fixture('XCUITest', new TestPlugin());
+  driver.executeScript.mockResolvedValue({type: 'Button', name: 'Next', isEnabled: '1', isVisible: '1'});
+  await full();
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
+    {
+      format: 'json',
+      excludedAttributes: 'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,customActions,' + excluded,
+    },
+  ]);
+});
+
 test('requests WDA JSON with source-side exclusions and keeps actionable descendants in source order', async () => {
   const {driver, full, tap} = fixture('XCUITest');
   const node = (type: string, label: string, extra: Record<string, unknown> = {}) => ({
