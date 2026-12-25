@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import {exec} from 'teen_process';
 
-import {iosApps} from '../apps.js';
+import {iosSimulatorApps} from '../apps.js';
 
 export async function simulatorApps(driver: XCUITestDriver, type?: 'User' | 'System') {
   if (!driver.caps?.udid) {
@@ -13,9 +13,7 @@ export async function simulatorApps(driver: XCUITestDriver, type?: 'User' | 'Sys
   }
   const {stdout} = await driver.mobileSimctl('listapps', [], 5000);
   const apps: Record<string, Record<string, unknown>> = JSON.parse(await convertPlistToJson(stdout)) || {};
-  return iosApps(
-    type ? Object.fromEntries(Object.entries(apps).filter(([, attrs]) => attrs.ApplicationType === type)) : apps,
-  );
+  return iosSimulatorApps(apps, type);
 }
 
 async function convertPlistToJson(plist: string, timeout = 5000): Promise<string> {

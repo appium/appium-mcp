@@ -41,7 +41,7 @@ export async function deleteDriverSession(driver: DriverInstance): Promise<void>
 // useful for fuzzy lookup but cannot establish that a name is unambiguous.
 export async function listInstalledApps(driver: DriverInstance, requireComplete: boolean): Promise<InstalledApp[]> {
   const commands = adapterFor(driver);
-  if (getPlatformName(driver) !== PLATFORM.ios || commands.isSimulator()) {
+  if (getPlatformName(driver) !== PLATFORM.ios || (await commands.isSimulator())) {
     // Omit the type so a single simulator query includes system apps too.
     return commands.listApps();
   }

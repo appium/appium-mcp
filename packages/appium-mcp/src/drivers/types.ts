@@ -58,7 +58,7 @@ export interface InstalledApp {
 
 export interface DeviceCommands {
   getCapabilities(): {automationName?: string; 'appium:automationName'?: string; browserName?: string};
-  isSimulator(): boolean;
+  isSimulator(): boolean | Promise<boolean>;
   isAppInstalled(id: string): Promise<boolean>;
   /** A simulator lists all its apps if `type` is omitted. Android ignores it. */
   listApps(type?: 'User' | 'System'): Promise<InstalledApp[]>;

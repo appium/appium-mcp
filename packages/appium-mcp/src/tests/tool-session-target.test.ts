@@ -136,23 +136,134 @@ test.each(['clear', 'uninstall'])('%s refuses partial and ambiguous names but ho
   const explicit = await run({action, id: 'org.other', name: 'Notes'});
   expect(explicit.isError).toBeFalsy();
   expect(JSON.stringify(explicit)).toContain('org.other');
-  const apps = {'org.notes': {CFBundleDisplayName: 'Notes Backup'}, 'org.other': {CFBundleDisplayName: 'Notes Backup'}};
-  const ios = jest.fn(async (cmd: string, _params: unknown[]) => (cmd === 'mobile: listApps' ? apps : true));
+  const apps = {
+    'org.notes': {CFBundleDisplayName: 'Notes Backup'},
+    'org.other': {CFBundleDisplayName: 'Notes Backup'},
+  };
+  const ios = jest.fn(async (cmd: string, _params: unknown[]) =>
+    cmd === 'mobile: deviceInfo' ? {isSimulator: false} : apps,
+  );
   await setSession({isIOS: true, executeScript: ios} as never, 'ios');
   expect((await run({action, name: 'Notes Backup'})).isError).toBe(true);
-  expect(ios).toHaveBeenCalledTimes(2);
+  expect(ios).toHaveBeenCalledTimes(3);
 });
 
 test('iOS clear requires a full display name', async () => {
   const executeScript = jest.fn(async (cmd: string, _params: unknown[]) =>
-    cmd === 'mobile: listApps' ? {'org.notes': {CFBundleDisplayName: 'Notes Backup'}} : true,
+    cmd === 'mobile: deviceInfo'
+      ? {isSimulator: false}
+      : cmd === 'mobile: listApps'
+        ? {'org.notes': {CFBundleDisplayName: 'Notes Backup'}}
+        : true,
   );
   await setSession({isIOS: true, executeScript} as never, 'ios');
   const run = register(app);
   expect((await run({action: 'clear', name: 'Notes'})).isError).toBe(true);
-  expect(executeScript).toHaveBeenCalledTimes(2);
+  expect(executeScript).toHaveBeenCalledTimes(3);
   const result = await run({action: 'clear', name: 'notes backup'});
   expect(result.isError).toBeFalsy();
   expect(JSON.stringify(result)).toContain('org.notes');
   expect(executeScript).toHaveBeenCalledWith('mobile: clearApp', [{bundleId: 'org.notes'}]);
+});
+
+const simulatorUdid = '28A8A3D9-2C3F-4C1E-A87F-EDF0B7658AC1';
+const appPlist = String.raw`{
+  "com.example.app" = { ApplicationType = User; CFBundleDisplayName = "Caf\U00e9"; };
+  "com.apple.Preferences" = { ApplicationType = System; CFBundleName = Settings; };
+}`;
+
+test('remote simulator without a UDID shares one probe across concurrent lists and lookup', async () => {
+  const executeScript = jest.fn(async (cmd: string, _args: unknown[]) =>
+    cmd === 'mobile: deviceInfo' ? {isSimulator: true} : {stdout: appPlist, code: 0},
+  );
+  const activateApp = jest.fn(async (_id: string) => {});
+  await setSession({isIOS: true, executeScript, activateApp} as never, 'sim');
+  const run = register(app);
+  const [users, system] = await Promise.all([run({action: 'list'}), run({action: 'list', applicationType: 'System'})]);
+  expect(executeScript.mock.calls.filter(([cmd]) => cmd === 'mobile: deviceInfo')).toHaveLength(1);
+  expect(users.isError).toBeFalsy();
+  expect(JSON.stringify(users)).toContain('Café');
+  expect(JSON.stringify(users)).not.toContain('Settings');
+  expect(JSON.stringify(system)).toContain('Settings');
+  expect(JSON.stringify(system)).not.toContain('Café');
+  executeScript.mockClear();
+  expect((await run({action: 'activate', name: 'Sett'})).isError).toBeFalsy();
+  expect(activateApp).toHaveBeenCalledWith('com.apple.Preferences');
+  expect(executeScript).toHaveBeenCalledTimes(1);
+  expect(executeScript).toHaveBeenCalledWith('mobile: simctl', [{command: 'listapps', timeout: 5000}]);
+});
+
+test('remote simulator preserves escaped backslashes and decodes Unicode names', async () => {
+  const stdout = appPlist.replace(String.raw`Caf\U00e9`, String.raw`\U0022\U65e5\U672c\U0022 \\U1234 \Ud83d\Ude80`);
+  const executeScript = jest.fn(async (cmd: string) => (cmd === 'mobile: deviceInfo' ? {isSimulator: true} : {stdout}));
+  const activateApp = jest.fn(async (_id: string) => {});
+  await setSession({isIOS: true, executeScript, activateApp} as never, 'unicode');
+  expect((await register(app)({action: 'activate', name: '"日本" \\U1234 🚀'})).isError).toBeFalsy();
+  expect(activateApp).toHaveBeenCalledWith('com.example.app');
+});
+
+test('remote iOS devices still request separate User and System lists', async () => {
+  const executeScript = jest.fn(async (cmd: string, _args: unknown[]) =>
+    cmd === 'mobile: deviceInfo'
+      ? {isSimulator: false}
+      : {
+          'com.example.app': {CFBundleDisplayName: 'Example'},
+        },
+  );
+  const activateApp = jest.fn(async () => {});
+  await setSession({isIOS: true, capabilities: {udid: simulatorUdid}, executeScript, activateApp} as never, 'device');
+  expect((await register(app)({action: 'activate', name: 'Example'})).isError).toBeFalsy();
+  expect(executeScript.mock.calls).toEqual([
+    ['mobile: deviceInfo', [{}]],
+    ...['User', 'System'].map((applicationType) => ['mobile: listApps', [{applicationType}]]),
+  ]);
+});
+
+test.each([{}, {isSimulator: 'false'}, {error: 'unknown error'}])(
+  'remote iOS retries failed device detection %#',
+  async (response) => {
+    const executeScript = jest
+      .fn(async (cmd: string): Promise<unknown> =>
+        cmd === 'mobile: deviceInfo' ? {isSimulator: true} : {stdout: appPlist, code: 0},
+      )
+      .mockResolvedValueOnce(response);
+    await setSession({isIOS: true, executeScript} as never, 'retry');
+    const run = register(app);
+    expect((await run({action: 'clear', name: 'Settings'})).isError).toBe(true);
+    expect(executeScript).toHaveBeenCalledTimes(1);
+    expect((await run({action: 'list'})).isError).toBeFalsy();
+    expect(executeScript.mock.calls.map(([cmd]) => cmd)).toEqual([
+      'mobile: deviceInfo',
+      'mobile: deviceInfo',
+      'mobile: simctl',
+    ]);
+  },
+);
+
+test.each([
+  {stdout: 'not a plist'},
+  {stdout: '{ "com.example" = { CFBundleName = Settings; }; }'},
+  {stdout: appPlist, code: 1},
+  {stdout: ''},
+  {error: 'unknown command', message: 'unsupported'},
+])('remote simulator lookup fails closed on invalid simctl response %#', async (response) => {
+  const executeScript = jest.fn(async (cmd: string) => (cmd === 'mobile: deviceInfo' ? {isSimulator: true} : response));
+  await setSession({isIOS: true, capabilities: {udid: simulatorUdid}, executeScript} as never, 'broken');
+  expect((await register(app)({action: 'clear', name: 'Settings'})).isError).toBe(true);
+  expect(executeScript).toHaveBeenCalledTimes(2);
+});
+
+test('remote simulator checks for ambiguous exact names across user and system apps', async () => {
+  const executeScript = jest.fn(async (cmd: string) =>
+    cmd === 'mobile: deviceInfo'
+      ? {isSimulator: true}
+      : {
+          stdout: appPlist.replace('CFBundleName = Settings', 'CFBundleName = "Café"'),
+        },
+  );
+  await setSession({isIOS: true, capabilities: {udid: simulatorUdid}, executeScript} as never, 'duplicate');
+  const result = await register(app)({action: 'uninstall', name: 'Café'});
+  expect(result.isError).toBe(true);
+  expect(JSON.stringify(result)).toMatch(/ambiguous/);
+  expect(executeScript).toHaveBeenCalledTimes(2);
 });
