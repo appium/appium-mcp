@@ -12,8 +12,6 @@ const config = {
   extensionsToTreatAsEsm: ['.ts'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
-    // Mock @appium/support to avoid ESM/CommonJS issues with uuid
-    '^@appium/support$': '<rootDir>/src/tests/__mocks__/@appium/support.ts',
   },
   modulePathIgnorePatterns: [
     '<rootDir>/src/resources/submodules/', // Ignores everything in submodules

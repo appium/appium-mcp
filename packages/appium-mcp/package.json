@@ -98,7 +98,6 @@
     "@appium/coresim": "^2.1.0",
     "@appium/support": "^8.0.0",
     "@modelcontextprotocol/sdk": "^1.22.0",
-    "@plist/openstep.parse": "^1.1.1",
     "@wdio/logger": "^10.2.0",
     "@xmldom/xmldom": "^0.9.8",
     "appium-adb": "^18.0.0",

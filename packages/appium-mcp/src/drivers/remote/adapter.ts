@@ -1,5 +1,5 @@
+import {plist} from '@appium/support';
 import type {Element as AppiumElement} from '@appium/types';
-import {parse as parseOpenStep} from '@plist/openstep.parse';
 import type {Client} from 'webdriver';
 import {z} from 'zod';
 
@@ -26,12 +26,16 @@ function parseSimulatorApps(result: {stdout?: unknown; code?: unknown}) {
   if (typeof result?.stdout !== 'string' || (result.code != null && result.code !== 0 && result.code !== '0')) {
     throw new Error('Could not retrieve the simulator app list');
   }
-  // simctl prints OpenStep plists with uppercase Unicode escapes. Leave
-  // escaped backslashes intact. The MCP host may not have Apple's plutil.
-  const apps = parseOpenStep(
-    result.stdout.replace(/\\\\|\\U(?=[\da-fA-F]{4})/g, (token) => (token === '\\U' ? '\\u' : token)),
-  );
-  const parsed = simulatorAppList.safeParse(apps);
+  // The OpenStep reader does not decode simctl's \Uhhhh escapes. Preserve
+  // literal backslashes and keep decoded quotes and backslashes inside strings.
+  const source = result.stdout.replace(/\\\\|\\U([\da-fA-F]{4})/g, (token, hex) => {
+    if (!hex) {
+      return token;
+    }
+    const char = String.fromCharCode(Number.parseInt(hex, 16));
+    return char === '"' || char === '\\' ? '\\' + char : char;
+  });
+  const parsed = simulatorAppList.safeParse(plist.parsePlist(source));
   if (!parsed.success) {
     throw new Error('Invalid simulator app list');
   }

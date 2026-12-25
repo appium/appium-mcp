@@ -193,6 +193,15 @@ test('remote simulator without a UDID shares one probe across concurrent lists a
   expect(executeScript).toHaveBeenCalledWith('mobile: simctl', [{command: 'listapps', timeout: 5000}]);
 });
 
+test('remote simulator preserves escaped backslashes and decodes Unicode names', async () => {
+  const stdout = appPlist.replace(String.raw`Caf\U00e9`, String.raw`\U0022\U65e5\U672c\U0022 \\U1234 \Ud83d\Ude80`);
+  const executeScript = jest.fn(async (cmd: string) => (cmd === 'mobile: deviceInfo' ? {isSimulator: true} : {stdout}));
+  const activateApp = jest.fn(async (_id: string) => {});
+  await setSession({isIOS: true, executeScript, activateApp} as never, 'unicode');
+  expect((await register(app)({action: 'activate', name: '"日本" \\U1234 🚀'})).isError).toBeFalsy();
+  expect(activateApp).toHaveBeenCalledWith('com.example.app');
+});
+
 test('remote iOS devices still request separate User and System lists', async () => {
   const executeScript = jest.fn(async (cmd: string, _args: unknown[]) =>
     cmd === 'mobile: deviceInfo'
