@@ -188,6 +188,31 @@ eligible status labels even when they were present before. This uses the
 same filtering and size limits as the feedback above. It works within the
 three-tool catalog. It does not return raw XML.
 
+On UiAutomator2, compact snapshots also accept an optional `attributes`
+list. Select one or more of `resource-id`, `content-desc` and `enabled`.
+For example, request `{"includeText":true,"attributes":["content-desc","resource-id"]}`
+to distinguish an accessibility ID from a button's display label and find
+the resource ID of a status message in the same source read.
+
+```json
+{
+  "snapshot": "example",
+  "rows": [["Button", "Reserve"]],
+  "text": ["Seats available"],
+  "attributes": {"0": {"content-desc": "Reserve"}},
+  "textAttributes": {"0": {"resource-id": "android:id/message"}}
+}
+```
+
+`attributes` uses current row refs. `textAttributes` uses indexes in this
+response's `text` array, which cannot be used as refs. Replace both maps
+on every read, including diffs with empty `updates`. Request attributes on
+each snapshot where you need them. They do not change row filtering,
+selectors or actions. Disabled controls remain filtered out. Missing keys
+are unknown. The maps omit empty strings, strings longer than 96 UTF-16
+code units, password controls and ambiguous normalized status labels.
+Attribute values come from the app and do not establish locator uniqueness.
+
 After a compact Android tap, a blank result, a fragment of the previous
 screen or a list reduced from four or more controls to at most one can
 indicate an unfinished transition. When there is no new status text,

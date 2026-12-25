@@ -19,7 +19,15 @@ import {
 } from './agent-action.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
-import {controlsFromWda, controlsFromXml, editableRoles, wdaSourceExclusions, type Control} from './snapshot.js';
+import {
+  androidAttributeNames,
+  AndroidSnapshotAttributes,
+  controlsFromWda,
+  controlsFromXml,
+  editableRoles,
+  wdaSourceExclusions,
+  type Control,
+} from './snapshot.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotArgs = z.object({
@@ -27,6 +35,14 @@ const snapshotArgs = z.object({
   since: z.string().optional().describe('Latest snapshot ID for a diff.'),
 });
 const compactSnapshotArgs = snapshotArgs.extend({
+  attributes: z
+    .array(z.enum(androidAttributeNames))
+    .min(1)
+    .max(androidAttributeNames.length)
+    .optional()
+    .describe(
+      'UiAutomator2: return current attributes by ref and textAttributes by text index, including unchanged rows.',
+    ),
   includeText: z.boolean().optional().describe('Include up to three visible status labels, even if unchanged.'),
 });
 const tapArgs = z.object({...snapshotScope, ref});
@@ -45,6 +61,7 @@ interface ObservationRequest {
   progressUnit?: 'taps' | 'actions';
   scroll?: ScrollRequest;
   includeText?: boolean;
+  attributes?: (typeof androidAttributeNames)[number][];
 }
 
 export type NavigationEvent =
@@ -138,7 +155,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], progressUnit, scroll, includeText}: ObservationRequest,
+    {entry, base, steps = [], progressUnit, scroll, includeText, attributes}: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -200,6 +217,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         await performRefActions(device, steps, targets, checkScope, progress, this.refLongPressMs);
       }
       const afterTap = this.adaptive && device.uiautomator2 && steps.at(-1)?.action === 'tap';
+      const projection = attributes && device.uiautomator2 ? new AndroidSnapshotAttributes(attributes) : undefined;
       const {screen, scrolls} = await readObservation(
         device,
         this.adaptive,
@@ -208,21 +226,24 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         progress,
         afterTap ? previous : undefined,
         this.inputRefs,
+        projection,
       );
       await checkScope();
       const id = randomBytes(9).toString('base64url');
       const baseline = base ? previous : undefined;
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
+      const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
       const result = snapshotResponse(id, screen.controls, baseline, this.adaptive, {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : progressUnit ? {completed: progress.completed} : {}),
-        ...(feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {}),
+        ...status,
+        ...projection?.project(screen.controls, status.text),
       });
       this.snapshots.set(session, {id, ...screen});
       if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
         notify({type: 'missed'});
-      } else if (!entry && !steps.length && !scroll && !base && !includeText) {
+      } else if (!entry && !steps.length && !scroll && !base && !includeText && !attributes) {
         notify({type: 'read', screen});
       } else {
         notify({type: 'reset'});
@@ -262,6 +283,7 @@ async function readObservation(
   progress: {stage: string},
   beforeTap?: Snapshot,
   inputRefs = false,
+  projection?: AndroidSnapshotAttributes,
 ) {
   const collectText = compact && (xcuitest || uiautomator2);
   const excludedAttributes = xcuitest ? wdaSourceExclusions(compact, inputRefs) : undefined;
@@ -280,7 +302,7 @@ async function readObservation(
     const staticText = collectText ? new Set<string>() : undefined;
     const controls = xcuitest
       ? controlsFromWda(source, staticText, compact, inputRefs)
-      : controlsFromXml(source, staticText, compact);
+      : controlsFromXml(source, staticText, compact, projection);
     const screen = {controls, staticText};
     if (compact && scroll?.untilLabel) {
       unchanged = 0;
