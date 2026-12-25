@@ -790,6 +790,27 @@ test('a full-window SwiftUI scroll view exposes a heading and adjacent form feed
   expect(status(scroll(group(empty, error, button)))).toEqual([error.label]);
   expect(status(scroll(group({...empty, value: 'invalid'}, line('Invalid address'), button)))).toEqual([]);
   expect(status(scroll(group(field, line('A SECRET'), button)))).toEqual([]);
+  const echo = line('Review TEST code', 'Header, StaticText');
+  let reads = 0;
+  const hidden = {
+    ...field,
+    isVisible: false,
+    isEnabled: false,
+    get value() {
+      reads++;
+      return ' test\n  CODE ';
+    },
+  };
+  const headings = Array.from({length: 100}, (_, i) => line('Section ' + i, 'Header, StaticText'));
+  expect(status(scroll(group(echo, hidden)))).toEqual([]);
+  const singleLabelReads = reads;
+  reads = 0;
+  const rows = group(...headings, echo, hidden);
+  expect(status(scroll(rows))).toEqual(headings.map((item) => item.label));
+  expect(reads).toBe(singleLabelReads);
+  expect(status(scroll(rows, group({...echo})))).toContain(echo.label);
+  rows.children.pop();
+  expect(status(scroll(rows))).toContain(echo.label);
   expect(status(scroll(group(field, button, message)))).toEqual([]);
   expect(status(scroll(group(node('TextField'), button, line('No results'))))).toEqual(['No results']);
   expect(status(scroll(form))).toEqual(['Booking', 'Check the address']);

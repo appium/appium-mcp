@@ -268,26 +268,45 @@ function submit(item: unknown) {
   return wdaItem(item) && item.type === 'Button' && activeItem(item);
 }
 
+function normalizeFeedback(value: string) {
+  return value.replace(/\s+/gu, ' ').trim().toLowerCase();
+}
+
+// Include hidden and disabled fields too. Empty iOS fields can report
+// their own accessible label as the value, which is not distinct input.
+function inputValues(fields: unknown[]) {
+  const values: string[] = [];
+  for (const field of fields) {
+    if (!wdaItem(field) || !iosInputs.includes(String(field.type))) {
+      continue;
+    }
+    const value = field.value;
+    if (typeof value === 'string' && value !== field.label) {
+      const normalized = normalizeFeedback(value);
+      if (normalized) {
+        values.push(normalized);
+      }
+    }
+  }
+  return values;
+}
+
 // Match individual leaves, never grant text access to a whole scroll view or web form.
-function rememberLabel(labels: WeakSet<object>, item: unknown, area: Bounds, fields: unknown[], header = false) {
+function rememberLabel(
+  labels: WeakSet<object>,
+  item: unknown,
+  area: Bounds,
+  getValues: () => string[],
+  header = false,
+) {
   if (!wdaItem(item) || !statusLeaf(item, area, header ? 'Header, StaticText' : 'StaticText')) {
     return;
   }
-  // Empty iOS fields can return the control's own accessible label as
-  // their value. Suppress echoes of distinct input, not the field title.
-  const normalize = (value: string) => value.replace(/\s+/gu, ' ').trim().toLowerCase();
-  const text = normalize(String(item.label));
-  for (const field of fields) {
-    if (
-      wdaItem(field) &&
-      iosInputs.includes(String(field.type)) &&
-      typeof field.value === 'string' &&
-      field.value !== field.label
-    ) {
-      const value = normalize(field.value);
-      if (value && text.includes(value)) {
-        return;
-      }
+  const values = getValues();
+  if (values.length) {
+    const text = normalizeFeedback(String(item.label));
+    if (values.some((value) => text.includes(value))) {
+      return;
     }
   }
   labels.add(item);
@@ -314,15 +333,18 @@ function scrollLabels(labels: WeakSet<object>, scroll: unknown, frame: Bounds) {
       continue;
     }
     const {area, children: rows} = content;
+    // Scan siblings once, only for groups with eligible labels in this snapshot.
+    let values: string[] | undefined;
+    const getValues = () => (values ??= inputValues(rows));
     for (const [i, row] of rows.entries()) {
       const beforeButton = rows[i - 2];
       if (wdaItem(row) && row.traits === 'Header, StaticText') {
-        rememberLabel(labels, row, area, rows, true);
+        rememberLabel(labels, row, area, getValues, true);
       } else if (
         (input(rows[i - 1]) && submit(rows[i + 1])) ||
         (input(beforeButton) && beforeButton.type !== 'SecureTextField' && submit(rows[i - 1]))
       ) {
-        rememberLabel(labels, row, area, rows);
+        rememberLabel(labels, row, area, getValues);
       }
     }
   }
@@ -352,7 +374,7 @@ function webFormLabels(labels: WeakSet<object>, main: unknown, frame: Bounds) {
       ? statusLayout(section.children[i + 1], section.area, false)
       : statusLayout(rows.at(-2), form.area, true);
     if (group && group.children.length === 1) {
-      rememberLabel(labels, group.children[0], group.area, rows);
+      rememberLabel(labels, group.children[0], group.area, () => inputValues(rows));
     }
   }
 }
