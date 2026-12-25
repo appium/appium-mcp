@@ -25,7 +25,8 @@ const compactRoles = new Map([
 ]);
 const maxStaticTextLength = 96;
 
-const identityAttributes = ['resource-id', 'content-desc', 'name', 'label', 'text'];
+const identityAttributes = ['resource-id', 'content-desc', 'name', 'label'];
+const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
@@ -100,6 +101,35 @@ function androidCaption(parent: Element) {
   return choices.length === 1 ? choices[0] : undefined;
 }
 
+function allowsAndroidText(className: string, attr: SourceNode['attr']) {
+  const role = className.replace(/^android\.widget\./u, '');
+  // Controls can contain TextViews for their captions, input contents or IME candidates.
+  return (
+    !interactiveRoles.has(role) &&
+    !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
+    !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
+    !className.startsWith('android.inputmethodservice.') &&
+    !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '')
+  );
+}
+
+// Chromium can expose status text as a passive leaf in the accessibility tree.
+function isWebViewLabel(element: Element, attr: SourceNode['attr']) {
+  return (
+    !element.firstChild &&
+    attr('focusable') === 'false' &&
+    attr('clickable') === 'false' &&
+    !attr('input-type') &&
+    !attr('hint')
+  );
+}
+
+function webViewHint(className: string, attr: SourceNode['attr']) {
+  // The hint can be the only stable label for a WebView input.
+  const hint = className === 'android.widget.EditText' ? attr('hint') : null;
+  return hint?.trim() ? hint : undefined;
+}
+
 function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
@@ -113,32 +143,17 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
       continue;
     }
     const className = attr('class') || element.tagName;
-    const childInWebView = inWebView || className === 'android.webkit.WebView';
-    let allowChildText = allowText;
-    if (allowText) {
-      const role = className.replace(/^android\.widget\./u, '');
-      // Controls can contain TextViews for their captions, input contents or IME candidates.
-      allowChildText =
-        !interactiveRoles.has(role) &&
-        !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
-        !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
-        !className.startsWith('android.inputmethodservice.') &&
-        !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '');
-      if (staticText && allowChildText && attr('displayed') === 'true') {
-        // Chromium can expose status text as a passive leaf in the accessibility tree.
-        const webLabel =
-          inWebView &&
-          className === 'android.view.View' &&
-          !element.firstChild &&
-          attr('focusable') === 'false' &&
-          attr('clickable') === 'false' &&
-          !attr('input-type') &&
-          !attr('hint');
-        if (className === 'android.widget.TextView' || webLabel) {
-          addStaticText(staticText, attr('text') ?? '');
-        }
-      }
+    const allowChildText = allowText && allowsAndroidText(className, attr);
+    if (
+      staticText &&
+      allowChildText &&
+      attr('displayed') === 'true' &&
+      (className === 'android.widget.TextView' ||
+        (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
+    ) {
+      addStaticText(staticText, attr('text') ?? '');
     }
+    const childInWebView = inWebView || className === 'android.webkit.WebView';
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({element: child as Element, allowText: allowChildText, inWebView: childInWebView});
@@ -154,9 +169,8 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
       !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
         ? androidCaption(element)
         : undefined;
-    // A WebView can expose the only stable label for an input as an Android hint.
-    const hint = inWebView && className === 'android.widget.EditText' ? attr('hint') : null;
-    yield {tag: element.tagName, attr, caption, hint: hint?.trim() ? hint : undefined};
+    const hint = inWebView ? webViewHint(className, attr) : undefined;
+    yield {tag: element.tagName, attr, caption, hint};
   }
 }
 
@@ -394,94 +408,148 @@ function webFormLabels(labels: WeakSet<object>, main: unknown, frame: Bounds) {
   }
 }
 
+type WdaNode = WdaItem & {type: string};
+
+function isWdaNode(value: unknown): value is WdaNode {
+  return wdaItem(value) && 'type' in value && typeof value.type === 'string';
+}
+
+interface WdaVisit {
+  node: unknown;
+  depth: number;
+  allowText: boolean;
+  inWebView: boolean;
+  webHost: boolean;
+  windowBounds?: Bounds;
+}
+
+function wdaLayout(
+  {allowText, inWebView, webHost, windowBounds}: WdaVisit,
+  node: WdaNode,
+  visible: boolean,
+  singleChild: boolean,
+) {
+  // WebKit can mark an anonymous layout wrapper invisible while its status label is visible.
+  // Keep the visibility check on the label itself and never restore text below a field.
+  const anonymousLayout = node.type === 'Other' && !node.name && !node.label && !node.value && !node.traits;
+  const webLayout = inWebView && anonymousLayout;
+  const frame = node.type === 'Window' ? bounds(node.rect) : windowBounds;
+  const rect =
+    allowText && !visible && !inWebView && anonymousLayout && !node.rawIdentifier && frame
+      ? bounds(node.rect)
+      : undefined;
+  const nativeFrame = frame && fillsWindow(rect, frame) ? frame : undefined;
+  // A hidden full-window native host can wrap a visible WKWebView. Carry a
+  // separate permission through full-window layout nodes, never allowText.
+  const webRect = webHost && frame && !node.rawIdentifier ? bounds(node.rect) : undefined;
+  const passWebHost = !!(
+    webRect &&
+    frame &&
+    fillsWindow(webRect, frame) &&
+    (node.type === 'WebView' || (node.type === 'Other' && (visible || anonymousLayout))) &&
+    !node.traits &&
+    !node.value
+  );
+  const heading =
+    webRect &&
+    frame &&
+    visible &&
+    node.type === 'Other' &&
+    node.traits === 'Header' &&
+    node.value === '1' &&
+    singleChild &&
+    typeof node.label === 'string' &&
+    node.label &&
+    node.name === node.label &&
+    inside(webRect, frame)
+      ? node.label
+      : undefined;
+  // Button labels, keyboard keys and editable (including secure) field contents
+  // are not independent status text. Still traverse their subtrees for the normal projection.
+  const allowChildText =
+    allowText &&
+    (visible || webLayout) &&
+    !interactiveRoles.has(node.type) &&
+    node.type !== 'Keyboard' &&
+    node.type !== 'TextView';
+  return {frame, nativeFrame, webRect, passWebHost, heading, allowChildText};
+}
+
+function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): SourceNode {
+  const tag = 'XCUIElementType' + node.type;
+  const attrs: Record<string, string> = {type: tag, visible: 'true', enabled: 'true'};
+  for (const key of ['label', 'name']) {
+    const value = node[key];
+    if (typeof value === 'string') {
+      attrs[key] = value;
+    }
+  }
+  // A placeholder is a stable hint. Never promote editable values to labels.
+  if (
+    inputRefs &&
+    (node.type === 'TextField' || node.type === 'SearchField') &&
+    !attrs.name &&
+    !attrs.label &&
+    typeof node.placeholderValue === 'string'
+  ) {
+    attrs.placeholderValue = node.placeholderValue;
+  }
+  // A button's value can be an app-defined string. Only a trait confirms selection.
+  if (typeof node.traits === 'string' && /(?:^|,)\s*Selected(?:,|$)/u.test(node.traits)) {
+    attrs.traits = 'Selected';
+  }
+  if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(node.value))) {
+    attrs.value = String(node.value);
+  }
+  return {tag, wdaDepth: depth, attr: (key) => attrs[key] ?? null};
+}
+
 function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
   const recovered = new WeakSet<object>();
-  const pending = [
+  const pending: WdaVisit[] = [
     {
       node: source,
       depth: 0,
       allowText: staticText !== undefined,
       inWebView: false,
       webHost: false,
-      windowBounds: undefined as Bounds | undefined,
     },
   ];
-  while (pending.length) {
-    const {node, depth, allowText, inWebView, webHost, windowBounds} = pending.pop() as (typeof pending)[number];
-    if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
+  for (let visit = pending.pop(); visit; visit = pending.pop()) {
+    const {node, depth, allowText, inWebView} = visit;
+    if (!isWdaNode(node)) {
       throw new Error('Invalid WDA JSON source node');
     }
-    const fields: Record<string, unknown> = node;
-    const visible = wdaFlag(fields.isVisible);
-    if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(fields.isEnabled)) {
+    const visible = wdaFlag(node.isVisible);
+    if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(node.isEnabled)) {
       continue;
     }
     if (
-      (allowText || recovered.has(node)) &&
       staticText &&
       node.type === 'StaticText' &&
-      typeof fields.label === 'string'
+      (allowText || recovered.has(node)) &&
+      typeof node.label === 'string'
     ) {
-      addStaticText(staticText, fields.label);
+      addStaticText(staticText, node.label);
     }
-    if (fields.children !== undefined) {
-      if (!Array.isArray(fields.children)) {
+    if (node.children !== undefined) {
+      if (!Array.isArray(node.children)) {
         throw new Error('Invalid WDA JSON source children');
       }
-      // Button labels, keyboard keys and editable (including secure) field contents
-      // are not independent status text. Still traverse their subtrees for the normal projection.
-      // WebKit can mark an anonymous layout wrapper invisible while its status label is visible.
-      // Keep the visibility check on the label itself and never restore text below a field.
-      const anonymousLayout = node.type === 'Other' && !fields.name && !fields.label && !fields.value && !fields.traits;
-      const webLayout = inWebView && anonymousLayout;
-      const frame = node.type === 'Window' ? bounds(fields.rect) : windowBounds;
-      const rect =
-        allowText && !visible && !inWebView && anonymousLayout && !fields.rawIdentifier && frame
-          ? bounds(fields.rect)
-          : undefined;
-      const nativeFrame = frame && fillsWindow(rect, frame) ? frame : undefined;
-      // A hidden full-window native host can wrap a visible WKWebView. Carry a
-      // separate permission through full-window layout nodes, never allowText.
-      const webRect = webHost && frame && !fields.rawIdentifier ? bounds(fields.rect) : undefined;
-      const passWebHost = !!(
-        webRect &&
-        frame &&
-        fillsWindow(webRect, frame) &&
-        (node.type === 'WebView' || (node.type === 'Other' && (visible || anonymousLayout))) &&
-        !fields.traits &&
-        !fields.value
-      );
-      if (nativeFrame && fields.children.length === 1) {
-        scrollLabels(recovered, fields.children[0], nativeFrame);
+      const singleChild = node.children.length === 1;
+      const layout = wdaLayout(visit, node, visible, singleChild);
+      const {frame, nativeFrame, webRect, passWebHost, heading, allowChildText} = layout;
+      if (nativeFrame && singleChild) {
+        scrollLabels(recovered, node.children[0], nativeFrame);
       }
-      if (passWebHost && frame && visible && node.type === 'Other' && fields.label && fields.name === fields.label) {
-        for (const child of fields.children) {
+      if (passWebHost && frame && visible && node.type === 'Other' && node.label && node.name === node.label) {
+        for (const child of node.children) {
           webFormLabels(recovered, child, frame);
         }
       }
-      const heading =
-        webRect &&
-        frame &&
-        visible &&
-        node.type === 'Other' &&
-        fields.traits === 'Header' &&
-        fields.value === '1' &&
-        fields.children.length === 1 &&
-        typeof fields.label === 'string' &&
-        fields.label &&
-        fields.name === fields.label &&
-        inside(webRect, frame)
-          ? fields.label
-          : undefined;
-      const allowChildText =
-        allowText &&
-        (visible || webLayout) &&
-        !interactiveRoles.has(node.type) &&
-        node.type !== 'Keyboard' &&
-        node.type !== 'TextView';
       const web = inWebView || node.type === 'WebView';
-      for (let i = fields.children.length - 1; i >= 0; i--) {
-        const child: unknown = fields.children[i];
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const child: unknown = node.children[i];
         pending.push({
           node: child,
           depth: depth + 1,
@@ -489,49 +557,16 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
             allowChildText ||
             (!!nativeFrame && isVisibleAreaLabel(child, nativeFrame)) ||
             (!!heading && !!webRect && isVisibleAreaLabel(child, webRect, heading)),
-          webHost:
-            passWebHost ||
-            (!!nativeFrame &&
-              fields.children.length === 1 &&
-              !!child &&
-              typeof child === 'object' &&
-              'type' in child &&
-              child.type === 'WebView'),
+          webHost: passWebHost || (!!nativeFrame && singleChild && isWdaNode(child) && child.type === 'WebView'),
           inWebView: web,
           windowBounds: frame,
         });
       }
     }
     // Children and static labels are handled above. Only projected roles need selectors.
-    if (!interactiveRoles.has(node.type)) {
-      continue;
+    if (interactiveRoles.has(node.type)) {
+      yield wdaControlNode(node, depth, inputRefs);
     }
-    const tag = 'XCUIElementType' + node.type;
-    const attrs: Record<string, string> = {type: tag, visible: 'true', enabled: 'true'};
-    for (const key of ['label', 'name']) {
-      const value = fields[key];
-      if (typeof value === 'string') {
-        attrs[key] = value;
-      }
-    }
-    // A placeholder is a stable hint. Never promote editable values to labels.
-    if (
-      inputRefs &&
-      (node.type === 'TextField' || node.type === 'SearchField') &&
-      !attrs.name &&
-      !attrs.label &&
-      typeof fields.placeholderValue === 'string'
-    ) {
-      attrs.placeholderValue = fields.placeholderValue;
-    }
-    // A button's value can be an app-defined string. Only a trait confirms selection.
-    if (typeof fields.traits === 'string' && /(?:^|,)\s*Selected(?:,|$)/u.test(fields.traits)) {
-      attrs.traits = 'Selected';
-    }
-    if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(fields.value))) {
-      attrs.value = String(fields.value);
-    }
-    yield {tag, wdaDepth: depth, attr: (key) => attrs[key] ?? null};
   }
 }
 
@@ -587,81 +622,110 @@ function iosRefClassChain(role: string, depth: number | undefined, name: string 
   return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
 }
 
+function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: boolean) {
+  return (
+    attr('label') ||
+    attr('content-desc') ||
+    hint ||
+    (useText && attr('text')) ||
+    attr('name') ||
+    attr('resource-id') ||
+    caption?.text ||
+    (wdaDepth !== undefined && attr('placeholderValue'))
+  );
+}
+
+function controlSelectors(
+  {tag, attr, hint, caption, wdaDepth}: SourceNode,
+  role: string,
+  label: string,
+  useText: boolean,
+) {
+  const keys = useText ? identityWithText : identityAttributes;
+  const predicates = [`name()=${xpathLiteral(tag)}`];
+  if (hint) {
+    predicates.push(`@hint=${xpathLiteral(hint)}`);
+  }
+  if (wdaDepth !== undefined && attr('placeholderValue')) {
+    predicates.push(`@placeholderValue=${xpathLiteral(label)}`);
+  }
+  for (const key of [...keys, ...stateAttributes]) {
+    const value = attr(key);
+    if (value) {
+      predicates.push(`@${key}=${xpathLiteral(value)}`);
+    }
+  }
+  // Android text can be part of the source selector and change after our own edit.
+  // Keep a stable attribute and recheck the bound WebDriver ID after editing.
+  const mutableText = role === 'EditText' && useText && attr('text') && (attr('resource-id') || attr('content-desc'));
+  // Ancestor visibility can change between observing the source and resolving a ref.
+  if (caption) {
+    predicates.push(
+      caption.predicate,
+      "not(@password='true' or @editable='true' or @text-entry-key='true' or @showing-hint='true')",
+    );
+  }
+  const hidden = wdaDepth !== undefined ? `(@visible='false' and not(${containerXPath}))` : "@visible='false'";
+  predicates.push(`not(ancestor-or-self::*[@displayed='false' or ${hidden} or @enabled='false'])`);
+  const selector = `//*[${predicates.join(' and ')}]`;
+  const afterEditSelector = mutableText
+    ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]`
+    : undefined;
+  return {selector, afterEditSelector};
+}
+
+function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: string, compact: boolean): Control['row'] {
+  // UiAutomator2 also emits checked=false for ordinary buttons.
+  const checkable = compact && attr('checkable') === 'true';
+  const state = (checkable ? ['selected'] : ['checked', 'selected']).filter((key) => attr(key) === 'true').join(' ');
+  const displayRole = compact ? (compactRoles.get(role) ?? role) : role;
+  const status = wdaDepth !== undefined && attr('traits') === 'Selected' ? 'selected' : state;
+  const row: Control['row'] = [displayRole, status ? `${label} (${status})` : label];
+  if (checkable || tag === 'XCUIElementTypeSwitch') {
+    const value = attr(checkable ? 'checked' : 'value');
+    if (value === '1' || value === 'true') {
+      row.push(true);
+    }
+    if (value === '0' || value === 'false') {
+      row.push(false);
+    }
+  }
+  return row;
+}
+
+function controlFromNode(node: SourceNode, compact: boolean): Control | undefined {
+  const {tag, attr, wdaDepth, hint} = node;
+  const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
+  if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
+    return;
+  }
+  const sensitive = attr('password') === 'true' || role === 'SecureTextField';
+  const useText = !sensitive && !hint;
+  const label = controlLabel(node, useText);
+  if (!label) {
+    return;
+  }
+  const {selector, afterEditSelector} = controlSelectors(node, role, label, useText);
+  const row = controlRow(node, role, label, compact);
+  const iosClassChain = compact && wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+  return {row, selector, afterEditSelector, iosClassChain};
+}
+
 function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticText?: Set<string>): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
-  for (const {tag, attr, wdaDepth, caption, hint} of nodes) {
-    const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
-    if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
+  for (const node of nodes) {
+    const control = controlFromNode(node, compact);
+    if (!control) {
       continue;
     }
-    const sensitive = attr('password') === 'true' || role === 'SecureTextField';
-    const useText = !sensitive && !hint;
-    const keys = useText ? identityAttributes : ['resource-id', 'content-desc', 'name', 'label'];
-    const label =
-      attr('label') ||
-      attr('content-desc') ||
-      hint ||
-      (useText && attr('text')) ||
-      attr('name') ||
-      attr('resource-id') ||
-      caption?.text ||
-      (wdaDepth !== undefined && attr('placeholderValue'));
-    if (!label) {
-      continue;
-    }
-    const predicates = [`name()=${xpathLiteral(tag)}`];
-    if (hint) {
-      predicates.push(`@hint=${xpathLiteral(hint)}`);
-    }
-    if (wdaDepth !== undefined && attr('placeholderValue')) {
-      predicates.push(`@placeholderValue=${xpathLiteral(label)}`);
-    }
-    for (const key of [...keys, ...stateAttributes]) {
-      const value = attr(key);
-      if (value) {
-        predicates.push(`@${key}=${xpathLiteral(value)}`);
-      }
-    }
-    // Android text can be part of the source selector and change after our own edit.
-    // Keep a stable attribute and recheck the bound WebDriver ID after editing.
-    const mutableText = role === 'EditText' && useText && attr('text') && (attr('resource-id') || attr('content-desc'));
-    // Ancestor visibility can change between observing the source and resolving a ref.
-    if (caption) {
-      predicates.push(
-        caption.predicate,
-        "not(@password='true' or @editable='true' or @text-entry-key='true' or @showing-hint='true')",
-      );
-    }
-    const hidden = wdaDepth !== undefined ? `(@visible='false' and not(${containerXPath}))` : "@visible='false'";
-    predicates.push(`not(ancestor-or-self::*[@displayed='false' or ${hidden} or @enabled='false'])`);
-    const selector = `//*[${predicates.join(' and ')}]`;
-    const afterEditSelector = mutableText
-      ? `//*[${predicates.filter((p) => !p.startsWith('@text=')).join(' and ')}]`
-      : undefined;
+    const {selector} = control;
     if (seen.has(selector)) {
       ambiguous.add(selector);
     }
     seen.add(selector);
-    // UiAutomator2 also emits checked=false for ordinary buttons.
-    const checkable = compact && attr('checkable') === 'true';
-    const state = (checkable ? ['selected'] : ['checked', 'selected']).filter((key) => attr(key) === 'true').join(' ');
-    const displayRole = compact ? (compactRoles.get(role) ?? role) : role;
-    const status = wdaDepth !== undefined && attr('traits') === 'Selected' ? 'selected' : state;
-    const row: Control['row'] = [displayRole, status ? `${label} (${status})` : label];
-    if (checkable || tag === 'XCUIElementTypeSwitch') {
-      const value = attr(checkable ? 'checked' : 'value');
-      if (value === '1' || value === 'true') {
-        row.push(true);
-      }
-      if (value === '0' || value === 'false') {
-        row.push(false);
-      }
-    }
-    const iosClassChain =
-      compact && wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
-    controls.push({row, selector, afterEditSelector, iosClassChain});
+    controls.push(control);
   }
   return removeControlLabels(
     controls.filter(({selector}) => !ambiguous.has(selector)),
