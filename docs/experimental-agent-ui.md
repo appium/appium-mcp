@@ -219,8 +219,21 @@ as invisible. If that anonymous container fills the window and its only child
 is a visible full-window WebView, compact snapshots can report a visible
 level-one heading through full-window layout wrappers. The heading and its
 single static text leaf must agree on the label and fit within their bounds.
-This exception excludes body text, editable controls and keyboards. A visible
-heading can still contain personal data. Use demo data for shared traces.
+A visible full-window SwiftUI scroll view under the same kind of host can
+also report headings in an anonymous content group.
+
+Refs and Focused can also report a short, visible status label beside a
+search or validation form in these layouts. The supported patterns are a
+message after a search field and button, or a message between the last
+input and the submit button. WebKit must expose a separate group with
+one static text leaf for the message. This does not enable general page
+text or text inside fields, buttons or keyboards.
+
+For these additional labels, the server skips matches containing a distinct
+input value reported by WDA in the same form. WDA may report the field
+label for an empty field or mask a secure value. This check cannot detect
+all personal data in app-rendered messages. Use synthetic data when sharing
+traces.
 
 For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
 

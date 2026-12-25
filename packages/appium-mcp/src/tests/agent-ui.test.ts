@@ -762,6 +762,121 @@ test('only visible direct status labels cross an anonymous native full-window la
   expect([...labels]).toEqual(['Trip booked!']);
 });
 
+test('a full-window SwiftUI scroll view exposes a heading and adjacent form feedback only', () => {
+  const rect = {x: 0, y: 0, width: 375, height: 667};
+  const node = (type: string, children: unknown[] = []) => ({...wdaNode(type, '', children), rect, traits: ''});
+  const line = (label: string, traits = 'StaticText') => ({
+    ...node('StaticText'),
+    label,
+    name: label,
+    value: label,
+    traits,
+    rect: {x: 20, y: 200, width: 220, height: 24},
+  });
+  const group = (...children: unknown[]) => ({...node('Other', children), rect: {...rect, height: 360}});
+  const scroll = (...children: unknown[]) => node('ScrollView', children);
+  const status = (...children: unknown[]) => {
+    const labels = new Set<string>();
+    controlsFromWda(node('Window', [{...node('Other', children), isVisible: false}]), labels, true);
+    return [...labels];
+  };
+  const title = line('Booking', 'Header, StaticText');
+  const message = line('Check the address');
+  const field = {...node('SecureTextField', [line('secret')]), value: 'secret'};
+  const button = node('Button');
+  const form = group(title, line('private body'), field, message, button);
+  const empty = {...node('TextField'), name: 'Email', label: 'Email', value: 'Email'};
+  const error = line('Enter a valid email address');
+  expect(status(scroll(group(empty, error, button)))).toEqual([error.label]);
+  expect(status(scroll(group({...empty, value: 'invalid'}, line('Invalid address'), button)))).toEqual([]);
+  expect(status(scroll(group(field, line('A SECRET'), button)))).toEqual([]);
+  expect(status(scroll(group(field, button, message)))).toEqual([]);
+  expect(status(scroll(group(node('TextField'), button, line('No results'))))).toEqual(['No results']);
+  expect(status(scroll(form))).toEqual(['Booking', 'Check the address']);
+  expect(status(scroll(group(node('SearchField'), button, line('No results'))))).toEqual(['No results']);
+  expect(status(scroll(group(title, line('private body'), button)))).toEqual(['Booking']);
+  for (const change of [
+    {isVisible: false},
+    {isEnabled: false},
+    {rawIdentifier: 'id'},
+    {label: 'group'},
+    {name: 'group'},
+    {traits: 'Button'},
+    {value: 'private'},
+    {rect: {...rect, x: -1}},
+  ]) {
+    expect(status({...scroll(form), ...change})).toEqual([]);
+    expect(status(scroll({...form, ...change}))).toEqual([]);
+  }
+  for (const change of [
+    {isVisible: false},
+    {isEnabled: false},
+    {name: 'other'},
+    {value: 'private'},
+    {rawIdentifier: 'id'},
+    {traits: 'Button'},
+    {children: [title]},
+    {rect: {...rect, y: 300}},
+  ]) {
+    expect(status(scroll(group(field, {...message, ...change}, button)))).toEqual([]);
+  }
+  for (const role of ['SecureTextField', 'TextField', 'SearchField', 'TextView', 'Keyboard', 'Link', 'Button']) {
+    expect(status(scroll(group(node(role, [title, message]))))).toEqual([]);
+  }
+});
+
+test('a full-window WebKit page exposes bounded search and validation labels, not field content', () => {
+  const rect = {x: 0, y: 0, width: 375, height: 667};
+  const area = {x: 10, y: 40, width: 340, height: 300};
+  const box = (type: string, children: unknown[] = []) => ({...wdaNode(type, '', children), rect, traits: ''});
+  const group = (...children: unknown[]) => ({...box('Other', children), rect: area, name: 'group', label: 'group'});
+  const line = (label: string) => ({
+    ...box('StaticText'),
+    label,
+    name: label,
+    value: label,
+    traits: 'StaticText',
+    rect: {x: 20, y: 200, width: 220, height: 24},
+  });
+  const status = (...contents: unknown[]) => {
+    const page = {...group(group(...contents)), rect};
+    const host = {...box('Other', [box('WebView', [page])]), isVisible: false};
+    const labels = new Set<string>();
+    controlsFromWda(box('Window', [host]), labels, true);
+    return [...labels];
+  };
+  const field = {...box('TextField', [line('private child')]), value: 'private'};
+  const pin = {...box('SecureTextField', [line('secret')]), value: '••••'};
+  const button = box('Button');
+  const message = group(line('Required'));
+  const form = group(field, pin, message, button);
+  const search = group({...box('SearchField'), value: 'query'}, button);
+  const result = {...group(line('No matches')), name: '', label: ''};
+  expect(status(group(line('body')), form)).toEqual(['Required']);
+  expect(status(search, result)).toEqual(['No matches']);
+  expect(status(search, {...result, children: [line('Results for QUERY')]})).toEqual([]);
+  expect(status(group(field, group(line('Private data')), button))).toEqual([]);
+  expect(status(group(field, pin, message, button, line('body')))).toEqual([]);
+  expect(status(search, group(line('named body')))).toEqual([]);
+  expect(status(search, {...result, children: [line('first'), line('second')]})).toEqual([]);
+  for (const change of [
+    {isVisible: false},
+    {isEnabled: false},
+    {rawIdentifier: 'id'},
+    {value: 'private'},
+    {traits: 'Button'},
+    {rect: {...area, x: -1}},
+    {name: 'mismatch'},
+  ]) {
+    expect(status({...form, ...change})).toEqual([]);
+    expect(status(group(field, {...message, ...change}, button))).toEqual([]);
+  }
+  for (const role of ['Keyboard', 'SearchField', 'TextField', 'TextView', 'SecureTextField', 'Button', 'Link']) {
+    expect(status({...form, type: role})).toEqual([]);
+    expect(status(group(field, {...message, type: role}, button))).toEqual([]);
+  }
+});
+
 test('a hidden full-window native host admits only a visible WebKit heading, never the page body', () => {
   const rect = {x: 0, y: 0, width: 375, height: 667};
   const box = (type: string, children: unknown[]) => ({...wdaNode(type, '', children), rect, traits: ''});
