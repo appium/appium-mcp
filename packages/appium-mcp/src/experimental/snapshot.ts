@@ -214,19 +214,185 @@ function inside(rect: Bounds | undefined, frame: Bounds) {
   );
 }
 
+type WdaItem = Record<string, unknown>;
+
+function wdaItem(value: unknown): value is WdaItem {
+  return !!value && typeof value === 'object';
+}
+
+// Only match a standalone label. A value may corroborate a label but can
+// never supply it. Do not descend through a control to look for feedback.
+function statusLeaf(item: unknown, area: Bounds, traits: string) {
+  return (
+    wdaItem(item) &&
+    item.type === 'StaticText' &&
+    item.traits === traits &&
+    !item.rawIdentifier &&
+    typeof item.label === 'string' &&
+    !!item.label &&
+    item.label === item.name &&
+    (item.value == null || item.value === item.label) &&
+    (item.children === undefined || (Array.isArray(item.children) && !item.children.length)) &&
+    inside(bounds(item.rect), area)
+  );
+}
+
+function activeItem(item: unknown): item is WdaItem {
+  return wdaItem(item) && wdaFlag(item.isVisible) && wdaFlag(item.isEnabled);
+}
+
+function statusLayout(item: unknown, parent: Bounds, named: boolean) {
+  if (
+    !wdaItem(item) ||
+    item.type !== 'Other' ||
+    item.traits ||
+    item.value ||
+    item.rawIdentifier ||
+    (named ? !item.label || item.label !== item.name : item.name || item.label) ||
+    !Array.isArray(item.children) ||
+    !activeItem(item)
+  ) {
+    return;
+  }
+  const area = bounds(item.rect);
+  if (area && inside(area, parent)) {
+    return {area, children: item.children as unknown[]};
+  }
+}
+
+function input(item: unknown): item is WdaItem {
+  return wdaItem(item) && typeof item.type === 'string' && iosInputs.includes(item.type) && activeItem(item);
+}
+
+function submit(item: unknown) {
+  return wdaItem(item) && item.type === 'Button' && activeItem(item);
+}
+
+function normalizeFeedback(value: string) {
+  return value.replace(/\s+/gu, ' ').trim().toLowerCase();
+}
+
+// Include hidden and disabled fields too. Empty iOS fields can report
+// their own accessible label as the value, which is not distinct input.
+function inputValues(fields: unknown[]) {
+  const values: string[] = [];
+  for (const field of fields) {
+    if (!wdaItem(field) || !iosInputs.includes(String(field.type))) {
+      continue;
+    }
+    const value = field.value;
+    if (typeof value === 'string' && value !== field.label) {
+      const normalized = normalizeFeedback(value);
+      if (normalized) {
+        values.push(normalized);
+      }
+    }
+  }
+  return values;
+}
+
+// Match individual leaves, never grant text access to a whole scroll view or web form.
+function rememberLabel(
+  labels: WeakSet<object>,
+  item: unknown,
+  area: Bounds,
+  getValues: () => string[],
+  header = false,
+) {
+  if (!wdaItem(item) || !statusLeaf(item, area, header ? 'Header, StaticText' : 'StaticText')) {
+    return;
+  }
+  const values = getValues();
+  if (values.length) {
+    const text = normalizeFeedback(String(item.label));
+    if (values.some((value) => text.includes(value))) {
+      return;
+    }
+  }
+  labels.add(item);
+}
+
+function scrollLabels(labels: WeakSet<object>, scroll: unknown, frame: Bounds) {
+  if (
+    !wdaItem(scroll) ||
+    scroll.type !== 'ScrollView' ||
+    scroll.name ||
+    scroll.label ||
+    scroll.value ||
+    scroll.traits ||
+    scroll.rawIdentifier ||
+    !fillsWindow(bounds(scroll.rect), frame) ||
+    !Array.isArray(scroll.children) ||
+    !activeItem(scroll)
+  ) {
+    return;
+  }
+  for (const group of scroll.children) {
+    const content = statusLayout(group, frame, false);
+    if (!content) {
+      continue;
+    }
+    const {area, children: rows} = content;
+    // Scan siblings once, only for groups with eligible labels in this snapshot.
+    let values: string[] | undefined;
+    const getValues = () => (values ??= inputValues(rows));
+    for (const [i, row] of rows.entries()) {
+      const beforeButton = rows[i - 2];
+      if (wdaItem(row) && row.traits === 'Header, StaticText') {
+        rememberLabel(labels, row, area, getValues, true);
+      } else if (
+        (input(rows[i - 1]) && submit(rows[i + 1])) ||
+        (input(beforeButton) && beforeButton.type !== 'SecureTextField' && submit(rows[i - 1]))
+      ) {
+        rememberLabel(labels, row, area, getValues);
+      }
+    }
+  }
+}
+
+// WebKit groups a search result after the form, and a validation message
+// between the last input and submit button. Both have a single text child.
+function webFormLabels(labels: WeakSet<object>, main: unknown, frame: Bounds) {
+  const section = statusLayout(main, frame, true);
+  if (!section) {
+    return;
+  }
+  for (const [i, child] of section.children.entries()) {
+    const form = statusLayout(child, section.area, true);
+    if (!form) {
+      continue;
+    }
+    const rows = form.children;
+    if (!submit(rows.at(-1))) {
+      continue;
+    }
+    const search = rows.length === 2 && input(rows[0]) && rows[0].type === 'SearchField';
+    if (!search && (rows.length < 3 || !rows.slice(0, -2).every(input))) {
+      continue;
+    }
+    const group = search
+      ? statusLayout(section.children[i + 1], section.area, false)
+      : statusLayout(rows.at(-2), form.area, true);
+    if (group && group.children.length === 1) {
+      rememberLabel(labels, group.children[0], group.area, () => inputValues(rows));
+    }
+  }
+}
+
 function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
+  const recovered = new WeakSet<object>();
   const pending = [
     {
       node: source,
       depth: 0,
       allowText: staticText !== undefined,
       inWebView: false,
-      headingOnly: false,
+      webHost: false,
       windowBounds: undefined as Bounds | undefined,
     },
   ];
   while (pending.length) {
-    const {node, depth, allowText, inWebView, headingOnly, windowBounds} = pending.pop() as (typeof pending)[number];
+    const {node, depth, allowText, inWebView, webHost, windowBounds} = pending.pop() as (typeof pending)[number];
     if (!node || typeof node !== 'object' || !('type' in node) || typeof node.type !== 'string') {
       throw new Error('Invalid WDA JSON source node');
     }
@@ -235,7 +401,12 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
     if ((!visible && !iosContainers.includes(node.type)) || !wdaFlag(fields.isEnabled)) {
       continue;
     }
-    if (allowText && staticText && node.type === 'StaticText' && typeof fields.label === 'string') {
+    if (
+      (allowText || recovered.has(node)) &&
+      staticText &&
+      node.type === 'StaticText' &&
+      typeof fields.label === 'string'
+    ) {
       addStaticText(staticText, fields.label);
     }
     if (fields.children !== undefined) {
@@ -256,8 +427,8 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
       const nativeFrame = frame && fillsWindow(rect, frame) ? frame : undefined;
       // A hidden full-window native host can wrap a visible WKWebView. Carry a
       // separate permission through full-window layout nodes, never allowText.
-      const webRect = headingOnly && frame && !fields.rawIdentifier ? bounds(fields.rect) : undefined;
-      const passHeading = !!(
+      const webRect = webHost && frame && !fields.rawIdentifier ? bounds(fields.rect) : undefined;
+      const passWebHost = !!(
         webRect &&
         frame &&
         fillsWindow(webRect, frame) &&
@@ -265,6 +436,14 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
         !fields.traits &&
         !fields.value
       );
+      if (nativeFrame && fields.children.length === 1) {
+        scrollLabels(recovered, fields.children[0], nativeFrame);
+      }
+      if (passWebHost && frame && visible && node.type === 'Other' && fields.label && fields.name === fields.label) {
+        for (const child of fields.children) {
+          webFormLabels(recovered, child, frame);
+        }
+      }
       const heading =
         webRect &&
         frame &&
@@ -295,8 +474,8 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
             allowChildText ||
             (!!nativeFrame && isVisibleAreaLabel(child, nativeFrame)) ||
             (!!heading && !!webRect && isVisibleAreaLabel(child, webRect, heading)),
-          headingOnly:
-            passHeading ||
+          webHost:
+            passWebHost ||
             (!!nativeFrame &&
               fields.children.length === 1 &&
               !!child &&
