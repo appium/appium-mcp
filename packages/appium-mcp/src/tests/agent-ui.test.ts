@@ -808,6 +808,45 @@ function wdaNode(type: string, label: string, children: unknown[] = []) {
 const androidLabel = (text: string, attrs = '') =>
   `<node class="android.widget.TextView" displayed="true" text="${text}" ${attrs}/>`;
 
+test.each([
+  ['Espresso', 'visible'],
+  ['Other', 'displayed'],
+])('compact %s observations use the visibility in the Android XML for status feedback', async (name, flag) => {
+  const {driver, snapshot, call} = fixture(name, new AgentCompactPlugin());
+  const screen = (status: string) => `<app>
+    <android.widget.TextView ${flag}="true" text="${status}" hint="false"/>
+    <android.widget.Button ${flag}="true" text="Book"/>
+  </app>`;
+  driver.getPageSource.mockResolvedValueOnce(screen('Ready')).mockResolvedValue(screen('Booked'));
+  const first = JSON.parse((await snapshot({includeText: true})).content[0].text);
+  expect(first).toMatchObject({rows: [['Button', 'Book']], text: ['Ready']});
+  const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
+  const after = JSON.parse(result.content[0].text);
+  expect(after).toMatchObject({completed: 1, text: ['Booked']});
+  expect(JSON.parse((await snapshot({since: after.snapshot})).content[0].text)).not.toHaveProperty('text');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.executeScript).not.toHaveBeenCalled();
+});
+
+test('visible XML labels require explicit visibility and keep input and hidden subtrees private', () => {
+  const labels = new Set<string>();
+  const label = '<android.widget.TextView visible="true" text="private"/>';
+  controlsFromXml(
+    `<app>
+    <node visible="false">${label}</node><node password="true">${label}</node>
+    <android.widget.EditText>${label}</android.widget.EditText>
+    <android.widget.TextView displayed="false" visible="true" text="hidden"/>
+    <android.widget.TextView displayed="true" visible="false" text="hidden"/>
+    <android.widget.TextView visible="true" hint="true" text="placeholder"/>
+    <android.widget.TextView text="unknown"/>
+    <android.widget.TextView visible="true" text="Ready"/>
+  </app>`,
+    labels,
+  );
+  expect([...labels]).toEqual(['Ready']);
+});
+
 test('compact UiAutomator2 actions return newly displayed text from the existing source; labels have no refs', async () => {
   const {driver, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
   const screen = (name: string, labels: string) => `<hierarchy>${button(name)}${labels}</hierarchy>`;
@@ -1476,6 +1515,7 @@ test('Android rows skip hidden, sensitive, interactive and ambiguous child capti
     androidLabel('One') + androidLabel('Two'),
     androidLabel('private', 'password="true"'),
     androidLabel('hint', 'showing-hint="true"'),
+    '<android.widget.TextView class="android.widget.TextView" visible="true" hint="true" text="placeholder"/>',
     `<node class="android.widget.EditText">${androidLabel('private')}</node>`,
     `<node class="android.widget.LinearLayout" displayed="false">${androidLabel('private')}</node>`,
     `<node class="android.widget.LinearLayout" enabled="false">${androidLabel('private')}</node>`,
@@ -1485,6 +1525,19 @@ test('Android rows skip hidden, sensitive, interactive and ambiguous child capti
       [],
     );
   }
+});
+
+test('a visible-only XML caption binds to its parent and rechecks the observed visibility flag', () => {
+  const [card] = controlsFromXml(
+    `<android.view.View clickable="true">
+    <android.widget.TextView class="android.widget.TextView" visible="true" hint="false" text="Route"/>
+  </android.view.View>`,
+    undefined,
+    true,
+  );
+  expect(card.row).toEqual(['View', 'Route']);
+  expect(card.selector).toContain("@visible='true'");
+  expect(card.selector).toContain("@hint='true'");
 });
 
 test('WDA selected traits annotate controls without adding a nonexistent XPath attribute', () => {
