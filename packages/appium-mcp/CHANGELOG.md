@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.5.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.5.0...appium-mcp%403.5.1) (2026-12-25)
+
+### Bug Fixes
+
+* preserve visible iOS search and form feedback in agent snapshots ([#728](https://github.com/appium/appium-mcp/issues/728)) ([3dd6cd1](https://github.com/appium/appium-mcp/commit/3dd6cd1de7fee340f3afb4281ce40f7258c7e3dc))
+
+
 ## [3.5.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.9...appium-mcp%403.5.0) (2026-12-25)
 
 ### Features
