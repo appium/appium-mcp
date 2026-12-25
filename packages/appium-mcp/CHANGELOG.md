@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.4.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.8...appium-mcp%403.4.9) (2026-12-25)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
+## [3.4.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.7...appium-mcp%403.4.8) (2026-12-25)
+
+### Bug Fixes
+
+* preserve visible WKWebView headings under hidden iOS layout hosts ([#726](https://github.com/appium/appium-mcp/issues/726)) ([117c9fe](https://github.com/appium/appium-mcp/commit/117c9fe95d61e57d74e7d56d1852200be66030b1))
+
+
 ## [3.4.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.6...appium-mcp%403.4.7) (2026-12-24)
 
 ### Bug Fixes

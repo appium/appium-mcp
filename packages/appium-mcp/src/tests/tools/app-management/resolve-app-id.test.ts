@@ -1,34 +1,27 @@
 import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 
-const rehydratedDriver = {rehydrated: true};
+const rehydratedDriver = {isAndroid: true};
 
 const mockResolveDriver = jest.fn<(sessionId?: string) => Promise<any>>();
 const mockListAppsFromDevice = jest.fn<(...args: any[]) => Promise<{packageName: string; appName: string}[]>>();
-const mockGetPlatformName = jest.fn<() => string>();
-
-jest.unstable_mockModule('../../../session-store', () => ({
-  // The in-memory cache is empty after an MCP process recycle.
-  getDriver: jest.fn(() => null),
-  getSessionId: jest.fn(() => undefined),
-  getPlatformName: mockGetPlatformName,
-  PLATFORM: {ios: 'iOS', android: 'Android'},
-}));
-
 jest.unstable_mockModule('../../../tools/tool-response', () => ({
   resolveDriver: mockResolveDriver,
   noActiveDriverSessionMessage: (sessionId?: string) =>
     `No active driver session${sessionId ? ` for session '${sessionId}'` : ''}.`,
 }));
 
-jest.unstable_mockModule('../../../tools/app-management/list-apps.js', () => ({
-  listAppsFromDevice: mockListAppsFromDevice,
+jest.unstable_mockModule('../../../drivers/remote/adapter.js', () => ({
+  remoteAdapter: (driver: unknown) => ({
+    isSimulator: () => false,
+    listApps: (...args: [type?: 'User' | 'System']) => mockListAppsFromDevice(driver, ...args),
+  }),
 }));
 
 const {resolveAppId} = await import('../../../tools/app-management/resolve-app-id.js');
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetPlatformName.mockReturnValue('Android');
+
   mockListAppsFromDevice.mockResolvedValue([{packageName: 'com.example.calc', appName: 'Calculator'}]);
 });
 
@@ -52,8 +45,7 @@ describe('resolveAppId on a persisted session', () => {
 
 describe('resolveAppId on a real iOS device', () => {
   beforeEach(() => {
-    mockGetPlatformName.mockReturnValue('iOS');
-    mockResolveDriver.mockResolvedValue({ok: true, driver: {isSimulator: () => false}});
+    mockResolveDriver.mockResolvedValue({ok: true, driver: {isIOS: true}});
   });
 
   test('keeps the apps that were listed when only one app type fails', async () => {
@@ -75,7 +67,7 @@ describe('resolveAppId on a real iOS device', () => {
 });
 
 test('rejects equally good matches independent of device listing order', async () => {
-  const clients = {a: {}, b: {}};
+  const clients = {a: {isAndroid: true}, b: {isAndroid: true}};
   mockResolveDriver.mockImplementation(async (id) => ({ok: true, driver: clients[id as keyof typeof clients]}));
   const apps = [
     {packageName: 'org.example.notes', appName: 'Notes'},
@@ -88,4 +80,36 @@ test('rejects equally good matches independent of device listing order', async (
   await expect(resolveAppId('Note', 'a')).rejects.toThrow(/ambiguous.*id/i);
   await expect(resolveAppId('Note', 'b')).rejects.toThrow(/ambiguous.*id/i);
   await expect(resolveAppId('Notes', 'a')).resolves.toBe('org.example.notes');
+});
+
+test('a higher-ranked match replaces an earlier tie and repeated ids stay unambiguous', async () => {
+  mockResolveDriver.mockResolvedValue({ok: true, driver: {isAndroid: true}});
+  mockListAppsFromDevice.mockResolvedValue([
+    {appName: 'Notebook', packageName: 'a'},
+    {appName: 'Notes Pro', packageName: 'b'},
+    {appName: 'Note', packageName: 'c'},
+    {appName: 'Note', packageName: 'c'},
+  ]);
+  await expect(resolveAppId('Note', 'target')).resolves.toBe('c');
+  await expect(resolveAppId('Note', 'target', 'exact')).resolves.toBe('c');
+});
+
+test('an exact lookup bypasses a partial iOS cache and requires both lists', async () => {
+  mockResolveDriver.mockResolvedValue({ok: true, driver: {isIOS: true}});
+  mockListAppsFromDevice
+    .mockResolvedValueOnce([{appName: 'Notes', packageName: 'notes'}])
+    .mockRejectedValueOnce(new Error('system unavailable'))
+    .mockResolvedValueOnce([{appName: 'Notes', packageName: 'notes'}])
+    .mockRejectedValueOnce(new Error('system unavailable'));
+  await expect(resolveAppId('Notes', 'device')).resolves.toBe('notes');
+  await expect(resolveAppId('Notes', 'device', 'exact')).rejects.toThrow('system unavailable');
+});
+
+test('a package suffix outranks a match earlier in the package', async () => {
+  mockResolveDriver.mockResolvedValue({ok: true, driver: {isAndroid: true}});
+  mockListAppsFromDevice.mockResolvedValue([
+    {appName: 'Alpha', packageName: 'org.note.alpha'},
+    {appName: 'Beta', packageName: 'org.example.notebook'},
+  ]);
+  await expect(resolveAppId('note', 'device')).resolves.toBe('org.example.notebook');
 });

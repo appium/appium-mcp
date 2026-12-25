@@ -107,10 +107,13 @@ describe('listAppsFromDevice', () => {
       expect(mockTextResult).not.toHaveBeenCalledWith(expect.stringContaining('com.apple.Preferences'));
     });
 
-    test('finds a System app by name with a single listapps call', async () => {
-      await expect(resolveAppId('Settings', driver as never)).resolves.toBe('com.apple.Preferences');
-      expect(mockRunSimctl).toHaveBeenCalledTimes(1);
-      expect(mockExec).toHaveBeenCalledTimes(1);
-    });
+    test.each(['fuzzy', 'exact'] as const)(
+      'finds a System app by %s name lookup with a single listapps call',
+      async (match) => {
+        await expect(resolveAppId('Settings', {...driver} as never, match)).resolves.toBe('com.apple.Preferences');
+        expect(mockRunSimctl).toHaveBeenCalledTimes(1);
+        expect(mockExec).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 });

@@ -78,7 +78,7 @@ jest.unstable_mockModule('webdriver', () => ({
 
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
-  readAllPersistedSessions: jest.fn(async () => []),
+  readPersistedSession: jest.fn(async () => null),
   removePersistedSession: jest.fn(async () => {}),
   writePersistedSession: jest.fn(async () => {}),
 }));

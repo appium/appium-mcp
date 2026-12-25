@@ -1,11 +1,11 @@
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 const attachToSession = jest.fn<() => Promise<any>>();
-const readAllPersistedSessions = jest.fn<() => Promise<unknown[]>>(async () => []);
+const readPersistedSession = jest.fn<() => Promise<unknown>>(async () => null);
 const removePersistedSession = jest.fn(async (_id: string) => {});
 jest.unstable_mockModule('webdriver', () => ({default: {attachToSession}}));
 jest.unstable_mockModule('../persistence.js', () => ({
-  readAllPersistedSessions,
+  readPersistedSession,
   removePersistedSession,
   writePersistedSession: async () => {},
 }));
@@ -79,7 +79,7 @@ test.each([
   [replacementUrl, false],
   [originalUrl + '/wd/hub', false],
 ])('ownership of a persisted session is scoped to its server when attaching to %s', async (remoteServerUrl, owned) => {
-  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'owned', remoteServerUrl: originalUrl}]);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'owned', remoteServerUrl: originalUrl});
   const deleteSession = jest.fn(async () => {});
   attachToSession.mockResolvedValue({sessionId, deleteSession});
 
@@ -92,7 +92,7 @@ test.each([
 test('concurrent tool calls restore one shared driver for the same persisted id', async () => {
   const {resolveDriver} = await import('../tools/tool-response.js');
   detachSession(sessionId);
-  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
   const client = {sessionId, getTimeouts: jest.fn(async () => ({}))};
   attachToSession.mockResolvedValue(client);
   const results = await Promise.all([resolveDriver(sessionId), resolveDriver(sessionId)]);
@@ -108,7 +108,7 @@ test('failed liveness checks leave a newer attachment and its persistence intact
   detachSession(sessionId);
   removePersistedSession.mockClear();
   const replacement = {sessionId};
-  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
   attachToSession.mockResolvedValue({
     sessionId,
     getTimeouts: async () => {
@@ -132,8 +132,8 @@ test.each([
   const {resolveDriver} = await import('../tools/tool-response.js');
   detachSession(sessionId);
   removePersistedSession.mockClear();
-  const entries = [{sessionId, ownership: 'owned', remoteServerUrl: originalUrl}];
-  readAllPersistedSessions.mockResolvedValueOnce(entries).mockResolvedValueOnce(entries);
+  const entry = {sessionId, ownership: 'owned', remoteServerUrl: originalUrl};
+  readPersistedSession.mockResolvedValueOnce(entry).mockResolvedValueOnce(entry);
   const client = {
     sessionId,
     getTimeouts: jest.fn<() => Promise<unknown>>().mockRejectedValueOnce(failure).mockResolvedValueOnce({}),
@@ -151,7 +151,7 @@ test.each(['throw', 'return'])('prunes an explicitly expired session (%s)', asyn
   const {resolveDriver} = await import('../tools/tool-response.js');
   detachSession(sessionId);
   removePersistedSession.mockClear();
-  readAllPersistedSessions.mockResolvedValueOnce([{sessionId, ownership: 'attached', remoteServerUrl: originalUrl}]);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
   attachToSession.mockResolvedValue({
     sessionId,
     getTimeouts: async () => {

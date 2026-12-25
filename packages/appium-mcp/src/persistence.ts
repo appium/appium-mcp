@@ -51,6 +51,36 @@ export function isSessionPersistenceEnabled(): boolean {
   return getPersistenceDir() !== null;
 }
 
+async function readSessionFile(filePath: string) {
+  if (!(await lstat(filePath)).isFile()) {
+    log.warn(`Skipping persisted session file ${path.basename(filePath)}: not a regular file`);
+    return null;
+  }
+  await chmod(filePath, PRIVATE_FILE_MODE);
+  const raw = await fs.readFile(filePath, 'utf8');
+  return {raw, entry: JSON.parse(raw) as PersistedSession};
+}
+
+export async function readPersistedSession(sessionId: string): Promise<PersistedSession | null> {
+  const dir = getPersistenceDir();
+  if (!dir) {
+    return null;
+  }
+  const filePath = sessionFilePath(sessionId, dir);
+  try {
+    const entry = (await readSessionFile(filePath))?.entry;
+    return entry?.sessionId === sessionId ? entry : null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      log.warn(`Skipping persisted session file ${path.basename(filePath)}: ${(err as Error).message}`);
+      return null;
+    }
+    // Older stores may use arbitrary filenames. Keep their migration and
+    // duplicate handling off the common path for an existing hashed record.
+    return (await readAllPersistedSessions()).find((entry) => entry.sessionId === sessionId) ?? null;
+  }
+}
+
 /**
  * Read every persisted session from the on-disk directory.
  *
@@ -79,14 +109,11 @@ export async function readAllPersistedSessions(): Promise<PersistedSession[]> {
   for (const name of jsonFiles) {
     const filePath = path.join(dir, name);
     try {
-      const fileStats = await lstat(filePath);
-      if (!fileStats.isFile()) {
-        log.warn(`Skipping persisted session file ${name}: not a regular file`);
+      const record = await readSessionFile(filePath);
+      if (!record) {
         continue;
       }
-      await chmod(filePath, PRIVATE_FILE_MODE);
-      const raw = await fs.readFile(filePath, 'utf8');
-      const entry = JSON.parse(raw) as PersistedSession;
+      const {entry, raw} = record;
       const canonicalPath = sessionFilePath(entry.sessionId, dir);
       const canonicalName = path.basename(canonicalPath);
       if (name !== canonicalName) {

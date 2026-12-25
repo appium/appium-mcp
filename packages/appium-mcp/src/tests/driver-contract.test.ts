@@ -2,7 +2,7 @@ import {afterEach, expect, jest, test} from '@jest/globals';
 import type {FastMCP} from 'fastmcp';
 
 import {setValue} from '../command.js';
-import {adapterFor} from '../drivers/adapter.js';
+import {adapterFor, deleteDriverSession} from '../drivers/adapter.js';
 import {getSessionId, safeDeleteAllSessions, setSession} from '../session-store.js';
 import orientation from '../tools/interactions/orientation.js';
 
@@ -103,4 +103,27 @@ test('remote context and app commands propagate resolved protocol errors', async
   await expect(adapterFor(driver).getCurrentContext()).rejects.toThrow('expired');
   await expect(adapterFor(driver).setContext('NATIVE_APP')).rejects.toThrow('expired');
   await expect(adapterFor(driver).activateApp('example')).rejects.toThrow('expired');
+});
+
+test('only session commands inspect nested WebDriver errors', async () => {
+  const data = {value: {error: 'invalid session id', message: 'gone'}};
+  const driver = {executeScript: async () => data, deleteSession: async () => data} as never;
+  await expect(adapterFor(driver).execute('example', {})).resolves.toBe(data);
+  await expect(deleteDriverSession(driver)).resolves.toBeUndefined();
+  const rejecting = {
+    deleteSession: async () => {
+      throw data;
+    },
+  } as never;
+  await expect(deleteDriverSession(rejecting)).resolves.toBeUndefined();
+});
+
+test('a protocol code takes precedence over a misleading name or message', async () => {
+  const err = Object.assign(new Error('invalid session id'), {name: 'invalid session id', error: 'unknown command'});
+  const driver = {
+    deleteSession: async () => {
+      throw err;
+    },
+  } as never;
+  await expect(deleteDriverSession(driver)).rejects.toBe(err);
 });

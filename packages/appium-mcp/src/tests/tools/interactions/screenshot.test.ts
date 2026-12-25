@@ -2,7 +2,7 @@ import {describe, test, expect, jest, beforeEach} from '@jest/globals';
 
 const mockGetDriver = jest.fn((_sessionId?: string): any => null);
 const mockSetSession = jest.fn(async () => {});
-const mockReadAllPersistedSessions = jest.fn(async (): Promise<any[]> => []);
+const mockReadPersistedSession = jest.fn(async (): Promise<any> => null);
 const mockRemovePersistedSession = jest.fn(async () => {});
 const mockAttachToRemoteSession = jest.fn(async (_opts: any): Promise<any> => ({}));
 const mockValidateRemoteServerUrl = jest.fn((_url: string, _regex?: string) => {});
@@ -21,7 +21,7 @@ jest.unstable_mockModule('../../../session-store.js', () => ({
 }));
 
 jest.unstable_mockModule('../../../persistence.js', () => ({
-  readAllPersistedSessions: mockReadAllPersistedSessions,
+  readPersistedSession: mockReadPersistedSession,
   removePersistedSession: mockRemovePersistedSession,
   isSessionPersistenceEnabled: jest.fn(() => false),
   getPersistenceDir: jest.fn(() => null),
@@ -68,8 +68,8 @@ describe('executeScreenshot resolveDriver', () => {
   beforeEach(() => {
     mockGetDriver.mockReset();
     mockSetSession.mockReset();
-    mockReadAllPersistedSessions.mockReset();
-    mockReadAllPersistedSessions.mockResolvedValue([]);
+    mockReadPersistedSession.mockReset();
+    mockReadPersistedSession.mockResolvedValue(null);
     mockRemovePersistedSession.mockReset();
     mockAttachToRemoteSession.mockReset();
     mockValidateRemoteServerUrl.mockReset();
@@ -153,17 +153,15 @@ describe('executeScreenshot resolveDriver', () => {
       getTimeouts: jest.fn(async () => ({})),
     };
     mockGetDriver.mockReturnValue(null);
-    mockReadAllPersistedSessions.mockResolvedValue([
-      {
-        sessionId: 'persisted-1',
-        remoteServerUrl: 'http://remote:4723',
-        ownership: 'attached',
-        platform: 'Android',
-        automationName: 'UiAutomator2',
-        deviceName: 'emulator-5554',
-        capabilities: {platformName: 'Android'},
-      },
-    ] as any);
+    mockReadPersistedSession.mockResolvedValue({
+      sessionId: 'persisted-1',
+      remoteServerUrl: 'http://remote:4723',
+      ownership: 'attached',
+      platform: 'Android',
+      automationName: 'UiAutomator2',
+      deviceName: 'emulator-5554',
+      capabilities: {platformName: 'Android'},
+    });
     mockAttachToRemoteSession.mockResolvedValue(remoteClient);
 
     const result = await executeScreenshot({
@@ -172,11 +170,13 @@ describe('executeScreenshot resolveDriver', () => {
     });
 
     expect(result.isError).toBeFalsy();
-    expect(mockAttachToRemoteSession).toHaveBeenCalledWith({
-      remoteServerUrl: 'http://remote:4723',
-      sessionId: 'persisted-1',
-      capabilities: {platformName: 'Android'},
-    });
+    expect(mockAttachToRemoteSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        remoteServerUrl: 'http://remote:4723',
+        sessionId: 'persisted-1',
+        capabilities: {platformName: 'Android'},
+      }),
+    );
     expect(mockSetSession).toHaveBeenCalled();
     expect(mockGetScreenshot).toHaveBeenCalledTimes(1);
   });
@@ -185,14 +185,12 @@ describe('executeScreenshot resolveDriver', () => {
     const previousRule = process.env.REMOTE_SERVER_URL_ALLOW_REGEX;
     process.env.REMOTE_SERVER_URL_ALLOW_REGEX = '^https://allowed\\.example(?:/.*)?$';
     mockGetDriver.mockReturnValue(null);
-    mockReadAllPersistedSessions.mockResolvedValue([
-      {
-        sessionId: 'persisted-disallowed',
-        remoteServerUrl: 'http://metadata.internal/latest',
-        ownership: 'attached',
-        capabilities: {platformName: 'Android'},
-      },
-    ] as any);
+    mockReadPersistedSession.mockResolvedValue({
+      sessionId: 'persisted-disallowed',
+      remoteServerUrl: 'http://metadata.internal/latest',
+      ownership: 'attached',
+      capabilities: {platformName: 'Android'},
+    });
     mockValidateRemoteServerUrl.mockImplementation(() => {
       throw new Error('Invalid remoteServerUrl: http://metadata.internal/latest.');
     });
