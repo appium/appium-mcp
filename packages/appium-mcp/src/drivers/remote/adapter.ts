@@ -12,18 +12,6 @@ function contextId(context: string | {id: string}): string {
   return typeof context === 'string' ? context : context.id;
 }
 
-// XCUITest returns the resolved CoreSimulator UUID as udid. An attached
-// session may instead supply the namespaced capability.
-function isIOSSimulator(client: Client): boolean {
-  const caps = client.capabilities;
-  const udid = (caps && 'udid' in caps ? caps.udid : undefined) ?? caps?.['appium:udid'];
-  return (
-    typeof udid === 'string' &&
-    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(udid) &&
-    getPlatformName(client) === PLATFORM.ios
-  );
-}
-
 const simulatorAppList = z.record(
   z.string(),
   z.object({
@@ -52,10 +40,30 @@ function parseSimulatorApps(result: {stdout?: unknown; code?: unknown}) {
 
 export function remoteAdapter(client: Client): DriverAdapter {
   const execute: DriverAdapter['execute'] = (cmd, params) => checked(client.executeScript(cmd, [params]));
+  // Each adapter belongs to one client. Share concurrent probes and retry failures.
+  let simulator: Promise<boolean> | undefined;
+  function isSimulator() {
+    if (getPlatformName(client) !== PLATFORM.ios) {
+      return false;
+    }
+    simulator ??= execute('mobile: deviceInfo', {})
+      .then((info) => {
+        if (typeof info?.isSimulator !== 'boolean') {
+          throw new Error('mobile: deviceInfo did not return a boolean isSimulator');
+        }
+        return info.isSimulator as boolean;
+      })
+      .catch((error) => {
+        simulator = undefined;
+        throw error;
+      });
+    return simulator;
+  }
+
   return {
     kind: 'remote',
     getCapabilities: () => client.capabilities,
-    isSimulator: () => isIOSSimulator(client),
+    isSimulator,
     async installApp(path) {
       await execute('mobile: installApp', getPlatformName(client) === PLATFORM.android ? {appPath: path} : {app: path});
     },
@@ -72,7 +80,7 @@ export function remoteAdapter(client: Client): DriverAdapter {
         return androidApps(await execute('mobile: listApps', {}));
       }
       if (platform === PLATFORM.ios) {
-        if (isIOSSimulator(client)) {
+        if (await isSimulator()) {
           const result = await execute('mobile: simctl', {command: 'listapps', timeout: 5000});
           return iosSimulatorApps(parseSimulatorApps(result), applicationType);
         }

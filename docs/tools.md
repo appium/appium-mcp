@@ -88,7 +88,7 @@ Without an allow regex, any syntactically valid HTTP(S) URL without a query stri
 | `appium_app_lifecycle`      | `deep_link`                                                                        | Open a deep link URL with the default or a specified app                                                                                                               |
 | `appium_mobile_permissions` | Get, update, or reset app permissions in one tool (`action`: get / update / reset) | Android: list or change runtime permissions. iOS Simulator: get/set privacy via bundle id; reset (`action=reset`) applies to the AUT on sim and device.                |
 
-For remote iOS simulator sessions, the XCUITest server must expose the simulator UUID in `udid` or `appium:udid` and support `mobile: simctl` with the `listapps` command. Name lookup searches both user and system apps in one request.
+For remote iOS app listing and name lookup, MCP reads `isSimulator` from `mobile: deviceInfo` once per session. Simulators also require `mobile: simctl` with the `listapps` command. One simulator query covers both user and system apps for name lookup.
 
 ## Test generation and documentation
 
