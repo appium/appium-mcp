@@ -25,6 +25,47 @@ const compactRoles = new Map([
 ]);
 const maxStaticTextLength = 96;
 
+export const androidAttributeNames = ['resource-id', 'content-desc', 'enabled'] as const;
+type AndroidAttribute = (typeof androidAttributeNames)[number];
+type Values = Partial<Record<AndroidAttribute, string | boolean>>;
+
+// Request-local only. Index the final rows and labels, after filtering and deduplication.
+export class AndroidSnapshotAttributes {
+  private readonly controls = new WeakMap<Control, Values>();
+  private readonly labels = new Map<string, Values | undefined>();
+
+  constructor(private readonly keys: readonly AndroidAttribute[]) {}
+
+  record(target: Control | string, attr: SourceNode['attr']) {
+    const values: Values = {};
+    for (const key of this.keys) {
+      const value = attr(key);
+      if (key === 'enabled') {
+        if (value === 'true' || value === 'false') {
+          values[key] = value === 'true';
+        }
+      } else if (value?.trim() && value.length <= maxStaticTextLength) {
+        values[key] = value;
+      }
+    }
+    if (typeof target === 'string') {
+      // Two nodes can collapse into the same normalized status label.
+      this.labels.set(target, this.labels.has(target) ? undefined : values);
+    } else {
+      this.controls.set(target, values);
+    }
+  }
+
+  project(controls: Control[], text?: string[]) {
+    const indexed = (values: (Values | undefined)[]) =>
+      Object.fromEntries(values.flatMap((v, i) => (v && Object.keys(v).length ? [[i, v]] : [])));
+    return {
+      attributes: indexed(controls.map((c) => this.controls.get(c))),
+      ...(text ? {textAttributes: indexed(text.map((label) => this.labels.get(label)))} : {}),
+    };
+  }
+}
+
 const identityAttributes = ['resource-id', 'content-desc', 'name', 'label'];
 const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
@@ -41,6 +82,7 @@ function addStaticText(labels: Set<string>, value: string) {
   const label = value.replace(/\s+/gu, ' ').trim();
   if (label && label.length <= maxStaticTextLength) {
     labels.add(label);
+    return label;
   }
 }
 
@@ -55,11 +97,19 @@ const unsafeCaptionFlags = [
   'password',
   'text-entry-key',
   'showing-hint',
+  'hint',
 ];
 const passive =
   "not(@enabled='false' or @displayed='false' or @visible='false' or " +
   unsafeCaptionFlags.map((key) => `@${key}='true'`).join(' or ') +
   ')';
+
+// Both callers already reject hidden subtrees. Require positive evidence on the
+// label itself and reuse the source's visibility attribute for live lookups.
+function labelVisibility(attr: SourceNode['attr']) {
+  const key = attr('displayed') === null ? 'visible' : 'displayed';
+  return attr(key) === 'true' ? key : undefined;
+}
 
 function androidCaption(parent: Element) {
   const candidates: {text: string; predicate: string; title: boolean}[] = [];
@@ -82,17 +132,13 @@ function androidCaption(parent: Element) {
         continue;
       }
       const text = attr('text');
-      if (
-        role !== 'android.widget.TextView' ||
-        attr('displayed') !== 'true' ||
-        !text?.trim() ||
-        text.length > maxStaticTextLength
-      ) {
+      const visibility = labelVisibility(attr);
+      if (role !== 'android.widget.TextView' || !visibility || !text?.trim() || text.length > maxStaticTextLength) {
         continue;
       }
       const title = attr('resource-id') === 'android:id/title';
       const id = title ? " and @resource-id='android:id/title'" : '';
-      const predicate = `${prefix}*[${passive} and @class='android.widget.TextView' and @displayed='true' and @text=${xpathLiteral(text)}${id}]`;
+      const predicate = `${prefix}*[${passive} and @class='android.widget.TextView' and @${visibility}='true' and @text=${xpathLiteral(text)}${id}]`;
       candidates.push({text, predicate, title});
     }
   }
@@ -130,7 +176,11 @@ function webViewHint(className: string, attr: SourceNode['attr']) {
   return hint?.trim() ? hint : undefined;
 }
 
-function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode> {
+function* xmlNodes(
+  xml: string,
+  staticText?: Set<string>,
+  attributes?: AndroidSnapshotAttributes,
+): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
     throw new Error('Missing source root');
@@ -147,11 +197,14 @@ function* xmlNodes(xml: string, staticText?: Set<string>): Generator<SourceNode>
     if (
       staticText &&
       allowChildText &&
-      attr('displayed') === 'true' &&
+      labelVisibility(attr) &&
       (className === 'android.widget.TextView' ||
         (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
     ) {
-      addStaticText(staticText, attr('text') ?? '');
+      const label = addStaticText(staticText, attr('text') ?? '');
+      if (label) {
+        attributes?.record(label, attr);
+      }
     }
     const childInWebView = inWebView || className === 'android.webkit.WebView';
     for (let child = element.lastChild; child; child = child.previousSibling) {
@@ -582,8 +635,13 @@ export function controlsFromWda(
   return collectControls(wdaNodes(source, staticText, inputRefs), nativeRefs, staticText);
 }
 
-export function controlsFromXml(xml: string, staticText?: Set<string>, compact = false): Control[] {
-  return collectControls(xmlNodes(xml, staticText), compact, staticText);
+export function controlsFromXml(
+  xml: string,
+  staticText?: Set<string>,
+  compact = false,
+  attributes?: AndroidSnapshotAttributes,
+): Control[] {
+  return collectControls(xmlNodes(xml, staticText, attributes), compact, staticText, attributes);
 }
 
 function removeControlLabels(controls: Control[], staticText?: Set<string>) {
@@ -714,7 +772,12 @@ function controlFromNode(node: SourceNode, compact: boolean): Control | undefine
   return {row, selector, afterEditSelector, iosClassChain};
 }
 
-function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticText?: Set<string>): Control[] {
+function collectControls(
+  nodes: Iterable<SourceNode>,
+  compact: boolean,
+  staticText?: Set<string>,
+  attributes?: AndroidSnapshotAttributes,
+): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
@@ -728,6 +791,9 @@ function collectControls(nodes: Iterable<SourceNode>, compact: boolean, staticTe
       ambiguous.add(selector);
     }
     seen.add(selector);
+    if (attributes && node.attr('password') !== 'true' && control.row[0] !== 'SecureTextField') {
+      attributes.record(control, node.attr);
+    }
     controls.push(control);
   }
   return removeControlLabels(

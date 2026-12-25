@@ -1,6 +1,6 @@
 {
   "name": "appium-mcp",
-  "version": "3.5.8",
+  "version": "3.7.0",
   "description": "Intelligent MCP server providing AI assistants with powerful tools and resources for Appium mobile automation",
   "bugs": {
     "url": "https://github.com/appium/appium-mcp/issues"
@@ -59,6 +59,11 @@
       "types": "./dist/experimental/agent-compact.d.ts",
       "import": "./dist/experimental/agent-compact.js",
       "default": "./dist/experimental/agent-compact.js"
+    },
+    "./experimental/agent-trace": {
+      "types": "./dist/experimental/agent-trace.d.ts",
+      "import": "./dist/experimental/agent-trace.js",
+      "default": "./dist/experimental/agent-trace.js"
     },
     "./experimental/agent-server": {
       "types": "./dist/experimental/agent-server.d.ts",
