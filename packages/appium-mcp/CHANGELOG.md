@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.5.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.9...appium-mcp%403.5.0) (2026-12-25)
+
+### Features
+
+* **app-management:** list apps on remote iOS simulators ([#727](https://github.com/appium/appium-mcp/issues/727)) ([37ecd6a](https://github.com/appium/appium-mcp/commit/37ecd6a6d99c3f3bbb6f7a8fa19b86f295c10429))
+
+
 ## [3.4.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.4.8...appium-mcp%403.4.9) (2026-12-25)
 
 **Note:** Version bump only for package appium-mcp
