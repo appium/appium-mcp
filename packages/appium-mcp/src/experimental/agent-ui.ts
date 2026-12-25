@@ -45,7 +45,10 @@ interface ObservationRequest {
   progressUnit?: 'taps' | 'actions';
   scroll?: ScrollRequest;
   includeText?: boolean;
-  report?: (before: Snapshot, after: Screen) => string;
+  report?: {
+    refs?: number[];
+    render: (before: Snapshot, after: Screen) => string;
+  };
 }
 
 export type NavigationEvent =
@@ -152,6 +155,9 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     if (base !== undefined && previous?.id !== base) {
       return errorResult('Stale snapshot. Request a full snapshot.');
     }
+    if (report?.refs?.some((ref) => !previous?.controls[ref])) {
+      return errorResult('Unknown pre-operation ref. Check the baseline rows.');
+    }
     const targets: Control[] = [];
     for (const step of steps) {
       const target = previous?.controls[step.ref];
@@ -215,7 +221,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       if (report && baseline) {
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
-        return textResult(report(baseline, screen));
+        return textResult(report.render(baseline, screen));
       }
       const id = randomBytes(9).toString('base64url');
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.

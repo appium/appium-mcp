@@ -188,7 +188,8 @@ timings to `appium_agent_failure` in the same MCP process and native session.
 - `lengths` gives the two compact row counts. `changed` counts changed
   positions. `rows` contains up to four `[index, before, after]` examples,
   prioritizing up to three optional baseline `refs`. A missing row is
-  `null`. Labels are limited to 96 characters. Set `includeText: true` to
+  `null`. An out-of-range ref can be corrected using the same baseline
+  without reading the UI again. Labels are limited to 96 characters. Set `includeText: true` to
   include up to three status labels per observation in `text`.
 - The observation can lag the failure. Equal rows can hide replaced handles.
   Positions do not establish identity. The report consumes the baseline and

@@ -61,9 +61,6 @@ function changes(before: Control[], after: Control[], refs: number[]) {
 
 function report(before: Snapshot, after: Screen, args: z.infer<typeof parameters>) {
   const {at, commands, refs = [], reason, includeText} = args;
-  if (refs.some((i) => i >= before.controls.length)) {
-    throw new Error('Unknown pre-operation ref');
-  }
   const first = Math.max(0, at - 2);
   return JSON.stringify({
     base: before.id,
@@ -98,7 +95,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
         }
         return this.observe(core, args.sessionId, {
           base: args.since,
-          report: (before, after) => report(before, after, args),
+          report: {refs: args.refs, render: (before, after) => report(before, after, args)},
         });
       },
     });

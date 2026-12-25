@@ -151,16 +151,26 @@ test('trace refuses unrelated sessions, invalid windows and protocol payloads', 
   expect(driver.getPageSource).toHaveBeenCalledTimes(1);
 });
 
-test('trace limits long labels, counts changes outside the prefix and rejects unknown refs', async () => {
+test('trace limits long labels and counts changes outside the prefix', async () => {
   const {call, full, driver} = fixture('UiAutomator2', new AgentTracePlugin());
   const prefix = 'x'.repeat(94);
   driver.getPageSource.mockResolvedValueOnce(xml(prefix + '🚂 ABC')).mockResolvedValueOnce(xml(prefix + '🚂 DEF'));
   const result = await call(traceTool, {...trace, since: (await full()).snapshot});
   const clipped = ['Button', prefix + '…'];
   expect(JSON.parse(result.content[0].text)).toMatchObject({changed: 1, rows: [[0, clipped, clipped]]});
-  const invalid = await call(traceTool, {...trace, since: (await full()).snapshot, refs: [2]});
+});
+
+test('an invalid trace ref preserves the baseline for a corrected request without reading the UI', async () => {
+  const {call, full, driver} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  const invalid = await call(traceTool, {...trace, since, refs: [0, 2]});
   expect(invalid.isError).toBe(true);
   expect(invalid.content[0].text).toContain('Unknown pre-operation ref');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  driver.getPageSource.mockResolvedValueOnce(xml('Two', 'One'));
+  const corrected = await call(traceTool, {...trace, since, refs: [0]});
+  expect(JSON.parse(corrected.content[0].text)).toMatchObject({base: since, changed: 2});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
 test('trace includes status text only on request, and does not infer success from identical rows', async () => {
