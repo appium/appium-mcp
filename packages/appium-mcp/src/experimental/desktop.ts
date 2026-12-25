@@ -22,7 +22,8 @@ function safeText(el) {
     const parent = walker.currentNode.parentElement;
     if (!parent.closest(excluded) && visible(parent)) parts.push(walker.currentNode.data);
   }
-  return parts.join(' ');
+  // Inline markup can split one word across text nodes. Keep the author's whitespace.
+  return parts.join('');
 }
 function referencedName(node) {
   const ids = node.getAttribute('aria-labelledby')?.trim();
@@ -55,13 +56,16 @@ function desktopScreen(controls: Control[], staticText: Set<string>): Screen {
   for (const {
     row: [, label],
   } of controls) {
-    staticText.delete(label);
     if (seen.has(label)) {
       duplicates.add(label);
     }
     seen.add(label);
   }
-  return {controls: controls.filter(({row}) => !duplicates.has(row[1])), staticText};
+  const unique = controls.filter(({row}) => !duplicates.has(row[1]));
+  for (const {row} of unique) {
+    staticText.delete(row[1]);
+  }
+  return {controls: unique, staticText};
 }
 
 function browserScreen(result: unknown): Screen {
