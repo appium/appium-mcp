@@ -83,8 +83,11 @@ export async function horizontalSwipeAtRef(driver: DriverInstance, target: Contr
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  const left = Math.ceil(rect.x + rect.width * 0.2);
-  const right = Math.floor(rect.x + rect.width * 0.8);
+  // A HorizontalScrollView can consume part of the movement before it starts
+  // scrolling. Leave enough travel to pass the halfway point of a snapping card.
+  const inset = target.inHorizontalScrollView ? 0.1 : 0.2;
+  const left = Math.ceil(rect.x + rect.width * inset);
+  const right = Math.floor(rect.x + rect.width * (1 - inset));
   if (right - left < 10) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }

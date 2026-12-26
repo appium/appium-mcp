@@ -2665,6 +2665,51 @@ test('WebView clipping applies to status text and stops at the scroll container 
   expect([...labels]).toEqual(['Visible']);
 });
 
+test.each([
+  ['right', 244, 76],
+  ['left', 76, 244],
+] as const)('a %s swipe uses 80%% of a card in a native HorizontalScrollView', async (direction, from, to) => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  driver.getPageSource.mockResolvedValue(`<app>
+    <node class="android.widget.HorizontalScrollView" scrollable="true">
+      <android.widget.LinearLayout>${card('First', '[55,102][265,222]')}</android.widget.LinearLayout>
+    </node>
+  </app>`);
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0});
+  expect(result.isError).toBeFalsy();
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.performActions.mock.calls[0][0]).toEqual([
+    expect.objectContaining({
+      actions: [
+        {type: 'pointerMove', duration: 0, x: from, y: 162},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerMove', duration: 300, x: to, y: 162},
+        {type: 'pointerUp', button: 0},
+      ],
+    }),
+  ]);
+});
+
+test('a nested scroller, a WebView and siblings keep the standard anchored swipe', () => {
+  const item = (label: string) => card(label, '[55,102][265,222]');
+  const controls = controlsFromXml(`<app>
+    <android.widget.HorizontalScrollView scrollable="true">
+      ${item('Direct')}
+      <android.view.View scrollable="true">${item('Nested')}</android.view.View>
+      <android.webkit.WebView>${item('Web')}</android.webkit.WebView>
+    </android.widget.HorizontalScrollView>
+    ${item('Sibling')}
+  </app>`);
+  expect(controls.map((c) => [c.row[1], !!c.inHorizontalScrollView])).toEqual([
+    ['Direct', true],
+    ['Nested', false],
+    ['Web', false],
+    ['Sibling', false],
+  ]);
+});
+
 test('Android scroll stays within the original visible card after the anchor card leaves the screen', async () => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();
@@ -2689,6 +2734,19 @@ test('Android scroll stays within the original visible card after the anchor car
       }),
     ]);
   }
+});
+
+test('the wider swipe stays inside the visible portion of a clipped HorizontalScrollView card', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: -80, y: 100, width: 210, height: 120});
+  driver.getPageSource.mockResolvedValue(`<android.widget.HorizontalScrollView scrollable="true">
+    ${card('First', '[-80,100][130,220]')}
+  </android.widget.HorizontalScrollView>`);
+  const {snapshot} = await full();
+  await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0});
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+    {actions: [{x: 13, y: 160}, {type: 'pointerDown'}, {x: 117, y: 160}, {type: 'pointerUp'}]},
+  ]);
 });
 
 test('anchored scrolling rejects invalid and offscreen refs without a screen-wide fallback', async () => {
