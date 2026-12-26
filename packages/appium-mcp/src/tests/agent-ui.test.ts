@@ -2615,7 +2615,9 @@ function card(label: string, bounds: string) {
 test.each([
   ['right', 'First', 'Third', '[270,102][320,222]'],
   ['left', 'Third', 'First', '[0,102][55,222]'],
-] as const)('scrolling %s ignores WebView labels outside the carousel', async (direction, start, goal, outside) => {
+  ['right', 'First', 'Third', '[263,102][265,222]'],
+  ['left', 'Third', 'First', '[50,102][57,222]'],
+] as const)('scrolling %s from %s skips %s at the WebView edge %s', async (direction, start, goal, bounds) => {
   const {driver, full, call} = fixture();
   const visible = (label: string) => card(label, '[55,102][265,222]');
   const initial = webCarousel(visible(start));
@@ -2623,13 +2625,71 @@ test.each([
   driver.getPageSource
     .mockResolvedValueOnce(initial)
     .mockResolvedValueOnce(initial)
-    .mockResolvedValueOnce(webCarousel(visible('Second') + card(goal, outside)))
+    .mockResolvedValueOnce(webCarousel(visible('Second') + card(goal, bounds)))
     .mockResolvedValueOnce(webCarousel(visible(goal)));
   const {snapshot} = await full();
   const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0, untilLabel: goal});
   expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 2, rows: [['Button', goal]]});
   expect(driver.performActions).toHaveBeenCalledTimes(2);
   expect(driver.getPageSource).toHaveBeenCalledTimes(4);
+});
+
+test.each([
+  ['right', 'Third', '[813,265][819,585]'],
+  ['left', 'First', '[262,265][267,585]'],
+] as const)('scrolling %s past a WebView edge sliver keeps the label in snapshots', async (direction, goal, edge) => {
+  const {driver, full, call} = fixture();
+  const viewport = '[262,265][819,585]';
+  const carousel = (children: string) => `<android.webkit.WebView>
+    <android.view.View scrollable="true" bounds="${viewport}">${children}</android.view.View>
+  </android.webkit.WebView>`;
+  const second = carousel(card('Second', viewport) + card(goal, edge));
+  driver.getWindowRect.mockResolvedValue({x: 0, y: 0, width: 1080, height: 1920});
+  driver.getElementRect.mockResolvedValue({x: 262, y: 265, width: 557, height: 320});
+  driver.getPageSource
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(carousel(card(goal, viewport)));
+  const {snapshot, rows} = await full();
+  expect(rows).toEqual([
+    ['Button', 'Second'],
+    ['Button', goal],
+  ]);
+  const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0, untilLabel: goal});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 1, rows: [['Button', goal]]});
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  ['right', '[260,102][300,222]'],
+  ['left', '[140,102][142,222]'],
+  ['right', '[263,102][265,122]'],
+  ['down', '[263,102][265,222]'],
+  ['right', 'unknown'],
+] as const)('scrolling %s still matches a visible WebView target at %s', async (direction, bounds) => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValue(webCarousel(card('Target', bounds)));
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction, untilLabel: 'Target'});
+  expect(JSON.parse(result.content[0].text).scrolls).toBe(0);
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('an unchanged WebView edge strip reports a missed target after two swipes', async () => {
+  const plugin = new AgentUiPlugin();
+  const observe = jest.fn();
+  plugin.onNavigation = observe;
+  const {driver, full, call} = fixture('UiAutomator2', plugin);
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  driver.getPageSource.mockResolvedValue(
+    webCarousel(card('Second', '[55,102][265,222]') + card('Third', '[263,102][265,222]')),
+  );
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0, untilLabel: 'Third'});
+  expect(JSON.parse(result.content[0].text).scrolls).toBe(2);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+  expect(observe).toHaveBeenLastCalledWith(expect.anything(), {type: 'missed'});
 });
 
 test('WebView clipping respects nested scroll bounds and leaves partial or unknown geometry alone', () => {
