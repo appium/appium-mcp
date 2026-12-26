@@ -11,6 +11,7 @@ export interface Control {
   afterEditSelector?: string;
   iosClassChain?: string;
   inHorizontalScrollView?: boolean;
+  webViewEdgeSliver?: boolean;
 }
 
 interface LabelOrigin {
@@ -152,6 +153,7 @@ const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', '
 
 interface SourceNode {
   inHorizontalScrollView?: boolean;
+  webViewEdgeSliver?: boolean;
   tag: string;
   hint?: string;
   wdaDepth?: number;
@@ -343,7 +345,14 @@ function* xmlNodes(
         ? androidCaption(element)
         : undefined;
     const hint = inWebView ? webViewHint(className, attr) : undefined;
-    yield {tag: element.tagName, attr, caption, hint, inHorizontalScrollView};
+    // UiAutomator2 can clip a neighbouring WebView card to a few pixels
+    // *inside* the viewport. Keep its ref, but flag the narrow strip for scrolling.
+    const webViewEdgeSliver =
+      viewport &&
+      visible &&
+      (visible.x === viewport.x || visible.x + visible.width === viewport.x + viewport.width) &&
+      visible.width < 0.02 * Math.min(viewport.width, visible.height);
+    yield {tag: element.tagName, attr, caption, hint, inHorizontalScrollView, webViewEdgeSliver};
   }
 }
 
@@ -887,6 +896,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
     iosClassChain,
     ...(safe ? {origin} : {}),
     ...(node.inHorizontalScrollView ? {inHorizontalScrollView: true} : {}),
+    ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),
   };
 }
 

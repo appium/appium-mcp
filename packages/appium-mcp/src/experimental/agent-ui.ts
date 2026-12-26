@@ -350,15 +350,17 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
       const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
+      const missed = scroll?.untilLabel && !hasScrollTarget(screen, scroll);
       const result = snapshotResponse(id, screen.controls, baseline, {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
+        ...(missed ? {targetReached: false} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
       });
       this.snapshots.set(session, {id, windowHandle, ...screen});
-      if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
+      if (missed) {
         notify({type: 'missed'});
       } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection && !locatorFor) {
         notify({type: 'read', screen});
@@ -390,6 +392,11 @@ function mayBeTransitioning(before: Snapshot, after: Screen) {
   }
   const previous = new Set(before.controls.map((c) => c.selector));
   return after.controls.every((c) => previous.has(c.selector));
+}
+
+function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest) {
+  const horizontal = direction === 'left' || direction === 'right';
+  return screen.controls.some((c) => c.row[1] === untilLabel && !(horizontal && c.webViewEdgeSliver));
 }
 
 async function readObservation(
@@ -439,7 +446,7 @@ async function readObservation(
     // The original card can leave the viewport after the first swipe.
     let swipe: Awaited<ReturnType<typeof horizontalSwipeAtRef>> | undefined;
     const limit = scroll.untilLabel ? 4 : 1;
-    while (scrolls < limit && unchanged < 2 && !screen.controls.some(({row}) => row[1] === scroll.untilLabel)) {
+    while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
       await checkScope();
       if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
         swipe = await horizontalSwipeAtRef(driver, scroll.anchor, scroll.direction);
