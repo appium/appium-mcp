@@ -46,24 +46,12 @@ export class UnresolvedRefError extends Error {
   }
 }
 
-export async function performRefActions(
-  {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
-  steps: AgentAction[],
-  controls: Control[],
-  checkScope: () => Promise<void>,
-  progress: {stage: string; completed: number},
-  refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
-) {
-  if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
-    throw new Error('Long press requires XCUITest or UiAutomator2');
-  }
-
-  const desktopTap = await desktop?.prepareTap();
+function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
     return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
   };
-  const resolveId = async (target: Control, selector = target.selector) => {
+  return async (target: Control, selector = target.selector) => {
     if (target.iosClassChain) {
       try {
         const id = await uniqueId('-ios class chain', target.iosClassChain);
@@ -84,6 +72,37 @@ export async function performRefActions(
     }
     return id;
   };
+}
+
+export async function horizontalSwipeAtRef(driver: DriverInstance, target: Control, direction: 'left' | 'right') {
+  const id = await refResolver(driver)(target);
+  const commands = adapterFor(driver);
+  const window = await commands.getWindowRect();
+  const rect = visibleRect(await commands.getElementRect(id), window);
+  if (!(rect.width >= 1 && rect.height >= 1)) {
+    throw new Error('Scroll anchor is offscreen');
+  }
+  const y = Math.floor(rect.y + rect.height / 2);
+  const left = Math.floor(window.x + window.width * 0.2);
+  const right = Math.floor(window.x + window.width * 0.8);
+  const [startX, endX] = direction === 'right' ? [right, left] : [left, right];
+  return {startX, startY: y, endX, endY: y};
+}
+
+export async function performRefActions(
+  {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
+  steps: AgentAction[],
+  controls: Control[],
+  checkScope: () => Promise<void>,
+  progress: {stage: string; completed: number},
+  refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
+) {
+  if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
+    throw new Error('Long press requires XCUITest or UiAutomator2');
+  }
+
+  const desktopTap = await desktop?.prepareTap();
+  const resolveId = refResolver(driver, desktop);
   // Bind the first target last so its lookup also serves as the first dispatch check.
   // Later steps must still resolve to the IDs bound before any mutation.
   const bound = new Map<Control, string>();

@@ -149,6 +149,12 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 {"snapshot":"<snapshot ID>","direction":"right","untilLabel":"Third"}
 ```
 
+For a carousel above or below the middle of the screen, pass the ref of a visible card as `anchorRef`. The horizontal swipe crosses the screen at the center height of the card’s visible area. This assumes a carousel that spans the middle of the screen horizontally. With `untilLabel`, the tool keeps that height for the entire call even when the card leaves the screen. Choose a fresh anchor for the next call.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}
+```
+
 The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
 On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.

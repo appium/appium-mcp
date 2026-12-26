@@ -2419,3 +2419,41 @@ test('a lost drag response consumes the snapshot without replaying the drag', as
   expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/Stale snapshot/);
   expect(driver.performActions).toHaveBeenCalledTimes(1);
 });
+
+test('Android scroll keeps the original carousel height after the anchor card leaves the screen', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getElementRect.mockResolvedValue({x: 50, y: 100, width: 100, height: 150});
+  driver.getPageSource
+    .mockResolvedValueOnce(xml('One'))
+    .mockResolvedValueOnce(xml('Two'))
+    .mockResolvedValueOnce(xml('Third'));
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0, untilLabel: 'Third'});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 2, rows: [['Button', 'Third']]});
+  expect(driver.getElementRect).toHaveBeenCalledTimes(1);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+  for (const [actions] of driver.performActions.mock.calls) {
+    expect(actions).toEqual([
+      expect.objectContaining({
+        actions: [
+          {type: 'pointerMove', duration: 0, x: 320, y: 175},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', duration: 300, x: 80, y: 175},
+          {type: 'pointerUp', button: 0},
+        ],
+      }),
+    ]);
+  }
+});
+
+test('anchored scrolling rejects invalid and offscreen refs without a screen-wide fallback', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  const scroll = (anchorRef: number, direction = 'left') =>
+    call('appium_agent_scroll', {snapshot, direction, anchorRef});
+  expect((await scroll(2)).isError).toBe(true);
+  expect((await scroll(0, 'up')).isError).toBe(true);
+  driver.getElementRect.mockResolvedValue({x: 0, y: 820, width: 40, height: 50});
+  expect((await scroll(0)).content[0].text).toContain('Scroll anchor is offscreen');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
