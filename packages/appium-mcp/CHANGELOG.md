@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.13.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.12.0...appium-mcp%403.13.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** look up locators on live and saved failure snapshots ([#747](https://github.com/appium/appium-mcp/issues/747)) ([dbab48e](https://github.com/appium/appium-mcp/commit/dbab48e8882699cd8520c2940da03953c66e208a))
+
+
 ## [3.12.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.11.1...appium-mcp%403.12.0) (2026-12-26)
 
 ### Features
