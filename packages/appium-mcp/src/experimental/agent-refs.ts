@@ -1,7 +1,7 @@
 import {refsWithSessionTools} from './agent-tools.js';
 import {AgentUiPlugin} from './agent-ui.js';
 
-/** Standalone Refs adds session management to the host-managed refs catalog. */
+/** Expose the same four Refs tools at CLI startup and in host mode. */
 export default class AgentRefsPlugin extends AgentUiPlugin {
   getToolAllowlist(): readonly RegExp[] {
     return refsWithSessionTools;

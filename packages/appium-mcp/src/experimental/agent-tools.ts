@@ -1,7 +1,7 @@
 // Keep this entry point independent of the server and its driver dependencies.
 const refs = /^appium_agent_(snapshot|actions|scroll)$/;
 
-// Both standalone profiles manage sessions. Focused extends the entire Refs catalog.
+// CLI Refs, host refs and the initial Auto selection share this allowlist.
 export const refsWithSessionTools: readonly RegExp[] = [refs, /^appium_session_management$/];
 export const focusedTools: readonly RegExp[] = [
   ...refsWithSessionTools,
@@ -17,11 +17,9 @@ export function selectAgentTools<T extends {name: string}>(tools: readonly T[], 
   if (mode === 'off') {
     return tools.filter(({name}) => !name.startsWith('appium_agent_'));
   }
-  if (mode === 'refs') {
-    return tools.filter(({name}) => refs.test(name));
+  if (mode !== 'refs' && mode !== 'focused') {
+    throw new TypeError('Unknown agent mode');
   }
-  if (mode === 'focused') {
-    return tools.filter(({name}) => focusedToolsWithTyping.some((rule) => rule.test(name)));
-  }
-  throw new TypeError('Unknown agent mode');
+  const rules = mode === 'refs' ? refsWithSessionTools : focusedToolsWithTyping;
+  return tools.filter(({name}) => rules.some((rule) => rule.test(name)));
 }
