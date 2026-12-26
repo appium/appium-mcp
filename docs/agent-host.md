@@ -110,26 +110,40 @@ additional tools or `server.setMode('auto')` for automatic fallback.
 
 ### Automatic fallback for a dedicated server
 
-Call `server.setMode('auto')` at the start of a task on an active session.
-The server starts with `refs` and expands to `focused` when it observes any of the following.
+**Standalone Refs exposes four tools. Auto starts with three.**
+The CLI plugin includes `appium_session_management`. Auto starts in the host's
+`refs` selection with only `appium_agent_snapshot`, `appium_agent_actions` and
+`appium_agent_scroll`. If navigation stalls, the server switches to `focused`
+(13 tools by default, including session management). Auto changes which tools
+the client can discover. It never retries an action.
 
-- A plain snapshot has no controls or eligible status text.
+Use Auto on a dedicated server with a client that refreshes its tool list.
+It affects **every connection**. There is no `agent-auto` CLI plugin.
+
+1. Start with `await createAgentServer({mode: 'off'})`. Have the host [create or attach a session](remote.md#create-a-session) through `appium_session_management`.
+2. Register a handler for `notifications/tools/list_changed` before calling `server.setMode('auto')`. Refresh `tools/list` on every change. Give the model the active UI tools and keep setup and cleanup lists in the host.
+3. In a cleanup block, call `server.setMode('off')` and refresh the tool list. Use `appium_session_management` to delete sessions you created or detach from borrowed sessions.
+
+See the [Node.js launcher](#manual-switching) and the [Roam extended flow](experimental-agent-results.md#roam-extended-flow) for a worked example.
+
+#### When Auto expands
+
+Any one of these conditions triggers the switch to Focused.
+
+- A plain snapshot has neither controls nor eligible status text.
 - Three consecutive plain snapshots in the same session show the same screen.
 - A targeted scroll finishes without finding its label.
 - Two attempts fail to resolve the same live selector before any action is dispatched.
 
-A second read can confirm an outcome. Asking for a diff with `since` or
-requesting status with `includeText` resets the read counter. The server
-never automatically repeats an action.
+A plain read is a call to `appium_agent_snapshot` with `{}` on the active session.
+Asking for a diff with `since` or requesting status with `includeText: true` resets
+the repeated-read counter. A form validation message alone does not trigger fallback.
 
-The switch sends a tool-list change notification and retains the current
-snapshot and driver session. The wider selection
-stays in effect until the host calls `setMode` again. Call `setMode('auto')`
+The driver session stays open. Focused remains active until the host changes modes. Call `setMode('auto')`
 to reset retry history and return to three tools, or `setMode('off')` to
 use standard tools. Fixed modes keep their existing behavior.
 
-This opt-in policy applies to **every client** of the server. Use a dedicated
-server per task or trust boundary. Clients that cache discovery for a whole
+Clients that cache discovery for a whole
 turn must refresh before the next turn to use the additional tools.
 In testing, Codex CLI 0.172.0 needed a fresh connection to discover the
 extra tools. Keep the Appium session open across disconnects if needed
@@ -140,20 +154,21 @@ when the task ends.
 ### Manual switching
 
 For example, this dedicated Node.js launcher toggles between standard tools
-and the three native tools on `SIGHUP` on macOS or Linux. Save it as
-`agent.mjs` and configure the client to run `node /absolute/path/to/agent.mjs`.
-Send `kill -HUP <launcher-pid>` to this launcher between turns.
+and automatic fallback on `SIGHUP` on macOS or Linux. Save it as
+`agent.mjs` in a project with `appium-mcp` installed and configure the client to run `node /absolute/path/to/agent.mjs`.
+Send `kill -HUP <launcher-pid>` once after session setup and once before cleanup.
+Use the PID of the Node.js launcher. For a fixed three-tool catalog, replace `'auto'` with `'refs'`.
 
 ```js
 import {configureStdioTransportLogging} from 'appium-mcp/core';
 import {createAgentServer} from 'appium-mcp/experimental/agent-server';
 
 configureStdioTransportLogging();
-const server = await createAgentServer();
-let mode = 'off';
+const server = await createAgentServer({mode: 'off'});
+let active = false;
 process.on('SIGHUP', () => {
-  mode = mode === 'off' ? 'refs' : 'off';
-  server.setMode(mode);
+  active = !active;
+  server.setMode(active ? 'auto' : 'off');
 });
 await server.start({transportType: 'stdio'});
 ```

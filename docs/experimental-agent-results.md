@@ -1,7 +1,7 @@
 # Agent mode experiment results
 
 [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) based on what your task needs.
-The Roam replay below checks which observations come back after each tap.
+The [short Roam replay](#roam-on-ios-simulator) checks tap feedback. The [extended flow](#roam-extended-flow) compares Refs, Focused and Auto on a longer form.
 The [Travel preferences comparison](#travel-preferences)
 measures model time and token usage with an existing session.
 
@@ -64,6 +64,65 @@ The same build exposed 4 tools for standalone Refs (1,582 tokens), 13 for
 Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens). These are
 `o200k_base` counts for serialized tool definitions only. Run the
 [profile check](#reproduce-the-benchmarks) to repeat the measurement.
+
+## Roam extended flow
+
+**All 18 runs passed.** The three modes used the same native UI operations
+for search, form validation, booking and reset. Most of the token difference
+came from tool definitions and instructions. The expected validation errors
+did not trigger [Auto fallback](agent-host.md#automatic-fallback-for-a-dedicated-server).
+
+### Extended flow measurements
+
+Median tokens over three runs per UI and mode. Each column is cumulative.
+The first column counts requests and responses for 17 snapshots and 16 action
+calls. The second adds the active tool definitions and initial instructions once.
+The last also includes creating and deleting a session.
+
+| UI | Mode | UI calls | With definitions and instructions | With session calls |
+| --- | --- | ---: | ---: | ---: |
+| SwiftUI | CLI Refs | 3,291 | 5,242 | 5,613 |
+| SwiftUI | CLI Focused | 3,289 | 8,633 | 8,999 |
+| SwiftUI | Host Auto | 3,302 | 4,284 | 4,656 |
+| WKWebView | CLI Refs | 3,258 | 5,209 | 5,577 |
+| WKWebView | CLI Focused | 3,254 | 8,598 | 8,967 |
+| WKWebView | Host Auto | 3,251 | 4,233 | 4,598 |
+
+| Mode during UI operations | Tools | Definition tokens | Instruction tokens |
+| --- | ---: | ---: | ---: |
+| CLI Refs | 4 | 1,746 | 205 |
+| CLI Focused | 13 | 5,191 | 153 |
+| Host Auto, before fallback | 3 | 935 | 47 |
+
+**Why does Auto start with one fewer tool?** Standalone Refs includes
+`appium_session_management`. In Auto, the host managed the session in `off`
+and exposed only the three UI tools during the flow. All six Auto runs stayed
+at three tools. If the host handles session calls privately, use the middle
+token column for Auto. Sending the two `off` tool lists to the model would
+add 9,699 tokens **each**.
+
+The [18 run records](https://github.com/appium/appium-mcp/blob/main/evals/agent-ui/results/roam-extended.csv)
+come from a fixed MCP SDK replay on [Appium MCP 461fa1a](https://github.com/appium/appium-mcp/commit/461fa1ab3750dd72edad212039e59ab7f17cc664),
+Appium 4.1.0 and XCUITest 13.13.1 on an iPhone SE (2nd generation) Simulator
+running iOS 26.5. With `NO_UI=true`, we counted the initial instructions as text
+and used `JSON.stringify` for the active tool array, each `{name, arguments}`
+and each SDK result. We used `o200k_base` and excluded protocol envelopes,
+history, independent XML checks and the fallback probe below. No model ran.
+The numbers estimate payload size and do not measure billed usage.
+
+### Repeat the extended flow
+
+1. Install [Roam](https://github.com/KazuCocoa/roam-ios-demo/tree/9574d4ec89a743ac885d70434a125b3a7d5b94bd) on a dedicated simulator. For WKWebView, keep `node serve.mjs` running in the Roam checkout.
+2. Start [standalone Refs or Focused](experimental-agent-ui.md#choose-a-mode), or use a dedicated [Auto host](agent-host.md#automatic-fallback-for-a-dedicated-server).
+3. [Create an iOS session](remote.md#create-a-session) with the simulator UDID, `appium:bundleId` set to `com.example.RoamDemo` and `appium:forceAppLaunch` set to `true`. Set `appium:processArguments` to `{"args":["-extended"]}` for SwiftUI or `{"args":["-web","-extended"]}` for WKWebView. Keep both in `NATIVE_APP`. For Auto, switch from `off` to `auto` after creation.
+4. Call `appium_agent_snapshot` with `{"includeText":true}` and check for **Find a day trip**. Follow the [Roam search and traveler form prompt](https://github.com/KazuCocoa/roam-ios-demo/tree/9574d4ec89a743ac885d70434a125b3a7d5b94bd#search-and-traveler-form) using synthetic data. Batch `clear` and `type` on the same ref when replacing a value. After each action call, take a fresh snapshot with `includeText`. Check both responses for feedback.
+5. Verify **No trips found.**, the missing name, invalid email and missing PIN errors, **Trip booked!** and the return to the search screen after **Start over**.
+6. Optionally run the separate fallback check below. For Auto, return to `off` before cleanup. Delete the session you created.
+
+**Separate fallback check.** After reset, leave the screen unchanged and
+call `appium_agent_snapshot` with `{}` three times in succession. On both UIs,
+the client received a tool-list change and refreshed from 3 tools to 13
+(5,191 definition tokens). Reads with `includeText: true` reset the counter.
 
 ## Travel preferences
 
