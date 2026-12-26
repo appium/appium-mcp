@@ -188,7 +188,7 @@ Check `tools/list` for the tools your server exposes.
 | None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
-| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure` | All 32 | 36 | [Collect native failure evidence](#native-failure-evidence) in a test runner. |
+| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](#native-failure-evidence) or [operation history](#operation-history) in a test runner. |
 | `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
 | `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
 | `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
@@ -237,7 +237,47 @@ timings to `appium_agent_failure` in the same MCP process and native session.
 
 Pass only the report to the model and keep the trace tool in the runner.
 Treat UI content as untrusted and redact sensitive labels before sharing.
-The plugin does not intercept other clients or store a command log.
+The plugin does not intercept other clients. Failure reports do not start recording.
+
+### Operation history
+
+With `agent-trace`, a runner can also record evidence for a passing test.
+For example, a reservation can succeed even if the user selected a seat
+before a requested sort finished. A final screen alone cannot establish order.
+
+1. Call `appium_agent_snapshot` and choose the row positions to follow.
+   Pass its ID to `appium_agent_record` with
+   `{"action":"start","snapshot":"ID1","atMs":0,"refs":[1,2],"includeText":true}`.
+   Start replaces the previous history. Select up to eight positions, status
+   text, or both. Only record screens safe to share.
+2. Take another snapshot after the trigger and **before** selecting the item.
+   Call `appium_agent_record` with
+   `{"action":"mark","snapshot":"ID2","atMs":125,"commands":[{"op":"click","startMs":5,"endMs":80}]}`.
+   Use one elapsed clock for commands and snapshot completion times. Record
+   another sample immediately after selection. To observe delayed changes,
+   mark a later snapshot without commands.
+3. Expose `appium_agent_history` to the agent when needed. Keep recording
+   under runner control. If your client defers tool discovery, a runner
+   with recorded samples can tell the agent, “If the snapshots leave
+   the sequence unclear, `appium_agent_history` is
+   available for recorded operations and intervening UI states.”
+   Each sample gives the commands since the previous sample, then the
+   observed rows in `refs` order, total row count and
+   optional status text. A missing position is `null`. Labels are clipped
+   to 96 characters. Positions can change identity. They are not live refs.
+4. Call `appium_agent_record` with `{"action":"clear"}` after review.
+   Each session holds one in-memory history in the same process, with up
+   to eight samples and 32 commands total. Overflow rejects the new mark.
+   MCP context switches and lifecycle changes clear the history. On
+   desktop, start a new history when changing windows. A mark from
+   another window is rejected without overwriting the original samples.
+
+Recording and reading reuse snapshots without driver calls or invalidating
+refs. Taking extra snapshots can affect timing. Serialize runner operations
+and supply only command kinds and timings. A sample can lag the operation.
+If both clicks fall between the same two observations, the transition may
+have happened on either side of the second click. Report uncertainty in
+that case. The history provides observations, never an automatic verdict.
 
 From the root of a built checkout, start the recommended plugin with
 
