@@ -91,6 +91,7 @@ if (process.argv[2] === '--focused') {
   const trace = await listTools('.', 'agent-trace');
   const focused = await listTools('.', 'agent-focused');
   const standaloneRefs = await listTools('.', 'agent-refs');
+  assert.deepEqual(await listTools('.', 'agent-auto'), standaloneRefs);
   const names = new Set(focused.map((tool) => tool.name));
   const expected = [
     'agent_actions',

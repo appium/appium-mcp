@@ -30,6 +30,7 @@ Appium MCP lets an assistant control Android and iOS apps through the Model Cont
 ## Run an autonomous agent
 
 - [Start standalone Refs](experimental-agent-ui.md#start-standalone-refs) for session management and ref-based UI actions.
+- [Start Auto](experimental-agent-ui.md#start-auto) to expand from Refs to Focused when navigation stalls.
 - [Use Focused](experimental-agent-ui.md#start-focused-on-a-prepared-device) to manage apps, change contexts or inspect elements.
 - [Use a local or remote session](experimental-agent-ui.md#local-and-remote-sessions)
 - [Choose tools per model turn](agent-host.md#switch-tools-between-model-turns) or [change the server catalog](agent-host.md#switch-the-server-catalog-at-runtime)

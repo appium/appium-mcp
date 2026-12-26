@@ -60,6 +60,11 @@
       "import": "./dist/experimental/agent-refs.js",
       "default": "./dist/experimental/agent-refs.js"
     },
+    "./experimental/agent-auto": {
+      "types": "./dist/experimental/agent-auto.d.ts",
+      "import": "./dist/experimental/agent-auto.js",
+      "default": "./dist/experimental/agent-auto.js"
+    },
     "./experimental/agent-focused": {
       "types": "./dist/experimental/agent-focused.d.ts",
       "import": "./dist/experimental/agent-focused.js",
