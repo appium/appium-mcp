@@ -38,6 +38,7 @@ const record = scope
 
 interface History {
   last: string;
+  windowHandle?: string;
   refs: number[];
   includeText: boolean;
   samples: {atMs: number; commands: Command[]; length: number; rows: ReturnType<typeof row>[]; text?: string[]}[];
@@ -133,10 +134,13 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
       if (commands.length || (!refs.length && !args.includeText) || refs.some((i) => !screen.controls[i])) {
         return errorResult('Start with valid positions or includeText and no commands.');
       }
-      history = {refs, includeText: !!args.includeText, samples: [], last: snapshot};
+      history = {refs, includeText: !!args.includeText, samples: [], last: snapshot, windowHandle: screen.windowHandle};
     } else {
       if (!history || history.last === snapshot) {
         return errorResult('Start a history first, then mark a fresh snapshot in the same session.');
+      }
+      if (history.windowHandle !== screen.windowHandle) {
+        return errorResult('Desktop window changed. Start a new history.');
       }
       const from = history.samples[history.samples.length - 1].atMs;
       if (

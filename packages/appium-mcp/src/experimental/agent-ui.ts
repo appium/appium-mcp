@@ -17,6 +17,7 @@ import {
   type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
+import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {
@@ -169,7 +170,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     registry.addTool({
       name: 'appium_agent_snapshot',
       description:
-        'Native [role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
+        '[role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
         (this.adaptive ? ' WebView diff: apply changes to initial rows. Replaced = new element ID.' : ''),
       parameters,
       annotations: {readOnlyHint: true},
@@ -244,9 +245,18 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         observer?.(session, event);
       }
     };
+    const desktop = this.adaptive ? desktopObservation(session) : undefined;
+    let windowHandle = base ? previous?.windowHandle : undefined;
     const checkScope = async () => {
+      if (desktop) {
+        const current = await desktop.window();
+        windowHandle ??= current;
+        if (windowHandle !== current) {
+          throw new Error('Desktop window changed');
+        }
+      }
       if (
-        (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP' ||
+        (!desktop && (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP') ||
         core.getSessionInfo(session.sessionId) !== session ||
         session.isDeletingSession ||
         this.screenEpoch.get(session) !== epoch
@@ -256,9 +266,13 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
     };
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
+      if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
+        throw new Error('Desktop observations support tap steps only');
+      }
       await checkScope();
       const automation = session.metadata.automationName?.toLowerCase();
       const device = {
+        desktop,
         driver: session.driver,
         xcuitest: isXCUITestDriverSession(session.driver) || automation === 'xcuitest',
         uiautomator2: isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2',
@@ -272,16 +286,18 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
       }
       const afterTap = this.adaptive && device.uiautomator2 && steps.at(-1)?.action === 'tap';
       const projection = attributes && device.uiautomator2 ? new AndroidSnapshotAttributes(attributes) : undefined;
-      const {screen, scrolls} = await readObservation(
-        device,
-        this.adaptive,
-        scroll,
-        checkScope,
-        progress,
-        afterTap ? previous : undefined,
-        this.inputRefs,
-        projection,
-      );
+      const {screen, scrolls} = desktop
+        ? {screen: await desktop.read(), scrolls: 0}
+        : await readObservation(
+            device,
+            this.adaptive,
+            scroll,
+            checkScope,
+            progress,
+            afterTap ? previous : undefined,
+            this.inputRefs,
+            projection,
+          );
       await checkScope();
       const baseline = base ? previous : undefined;
       if (report && baseline) {
@@ -299,7 +315,7 @@ export default class AgentUiPlugin implements AppiumMcpPlugin {
         ...status,
         ...projection?.project(screen.controls, status.text),
       });
-      this.snapshots.set(session, {id, ...screen});
+      this.snapshots.set(session, {id, windowHandle, ...screen});
       if (scroll?.untilLabel && !screen.controls.some((c) => c.row[1] === scroll.untilLabel)) {
         notify({type: 'missed'});
       } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection) {

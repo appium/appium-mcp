@@ -71,6 +71,8 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
   return {
     kind: 'remote',
+    getWindowHandle: () => checked(client.getWindowHandle()),
+    getAppiumExtensions: () => checked(client.getAppiumExtensions()),
     getCapabilities: () => client.capabilities,
     isSimulator,
     async installApp(path) {

@@ -6,6 +6,7 @@ import type {DriverInstance} from '../session-store.js';
 import {buildPinchActions, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
 import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
+import type {DesktopObservation} from './desktop.js';
 import type {Control} from './snapshot.js';
 
 export const ref = z.number().int().nonnegative();
@@ -31,6 +32,7 @@ export function actionStep(actions: typeof refActions | typeof compactRefActions
 export type AgentAction = z.infer<ReturnType<typeof actionStep>>;
 
 export interface AgentDriver {
+  desktop?: DesktopObservation;
   driver: DriverInstance;
   xcuitest: boolean;
   uiautomator2: boolean;
@@ -44,7 +46,7 @@ export class UnresolvedRefError extends Error {
 }
 
 export async function performRefActions(
-  {driver, xcuitest, uiautomator2}: AgentDriver,
+  {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
   steps: AgentAction[],
   targets: Control[],
   checkScope: () => Promise<void>,
@@ -55,6 +57,7 @@ export async function performRefActions(
     throw new Error('Long press requires XCUITest or UiAutomator2');
   }
 
+  const desktopTap = await desktop?.prepareTap();
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
     return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
@@ -74,7 +77,7 @@ export async function performRefActions(
         }
       }
     }
-    const id = await uniqueId('xpath', selector);
+    const id = desktop ? await desktop.resolve(target) : await uniqueId('xpath', selector);
     if (!id) {
       throw new UnresolvedRefError(selector);
     }
@@ -134,7 +137,11 @@ export async function performRefActions(
         break;
       }
       case 'tap':
-        await adapterFor(driver).elementClick(id);
+        if (desktopTap) {
+          await desktopTap(id);
+        } else {
+          await adapterFor(driver).elementClick(id);
+        }
         break;
       case 'double_tap':
         if (xcuitest) {
