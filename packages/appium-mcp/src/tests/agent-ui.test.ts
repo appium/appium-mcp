@@ -484,6 +484,164 @@ test('rejects malformed WDA JSON and invalidates the old snapshot', async () => 
   expect((await tap(initial.snapshot)).content[0].text).toMatch(/Stale/);
 });
 
+function desktopFixture(browserName?: string, platform = 'Windows') {
+  const f = fixture('Other', new AgentCompactPlugin());
+  for (const session of f.sessions.values()) {
+    Object.assign(session.metadata, {platform, capabilities: {browserName}});
+  }
+  const driver = Object.assign(f.driver, {
+    getWindowHandle: jest.fn(async () => 'window-1'),
+    getAppiumExtensions: jest.fn(async (): Promise<unknown> => ({rest: {driver: {'windows: invoke': {}}}})),
+  });
+  const act = (snapshot: string, action = 'tap', ref = 0) =>
+    f.call('appium_agent_actions', {snapshot, steps: [{action, ref}]});
+  return {...f, driver, act};
+}
+
+const webButton = {role: 'Button', label: 'Book', element: {ELEMENT: 'stable'}};
+
+test('desktop DOM uses referenced names and ignores decorative icons without dropping their controls', async () => {
+  const {driver, full, act} = desktopFixture('browser');
+  const makeNode = (innerText: string, attrs: Record<string, string> = {}) => ({
+    innerText,
+    getAttribute: (key: string) => attrs[key],
+    matches: (selector: string) => selector === 'button',
+    closest: () => null,
+    querySelector: (selector: string) => (selector.includes('aria-hidden') && !innerText ? {} : null),
+    getClientRects: () => [{}],
+  });
+  const close = {...makeNode('', {'aria-label': 'Close'}), ELEMENT: 'close'};
+  const retry = {...makeNode(''), ELEMENT: 'retry'};
+  const icon = {...makeNode('×'), closest: () => ({})};
+  const createTreeWalker = () => {
+    const nodes = [
+      {parentElement: retry, data: 'Re'},
+      {parentElement: makeNode('try'), data: 'try'},
+      {parentElement: icon, data: '×'},
+    ];
+    let index = -1;
+    return {
+      get currentNode() {
+        return nodes[index];
+      },
+      nextNode: () => nodes[++index],
+    };
+  };
+  const train = {...makeNode('Select', {'aria-labelledby': 'time name', 'aria-label': 'fallback'}), ELEMENT: 'train'};
+  const labels: Record<string, string> = {time: '08:30', name: 'Express'};
+  driver.executeScript.mockImplementation(async (script) =>
+    runInNewContext(`(() => {${script}})()`, {
+      document: {
+        querySelectorAll: () => [close, train, retry],
+        getElementById: (id: string) => makeNode(labels[id]),
+        createTreeWalker,
+      },
+      NodeFilter: {SHOW_TEXT: 4},
+      getComputedStyle: () => ({visibility: 'visible'}),
+    }),
+  );
+  const before = await full();
+  expect(before.rows).toEqual([
+    ['Button', 'Close'],
+    ['Button', '08:30 Express'],
+    ['Button', 'Retry'],
+  ]);
+  labels.name = 'Local';
+  const result = await act(before.snapshot, 'tap', 1);
+  expect(result.isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('ambiguous desktop controls do not suppress a matching heading', async () => {
+  const {driver, snapshot} = desktopFixture('browser');
+  driver.executeScript.mockResolvedValue([
+    {role: 'Text', label: 'Book', element: null},
+    webButton,
+    {...webButton, element: {ELEMENT: 'other'}},
+  ]);
+  expect(JSON.parse((await snapshot({includeText: true})).content[0].text)).toMatchObject({rows: [], text: ['Book']});
+});
+
+test('desktop browser snapshots read rendered controls and revalidate element identity before dispatch', async () => {
+  const {driver, full, act} = desktopFixture('browser', 'linux');
+  driver.executeScript
+    .mockResolvedValueOnce([webButton])
+    .mockResolvedValueOnce([webButton])
+    .mockResolvedValueOnce([{role: 'Text', label: 'Booked', element: null}]);
+  const before = await full();
+  expect(before.rows).toEqual([['Button', 'Book']]);
+  const result = await act(before.snapshot);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, text: ['Booked']});
+  expect(driver.elementClick).toHaveBeenCalledWith('stable');
+  expect(driver.getAppiumContext).not.toHaveBeenCalled();
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
+test('browser snapshots reject a changed window, a replaced node, a renamed control or an ambiguous label', async () => {
+  const {driver, full, act} = desktopFixture('browser');
+  for (const next of [
+    [{...webButton, element: {ELEMENT: 'new'}}],
+    [{...webButton, label: 'Cancel'}],
+    [webButton, webButton],
+  ]) {
+    driver.executeScript.mockResolvedValueOnce([webButton]).mockResolvedValueOnce(next);
+    expect((await act((await full()).snapshot)).isError).toBe(true);
+  }
+  driver.executeScript.mockResolvedValue([webButton]);
+  const before = await full();
+  driver.getWindowHandle.mockResolvedValue('window-2');
+  expect((await act(before.snapshot)).isError).toBe(true);
+  expect((await act((await full()).snapshot, 'double_tap')).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('a browser name on a mobile session cannot bypass the native context check', async () => {
+  const {driver, snapshot} = desktopFixture('chrome', 'Android');
+  driver.getAppiumContext.mockResolvedValue('WEBVIEW_test');
+  expect((await snapshot()).isError).toBe(true);
+  expect(driver.executeScript).not.toHaveBeenCalled();
+});
+
+const uiaAttrs = 'IsEnabled="True" IsOffscreen="False" IsPassword="False"';
+const uiaButton = `<Button ${uiaAttrs} Name="Book" AutomationId="submit" RuntimeId="42.123"/>`;
+const uiaScreen = (status: string) => `<Window ${uiaAttrs}>
+  <Text ${uiaAttrs} Name="${status}" Value="private"/>
+  <TitleBar ${uiaAttrs}>${uiaButton}</TitleBar><Edit ${uiaAttrs}><Text ${uiaAttrs} Name="private"/></Edit>
+  <Button IsEnabled="True" IsOffscreen="False" IsPassword="True" Name="private"/>
+  <Button IsEnabled="True" IsOffscreen="True" IsPassword="False" Name="hidden"/>
+  <Button IsEnabled="False" IsOffscreen="False" IsPassword="False" Name="disabled"/>
+  ${uiaButton}
+</Window>`;
+
+test('UI Automation reads Name and invokes only advertised buttons after a unique lookup', async () => {
+  const {driver, snapshot, act} = desktopFixture();
+  driver.getPageSource
+    .mockResolvedValueOnce(uiaScreen('Ready'))
+    .mockResolvedValueOnce(uiaScreen('Ready'))
+    .mockResolvedValue(uiaScreen('Booked'));
+  const before = JSON.parse((await snapshot({includeText: true})).content[0].text);
+  expect(before).toMatchObject({rows: [['Button', 'Book']], text: ['Ready']});
+  const result = await act(before.snapshot);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, text: ['Booked']});
+  expect(driver.findElements).toHaveBeenCalledWith('xpath', expect.stringContaining('@RuntimeId="42.123"'));
+  expect(driver.executeScript).toHaveBeenCalledWith('windows: invoke', [{elementId: 'button-id'}]);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test('unsupported XML, missing invoke support and uncertain outcomes never trigger a pointer fallback', async () => {
+  const {driver, full, snapshot, act} = desktopFixture();
+  expect((await snapshot()).isError).toBe(true);
+  driver.getPageSource.mockResolvedValue(uiaScreen('Ready'));
+  driver.getAppiumExtensions.mockResolvedValueOnce({rest: {driver: {}}});
+  expect((await act((await full()).snapshot)).isError).toBe(true);
+  expect(driver.executeScript).not.toHaveBeenCalled();
+  driver.executeScript.mockRejectedValueOnce(new Error('connection lost'));
+  expect((await act((await full()).snapshot)).content[0].text).toContain('Tap outcome unknown');
+  expect(driver.executeScript).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
 const batchFixture = () => fixture('UiAutomator2', new AgentBatchPlugin());
 
 test('batch discovery is opt-in, rejects invalid requests before mutating the driver', async () => {

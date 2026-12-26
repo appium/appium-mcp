@@ -95,6 +95,8 @@ export interface CommonCommands {
 
 export interface DriverAdapter extends CommonCommands, DeviceCommands {
   readonly kind: DriverKind;
+  getWindowHandle?(): Promise<string>;
+  getAppiumExtensions?(): Promise<unknown>;
   updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
   setContext(name?: string): Promise<void>;
   getOrientation(): Promise<'LANDSCAPE' | 'PORTRAIT'>;
