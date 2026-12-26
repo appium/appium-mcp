@@ -58,13 +58,31 @@ function candidate(control: Control, {source, value}: LabelOrigin) {
   }
 }
 
+export function locatorFields<T extends {locator: unknown}>(
+  query: string | string[] | undefined,
+  lookup: (label: string) => T | null,
+) {
+  if (query === undefined) {
+    return {};
+  }
+  if (typeof query === 'string') {
+    return {target: lookup(query)};
+  }
+  return {targets: query.map((label) => ({label, ...(lookup(label) ?? {locator: null})}))};
+}
+
+export function controlTarget(control: Control, ref: number) {
+  const {origin} = control;
+  return origin ? {ref, labelSource: origin.source, locator: candidate(control, origin)} : null;
+}
+
 export function targetLocator(controls: Control[], label: string) {
   const ref = controls.findIndex(({row}) => row[1] === label);
   const control = controls[ref];
   if (!control?.origin || controls.some(({row}, i) => i !== ref && row[1] === label)) {
     return null;
   }
-  return {ref, labelSource: control.origin.source, locator: candidate(control, control.origin)};
+  return controlTarget(control, ref);
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -91,7 +109,10 @@ export class AndroidSnapshotAttributes {
   private readonly controls = new WeakMap<Control, Values>();
   private readonly labels = new Map<string, Values | undefined>();
 
-  constructor(private readonly keys: readonly AndroidAttribute[]) {}
+  constructor(
+    private readonly keys: readonly AndroidAttribute[],
+    readonly inspect?: (attr: SourceNode['attr'], className: string) => void,
+  ) {}
 
   record(target: Control | string, attr: SourceNode['attr']) {
     const values: Values = {};
@@ -246,10 +267,14 @@ function* xmlNodes(
   for (let node = pending.pop(); node; node = pending.pop()) {
     const {element, allowText, inWebView} = node;
     const attr = (key: string) => element.getAttribute(key);
-    if (['visible', 'displayed', 'enabled'].some((key) => attr(key) === 'false')) {
+    if (attr('visible') === 'false' || attr('displayed') === 'false') {
       continue;
     }
     const className = attr('class') || element.tagName;
+    attributes?.inspect?.(attr, className);
+    if (attr('enabled') === 'false') {
+      continue;
+    }
     const allowChildText = allowText && allowsAndroidText(className, attr);
     if (
       staticText &&

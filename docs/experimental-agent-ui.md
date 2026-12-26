@@ -288,9 +288,43 @@ timings to `appium_agent_failure` in the same MCP process and native session.
   supplies no actionable refs. Request a fresh snapshot before acting.
   Other MCP screen changes or a newer snapshot can invalidate the baseline.
 
-Pass only the report to the model and keep the trace tool in the runner.
+By default, pass the report to the model and keep the trace tool in the runner.
 Treat UI content as untrusted and redact sensitive labels before sharing.
 The plugin does not intercept other clients. Failure reports do not start recording.
+
+#### Save a failure for later inspection
+
+When a status disappears before the agent can inspect it, have the runner add
+`"save": true` to the request above immediately after the failure. It returns
+`{"id":"FAILURE_ID"}`. This captures the first observation after the failure,
+which can already differ from what the failing command saw. Set `includeText`
+during capture to retain up to three status labels.
+
+Give the agent the ID and access to the lookup form of `appium_agent_failure`
+in the same session. Each lookup reads only saved data and leaves live refs intact.
+
+- `{"id":"FAILURE_ID"}` returns the command and row comparison, up to three
+  disabled button labels and any later sample. Request the snapshot for all labels.
+- `{"id":"FAILURE_ID","snapshot":true}` returns compact failure-time `rows`,
+  `text` and `disabled` under `snapshot`. Input labels without a safe origin are blank.
+- `{"id":"FAILURE_ID","locatorFor":["Reserve","Calculating"]}` returns only
+  the requested targets. Use the same string or array form as for live snapshots.
+  You can combine this with `snapshot: true`. Saved refs are historical positions.
+  On UiAutomator2, a displayed disabled Android button can supply its content
+  description and a captured status label can supply a unique resource ID.
+
+To show delayed feedback, the runner can take a fresh `appium_agent_snapshot`
+after the UI settles and call `appium_agent_record` once with
+`{"action":"settle","id":"FAILURE_ID","snapshot":"NEW_SNAPSHOT_ID","atMs":920}`.
+Use the same runner clock. The summary adds `settled` with the time, row count,
+the original `refs`, rows in that order and optional text. This leaves the failure
+snapshot and its locators unchanged.
+
+Only save screens safe to share. One failure is retained in memory per session.
+The next successful save replaces it. Calling `appium_agent_record` with
+`{"action":"clear"}`, switching context or changing the app lifecycle through
+MCP clears both the saved failure and operation history. If an observation is
+in progress, retry `clear` after it completes.
 
 ### Operation history
 
@@ -348,7 +382,7 @@ can further restrict that list. The same list applies to tools registered by oth
 
 ## Platform behavior
 
-### Request a locator for one row
+### Request locators by label
 
 With a compact snapshot, set `locatorFor` to the exact current row label (1–96 UTF-16 code units).
 For example, `{"locatorFor":"08:30 Express"}` can add this field to the response.
@@ -362,6 +396,12 @@ For example, `{"locatorFor":"08:30 Express"}` can add this field to the response
   }
 }
 ```
+
+For several labels, `{"locatorFor":["08:30 Express","Reserve"]}` returns
+`targets` in request order from one observation. Supply 1–8 labels. Each entry
+includes the requested `label`. A missing or ambiguous match returns
+`{"label":"Reserve","locator":null}` in its original position. Even a one-item
+array returns `targets`.
 
 The field is omitted by default. A diff reports the current target even when no row changed.
 The label source can change independently of the label. A missing, ambiguous, editable or
