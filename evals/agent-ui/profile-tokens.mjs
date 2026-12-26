@@ -110,14 +110,13 @@ if (process.argv[2] === '--focused') {
   assert.deepEqual([...names].sort(), expected.sort());
   const off = selectAgentTools(trace, 'off');
   const refs = selectAgentTools(trace, 'refs');
-  assert.deepEqual(
-    refs,
-    focused.filter(({name}) => name.startsWith('appium_agent_')),
-  );
-  assert.deepEqual(
-    standaloneRefs,
-    trace.filter((tool) => refs.includes(tool) || tool.name === 'appium_session_management'),
-  );
+  assert.deepEqual(refs, standaloneRefs);
+  assert.deepEqual(refs.map(({name}) => name).sort(), [
+    'appium_agent_actions',
+    'appium_agent_scroll',
+    'appium_agent_snapshot',
+    'appium_session_management',
+  ]);
   assert.deepEqual(off, await listTools('.'));
   assert.deepEqual(focused, selectAgentTools(trace, 'focused'));
   console.log(

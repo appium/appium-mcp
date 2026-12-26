@@ -45,6 +45,7 @@ describe an earlier proposal. Use the opt-in `appium_ai` tool for vision request
 
 - [Diagnose a test run with Trace](agent-trace.md) using failure snapshots and recorded operation history.
 - [Roam on iOS Simulator](experimental-agent-results.md#roam-on-ios-simulator) compares the same three taps in SwiftUI and WKWebView.
+- [Roam extended flow](experimental-agent-results.md#roam-extended-flow) compares token counts for CLI and host Refs, CLI Focused and host Auto.
 - [Published agent results](experimental-agent-results.md) explain the measured tradeoffs and the versions used.
 - [Evaluation setup](https://github.com/appium/appium-mcp/blob/main/evals/README.md) covers credential-free checks, model runs and Codex with ChatGPT login.
 - [Travel preferences](https://github.com/appium/appium-mcp/blob/main/evals/README.md#five-provider-travel-preferences-evaluation) uses native fixture apps and independent state checks.

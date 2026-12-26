@@ -10,7 +10,7 @@ Reload the client and request `tools/list`. With the default catalog, try
 ## A tool is missing
 
 - **Device discovery:** `select_device` is available in Standard, Trace and the [host’s `off` mode](agent-host.md#runtime-modes). For [remote sessions](remote.md), skip discovery.
-- **Session management:** only [host-managed Refs](agent-host.md#runtime-modes) leaves session setup to the host. Both [standalone Refs and Focused](experimental-agent-ui.md#choose-a-mode) include `appium_session_management`.
+- **Session management:** Refs, Auto and Focused include `appium_session_management`. If it is missing, check the [host policy and client selection](agent-host.md#runtime-modes).
 - **Vision:** check [required variables](vision.md) and [provider errors](AI_VISION_E2E_GUIDE_EN.md#7-common-error-troubleshooting).
 - **Plugin loading:** install the package in the [working directory used by the server](plugins.md#load-plugins-from-the-command-line).
 

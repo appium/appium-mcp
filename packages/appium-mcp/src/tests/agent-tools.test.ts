@@ -10,11 +10,12 @@ test('each turn selects from the original catalog, preserving order, definitions
     {name: 'appium_gesture'},
     {name: 'appium_perform_actions'},
     {name: 'select_device'},
+    {name: 'appium_session_management'},
   ]);
-  const [snapshot, typing, alert, gesture, performActions, device] = catalog;
-  expect(selectAgentTools(catalog, 'focused')).toEqual([snapshot, typing, alert, gesture, performActions]);
-  expect(selectAgentTools(catalog, 'refs')).toEqual([snapshot]);
-  expect(selectAgentTools(catalog, 'off')).toEqual([alert, gesture, performActions, device]);
+  const [snapshot, typing, alert, gesture, performActions, device, session] = catalog;
+  expect(selectAgentTools(catalog, 'focused')).toEqual([snapshot, typing, alert, gesture, performActions, session]);
+  expect(selectAgentTools(catalog, 'refs')).toEqual([snapshot, session]);
+  expect(selectAgentTools(catalog, 'off')).toEqual([alert, gesture, performActions, device, session]);
   expect(selectAgentTools(catalog, 'refs')[0]).toBe(snapshot);
 });
 

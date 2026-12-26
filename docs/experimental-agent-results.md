@@ -1,7 +1,7 @@
 # Agent mode experiment results
 
 [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) based on what your task needs.
-The Roam replay below checks which observations come back after each tap.
+The [short Roam replay](#roam-on-ios-simulator) checks tap feedback. The [extended flow](#roam-extended-flow) compares Refs, Focused and Auto on a longer form.
 The [Travel preferences comparison](#travel-preferences)
 measures model time and token usage with an existing session.
 
@@ -60,12 +60,77 @@ model choice of tools and physical devices were outside this comparison.
 
 ### Tool discovery size
 
-The same build exposed 4 tools for standalone Refs (1,582 tokens), 13 for
-Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens). These are
-`o200k_base` counts for serialized tool definitions only. Run the
-[profile check](#reproduce-the-benchmarks) to repeat the measurement.
+The earlier build (`aef30c0`) exposed 4 tools for standalone Refs (1,582 tokens), 13 for
+Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens).
+These `o200k_base` counts cover serialized tool definitions only.
+See the [extended flow](#roam-extended-flow) for the four-tool Refs comparison
+or run the [profile check](#reproduce-the-benchmarks) on your own build.
+
+## Roam extended flow
+
+**All 24 runs passed.** CLI Refs, host Refs and Auto each started with four
+tools, including `appium_session_management`. Each run created a session,
+completed the booking and reset the app, then deleted the session. All six
+Auto runs stayed at four tools during the flow. The expected validation
+errors did not trigger [fallback](agent-host.md#automatic-fallback-for-a-dedicated-server).
+
+### Extended flow measurements
+
+CLI runs used the startup plugins. Host runs used `createAgentServer` with
+`mode: 'refs'` or `mode: 'auto'`. Both paths used the same native UI steps.
+
+The table shows median tokens over three runs per UI and mode. Each column is cumulative.
+The first token column counts requests and responses for 17 snapshots and 16 action
+calls. The second adds the active tool definitions and initial instructions once.
+The last also includes creating and deleting a session.
+
+| UI | Mode | UI calls | With definitions and instructions | With session calls |
+| --- | --- | ---: | ---: | ---: |
+| SwiftUI | CLI Refs | 3,288 | 5,239 | 5,607 |
+| SwiftUI | Host Refs | 3,292 | 5,085 | 5,463 |
+| SwiftUI | Host Auto | 3,289 | 5,082 | 5,456 |
+| SwiftUI | CLI Focused | 3,291 | 8,635 | 8,985 |
+| WKWebView | CLI Refs | 3,259 | 5,210 | 5,567 |
+| WKWebView | Host Refs | 3,243 | 5,036 | 5,398 |
+| WKWebView | Host Auto | 3,252 | 5,045 | 5,410 |
+| WKWebView | CLI Focused | 3,251 | 8,595 | 8,961 |
+
+The UI calls were similar across modes. Most of the difference came from
+loading the tool definitions once. CLI and host Refs exposed identical tools.
+The Refs CLI sent 158 more tokens of startup instructions than the host.
+
+| Mode | Initial tools | Definition tokens | Instruction tokens |
+| --- | ---: | ---: | ---: |
+| CLI Refs | 4 | 1,746 | 205 |
+| Host Refs and Auto | 4 | 1,746 | 47 |
+| CLI Focused | 13 | 5,191 | 153 |
+
+The [24 run records](https://github.com/appium/appium-mcp/blob/main/evals/agent-ui/results/roam-extended.csv)
+come from a fixed MCP SDK replay on [Appium MCP 983588b](https://github.com/appium/appium-mcp/commit/983588bfc4c4bf587fe100c93569f2e74b88eccc),
+Appium 4.1.0 and XCUITest 13.13.1 on an iPhone SE (2nd generation) Simulator
+running iOS 26.5. With `NO_UI=true`, we counted the initial instructions as text
+and used `JSON.stringify` for the active tool array, each `{name, arguments}`
+and each SDK result. We used `o200k_base` and excluded protocol envelopes,
+history, independent XML checks and the fallback probe below. No model ran.
+The numbers estimate payload size and do not measure billed usage.
+
+### Repeat the extended flow
+
+1. Install [Roam](https://github.com/KazuCocoa/roam-ios-demo/tree/9574d4ec89a743ac885d70434a125b3a7d5b94bd) on a dedicated simulator. For WKWebView, keep `node serve.mjs` running in the Roam checkout.
+2. Start [standalone Refs or Focused](experimental-agent-ui.md#choose-a-mode), or run the [host launcher](agent-host.md#nodejs-launcher) with `refs` or `auto`. Check `tools/list` before creating the session.
+3. [Create an iOS session](remote.md#create-a-session) with the simulator UDID, `appium:bundleId` set to `com.example.RoamDemo` and `appium:forceAppLaunch` set to `true`. Set `appium:processArguments` to `{"args":["-extended"]}` for SwiftUI or `{"args":["-web","-extended"]}` for WKWebView. Keep both in `NATIVE_APP`.
+4. Call `appium_agent_snapshot` with `{"includeText":true}` and check for **Find a day trip**. Follow the [Roam search and traveler form prompt](https://github.com/KazuCocoa/roam-ios-demo/tree/9574d4ec89a743ac885d70434a125b3a7d5b94bd#search-and-traveler-form) using synthetic data. Batch `clear` and `type` on the same ref when replacing a value. After each action call, take a fresh snapshot with `includeText`. Check both responses for feedback.
+5. Verify **No trips found.**, the missing name, invalid email and missing PIN errors, **Trip booked!** and the return to the search screen after **Start over**.
+6. For Auto, optionally run the separate fallback check below. Delete the session you created with `appium_session_management`. No switch to `off` is needed.
+
+**Separate fallback check.** On the third Auto run for each UI, we left the reset screen unchanged and
+called `appium_agent_snapshot` with `{}` three times in succession. On both UIs,
+the client received a tool-list change and refreshed from 4 tools to 13
+(5,191 definition tokens). Reads with `includeText: true` reset the counter.
 
 ## Travel preferences
+
+This earlier benchmark used the three-tool version of host Refs with an existing session.
 
 Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
 **Focused took the least total time and host-managed Refs used the fewest tokens.** Both passed all
