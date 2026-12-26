@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.8.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.7.0...appium-mcp%403.8.0) (2026-12-25)
+
+### Features
+
+* compare compact WebView snapshots across test actions and failures ([#736](https://github.com/appium/appium-mcp/issues/736)) ([152117c](https://github.com/appium/appium-mcp/commit/152117c06704ffdaddf7f2c125b09e9c3c7862da))
+
+
 ## [3.7.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.6.0...appium-mcp%403.7.0) (2026-12-25)
 
 ### Features
