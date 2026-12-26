@@ -3,6 +3,43 @@
 Use this guide when your application controls the MCP server or selects tools
 for a model. For CLI setup, see [Choose a mode](experimental-agent-ui.md#choose-a-mode).
 
+## Runtime modes
+
+Start with `refs` for an active session or `focused` for session management and device inspection.
+Use `off` for standard tools and `auto` for server-managed fallback.
+
+In `refs`, the agent gets only the three UI tools. The host owns session setup and cleanup. To let the agent manage
+sessions directly, start the [standalone Refs plugin](experimental-agent-ui.md#start-standalone-refs)
+and use its four tools without applying the `refs` filter.
+
+Use the [client helper](#switch-tools-between-model-turns) with
+`agent-focused` or `agent-trace`, or [switch the server catalog](#switch-the-server-catalog-at-runtime)
+with `createAgentServer`. Only the server supports `auto`.
+
+| Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
+| --- | --- | --- | ---: | --- |
+| `off` | None | All 32 | 32 | Discover and prepare devices. |
+| `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
+| `focused` | `snapshot`, `actions`, `scroll` | Session management and [9 more](experimental-agent-ui.md#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
+| `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
+
+The client helper can only select tools it discovered. If the host enables
+`appium_agent_type`, the helper also includes it in `focused`.
+
+### Migrating from `interaction`
+
+The six-tool `interaction` mode has been removed. Update the `mode` option in
+`createAgentServer` and calls to `setMode` and `selectAgentTools`. The old value
+raises `Unknown agent mode`.
+
+- Choose `refs` if the host handles dialogs, keyboard dismissal and screenshots.
+- Choose `focused` if the agent needs those tools. This also exposes session management,
+  app lifecycle, context switching, page source, element search and additional gestures.
+  To retain the previous six tools, restrict the [server policy](plugins.md#compose-a-server-programmatically)
+  to the three UI tools plus `appium_alert`, `appium_mobile_keyboard` and `appium_screenshot`.
+- For automatic expansion from `refs` to `focused`, use `auto` on a dedicated server.
+  The client helper accepts only the three fixed modes.
+
 ## Optional observations in an embedded host
 
 Hosts that construct the plugin directly can opt into three independent features.
@@ -30,31 +67,12 @@ const plugin = new AgentFocusedPlugin({
   in transition may still need another observation. If the result has no
   snapshot, request one before using refs.
 
-## Runtime modes
-
-These modes select which tools the agent can use. For example, `refs` exposes only the
-three UI tools. The host owns session setup and cleanup. To let the agent manage
-sessions directly, start the [standalone Refs plugin](experimental-agent-ui.md#start-standalone-refs)
-and use its four tools without applying the `refs` filter.
-
-Use the [client helper](#switch-tools-between-model-turns) with
-`agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
-with `createAgentServer`. Only the server supports `auto`.
-
-| Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
-| --- | --- | --- | ---: | --- |
-| `off` | None | All 32 | 32 | Discover and prepare devices. |
-| `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
-| `interaction` | `snapshot`, `actions`, `scroll` | 3 (`appium_alert`, `appium_mobile_keyboard`, `appium_screenshot`) | 6 | Handle dialogs, dismiss the keyboard or capture a screen. |
-| `focused` | `snapshot`, `actions`, `scroll` | [10 selected](experimental-agent-ui.md#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
-| `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
-
-The client helper can only select tools it discovered. If the host enables
-`appium_agent_type`, the helper also includes it in `focused`.
-
 ## Switch tools between model turns
 
-If you control the MCP client, start the server once with `agent-compact`. Keep
+If the client needs all standard tools for setup, start the server with
+[`agent-trace`](agent-trace.md). Each fixed mode filters out the three runner tools.
+On a prepared device, `agent-focused` suffices for switching between `refs` and
+`focused`. In that case `off` selects only the ten available standard tools. Keep
 the full list returned by `tools/list` and choose a subset for each model turn.
 The client can switch modes without reconnecting or losing the Appium session.
 
@@ -70,7 +88,7 @@ const fallback = selectAgentTools(tools, 'focused');
 Pass the selected definitions to your model and dispatch only calls from that
 selection. Use the original list for each switch. Collect all pages if the
 server paginates, and refresh the list when the server reports a change.
-Start with `refs` when a session already exists. Expand to `interaction` for
+Start with `refs` when a session already exists. Expand to `focused` for
 system alerts, keyboard dismissal or a screenshot. After using standard tools
 to change the screen, take a fresh snapshot before using refs again. Built-in
 gestures, text entry, context switches, alert responses and app changes
@@ -87,8 +105,8 @@ When you control the server host, use `createAgentServer` to change the tools
 available to **all connected clients**. Start in `off` for device setup. Once a
 session exists, the host can call `server.setMode('refs')` for native interaction
 and `server.setMode('off')` to restore standard tools. Both calls keep the MCP
-connection and Appium session open. The host can also select `interaction` or
-`focused` from the [runtime modes table](#runtime-modes).
+connection and Appium session open. Use `server.setMode('focused')` for direct access to the
+additional tools or `server.setMode('auto')` for automatic fallback.
 
 ### Automatic fallback for a dedicated server
 
@@ -140,7 +158,7 @@ process.on('SIGHUP', () => {
 await server.start({transportType: 'stdio'});
 ```
 
-The factory includes the compact plugin. Pass host restrictions in `policy`
+The factory registers the shared UI tools internally. Pass host restrictions in `policy`
 at creation time. Every selection uses only tools admitted at startup. Invalid
 or empty selections throw and leave the previous catalog intact. A hidden tool
 cannot be invoked by name. An action already in progress can finish.

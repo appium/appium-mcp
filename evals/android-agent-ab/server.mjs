@@ -141,8 +141,8 @@ if (arm === 'focused') {
   );
 }
 if (arm === 'compact') {
-  const {default: AgentCompactPlugin} = await import('../../packages/appium-mcp/dist/experimental/agent-compact.js');
-  plugins.push(new AgentCompactPlugin());
+  const {AgentUiPlugin} = await import('../../packages/appium-mcp/dist/experimental/agent-ui.js');
+  plugins.push(new AgentUiPlugin());
 }
 async function createServer() {
   if (hosted) {

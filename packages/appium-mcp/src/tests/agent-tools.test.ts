@@ -13,8 +13,11 @@ test('each turn selects from the original catalog, preserving order, definitions
   ]);
   const [snapshot, typing, alert, gesture, performActions, device] = catalog;
   expect(selectAgentTools(catalog, 'focused')).toEqual([snapshot, typing, alert, gesture, performActions]);
-  expect(selectAgentTools(catalog, 'interaction')).toEqual([snapshot, alert]);
   expect(selectAgentTools(catalog, 'refs')).toEqual([snapshot]);
   expect(selectAgentTools(catalog, 'off')).toEqual([alert, gesture, performActions, device]);
-  expect(selectAgentTools(catalog, 'interaction')[0]).toBe(snapshot);
+  expect(selectAgentTools(catalog, 'refs')[0]).toBe(snapshot);
+});
+
+test.each(['auto', 'interaction', 'unknown'])('the client rejects unsupported mode %s', (mode) => {
+  expect(() => selectAgentTools([], mode as never)).toThrow('Unknown agent mode');
 });

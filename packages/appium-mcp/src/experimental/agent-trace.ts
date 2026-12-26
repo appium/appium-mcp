@@ -5,7 +5,7 @@ import {z} from 'zod';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
-import AgentCompactPlugin, {locatorQuery} from './agent-compact.js';
+import {AgentUiPlugin, locatorQuery} from './agent-ui.js';
 import {clip, FailureAttributes, row} from './failure-snapshot.js';
 import {sameRow, screenText, type Screen, type Snapshot} from './observation.js';
 import {locatorFields, type Control} from './snapshot.js';
@@ -154,7 +154,7 @@ function resumeHistory(history: History | undefined, screen: Snapshot, args: Rec
 }
 
 /** Opt-in runner integration. Keep the regular compact tool catalog unchanged. */
-export default class AgentTracePlugin extends AgentCompactPlugin {
+export default class AgentTracePlugin extends AgentUiPlugin {
   private readonly failures = new WeakMap<SessionInfo, SavedFailure>();
   private readonly histories = new WeakMap<SessionInfo, History>();
 

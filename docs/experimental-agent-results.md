@@ -2,7 +2,7 @@
 
 [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) based on what your task needs.
 The Roam replay below checks which observations come back after each tap.
-The [Travel preferences comparison](experimental-agent-ui.md#performance-comparison)
+The [Travel preferences comparison](#travel-preferences)
 measures model time and token usage with an existing session.
 
 ## Roam on iOS Simulator
@@ -65,6 +65,22 @@ Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens). These are
 `o200k_base` counts for serialized tool definitions only. Run the
 [profile check](#reproduce-the-benchmarks) to repeat the measurement.
 
+## Travel preferences
+
+Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
+**Focused took the least total time and host-managed Refs used the fewest tokens.** Both passed all
+12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+
+| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
+| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
+| Host-managed Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+
+In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
+Totals include failed attempts and retries within a turn. Time excludes server and device
+setup. Tokens include cached input and output. The comparison did not measure remote latency or automatic fallback.
+
 ## Earlier model experiments
 
 The [PR #652 experiments](https://github.com/appium/appium-mcp/pull/652) below
@@ -124,7 +140,7 @@ The final evaluation recorded 87 model attempts. These included 48 stock-app att
 ## Design decisions
 
 - **Keep zero-based row positions.** The model using explicit row numbers also passed 16/16 stock-app attempts. The numbered format used 4.0% more tokens and three extra MCP calls while finishing 4.1% faster. The longest snapshot had 20 rows. Longer lists remain an open question.
-- **Budget for discovery separately.** Local `o200k_base` estimates for tool definitions were 9,718 tokens for OFF, 520 for refs, 1,066 for interaction and 4,150 for focused. [Publishing one notification per change](https://github.com/appium/appium-mcp/pull/652#issuecomment-7759754481) reduced list requests from ten to six over six switches for a client that refreshed immediately.
+- **Budget for discovery separately.** Local `o200k_base` estimates for tool definitions were 9,718 tokens for OFF, 520 for refs, 1,066 for the [retired interaction mode](agent-host.md#migrating-from-interaction) and 4,150 for focused. [Publishing one notification per change](https://github.com/appium/appium-mcp/pull/652#issuecomment-7759754481) reduced list requests from ten to six over six switches for a client that refreshed immediately.
 - **Check client refresh behavior before using AUTO.** In separate SDK checks the third identical plain snapshot expanded the catalog from 3 to 12. The client used the newly available page-source tool, switched to OFF and re-armed AUTO without losing the driver session. [Codex CLI 0.172.0 needed fresh discovery](https://github.com/appium/appium-mcp/pull/652#issuecomment-7761331887) to use newly exposed tools. Host changes affect all connected clients. Use a dedicated server or select tools per client turn.
 
 ## Running a follow-up

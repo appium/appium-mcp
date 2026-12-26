@@ -2,11 +2,11 @@ import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
-import AgentCompactPlugin from './agent-compact.js';
 import {focusedTools, focusedToolsWithTyping} from './agent-tools.js';
+import {AgentUiPlugin} from './agent-ui.js';
 
 /** Compact interactions with a smaller catalog for prepared native devices. */
-export default class AgentFocusedPlugin extends AgentCompactPlugin {
+export default class AgentFocusedPlugin extends AgentUiPlugin {
   constructor(
     private readonly options: {iosTextInput?: boolean; iosInputRefs?: boolean; observeGestures?: boolean} = {},
   ) {
