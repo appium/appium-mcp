@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.16.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.1...appium-mcp%403.16.2) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** reduce Android back gestures during anchored horizontal swipes ([#754](https://github.com/appium/appium-mcp/issues/754)) ([ab394ad](https://github.com/appium/appium-mcp/commit/ab394adca05d2a43aa58ebb3aef841ffea737b6b))
+
+
 ## [3.16.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.0...appium-mcp%403.16.1) (2026-12-26)
 
 ### Bug Fixes
