@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.14.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.13.0...appium-mcp%403.14.0) (2026-12-26)
+
+### Features
+
+* support horizontal scrolling and drag between agent refs ([#746](https://github.com/appium/appium-mcp/issues/746)) ([eaec2e1](https://github.com/appium/appium-mcp/commit/eaec2e1e00787acb29b25fa34e469dc75846197c))
+
+
 ## [3.13.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.12.0...appium-mcp%403.13.0) (2026-12-26)
 
 ### Features
