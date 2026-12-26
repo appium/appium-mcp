@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.10.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.9.0...appium-mcp%403.10.0) (2026-12-26)
+
+### Features
+
+* record runner actions and native UI samples for on-demand order checks ([#742](https://github.com/appium/appium-mcp/issues/742)) ([cc95907](https://github.com/appium/appium-mcp/commit/cc95907aee1bf9451043b24d88badad80314afe8))
+
+
 ## [3.9.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.8.0...appium-mcp%403.9.0) (2026-12-26)
 
 ### Features
