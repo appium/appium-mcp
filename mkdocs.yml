@@ -29,6 +29,7 @@ nav:
       - 视觉查找指南: AI_VISION_E2E_GUIDE_CN.md
   - Agent mode:
       - Choose a mode and operate an app: experimental-agent-ui.md
+      - Read snapshots and find locators: agent-snapshots.md
       - Diagnose test runs with Trace: agent-trace.md
       - Benchmark results: experimental-agent-results.md
   - Troubleshooting: troubleshooting.md

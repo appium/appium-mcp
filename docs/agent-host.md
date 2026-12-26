@@ -20,7 +20,7 @@ with `createAgentServer`. Only the server supports `auto`.
 | --- | --- | --- | ---: | --- |
 | `off` | None | All 32 | 32 | Discover and prepare devices. |
 | `refs` | `snapshot`, `actions`, `scroll` | None | 3 | Navigate an active session with the smallest catalog. |
-| `focused` | `snapshot`, `actions`, `scroll` | [10 selected](experimental-agent-ui.md#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
+| `focused` | `snapshot`, `actions`, `scroll` | Session management and [9 more](experimental-agent-ui.md#focused-catalog) | 13 | Manage sessions and apps or use gestures and inspection tools. |
 | `auto` | `snapshot`, `actions`, `scroll` | None initially, then 10 | 3 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when the client can refresh its tool list. |
 
 The client helper can only select tools it discovered. If the host enables

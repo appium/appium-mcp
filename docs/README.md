@@ -9,7 +9,7 @@ Appium MCP lets an assistant control Android and iOS apps through the Model Cont
 | Connect a device | [Install and verify the connection](getting-started.md) |
 | Use an existing Appium server | [Create or attach to a remote session](remote.md) |
 | Interact with an app | [Try a task](examples.md#first-task) or [look up a tool](tools.md) |
-| Run an autonomous task | [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) · [Compare measurements](experimental-agent-ui.md#performance-comparison) |
+| Run an autonomous task | [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) · [Compare measurements](experimental-agent-results.md) |
 | Find a reliable selector | [Generate and verify locators](locators.md) |
 | Turn a workflow into a regression test | [Write a standalone test](generate-tests.md) |
 | Fix a connection or session problem | [Troubleshoot setup](troubleshooting.md) |
@@ -33,6 +33,7 @@ Appium MCP lets an assistant control Android and iOS apps through the Model Cont
 - [Use Focused](experimental-agent-ui.md#start-focused-on-a-prepared-device) to manage apps, change contexts or inspect elements.
 - [Use a local or remote session](experimental-agent-ui.md#local-and-remote-sessions)
 - [Choose tools per model turn](agent-host.md#switch-tools-between-model-turns) or [change the server catalog](agent-host.md#switch-the-server-catalog-at-runtime)
+- [Read status text and look up locators](agent-snapshots.md)
 - [Recover after an action fails](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure)
 
 For vision-assisted lookup, see [vision setup](vision.md) and the

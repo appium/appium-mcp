@@ -2,7 +2,7 @@
 
 [Choose an agent mode](experimental-agent-ui.md#choose-a-mode) based on what your task needs.
 The Roam replay below checks which observations come back after each tap.
-The [Travel preferences comparison](experimental-agent-ui.md#performance-comparison)
+The [Travel preferences comparison](#travel-preferences)
 measures model time and token usage with an existing session.
 
 ## Roam on iOS Simulator
@@ -64,6 +64,22 @@ The same build exposed 4 tools for standalone Refs (1,582 tokens), 13 for
 Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens). These are
 `o200k_base` counts for serialized tool definitions only. Run the
 [profile check](#reproduce-the-benchmarks) to repeat the measurement.
+
+## Travel preferences
+
+Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
+**Focused took the least total time and host-managed Refs used the fewest tokens.** Both passed all
+12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
+
+| Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
+| **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
+| Host-managed Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+
+In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
+Totals include failed attempts and retries within a turn. Time excludes server and device
+setup. Tokens include cached input and output. The comparison did not measure remote latency or automatic fallback.
 
 ## Earlier model experiments
 

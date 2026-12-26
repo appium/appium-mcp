@@ -1,0 +1,215 @@
+# Read agent snapshots
+
+Use [the latest snapshot](experimental-agent-ui.md#interact-with-a-screen) to act on a control.
+Use `locatorFor` to get a candidate selector for a test or `includeText` to check an on-screen message.
+For a previous failure, [inspect the saved snapshot](agent-trace.md#save-a-failure-for-later-inspection).
+
+## Snapshot lifetime
+
+Each observation replaces the previous refs for that session. Concurrent calls on a busy session return an error.
+When a base is available, the server sends the smaller of the full response and the diff by UTF-8 byte count.
+It sends full rows on a tie. See [how to apply updates](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure).
+
+Before a batch, the server binds every target to a live WebDriver element, resolving the first target last.
+It checks the session before each action and verifies the original element ID on subsequent steps.
+After editing an Android field identified by resource ID or content description, the lookup can omit its old text
+while retaining the other selector predicates and the bound ID. A field identified only by its previous text may require a fresh snapshot.
+
+## Request locators by label
+
+In `appium_agent_snapshot`, set `locatorFor` to the exact current row label (1–96 UTF-16 code units).
+For example, `{"locatorFor":"08:30 Express"}` can add this field to the response.
+
+```json
+{
+  "target": {
+    "ref": 0,
+    "labelSource": "aria-label",
+    "locator": {"strategy": "css selector", "selector": "button[aria-label=\"08:30 Express\"]"}
+  }
+}
+```
+
+For several labels, `{"locatorFor":["08:30 Express","Reserve"]}` returns
+`targets` in request order from one observation. Supply 1–8 labels. Each entry
+includes the requested `label`. A missing or ambiguous match returns
+`{"label":"Reserve","locator":null}` in its original position. Even a one-item
+array returns `targets`.
+
+The field is omitted by default. A diff reports the current target even when no row changed.
+The label source can change independently of the label. A missing, ambiguous, editable or
+password target returns `target: null`. A caption belonging to a child or an unsuitable
+attribute can have `locator: null`. WebView timeline samples have no actionable refs and
+cannot be combined with this option.
+
+The candidate comes from the same observation. Check for exactly one live match and verify
+the intended target before using it in a test. Filtered or offscreen elements can still
+match, and rendered text can differ from the DOM text used by XPath. After a failure
+report consumes a baseline, request a fresh snapshot without `since`.
+
+## Desktop observations
+
+The agent plugins select a desktop reader using remote session capabilities.
+They retain the same snapshot IDs, rows, text, diffs and zero-based refs. Desktop refs support
+tap only. The current window must match the original window. Re-read the screen after a
+failed action and verify the outcome before continuing.
+
+- A desktop browser session with a nonempty `browserName` uses a fixed read-only DOM script.
+  It returns visible named buttons and links, plus headings, alerts and status labels.
+  It does not inspect input values, frames or shadow roots. Each tap rechecks the label and
+  WebDriver element identity. The client must support script execution and window handles.
+- A native Windows session requires UI Automation XML with a Window root and explicit
+  visibility and enabled flags. It uses button and text names, omitting title bars,
+  editable and password subtrees. Taps require the advertised `windows: invoke` extension.
+  A failed invocation never falls back to a pointer click.
+
+Both readers omit controls with duplicate labels. Mobile browser sessions still require
+the native context. These readers do not change session creation or attachment.
+
+## Mobile observations
+
+The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Snapshots retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
+
+### Read status text
+
+The optional `text` array holds up to three standalone labels. Labels have no refs.
+For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`.
+A dialog title like “Pin Route 3?” confirms that a prompt appeared. Look for a
+separate indicator before reporting that the route was pinned.
+
+| Request | Status labels returned |
+| --- | --- |
+| Action, scroll that moved or snapshot with `since` | Newly visible labels |
+| Fresh snapshot with no controls | First eligible labels |
+| Snapshot with `{"includeText":true}` | First eligible labels, including unchanged ones |
+
+The plugin normalizes whitespace, removes duplicates and keeps source order.
+It skips labels longer than 96 UTF-16 code units, control labels, inputs and keyboards.
+To catch a delayed message, pass the latest snapshot ID as `since`.
+
+### Android attributes and visibility
+
+Android reads the `text` attribute of noninteractive `android.widget.TextView` elements.
+A status label needs `displayed="true"` or, if absent, `visible="true"`. Either flag
+set to `false` hides the subtree. The XML format determines eligibility.
+The reader skips hints, passwords, editable subtrees, text-entry keys and input-method containers.
+
+On UiAutomator2, compact snapshots also accept an optional `attributes`
+list. Select one or more of `resource-id`, `content-desc` and `enabled`.
+For example, request `{"includeText":true,"attributes":["content-desc","resource-id"]}`
+to distinguish an accessibility ID from a button's display label and find
+the resource ID of a status message in the same source read.
+
+```json
+{
+  "snapshot": "example",
+  "rows": [["Button", "Reserve"]],
+  "text": ["Seats available"],
+  "attributes": {"0": {"content-desc": "Reserve"}},
+  "textAttributes": {"0": {"resource-id": "android:id/message"}}
+}
+```
+
+`attributes` uses current row refs. `textAttributes` uses indexes in this
+response's `text` array, which cannot be used as refs. Replace both maps
+on every read, including diffs with empty `updates`. Request attributes on
+each snapshot where you need them. They do not change row filtering,
+selectors or actions. Disabled controls remain filtered out. Missing keys
+are unknown. The maps omit empty strings, strings longer than 96 UTF-16
+code units, password controls and ambiguous normalized status labels.
+Attribute values come from the app and do not establish locator uniqueness.
+
+After a compact UiAutomator2 tap, a blank result, a fragment of the previous
+screen or a list reduced from four or more controls to at most one can
+indicate an unfinished transition. When there is no new status text,
+the plugin waits 180 ms and reads once more in the same session.
+This happens only after a tap at the end of a batch. Android View and
+FloatingActionButton labels use short class names in compact rows.
+The live selectors retain the original class.
+
+On Android, an unlabeled clickable layout with no resource ID can use a
+displayed, noninteractive TextView as its caption. The TextView must be
+a direct child or one layout below the row. A single `android:id/title`
+takes precedence over a summary. Ambiguous captions are skipped. The ref
+rechecks the caption and taps the parent.
+
+### iOS labels and live lookup
+
+On iOS, compact rows append `(selected)` when the accessibility traits
+report selection. Absence of this suffix does not prove that a control
+is unselected. The button value is never copied into its label.
+
+On iOS, a visible, enabled control can sit inside an invisible `Other` or
+`CollectionView` layout. Both snapshot collection and live lookup allow
+these wrappers. Disabled ancestors and hidden controls remain excluded.
+Status text normally requires visible ancestors. Within a visible WebView,
+WebKit can mark an anonymous `Other` layout as invisible. A visible, enabled
+static label below it can still report the outcome of an action. The wrapper
+must have no name, label, value or traits. Field and keyboard exclusions still apply.
+
+On some iPhones, WDA also marks the native container *outside* a WKWebView
+as invisible. If that anonymous container fills the window and its only child
+is a visible full-window WebView, compact snapshots can report a visible
+level-one heading through full-window layout wrappers. The heading and its
+single static text leaf must agree on the label and fit within their bounds.
+A visible full-window SwiftUI scroll view under the same kind of host can
+also report headings in an anonymous content group.
+
+Refs and Focused can also report a short, visible status label beside a
+search or validation form in these layouts. The supported patterns are a
+message after a search field and button, or a message between the last
+input and the submit button. WebKit must expose a separate group with
+one static text leaf for the message. This does not enable general page
+text or text inside fields, buttons or keyboards.
+
+For these additional labels, the server skips matches containing a distinct
+input value reported by WDA in the same form. WDA may report the field
+label for an empty field or mask a secure value. This check cannot detect
+all personal data in app-rendered messages. Use synthetic data when sharing
+traces.
+
+For iOS compact refs, a native XCUITest class chain checks the type, available name and label, visibility, enabled state and each ancestor up to the application. The match must be unique across the app. Supported roles include buttons, text fields, search fields, secure text fields, switches, cells, links, checkboxes and radio buttons. Localized labels and punctuation are supported. The plugin falls back to guarded XPath for depths outside 1–16, identity strings over 96 UTF-16 code units or containing unsupported characters, and inconclusive or unsupported class-chain queries. [XCUITest locator strategies and speed rankings](https://appium.github.io/appium-xcuitest-driver/latest/reference/locator-strategies/)
+
+### Double taps on mobile
+
+A ref-based double-tap uses `mobile: doubleTap` with the bound element ID on XCUITest. Android uses the center of the element's rectangle and a W3C touch sequence. The iOS fixture uses a native UIKit recognizer. JavaScript-bridged recognizers may process these sequences differently.
+
+## Inspect changes in a WebView
+
+Use `appium_context` in Focused to switch to a WebView first. The driver must support
+JavaScript execution. Trace can also switch contexts. Refs can read
+a timeline if the session is already in the WebView. Use `appium_agent_snapshot` on the same MCP
+server and session throughout the test. For example, a test runner can
+record two samples and let a troubleshooting agent request the comparison.
+
+| When | Arguments | Result |
+| --- | --- | --- |
+| Before the test action | `{"webview":"start"}` | Clear earlier samples and save the initial screen. |
+| On failure | `{"webview":"mark"}` | Save the failure state. Only the two latest saved samples are kept. |
+| During diagnosis | `{"webview":"diff"}` | Compare the saved samples and the current screen without advancing the history. |
+
+Without saved samples, `diff` returns just the current rows. For example,
+after refreshing a seat map and trying to click a cached element, the
+result might look like this.
+
+```json
+{
+  "rows": [["#seat", "button", "Seat 5A"]],
+  "changes": [{"afterMs": 150, "replaced": ["#seat"]}, {"afterMs": 2050}]
+}
+```
+
+Rows contain a key, tag, label and optional `disabled` or `checked` flags.
+Each interval reports elapsed milliseconds since the previous observation.
+Apply `removed`, upsert the rows in `changed`, and follow `order` when present.
+`replaced` means a matching DOM ID returned a different WebDriver element ID.
+Keys starting with `@` are positions only. These rows cannot be used as native
+action refs. Use `since` only in native mode. WebView rows always include
+labels, regardless of the native `includeText` option.
+
+The snapshot samples up to 32 rendered controls and labels in document order
+in the current frame, with labels limited to 80 characters. A `truncated`
+flag indicates additional rows. A missing row can reflect filtering or
+truncation. Samples may miss intermediate states and do not guarantee
+clickability. Start a new timeline for each test, page or frame. Switching
+contexts through MCP clears the saved samples.
