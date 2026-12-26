@@ -5,7 +5,7 @@ import {log} from '../../../logger.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
-import {performVerticalScroll} from './swipe-scroll.js';
+import {performScreenScroll} from './swipe-scroll.js';
 
 const PRESET_TO_DISTANCE: Record<NonNullable<GestureArgs['scrollDistancePreset']>, number> = {
   small: 0.25,
@@ -35,7 +35,7 @@ export async function handleScrollToElement(driver: DriverInstance, args: Gestur
     while (scrollsDone < maxScroll) {
       const xmlBefore = await commands.getPageSource();
       try {
-        await performVerticalScroll(driver, {direction, distance});
+        await performScreenScroll(driver, {direction, distance});
       } catch (scrollErr: unknown) {
         return errorResult(`Scroll failed during scroll_to_element: ${toolErrorMessage(scrollErr)}`);
       }

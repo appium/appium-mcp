@@ -3,7 +3,9 @@ import {z} from 'zod';
 import {setValue} from '../command.js';
 import {adapterFor} from '../drivers/adapter.js';
 import type {DriverInstance} from '../session-store.js';
+import {visibleRect} from '../tools/gestures/handlers/geometry.js';
 import {buildPinchActions, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
+import {performW3CDrag} from '../tools/gestures/handlers/swipe-scroll.js';
 import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {DesktopObservation} from './desktop.js';
@@ -20,6 +22,11 @@ export const actionStep = z.union([
       .positive()
       .refine((value) => value !== 1)
       .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
+  }),
+  z.strictObject({
+    action: z.literal('drag'),
+    ref,
+    toRef: ref.describe('Drop on another visible ref in this snapshot.'),
   }),
   z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
 ]);
@@ -42,7 +49,7 @@ export class UnresolvedRefError extends Error {
 export async function performRefActions(
   {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
   steps: AgentAction[],
-  targets: Control[],
+  controls: Control[],
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
@@ -81,14 +88,28 @@ export async function performRefActions(
   // Later steps must still resolve to the IDs bound before any mutation.
   const bound = new Map<Control, string>();
   const edited = new Set<Control>();
-  for (const target of new Set(targets)) {
-    if (target !== targets[0]) {
+  const targets = new Set(
+    steps.flatMap((step) =>
+      step.action === 'drag' ? [controls[step.ref], controls[step.toRef]] : [controls[step.ref]],
+    ),
+  );
+  for (const target of targets) {
+    if (target !== controls[steps[0].ref]) {
       bound.set(target, await resolveId(target));
     }
   }
-  for (const [i, target] of targets.entries()) {
-    const step = steps[i];
+  const resolveBound = async (target: Control) => {
+    const id = await resolveId(target, edited.has(target) ? target.afterEditSelector : undefined);
+    if (bound.has(target) && bound.get(target) !== id) {
+      throw new Error('Target was replaced');
+    }
+    bound.set(target, id);
+    return id;
+  };
+  for (const step of steps) {
+    const target = controls[step.ref];
     const name = {
+      drag: 'Drag',
       tap: 'Tap',
       double_tap: 'Double tap',
       long_press: 'Long press',
@@ -97,20 +118,39 @@ export async function performRefActions(
       clear: 'Clear',
     }[step.action];
     progress.stage = progress.completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
-    if (targets.length > 1) {
+    if (steps.length > 1) {
       await checkScope();
     }
-    const id = await resolveId(target, edited.has(target) ? target.afterEditSelector : undefined);
-    if (i === 0) {
-      bound.set(target, id);
-    } else if (bound.get(target) !== id) {
-      throw new Error('Target was replaced');
-    }
+    const id = await resolveBound(target);
     await checkScope();
-    if (step.action !== 'pinch_zoom') {
+    if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
       progress.stage = `${name} outcome unknown`;
     }
     switch (step.action) {
+      case 'drag': {
+        const destination = await resolveBound(controls[step.toRef]);
+        if (destination === id) {
+          throw new Error('Drag endpoints resolve to the same element');
+        }
+        const commands = adapterFor(driver);
+        const window = await commands.getWindowRect();
+        const center = async (element: string) => {
+          const rect = visibleRect(await commands.getElementRect(element), window);
+          if (!(rect.width >= 1 && rect.height >= 1)) {
+            throw new Error('Drag endpoint is offscreen');
+          }
+          return {x: Math.floor(rect.x + rect.width / 2), y: Math.floor(rect.y + rect.height / 2)};
+        };
+        const from = await center(id);
+        const to = await center(destination);
+        if (from.x === to.x && from.y === to.y) {
+          throw new Error('Drag endpoints overlap');
+        }
+        await checkScope();
+        progress.stage = 'Drag outcome unknown';
+        await performW3CDrag(driver, {startX: from.x, startY: from.y, endX: to.x, endY: to.y}, 600, 600);
+        break;
+      }
       case 'pinch_zoom': {
         const rect = await adapterFor(driver).getElementRect(id);
         const windowRect = await adapterFor(driver).getWindowRect();
