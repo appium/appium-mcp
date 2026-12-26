@@ -187,6 +187,14 @@ For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizont
 {"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}
 ```
 
+If a horizontal swipe moved the parent instead of a nested Android list, inspect the new rows and restore the child to view if needed. With UiAutomator2, you can then request one experimental swipe on a wide, visible child card using its **current** ref.
+
+```json
+{"snapshot":"<new snapshot ID>","direction":"right","anchorRef":2,"nestedSwipe":true}
+```
+
+This option requires display density and two independently accessible scroll containers in the anchor's hierarchy. It cannot be combined with `untilLabel`. The finger moves slightly right and back before the main swipe in either direction. This relies on fractional coordinates and Android touch thresholds that vary across devices and views. Check the returned rows for the intended item. The parent may still move. The server never retries automatically.
+
 The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
 If the scroll ends without reaching `untilLabel`, the response includes `"targetReached": false`, even when the target row is present at the edge of the screen. Successful and untargeted scrolls omit this field.

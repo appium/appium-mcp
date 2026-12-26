@@ -2779,6 +2779,114 @@ test.each([
   ]);
 });
 
+const nestedCard = `<outer scrollable="true" a11y-important="true">
+  <inner scrollable="true" a11y-important="true">${card('First', '[55,102][265,222]')}</inner>
+</outer>`;
+
+test.each([
+  ['right', 223, 97],
+  ['left', 97, 223],
+] as const)('nestedSwipe only runs on an explicit %s request after a fresh observation', async (direction, x, end) => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1.5, widthPixels: 400}}]);
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  driver.getPageSource.mockResolvedValue(nestedCard);
+  const {snapshot} = await full();
+  const args = {snapshot, direction, anchorRef: 0};
+  const first = await call('appium_agent_scroll', args);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+    {actions: [{x}, {type: 'pointerDown'}, {x: end}, {type: 'pointerUp'}]},
+  ]);
+  const retry = {...args, nestedSwipe: true};
+  expect((await call('appium_agent_scroll', retry)).isError).toBe(true);
+  const result = await call('appium_agent_scroll', {...retry, snapshot: JSON.parse(first.content[0].text).snapshot});
+  expect(JSON.parse(result.content[0].text).scrolls).toBe(1);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+  expect(driver.performActions.mock.calls[1][0]).toMatchObject([
+    {
+      parameters: {pointerType: 'touch'},
+      actions: [
+        {type: 'pointerMove', x, y: 162},
+        {type: 'pointerDown'},
+        {type: 'pause', duration: 40},
+        {type: 'pointerMove', x: x + 12.8, y: 162, duration: 16},
+        {type: 'pause', duration: 50},
+        {type: 'pointerMove', x: x + 9, y: 162, duration: 32},
+        {type: 'pause', duration: 32},
+        {type: 'pointerMove', x: end, y: 162, duration: 300},
+        {type: 'pointerUp'},
+      ],
+    },
+  ]);
+});
+
+test('nestedSwipe rejects missing, non-nested, vertical and multi-swipe requests', async () => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValue(`<app>${nestedCard}${card('Second', '[55,250][265,370]')}</app>`);
+  const {snapshot} = await full();
+  for (const opts of [{}, {anchorRef: 1}, {anchorRef: 0, direction: 'up'}, {anchorRef: 0, untilLabel: 'Other'}]) {
+    const result = await call('appium_agent_scroll', {snapshot, nestedSwipe: true, direction: 'left', ...opts});
+    expect(result.isError).toBe(true);
+  }
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['Espresso', 1, 210, 'UiAutomator2'],
+  ['UiAutomator2', 0, 210, 'density'],
+  ['UiAutomator2', 2, 30, 'too narrow'],
+] as const)(
+  'nestedSwipe fails before dispatch without %s prerequisites (%s, %s)',
+  async (automation, density, width, reason) => {
+    const {driver, full, call} = fixture(automation);
+    driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density, widthPixels: 400}}]);
+    driver.getPageSource.mockResolvedValue(nestedCard);
+    driver.getElementRect.mockResolvedValue({x: 55, y: 102, width, height: 120});
+    const result = await call('appium_agent_scroll', {
+      snapshot: (await full()).snapshot,
+      direction: 'right',
+      anchorRef: 0,
+      nestedSwipe: true,
+    });
+    expect(result.content[0].text).toContain(reason);
+    expect(driver.performActions).not.toHaveBeenCalled();
+  },
+);
+
+test('nestedSwipe leaves room for the initial move on a clipped child', async () => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1, widthPixels: 400}}]);
+  driver.getPageSource.mockResolvedValue(nestedCard);
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 39, height: 120});
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'right',
+    anchorRef: 0,
+    nestedSwipe: true,
+  });
+  expect(result.isError).toBeFalsy();
+  const [pointer] = driver.performActions.mock.calls[0][0] as {actions: {x?: number}[]}[];
+  expect(pointer.actions.filter((a) => a.x !== undefined).map((a) => a.x)).toEqual([84, 92.8, 90, 63]);
+});
+
+test('a rejected nestedSwipe never falls back to a second gesture', async () => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);
+  driver.getPageSource.mockResolvedValue(nestedCard);
+  driver.performActions.mockRejectedValueOnce(new Error('Fractional coordinates rejected'));
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'left',
+    anchorRef: 0,
+    nestedSwipe: true,
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('Scroll outcome unknown');
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
 test('a protected start must not reverse a short swipe near the edge', async () => {
   const {driver, full, call, sessions} = fixture();
   Object.assign(sessions.get('a')!.metadata, {capabilities: {'appium:deviceScreenDensity': 320}});
