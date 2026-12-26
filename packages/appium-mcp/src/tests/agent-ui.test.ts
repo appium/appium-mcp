@@ -2602,6 +2602,69 @@ test('a lost drag response consumes the snapshot without replaying the drag', as
   expect(driver.performActions).toHaveBeenCalledTimes(1);
 });
 
+function webCarousel(children: string) {
+  return `<android.webkit.WebView>
+    <android.view.View scrollable="true" bounds="[55,102][265,222]">${children}</android.view.View>
+  </android.webkit.WebView>`;
+}
+
+function card(label: string, bounds: string) {
+  return `<android.widget.Button text="${label}" displayed="true" bounds="${bounds}"/>`;
+}
+
+test.each([
+  ['right', 'First', 'Third', '[270,102][320,222]'],
+  ['left', 'Third', 'First', '[0,102][55,222]'],
+] as const)('scrolling %s ignores WebView labels outside the carousel', async (direction, start, goal, outside) => {
+  const {driver, full, call} = fixture();
+  const visible = (label: string) => card(label, '[55,102][265,222]');
+  const initial = webCarousel(visible(start));
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  driver.getPageSource
+    .mockResolvedValueOnce(initial)
+    .mockResolvedValueOnce(initial)
+    .mockResolvedValueOnce(webCarousel(visible('Second') + card(goal, outside)))
+    .mockResolvedValueOnce(webCarousel(visible(goal)));
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0, untilLabel: goal});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 2, rows: [['Button', goal]]});
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(4);
+});
+
+test('WebView clipping respects nested scroll bounds and leaves partial or unknown geometry alone', () => {
+  const inner = `<android.view.View scrollable="true" bounds="[20,130][300,200]">
+    ${card('Outside outer', '[10,140][55,180]')}
+    ${card('Outside inner', '[90,200][120,215]')}
+    ${card('Partial', '[-5,120][80,140]')}
+    ${card('Unknown', 'bad')}
+    <android.widget.Button text="Missing"/>
+  </android.view.View>`;
+  const source = `<app>${webCarousel(inner)}
+    <android.widget.HorizontalScrollView scrollable="true" bounds="[55,102][265,222]">
+      ${card('Native', '[270,102][320,222]')}
+    </android.widget.HorizontalScrollView>
+  </app>`;
+  expect(controlsFromXml(source).map((c) => c.row[1])).toEqual(['Partial', 'Unknown', 'Missing', 'Native']);
+});
+
+test('WebView clipping applies to status text and stops at the scroll container boundary', () => {
+  const labels = new Set<string>();
+  const source = `<app>
+    ${webCarousel(`
+      <android.widget.TextView displayed="true" text="Offscreen" bounds="[268,104][315,182]"/>
+      <android.widget.TextView displayed="true" text="Visible" bounds="[65,105][175,165]"/>
+    `)}
+    <android.webkit.WebView>
+      <android.view.View scrollable="true" bounds="unknown">
+        ${card('No viewport', '[268,104][315,182]')}
+      </android.view.View>
+    </android.webkit.WebView>
+  </app>`;
+  expect(controlsFromXml(source, labels).map((c) => c.row[1])).toEqual(['No viewport']);
+  expect([...labels]).toEqual(['Visible']);
+});
+
 test('Android scroll stays within the original visible card after the anchor card leaves the screen', async () => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();

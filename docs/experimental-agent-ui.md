@@ -162,6 +162,8 @@ For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizont
 
 The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
+In an Android WebView observed through `NATIVE_APP`, the driver can mark a card as displayed even when it is outside its carousel. Compact snapshots and `untilLabel` ignore elements fully outside a scrollable WebView ancestor's bounds. Partially visible elements still count. If bounds are missing or invalid, the driver’s visibility flags still apply.
+
 On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 
 ### Single and batched taps
