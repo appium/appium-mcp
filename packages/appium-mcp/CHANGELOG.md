@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.11.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.10.0...appium-mcp%403.11.0) (2026-12-26)
+
+### Features
+
+* request the label source and a candidate locator for one compact row ([#741](https://github.com/appium/appium-mcp/issues/741)) ([3b35b2e](https://github.com/appium/appium-mcp/commit/3b35b2e091080365f7d34e75df7da833aecbeb8e))
+
+
 ## [3.10.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.9.0...appium-mcp%403.10.0) (2026-12-26)
 
 ### Features
