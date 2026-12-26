@@ -42,9 +42,10 @@ for (const node of document.querySelectorAll('button,a[href],h1,h2,[role="status
   const label = (referenced || aria?.trim() || safeText(node)).trim().replace(/\\s+/gu, ' ');
   if (!label || label.length > 96) continue;
   const source = referenced ? 'aria-labelledby' : aria?.trim() ? 'aria-label' : 'innerText';
-  // XPath normalize-space(.) includes hidden descendant text. Never export that text.
+  // XPath normalize-space(.) includes hidden text and trims only XML whitespace.
+  // Keep nonbreaking spaces intact when checking that the visible label would match.
   const value = source === 'innerText'
-    ? (node.textContent?.replace(/[\\t\\r\\n ]+/gu, ' ').trim() === label ? label : '')
+    ? (node.textContent?.replace(/[\\t\\r\\n ]+/gu, ' ').replace(/^ | $/gu, '') === label ? label : '')
     : node.getAttribute(source);
   rows.push({role, label, source, value, element:role === 'Text' ? null : node});
 }

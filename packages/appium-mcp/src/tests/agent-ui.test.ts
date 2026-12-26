@@ -572,6 +572,36 @@ test('native locatorFor follows the label precedence and omits ambiguous, sensit
   expect((await snapshot({webview: 'diff', locatorFor: 'Book'})).isError).toBe(true);
 });
 
+test.each([
+  ['\u00a0Book', false],
+  ['Book\u00a0', false],
+  ['\t Book \r\n', true],
+] as const)('desktop XPath uses XML whitespace for %j', async (text, matches) => {
+  const {driver, snapshot} = desktopFixture('browser');
+  const button = {
+    ELEMENT: 'book',
+    innerText: text,
+    textContent: text,
+    getAttribute: () => null,
+    matches: (selector: string) => selector === 'button',
+    closest: () => null,
+    querySelector: () => null,
+    getClientRects: () => [{}],
+  };
+  driver.executeScript.mockImplementation(async (script) =>
+    runInNewContext(`(() => {${script}})()`, {
+      document: {querySelectorAll: () => [button]},
+      getComputedStyle: () => ({visibility: 'visible'}),
+    }),
+  );
+  const result = JSON.parse((await snapshot({locatorFor: 'Book'})).content[0].text);
+  expect(result.target).toEqual({
+    ref: 0,
+    labelSource: 'innerText',
+    locator: matches ? {strategy: 'xpath', selector: '//button[normalize-space(.)="Book"]'} : null,
+  });
+});
+
 test('desktop DOM uses referenced names and ignores decorative icons without dropping their controls', async () => {
   const {driver, full, snapshot, act} = desktopFixture('browser');
   const makeNode = (innerText: string, attrs: Record<string, string> = {}) => ({
