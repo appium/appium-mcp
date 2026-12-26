@@ -10,6 +10,7 @@ export interface Control {
   selector: string;
   afterEditSelector?: string;
   iosClassChain?: string;
+  inHorizontalScrollView?: boolean;
 }
 
 interface LabelOrigin {
@@ -150,6 +151,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
+  inHorizontalScrollView?: boolean;
   tag: string;
   hint?: string;
   wdaDepth?: number;
@@ -273,9 +275,13 @@ function* xmlNodes(
   if (!root) {
     throw new Error('Missing source root');
   }
-  const pending: {element: Element; allowText: boolean; inWebView: boolean; viewport?: Bounds}[] = [
-    {element: root, allowText: true, inWebView: false},
-  ];
+  const pending: {
+    element: Element;
+    allowText: boolean;
+    inWebView: boolean;
+    viewport?: Bounds;
+    inHorizontalScrollView?: boolean;
+  }[] = [{element: root, allowText: true, inWebView: false}];
   for (let node = pending.pop(); node; node = pending.pop()) {
     const {element, allowText, inWebView, viewport} = node;
     const attr = (key: string) => element.getAttribute(key);
@@ -286,13 +292,14 @@ function* xmlNodes(
     // UiAutomator2 can report displayed WebView buttons beyond a scrollable
     // ancestor's edges. Those labels must not stop untilLabel one page early.
     const childInWebView = inWebView || className === 'android.webkit.WebView';
-    const scrollable = childInWebView && attr('scrollable') === 'true';
-    const rect = viewport || scrollable ? androidBounds(attr('bounds')) : undefined;
+    const isScroller = attr('scrollable') === 'true';
+    const webScroller = childInWebView && isScroller;
+    const rect = viewport || webScroller ? androidBounds(attr('bounds')) : undefined;
     const visible = viewport && rect ? visibleRect(rect, viewport) : rect;
     if (visible && (!visible.width || !visible.height)) {
       continue;
     }
-    const childViewport = scrollable && visible ? visible : viewport;
+    const childViewport = webScroller && visible ? visible : viewport;
     attributes?.inspect?.(attr, className);
     if (attr('enabled') === 'false') {
       continue;
@@ -310,10 +317,15 @@ function* xmlNodes(
         attributes?.record(label, attr);
       }
     }
+    // Only the nearest scroll container determines the gesture for a native card.
+    const inHorizontalScrollView =
+      !childInWebView &&
+      (isScroller ? className === 'android.widget.HorizontalScrollView' : node.inHorizontalScrollView);
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({
           element: child as Element,
+          inHorizontalScrollView,
           allowText: allowChildText,
           inWebView: childInWebView,
           viewport: childViewport,
@@ -331,7 +343,7 @@ function* xmlNodes(
         ? androidCaption(element)
         : undefined;
     const hint = inWebView ? webViewHint(className, attr) : undefined;
-    yield {tag: element.tagName, attr, caption, hint};
+    yield {tag: element.tagName, attr, caption, hint, inHorizontalScrollView};
   }
 }
 
@@ -868,7 +880,14 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const row = controlRow(node, role, label);
   const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
-  return {row, selector, afterEditSelector, iosClassChain, ...(safe ? {origin} : {})};
+  return {
+    row,
+    selector,
+    afterEditSelector,
+    iosClassChain,
+    ...(safe ? {origin} : {}),
+    ...(node.inHorizontalScrollView ? {inHorizontalScrollView: true} : {}),
+  };
 }
 
 function collectControls(
