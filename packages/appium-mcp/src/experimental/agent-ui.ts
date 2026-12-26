@@ -7,11 +7,11 @@ import {z} from 'zod';
 import {adapterFor} from '../drivers/adapter.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
-import {FLIPPED_DIRECTION, performScreenScroll, performW3CDrag} from '../tools/gestures/handlers/swipe-scroll.js';
+import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
 import {
-  horizontalSwipeAtRef,
+  prepareHorizontalSwipe,
   performRefActions,
   actionStep,
   UnresolvedRefError,
@@ -77,6 +77,12 @@ const scrollArgs = z.object({
     .nonnegative()
     .optional()
     .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
+  nestedSwipe: z
+    .boolean()
+    .optional()
+    .describe(
+      'UiAutomator2 only: try once if a parent took the swipe. Recheck the child anchorRef first. No untilLabel.',
+    ),
   untilLabel: z.string().min(1).optional().describe('Exact compact row label to reveal.'),
 });
 
@@ -262,6 +268,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
       return errorResult('Use a current anchorRef with left or right scrolling.');
     }
+    if (scroll?.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
+      return errorResult('nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.');
+    }
     for (const step of steps) {
       const target = controls[step.ref];
       if (!target || (step.action === 'drag' && !controls[step.toRef])) {
@@ -446,17 +455,17 @@ async function readObservation(
   let scrolls = 0;
   if (scroll) {
     // The original card can leave the viewport after the first swipe.
-    let swipe: Awaited<ReturnType<typeof horizontalSwipeAtRef>> | undefined;
+    let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
     const limit = scroll.untilLabel ? 4 : 1;
     while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
       await checkScope();
       if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
-        swipe = await horizontalSwipeAtRef(device, scroll.anchor, scroll.direction);
+        swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
         await checkScope();
       }
       progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
       if (swipe) {
-        await performW3CDrag(driver, swipe, 300, 0);
+        await swipe();
         await delay(300);
       } else if (xcuitest) {
         // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.

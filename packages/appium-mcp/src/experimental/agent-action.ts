@@ -75,12 +75,10 @@ function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   };
 }
 
-async function androidSwipeMargin({driver, uiautomator2, capabilities}: AgentDriver, width: number) {
+async function androidSwipeDensity({driver, uiautomator2, capabilities}: AgentDriver, width: number) {
   if (!uiautomator2 && String(capabilities?.platformName).toLowerCase() !== 'android') {
     return 0;
   }
-  // Android drivers don't report the system gesture insets. Reserve a
-  // density-scaled margin for Back at the starting edge, not the release edge.
   const ratio = capabilities?.pixelRatio ?? capabilities?.['appium:pixelRatio'];
   const dpi = capabilities?.deviceScreenDensity ?? capabilities?.['appium:deviceScreenDensity'];
   let density = Number(ratio) || Number(dpi) / 160;
@@ -94,10 +92,18 @@ async function androidSwipeMargin({driver, uiautomator2, capabilities}: AgentDri
       density = display?.metrics?.density;
     }
   }
-  return Number.isFinite(density) && density > 0 ? Math.ceil(32 * density) : 0;
+  return Number.isFinite(density) && density > 0 ? density : 0;
 }
 
-export async function horizontalSwipeAtRef(device: AgentDriver, target: Control, direction: 'left' | 'right') {
+export async function prepareHorizontalSwipe(
+  device: AgentDriver,
+  target: Control,
+  direction: 'left' | 'right',
+  nestedSwipe = false,
+) {
+  if (nestedSwipe && !device.uiautomator2) {
+    throw new Error('nestedSwipe requires UiAutomator2');
+  }
   const {driver} = device;
   const id = await refResolver(driver)(target);
   const commands = adapterFor(driver);
@@ -107,7 +113,10 @@ export async function horizontalSwipeAtRef(device: AgentDriver, target: Control,
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  const margin = await androidSwipeMargin(device, window.width);
+  const density = await androidSwipeDensity(device, window.width);
+  // Android drivers don't report the system gesture insets. Reserve a
+  // density-scaled margin for Back at the starting edge, not the release edge.
+  const margin = Math.ceil(32 * density);
   // A parent can intercept a nested swipe. Keep the shorter travel in that case.
   const inset = margin && !target.nestedScroll ? 0.1 : 0.2;
   const left = Math.ceil(rect.x + rect.width * inset);
@@ -120,7 +129,42 @@ export async function horizontalSwipeAtRef(device: AgentDriver, target: Control,
   if ((towardRight ? startX - endX : endX - startX) < 10) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
-  return {startX, startY: y, endX, endY: y};
+  if (!nestedSwipe) {
+    return () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, 300, 0);
+  }
+  const actions = nestedSwipeActions(startX, endX, y, rect.x + rect.width, density);
+  return () => commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]);
+}
+
+function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: number, density: number) {
+  if (!density) {
+    throw new Error('nestedSwipe requires Android display density');
+  }
+  // Some parents truncate X while their children round it. Move right just
+  // past the estimated 8 dp touch slop for the child, then back before dragging.
+  const slop = Math.round(8 * density);
+  // A previous swipe may have left only part of the child visible. Make room
+  // for the rightward move without shifting the release point.
+  const movingLeft = startX > endX;
+  const downX = movingLeft ? Math.min(startX, Math.floor(rightEdge) - slop - 2) : startX;
+  const threshold = downX + slop;
+  const probe = threshold + 0.8;
+  if (movingLeft ? downX - endX < 10 : probe >= endX) {
+    throw new Error('Scroll anchor is too narrow for nestedSwipe');
+  }
+  const move = (x: number, duration: number) => ({type: 'pointerMove', x, y, duration});
+  const pause = (duration: number) => ({type: 'pause', duration});
+  return [
+    move(downX, 0),
+    {type: 'pointerDown', button: 0},
+    pause(40),
+    move(probe, 16),
+    pause(50),
+    move(threshold - Math.round(2 * density), 32),
+    pause(32),
+    move(endX, 300),
+    {type: 'pointerUp', button: 0},
+  ];
 }
 
 export async function performRefActions(
