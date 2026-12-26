@@ -17,7 +17,8 @@ context switching, screenshots or additional gestures. Both can manage sessions.
 | [`agent-trace`](agent-trace.md) | 38 | Combine standard tools, ref operations and runner diagnostics. |
 | [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
-A host that owns the session can expose [just the three UI tools](agent-host.md#runtime-modes).
+[Host Refs and Auto](agent-host.md#runtime-modes) start with the same four tools as CLI Refs.
+Auto can expand to Focused when navigation stalls.
 Optional tools and server policies can change these counts. Check `tools/list` for your server.
 
 Install once in the project directory. Run one of the following commands from that
@@ -84,8 +85,6 @@ after selecting another session.
 | --- | --- | --- |
 | Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
 | Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
-
-In [host-managed Refs](agent-host.md#runtime-modes), the host handles both steps.
 
 ## Interact with a screen
 
@@ -191,7 +190,7 @@ See [how refs are validated](agent-snapshots.md#snapshot-lifetime) and [how to r
 
 ### Focused catalog
 
-Focused adds nine tools to standalone Refs. All names below use the `appium_` prefix.
+Focused adds nine tools to Refs. All names below use the `appium_` prefix.
 
 | Task | Additional tools |
 | --- | --- |

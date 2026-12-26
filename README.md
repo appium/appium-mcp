@@ -49,8 +49,8 @@ npx appium-mcp --plugin appium-mcp/experimental/agent-refs
 
 Choose [Focused](docs/experimental-agent-ui.md#start-focused-on-a-prepared-device)
 to switch apps, inspect elements or [write a standalone test](docs/generate-tests.md).
-If your host already manages the session, [runtime Refs](docs/agent-host.md#runtime-modes)
-exposes just the three UI tools.
+[Host applications](docs/agent-host.md#runtime-modes) can use the same four Refs tools
+or start in Auto to expand to Focused if navigation stalls.
 
 ## Plugins
 
