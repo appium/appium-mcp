@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.14.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.1...appium-mcp%403.14.2) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** ignore WebView labels outside scrollable bounds ([#749](https://github.com/appium/appium-mcp/issues/749)) ([85d7eaf](https://github.com/appium/appium-mcp/commit/85d7eaf09c85476620ad70c6d9048fd72c10daa8))
+
+
 ## [3.14.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.0...appium-mcp%403.14.1) (2026-12-26)
 
 **Note:** Version bump only for package appium-mcp
