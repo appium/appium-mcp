@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.14.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.2...appium-mcp%403.14.3) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** extend anchored swipes in Android HorizontalScrollView ([#750](https://github.com/appium/appium-mcp/issues/750)) ([f22a5a9](https://github.com/appium/appium-mcp/commit/f22a5a9f992404f6ba23d0a1008b6c30dd7a493c))
+
+
 ## [3.14.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.1...appium-mcp%403.14.2) (2026-12-26)
 
 ### Bug Fixes
