@@ -1,74 +1,88 @@
-# Experimental native UI interactions
-
-These plugins give an agent short references to controls on a native iOS or Android screen.
-Choose one UI plugin per server.
+# Experimental agent UI interactions
 
 ## Choose a mode
 
 ### Refs or Focused?
 
-Choose **Refs** for UI tasks that use only snapshots, ref actions and scrolling. Choose **Focused** when the agent also needs inspection tools, app lifecycle commands or gestures outside the ref actions.
+Both CLI plugins can create, attach to and finish sessions. Choose based on
+what the agent needs to do **after the app opens**.
 
-| Task | Mode |
-| --- | --- |
-| Discover or prepare a local device, then operate it | [Compact](#plugin-reference) keeps all standard tools alongside the agent tools. |
-| Create or attach to a session, launch an app or [write a standalone test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#focused-catalog) includes session management, inspection and gestures. |
-| Manage a session and interact through refs only | [Standalone Refs](#start-standalone-refs) adds session management to the three agent tools. |
-| Operate an open app in a host-managed session | [Host-managed Refs](agent-host.md#runtime-modes) exposes only snapshot, actions and scroll. |
+| Task | Start with | Tools |
+| --- | --- | ---: |
+| Operate a prepared app using screen labels, taps, text entry and scrolling | [Standalone Refs](#start-standalone-refs) | 4 |
+| Relaunch or switch apps, change context, inspect locators, capture screenshots or [write a test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#start-focused-on-a-prepared-device) | 13 |
+| Operate an app in a session already managed by your client | [Host-managed Refs](agent-host.md#runtime-modes) | 3 |
 
-[Compare measured performance](#performance-comparison) or [see all plugin options](#plugin-reference).
+Use [Compact](#plugin-reference) for device discovery and preparation.
+For test runner diagnostics, see [Trace](#native-failure-evidence).
 
 ### Start standalone Refs
 
-Run these commands in the same project directory.
+Install once and run the command from the same project directory.
+Choose one agent plugin per server.
 
 ```sh
 npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-refs
 ```
 
-The CLI plugin exposes four tools. Use `appium_session_management` to create or attach to a session, list sessions, select the active session, delete a session you created or detach from a borrowed one. All UI interactions use `appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`. For a prepared device, supply the target app in the session capabilities or start with the app already open.
+| Tool | What the agent can do |
+| --- | --- |
+| `appium_session_management` | Create, attach, list, select, detach or delete sessions |
+| `appium_agent_snapshot` | Read the screen and get short references to controls |
+| `appium_agent_actions` | Act on refs and read the resulting screen in the same call |
+| `appium_agent_scroll` | Scroll once or look for a label |
 
-For example, using an existing remote session, call `appium_session_management` with the following arguments.
-
-```json
-{"action":"attach","remoteServerUrl":"http://127.0.0.1:4723","sessionId":"<session ID>"}
-```
-
-Call `appium_agent_snapshot` with `{}` to inspect the active session. After switching sessions, get a fresh snapshot before using refs. When finished, call `appium_session_management` with `{"action":"detach"}` to leave the borrowed session running.
+Set the target app in the session capabilities or open it before attaching.
+For example, Refs can launch an iOS app at session creation with `appium:bundleId`.
+To terminate and reactivate it during the same session, use Focused.
 
 ### Start Focused on a prepared device
 
-Run both commands from the same project directory. The server resolves plugin
-packages from that directory, so a copy in the `npx` cache alone is insufficient.
+From the same project directory, start a server with the [Focused catalog](#focused-catalog).
 
 ```sh
-npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 
-For Compact, replace `agent-focused` with `agent-compact`.
+Focused can use the same three UI tools. For example, try a native snapshot
+of a WKWebView first. If the task needs DOM access, use `appium_context` to
+switch to the WebView and inspect it with standard tools. If the first context list
+contains only `NATIVE_APP`, [check again after the page loads](experimental-agent-results.md#roam-on-ios-simulator). Return to `NATIVE_APP`
+and get a fresh snapshot before using native refs again.
 
 ### Local and remote sessions
 
-Standalone Refs, Focused and Compact work with embedded drivers and remote Appium sessions.
-Keep the session in `NATIVE_APP`. For remote UiAutomator2 or XCUITest,
-make sure the session reports its `automationName` and the server supports
-the driver's [native commands](#platform-behavior).
+Pass one of the following examples to `appium_session_management`, replacing
+the placeholders. Both CLI profiles assume the device is ready. If it needs
+setup, [select and prepare it](getting-started.md#start-a-session) in Compact
+and continue in that server. Device selections do not carry over between processes.
 
-- **Local, device setup required:** Start Compact and [select and prepare the device](getting-started.md#start-a-session) in that same server process. Keep using Compact for the task.
-- **Local, device ready:** Standalone Refs and Focused omit device selection and preparation. Selections from another process do not carry over. Call `appium_session_management` with `action=create`, `platform` and explicit capabilities. For iOS, include the WDA capabilities for your prepared device.
-- **Remote:** [Create or attach to a session](remote.md) with `appium_session_management`. Skip local device selection.
-
-For example, to create a local session in standalone Refs or Focused, replace the serial with the one from `adb devices`.
+**Create a local session** with explicit capabilities. This Android example
+uses a serial from `adb devices`. For iOS, include the device UDID and any
+WebDriverAgent capabilities your setup needs.
 
 ```json
 {"action":"create","platform":"android","capabilities":"{\"appium:udid\":\"<device serial>\"}"}
 ```
 
-Call [`appium_agent_snapshot`](#interact-with-a-screen) with the session ID to inspect
-the screen. When finished, detach from an existing session or delete one you created.
-With the three-tool `refs` runtime mode, the host handles connection and cleanup.
+**Attach to an existing session** using the URL and ID supplied by its owner.
+You can also [create a remote session](remote.md#create-a-session).
+
+```json
+{"action":"attach","remoteServerUrl":"http://127.0.0.1:4723","sessionId":"<session ID>"}
+```
+
+Call `appium_agent_snapshot` with `{}` for the active session. For native
+mobile interactions, keep the session in `NATIVE_APP`. Get a fresh snapshot
+after selecting another session.
+
+| How you started | Finish with `appium_session_management` | Result |
+| --- | --- | --- |
+| Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
+| Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
+
+In [host-managed Refs](agent-host.md#runtime-modes), the host handles both steps.
 
 ## Interact with a screen
 
@@ -186,6 +200,10 @@ contexts through MCP clears the saved samples.
 
 ## Performance comparison
 
+For a direct comparison of the four-tool CLI plugin and Focused, see
+[Roam on iOS Simulator](experimental-agent-results.md#roam-on-ios-simulator).
+The older model benchmark below used the three-tool host mode.
+
 Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
 **Focused took the least total time and host-managed Refs used the fewest tokens.** Both passed all
 12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
@@ -219,6 +237,14 @@ Check `tools/list` for the tools your server exposes.
 | `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](#native-failure-evidence) or [operation history](#operation-history) in a test runner. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
+
+From the root of a built checkout, start standalone Refs with
+
+```sh
+node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-refs.js
+```
+
+When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
 
 ### Native failure evidence
 
@@ -303,14 +329,6 @@ and supply only command kinds and timings. A sample can lag the operation.
 If both clicks fall between the same two observations, the transition may
 have happened on either side of the second click. Report uncertainty in
 that case. The history provides observations, never an automatic verdict.
-
-From the root of a built checkout, start the recommended plugin with
-
-```sh
-node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/experimental/agent-focused.js
-```
-
-When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
 
 ### Focused catalog
 

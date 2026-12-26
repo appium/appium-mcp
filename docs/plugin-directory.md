@@ -47,10 +47,10 @@ packages from that directory, so a copy in the `npx` cache alone is insufficient
 
 ```sh
 npm install appium-mcp
-npx appium-mcp --plugin appium-mcp/experimental/agent-focused
+npx appium-mcp --plugin appium-mcp/experimental/agent-refs
 ```
 
-Replace `agent-focused` with another name from the table.
+Replace `agent-refs` with another name from the table.
 [Compare the tool catalogs](experimental-agent-ui.md) before choosing a mode.
 
 ## Community plugins
