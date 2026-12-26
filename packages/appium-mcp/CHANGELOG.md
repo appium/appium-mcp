@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.9.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.8.0...appium-mcp%403.9.0) (2026-12-26)
+
+### Features
+
+* select compact desktop observations by session capabilities and source ([#740](https://github.com/appium/appium-mcp/issues/740)) ([2f7ebd7](https://github.com/appium/appium-mcp/commit/2f7ebd7ec1b30d98dba09bd2544ce0d29bbf2aaf))
+
+
 ## [3.8.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.7.0...appium-mcp%403.8.0) (2026-12-25)
 
 ### Features
