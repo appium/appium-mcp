@@ -21,10 +21,10 @@ jest.unstable_mockModule('../../../logger', () => ({
   log: {debug: () => {}, info: () => {}, warn: () => {}, error: () => {}},
 }));
 
-const mockPerformVerticalScroll = jest.fn(async () => undefined);
+const mockPerformScreenScroll = jest.fn(async () => undefined);
 
 jest.unstable_mockModule('../../../tools/gestures/handlers/swipe-scroll.js', () => ({
-  performVerticalScroll: mockPerformVerticalScroll,
+  performScreenScroll: mockPerformScreenScroll,
 }));
 
 const {handleScrollToElement} = await import('../../../tools/gestures/handlers/scroll-to-element.js');
@@ -47,7 +47,7 @@ describe('handleScrollToElement', () => {
         .mockResolvedValueOnce('<before/>')
         .mockResolvedValueOnce('<after/>'),
     };
-    mockPerformVerticalScroll.mockClear();
+    mockPerformScreenScroll.mockClear();
 
     const result = await handleScrollToElement(remoteDriver as never, {
       action: 'scroll_to_element',
@@ -59,7 +59,7 @@ describe('handleScrollToElement', () => {
     expect(result.isError).toBe(true);
     expect(resultText(result)).toContain('not found after 1 scroll');
     expect(resultText(result)).not.toContain('already visible');
-    expect(mockPerformVerticalScroll).toHaveBeenCalledTimes(1);
+    expect(mockPerformScreenScroll).toHaveBeenCalledTimes(1);
   });
 
   test('reports already visible when findElement succeeds', async () => {
@@ -69,7 +69,7 @@ describe('handleScrollToElement', () => {
       })),
       getPageSource: jest.fn(async () => '<xml/>'),
     };
-    mockPerformVerticalScroll.mockClear();
+    mockPerformScreenScroll.mockClear();
 
     const result = await handleScrollToElement(remoteDriver as never, {
       action: 'scroll_to_element',
@@ -80,6 +80,6 @@ describe('handleScrollToElement', () => {
 
     expect(result.isError).toBeFalsy();
     expect(resultText(result)).toContain('already visible');
-    expect(mockPerformVerticalScroll).not.toHaveBeenCalled();
+    expect(mockPerformScreenScroll).not.toHaveBeenCalled();
   });
 });

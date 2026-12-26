@@ -35,7 +35,7 @@ const {execute, getElementRect, getWindowRect, performActions} = commands;
 const {getPlatformName} = await import('../../../session-store.js');
 const {parseAiElement} = await import('../../../tools/gestures/handlers/ai-element.js');
 const {resolveElementPinchTarget} = await import('../../../tools/gestures/handlers/pinch.js');
-const {clampDirectionCoordsToWindow, handleScroll, performVerticalScroll, rectVisibleWithinWindow} =
+const {clampDirectionCoordsToWindow, handleScroll, performScreenScroll, rectVisibleWithinWindow} =
   await import('../../../tools/gestures/handlers/swipe-scroll.js');
 
 const PHONE_WINDOW = {x: 0, y: 0, width: 400, height: 800};
@@ -97,7 +97,7 @@ describe('clampDirectionCoordsToWindow', () => {
   });
 });
 
-describe('performVerticalScroll', () => {
+describe('performScreenScroll', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(getWindowRect).mockResolvedValue(PHONE_WINDOW);
@@ -105,15 +105,34 @@ describe('performVerticalScroll', () => {
 
   test('iOS passes direction and distance through to mobile: scroll', async () => {
     jest.mocked(getPlatformName).mockReturnValue('iOS');
-    await performVerticalScroll({} as never, {direction: 'down', distance: 0.5});
+    await performScreenScroll({} as never, {direction: 'down', distance: 0.5});
     expect(execute).toHaveBeenCalledWith('mobile: scroll', {direction: 'down', distance: 0.5});
     expect(getWindowRect).not.toHaveBeenCalled();
     expect(performActions).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['right', 320, 80],
+    ['left', 80, 320],
+  ] as const)('Android scroll %s moves along the horizontal centerline', async (direction, start, end) => {
+    jest.mocked(getPlatformName).mockReturnValue('Android');
+    await performScreenScroll({} as never, {direction, distance: 1, settleAfterRelease: true});
+    expect(performActions).toHaveBeenCalledWith([
+      expect.objectContaining({
+        actions: [
+          {type: 'pointerMove', duration: 0, x: start, y: 400},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', duration: 600, x: end, y: 400},
+          {type: 'pointerUp', button: 0},
+        ],
+      }),
+    ]);
+    expect(sleep).toHaveBeenCalledWith(300);
+  });
+
   test('Android keeps the pointer drag', async () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
-    await performVerticalScroll({} as never, {direction: 'down', distance: 0.5});
+    await performScreenScroll({} as never, {direction: 'down', distance: 0.5});
     expect(execute).not.toHaveBeenCalled();
     const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{y?: number}>}>;
     const ys = sequence.actions.filter((a) => a.y !== undefined).map((a) => a.y);
@@ -123,7 +142,7 @@ describe('performVerticalScroll', () => {
 
   test('compact Android scroll waits after releasing the pointer without holding the row', async () => {
     jest.mocked(getPlatformName).mockReturnValue('Android');
-    await performVerticalScroll({} as never, {direction: 'down', distance: 1, settleAfterRelease: true});
+    await performScreenScroll({} as never, {direction: 'down', distance: 1, settleAfterRelease: true});
     const [sequence] = jest.mocked(performActions).mock.calls[0][0] as Array<{actions: Array<{type: string}>}>;
     expect(sequence.actions.map(({type}) => type)).toEqual(['pointerMove', 'pointerDown', 'pointerMove', 'pointerUp']);
     expect(sleep).toHaveBeenCalledWith(300);

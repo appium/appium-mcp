@@ -7,10 +7,17 @@ import {z} from 'zod';
 import {adapterFor} from '../drivers/adapter.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
-import {performVerticalScroll} from '../tools/gestures/handlers/swipe-scroll.js';
+import {FLIPPED_DIRECTION, performScreenScroll, performW3CDrag} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
-import {performRefActions, actionStep, UnresolvedRefError, type AgentAction, type AgentDriver} from './agent-action.js';
+import {
+  horizontalSwipeAtRef,
+  performRefActions,
+  actionStep,
+  UnresolvedRefError,
+  type AgentAction,
+  type AgentDriver,
+} from './agent-action.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
@@ -63,14 +70,17 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({...snapshotScope, steps: z.array(actionStep).min(1).max(8)});
 const scrollArgs = z.object({
   ...snapshotScope,
-  direction: z.enum(['up', 'down']),
+  direction: z.enum(['up', 'down', 'left', 'right']).describe('Direction to reveal, opposite the swipe.'),
+  anchorRef: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
   untilLabel: z.string().min(1).optional().describe('Exact compact row label to reveal.'),
 });
 
-interface ScrollRequest {
-  direction: 'up' | 'down';
-  untilLabel?: string;
-}
+type ScrollRequest = Omit<z.infer<typeof scrollArgs>, 'sessionId' | 'snapshot'>;
 
 interface ObservationRequest {
   webview?: 'start' | 'mark' | 'diff';
@@ -247,16 +257,22 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
     if (report?.refs?.some((ref) => !previous?.controls[ref])) {
       return errorResult('Unknown pre-operation ref. Check the baseline rows.');
     }
-    const targets: Control[] = [];
+    const controls = previous?.controls ?? [];
+    const anchor = scroll?.anchorRef === undefined ? undefined : controls[scroll.anchorRef];
+    if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
+      return errorResult('Use a current anchorRef with left or right scrolling.');
+    }
     for (const step of steps) {
-      const target = previous?.controls[step.ref];
-      if (!target) {
+      const target = controls[step.ref];
+      if (!target || (step.action === 'drag' && !controls[step.toRef])) {
         return errorResult('Unknown ref. Check the snapshot rows.');
       }
       if ((step.action === 'type' || step.action === 'clear') && !editableRoles.has(target.row[0])) {
         return errorResult('Text entry and clear require an editable field ref.');
       }
-      targets.push(target);
+      if (step.action === 'drag' && step.ref === step.toRef) {
+        return errorResult('Drag requires two distinct refs.');
+      }
     }
 
     this.busy.add(session);
@@ -306,7 +322,7 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
         progress.stage = 'Text sent, observation failed';
       }
       if (steps.length) {
-        await performRefActions(device, steps, targets, checkScope, progress, this.refLongPressMs);
+        await performRefActions(device, steps, controls, checkScope, progress, this.refLongPressMs);
       }
       const afterTap = device.uiautomator2 && steps.at(-1)?.action === 'tap';
       const projection = device.uiautomator2
@@ -316,7 +332,7 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
         ? {screen: await desktop.read(), scrolls: 0}
         : await readObservation(
             device,
-            scroll,
+            scroll && {...scroll, anchor},
             checkScope,
             progress,
             afterTap ? previous : undefined,
@@ -378,7 +394,7 @@ function mayBeTransitioning(before: Snapshot, after: Screen) {
 
 async function readObservation(
   {driver, xcuitest, uiautomator2}: AgentDriver,
-  scroll: ScrollRequest | undefined,
+  scroll: (ScrollRequest & {anchor?: Control}) | undefined,
   checkScope: () => Promise<void>,
   progress: {stage: string},
   beforeTap?: Snapshot,
@@ -420,16 +436,25 @@ async function readObservation(
   }
   let scrolls = 0;
   if (scroll) {
+    // The original card can leave the viewport after the first swipe.
+    let swipe: Awaited<ReturnType<typeof horizontalSwipeAtRef>> | undefined;
     const limit = scroll.untilLabel ? 4 : 1;
     while (scrolls < limit && unchanged < 2 && !screen.controls.some(({row}) => row[1] === scroll.untilLabel)) {
       await checkScope();
+      if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
+        swipe = await horizontalSwipeAtRef(driver, scroll.anchor, scroll.direction);
+        await checkScope();
+      }
       progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
-      if (xcuitest) {
+      if (swipe) {
+        await performW3CDrag(driver, swipe, 300, 0);
+        await delay(300);
+      } else if (xcuitest) {
         // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
-        const direction = scroll.direction === 'down' ? 'up' : 'down';
+        const direction = FLIPPED_DIRECTION[scroll.direction];
         await adapterFor(driver).execute('mobile: swipe', {direction});
       } else {
-        await performVerticalScroll(driver, {
+        await performScreenScroll(driver, {
           direction: scroll.direction,
           distance: 1,
           settleAfterRelease: uiautomator2,

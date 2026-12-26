@@ -1386,7 +1386,12 @@ test('an unsupported long press rejects the whole request before any mutation', 
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
 
-test('scroll observes current labels, rotates refs, and stops after revealing a target', async () => {
+test.each([
+  ['down', 'up'],
+  ['up', 'down'],
+  ['left', 'right'],
+  ['right', 'left'],
+])('scroll %s rotates refs and stops at the target', async (direction, swipe) => {
   const {driver, full, call} = fixture('XCUITest');
   Object.assign(driver, {isIOS: true});
   let label = 'Route 1';
@@ -1398,11 +1403,11 @@ test('scroll observes current labels, rotates refs, and stops after revealing a 
     return {type: 'Button', label, isVisible: '1', isEnabled: '1'};
   });
   const initial = await full();
-  const args = {snapshot: initial.snapshot, direction: 'down', untilLabel: 'Route 28'};
+  const args = {snapshot: initial.snapshot, direction, untilLabel: 'Route 28'};
   const scroll = async (params: object) => call('appium_agent_scroll', params);
   const result = JSON.parse((await scroll(args)).content[0].text);
   expect(result).toMatchObject({rows: [['Button', 'Route 28']], scrolls: 1});
-  expect(driver.executeScript).toHaveBeenCalledWith('mobile: swipe', [{direction: 'up'}]);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: swipe', [{direction: swipe}]);
   expect((await scroll(args)).isError).toBe(true);
   const alreadyVisible = JSON.parse((await scroll({...args, snapshot: result.snapshot})).content[0].text);
   expect(alreadyVisible).toMatchObject({rows: result.rows, scrolls: 0});
@@ -2512,3 +2517,137 @@ test.each(['disabled', 'failed', 'superseded', 'unavailable'])(
     }
   },
 );
+
+const drag = {action: 'drag', ref: 0, toRef: 1};
+function dragFixture() {
+  const f = fixture();
+  f.driver.findElements.mockImplementation(async (_, selector) => [{ELEMENT: selector.includes('Two') ? 'B' : 'A'}]);
+  f.driver.getElementRect.mockImplementation(async (id) => ({
+    x: id === 'A' ? -40 : 340,
+    y: 100,
+    width: 100,
+    height: 80,
+  }));
+  return f;
+}
+
+test('drag uses the visible centers of both refs and consumes the snapshot', async () => {
+  const {driver, full, call} = dragFixture();
+  const request = {snapshot: (await full()).snapshot, steps: [drag]};
+  const result = await call('appium_agent_actions', request);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, snapshot: expect.any(String)});
+  expect(driver.performActions).toHaveBeenCalledWith([
+    expect.objectContaining({
+      actions: [
+        {type: 'pointerMove', duration: 0, x: 30, y: 140},
+        {type: 'pointerDown', button: 0},
+        {type: 'pause', duration: 600},
+        {type: 'pointerMove', duration: 600, x: 370, y: 140},
+        {type: 'pointerUp', button: 0},
+      ],
+    }),
+  ]);
+  expect((await call('appium_agent_actions', request)).isError).toBe(true);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('invalid drag destinations reject the batch before any tap', async () => {
+  const {driver, full, call} = dragFixture();
+  const {snapshot} = await full();
+  for (const toRef of [0, 2]) {
+    const result = await call('appium_agent_actions', {
+      snapshot,
+      steps: [
+        {action: 'tap', ref: 0},
+        {...drag, toRef},
+      ],
+    });
+    expect(result.isError).toBe(true);
+  }
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('drag stops if an earlier tap replaces the destination', async () => {
+  const {driver, full, call} = dragFixture();
+  driver.elementClick.mockImplementation(async () => {
+    driver.findElements.mockImplementation(async (_, selector) => [
+      {ELEMENT: selector.includes('Two') ? 'replacement' : 'A'},
+    ]);
+  });
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [{action: 'tap', ref: 0}, drag],
+  });
+  expect(result.content[0].text).toContain('Confirmed 1/2 actions. Next drag not dispatched. Target was replaced');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('drag does not dispatch to an offscreen destination', async () => {
+  const {driver, full, call} = dragFixture();
+  driver.getElementRect
+    .mockResolvedValueOnce({x: 0, y: 0, width: 40, height: 40})
+    .mockResolvedValueOnce({x: 400, y: 0, width: 40, height: 40});
+  const result = await call('appium_agent_actions', {snapshot: (await full()).snapshot, steps: [drag]});
+  expect(result.content[0].text).toContain('No action dispatched. Drag endpoint is offscreen');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('a lost drag response consumes the snapshot without replaying the drag', async () => {
+  const {driver, full, call} = dragFixture();
+  driver.performActions.mockRejectedValueOnce(new Error('lost'));
+  const request = {snapshot: (await full()).snapshot, steps: [drag]};
+  expect((await call('appium_agent_actions', request)).content[0].text).toContain('Drag outcome unknown');
+  expect((await call('appium_agent_actions', request)).content[0].text).toMatch(/Stale snapshot/);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('Android scroll stays within the original visible card after the anchor card leaves the screen', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getElementRect.mockResolvedValue({x: 90, y: 100, width: 220, height: 150});
+  driver.getPageSource
+    .mockResolvedValueOnce(xml('One'))
+    .mockResolvedValueOnce(xml('Two'))
+    .mockResolvedValueOnce(xml('Third'));
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0, untilLabel: 'Third'});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 2, rows: [['Button', 'Third']]});
+  expect(driver.getElementRect).toHaveBeenCalledTimes(1);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+  for (const [actions] of driver.performActions.mock.calls) {
+    expect(actions).toEqual([
+      expect.objectContaining({
+        actions: [
+          {type: 'pointerMove', duration: 0, x: 266, y: 175},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', duration: 300, x: 134, y: 175},
+          {type: 'pointerUp', button: 0},
+        ],
+      }),
+    ]);
+  }
+});
+
+test('anchored scrolling rejects invalid and offscreen refs without a screen-wide fallback', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  const scroll = (anchorRef: number, direction = 'left') =>
+    call('appium_agent_scroll', {snapshot, direction, anchorRef});
+  expect((await scroll(2)).isError).toBe(true);
+  expect((await scroll(0, 'up')).isError).toBe(true);
+  driver.getElementRect.mockResolvedValue({x: 0, y: 820, width: 40, height: 50});
+  expect((await scroll(0)).content[0].text).toContain('Scroll anchor is offscreen');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: -92, y: 20, width: 100, height: 150});
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'left',
+    anchorRef: 0,
+  });
+  expect(result.content[0].text).toContain('Scroll anchor is too narrow');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});

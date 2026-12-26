@@ -97,6 +97,16 @@ In [host-managed Refs](agent-host.md#runtime-modes), the host handles both steps
 
 3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. Finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
+### Drag between refs
+
+To drag row 0 onto row 1, pass both visible controls from the same native snapshot to `appium_agent_actions`.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"drag","ref":0,"toRef":1}]}
+```
+
+The gesture holds the visible center of the source for 600 ms, moves to the visible center of the destination over 600 ms and releases. Both refs must resolve to distinct elements with different touch points. Check the returned rows or status text to confirm that the app accepted the drop. For a custom path, coordinates or timing, use `appium_perform_actions` in Focused.
+
 ### Pinch zoom
 
 Pass `{"action":"pinch_zoom","ref":0,"scale":2}` in `appium_agent_actions` to spread
@@ -118,7 +128,7 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 ### Text entry and scrolling
 
-`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Native actions include `tap`, `double_tap`, `long_press`, `pinch_zoom`, `clear` and `type`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
+`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Native actions include `tap`, `double_tap`, `long_press`, `pinch_zoom`, `drag`, `clear` and `type`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
 
 ```json
 {
@@ -133,7 +143,19 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 `type` sends a nonempty string using the driver's native text-entry command. Both text operations accept `EditText`, `TextField`, `SearchField` and `SecureTextField` refs. The driver can accept input while the projected label stays the same, especially for secure fields. MCP tool start logs and optional argument telemetry redact `text` values. Driver logs and app content can still contain typed text.
 
-`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
+`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up`, `down`, `left` or `right`. Choose the direction of the content you want to reveal. For example, the following request swipes left to look for a page to the right.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"right","untilLabel":"Third"}
+```
+
+For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizontal swipe travels between 20% and 80% of the card’s visible width at its center height. Choose a card wide enough for the app to recognize a swipe. The tool rejects moves shorter than 10 screen units. With `untilLabel`, it reuses those coordinates for the entire call even when the card leaves the screen. Use a single swipe and a fresh anchor each time if the carousel itself can move or resize.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}
+```
+
+The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
 On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 

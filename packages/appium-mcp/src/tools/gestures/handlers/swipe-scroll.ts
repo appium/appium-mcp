@@ -19,32 +19,35 @@ const SCROLL_DURATION_MS = 800;
 const SCROLL_INITIAL_PAUSE_MS = 250;
 /** mobile: scroll takes no coordinates; 0.6 matches the 0.2 to 0.8 drag used on Android. */
 const IOS_SCREEN_SCROLL_DISTANCE = 0.6;
-/** Pointer move duration for programmatic vertical scroll (matches legacy appium_scroll). */
-const VERTICAL_SCROLL_MOVE_MS = 600;
+/** Pointer move duration for programmatic scroll (matches legacy appium_scroll). */
+const SCROLL_MOVE_MS = 600;
 
-export type VerticalScrollOptions = {
-  direction: 'up' | 'down';
+export type ScreenScrollOptions = {
+  direction: Direction;
   distance: number;
   settleAfterRelease?: boolean;
 };
 
 /**
- * Vertical swipe in the middle of the window, scaled by `distance` (0.05–1).
+ * Swipe in the middle of the window, scaled by `distance` (0.05–1).
  * Used by `appium_gesture` `scroll_to_element`; matches legacy scroll distances.
  */
-export async function performVerticalScroll(driver: DriverInstance, options: VerticalScrollOptions): Promise<void> {
+export async function performScreenScroll(driver: DriverInstance, options: ScreenScrollOptions): Promise<void> {
   const commands = adapterFor(driver);
   if (getPlatformName(driver) === PLATFORM.android) {
     const {width, height} = await commands.getWindowRect();
-    const startX = Math.floor(width / 2);
-    const {startY, endY} = verticalScrollYs(height, options.direction, options.distance);
-    const coords = {startX, startY, endX: startX, endY};
-    await performW3CDrag(
-      driver,
-      coords,
-      VERTICAL_SCROLL_MOVE_MS,
-      options.settleAfterRelease ? 0 : SCROLL_INITIAL_PAUSE_MS,
-    );
+    const horizontal = options.direction === 'left' || options.direction === 'right';
+    const centerX = Math.floor(width / 2);
+    const centerY = Math.floor(height / 2);
+    const size = horizontal ? width : height;
+    const sign = options.direction === 'down' || options.direction === 'right' ? 1 : -1;
+    const offset = sign * size * 0.3 * options.distance;
+    const start = Math.floor(size / 2 + offset);
+    const end = Math.floor(size / 2 - offset);
+    const coords = horizontal
+      ? {startX: start, startY: centerY, endX: end, endY: centerY}
+      : {startX: centerX, startY: start, endX: centerX, endY: end};
+    await performW3CDrag(driver, coords, SCROLL_MOVE_MS, options.settleAfterRelease ? 0 : SCROLL_INITIAL_PAUSE_MS);
     // A tap during Android's fling can stop the list instead of activating the row.
     if (options.settleAfterRelease) {
       await sleep(300);
@@ -59,28 +62,13 @@ export async function performVerticalScroll(driver: DriverInstance, options: Ver
   }
 }
 
-function verticalScrollYs(height: number, direction: 'up' | 'down', distance: number): {startY: number; endY: number} {
-  const mid = height * 0.5;
-  const halfSpan = height * 0.3 * distance;
-  if (direction === 'down') {
-    return {
-      startY: Math.floor(mid + halfSpan),
-      endY: Math.floor(mid - halfSpan),
-    };
-  }
-  return {
-    startY: Math.floor(mid - halfSpan),
-    endY: Math.floor(mid + halfSpan),
-  };
-}
-
 const SWIPE_SPEED_PROFILES = {
   slow: {duration: 600, initialPause: 250},
   normal: {duration: 300, initialPause: 200},
   fast: {duration: 100, initialPause: 0},
 } as const;
 
-const FLIPPED_DIRECTION: Record<Direction, Direction> = {
+export const FLIPPED_DIRECTION: Record<Direction, Direction> = {
   up: 'down',
   down: 'up',
   left: 'right',
@@ -287,7 +275,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-async function performW3CDrag(
+export async function performW3CDrag(
   driver: DriverInstance,
   coords: Coords,
   duration: number,
