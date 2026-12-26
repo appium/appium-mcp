@@ -39,9 +39,11 @@ To terminate and reactivate it during the same session, use Focused.
 
 ### Start Focused on a prepared device
 
-From the same project directory, start a server with the [Focused catalog](#focused-catalog).
+Install the package and start the [Focused catalog](#focused-catalog) from the same
+project directory. The CLI resolves plugins from that directory.
 
 ```sh
+npm install appium-mcp
 npx appium-mcp --plugin appium-mcp/experimental/agent-focused
 ```
 

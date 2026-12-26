@@ -1,10 +1,14 @@
-import {expect, test} from '@jest/globals';
+import {expect, jest, test} from '@jest/globals';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 
-import {createAppiumMcpServer} from '../create-server.js';
 import AgentRefsPlugin from '../experimental/agent-refs.js';
 import {selectAgentTools} from '../experimental/agent-tools.js';
+
+// Device discovery is outside this catalog. Avoid loading the USB driver and its
+// CommonJS dependencies against Jest's ESM support mock on Node 22.
+jest.unstable_mockModule('appium-ios-device', () => ({utilities: {getConnectedDevices: jest.fn()}}));
+const {createAppiumMcpServer} = await import('../create-server.js');
 
 test('standalone Refs adds session management without exposing other UI tools', async () => {
   const server = await createAppiumMcpServer({plugins: [new AgentRefsPlugin()]});
