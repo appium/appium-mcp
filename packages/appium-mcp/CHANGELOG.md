@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.16.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.0...appium-mcp%403.16.1) (2026-12-26)
+
+### Bug Fixes
+
+* **appium-mcp:** ignore thin WebView edge strips for horizontal untilLabel ([#753](https://github.com/appium/appium-mcp/issues/753)) ([5cd93b2](https://github.com/appium/appium-mcp/commit/5cd93b25b9a53a4ec7b0ab00636b9d7bb2a2e540))
+
+
 ## [3.16.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.15.0...appium-mcp%403.16.0) (2026-12-26)
 
 ### Features
