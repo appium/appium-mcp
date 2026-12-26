@@ -314,6 +314,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const device = {
         desktop,
         driver: session.driver,
+        capabilities: session.metadata.capabilities,
         xcuitest: isXCUITestDriverSession(session.driver) || automation === 'xcuitest',
         uiautomator2: isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2',
       };
@@ -400,7 +401,7 @@ function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest)
 }
 
 async function readObservation(
-  {driver, xcuitest, uiautomator2}: AgentDriver,
+  device: AgentDriver,
   scroll: (ScrollRequest & {anchor?: Control}) | undefined,
   checkScope: () => Promise<void>,
   progress: {stage: string},
@@ -408,6 +409,7 @@ async function readObservation(
   inputRefs = false,
   projection?: AndroidSnapshotAttributes,
 ) {
+  const {driver, xcuitest, uiautomator2} = device;
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
@@ -449,7 +451,7 @@ async function readObservation(
     while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
       await checkScope();
       if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
-        swipe = await horizontalSwipeAtRef(driver, scroll.anchor, scroll.direction);
+        swipe = await horizontalSwipeAtRef(device, scroll.anchor, scroll.direction);
         await checkScope();
       }
       progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
