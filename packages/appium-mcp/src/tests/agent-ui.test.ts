@@ -2753,6 +2753,27 @@ test.each([
   ]);
 });
 
+test.each([
+  ['right', 759, 320],
+  ['left', 320, 759],
+] as const)('a %s swipe on a ViewPager2 card uses the wider travel', async (direction, from, to) => {
+  const {driver, full, call} = fixture();
+  driver.getWindowRect.mockResolvedValue({x: 0, y: 0, width: 1080, height: 1920});
+  driver.getElementRect.mockResolvedValue({x: 264, y: 268, width: 551, height: 315});
+  driver.getPageSource.mockResolvedValue(`<node class="androidx.viewpager.widget.ViewPager" scrollable="true">
+    <node class="androidx.recyclerview.widget.RecyclerView" scrollable="true">
+      ${card('Page', '[264,268][815,583]')}
+    </node>
+  </node>`);
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0});
+  expect(result.isError).toBeFalsy();
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+    {actions: [{x: from, y: 425}, {type: 'pointerDown'}, {duration: 300, x: to, y: 425}, {type: 'pointerUp'}]},
+  ]);
+});
+
 test('a nested scroller, a WebView and siblings keep the standard anchored swipe', () => {
   const item = (label: string) => card(label, '[55,102][265,222]');
   const controls = controlsFromXml(`<app>
@@ -2763,11 +2784,38 @@ test('a nested scroller, a WebView and siblings keep the standard anchored swipe
     </android.widget.HorizontalScrollView>
     ${item('Sibling')}
   </app>`);
-  expect(controls.map((c) => [c.row[1], !!c.inHorizontalScrollView])).toEqual([
+  expect(controls.map((c) => [c.row[1], !!c.wideHorizontalSwipe])).toEqual([
     ['Direct', true],
     ['Nested', false],
     ['Web', false],
     ['Sibling', false],
+  ]);
+});
+
+test('only the inner RecyclerView of a native ViewPager2 extends anchored swipes', () => {
+  const list = (children: string) =>
+    `<androidx.recyclerview.widget.RecyclerView scrollable="true">${children}</androidx.recyclerview.widget.RecyclerView>`;
+  const item = (label: string) => card(label, '[55,102][265,222]');
+  const pager = (children: string) =>
+    `<androidx.viewpager2.widget.ViewPager2 scrollable="true">${list(children)}</androidx.viewpager2.widget.ViewPager2>`;
+  const controls = controlsFromXml(`<app>
+    ${pager(item('Page') + list(item('Nested')))}
+    ${list(item('Standalone'))}
+    <androidx.viewpager.widget.ViewPager>
+      <android.widget.FrameLayout>${list(item('Page content'))}</android.widget.FrameLayout>
+      <androidx.recyclerview.widget.RecyclerView scrollable="false">
+        ${item('Static')}
+      </androidx.recyclerview.widget.RecyclerView>
+    </androidx.viewpager.widget.ViewPager>
+    <android.webkit.WebView>${pager(item('Web'))}</android.webkit.WebView>
+  </app>`);
+  expect(controls.map((c) => [c.row[1], !!c.wideHorizontalSwipe])).toEqual([
+    ['Page', true],
+    ['Nested', false],
+    ['Standalone', false],
+    ['Page content', false],
+    ['Static', false],
+    ['Web', false],
   ]);
 });
 

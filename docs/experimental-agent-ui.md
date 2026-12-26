@@ -181,7 +181,7 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 {"snapshot":"<snapshot ID>","direction":"right","untilLabel":"Third"}
 ```
 
-For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizontal swipe runs at the center height of the visible part of the card. It travels between 20% and 80% of the visible width by default. In a native Android `HorizontalScrollView`, it travels between 10% and 90% to allow for movement consumed before scrolling begins. Choose a card wide enough for the app to recognize a swipe. The tool rejects moves shorter than 10 screen units. With `untilLabel`, it reuses those coordinates for the entire call even when the card leaves the screen. Use a single swipe and a fresh anchor each time if the carousel itself can move or resize.
+For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizontal swipe runs at the center height of the visible part of the card. It travels between 20% and 80% of the visible width by default. In a native Android `HorizontalScrollView` or the scrolling `RecyclerView` directly inside a `ViewPager2`, it travels between 10% and 90% to allow for movement consumed before scrolling begins. Choose a card wide enough for the app to recognize a swipe. The tool rejects moves shorter than 10 screen units. With `untilLabel`, it reuses those coordinates for the entire call even when the card leaves the screen. Use a single swipe and a fresh anchor each time if the carousel itself can move or resize.
 
 ```json
 {"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}

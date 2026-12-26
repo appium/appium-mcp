@@ -83,9 +83,9 @@ export async function horizontalSwipeAtRef(driver: DriverInstance, target: Contr
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  // A HorizontalScrollView can consume part of the movement before it starts
-  // scrolling. Leave enough travel to pass the halfway point of a snapping card.
-  const inset = target.inHorizontalScrollView ? 0.1 : 0.2;
+  // Leave enough travel to pass the halfway point even when Android consumes
+  // part of the movement before the card starts scrolling.
+  const inset = target.wideHorizontalSwipe ? 0.1 : 0.2;
   const left = Math.ceil(rect.x + rect.width * inset);
   const right = Math.floor(rect.x + rect.width * (1 - inset));
   if (right - left < 10) {

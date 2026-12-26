@@ -10,7 +10,7 @@ export interface Control {
   selector: string;
   afterEditSelector?: string;
   iosClassChain?: string;
-  inHorizontalScrollView?: boolean;
+  wideHorizontalSwipe?: boolean;
   webViewEdgeSliver?: boolean;
 }
 
@@ -152,7 +152,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
-  inHorizontalScrollView?: boolean;
+  wideHorizontalSwipe?: boolean;
   webViewEdgeSliver?: boolean;
   tag: string;
   hint?: string;
@@ -268,6 +268,21 @@ function androidBounds(value: string | null) {
   return bounds({x, y, width: right - x, height: bottom - y});
 }
 
+function usesWideHorizontalSwipe(element: Element, className: string): boolean {
+  if (className === 'android.widget.HorizontalScrollView') {
+    return true;
+  }
+  // ViewPager2 exposes its scrolling RecyclerView directly under a ViewPager.
+  // A list inside a page must keep its own gesture behavior.
+  const parent = element.parentNode;
+  if (className !== 'androidx.recyclerview.widget.RecyclerView' || parent?.nodeType !== element.ELEMENT_NODE) {
+    return false;
+  }
+  const pager = parent as Element;
+  const owner = pager.getAttribute('class') || pager.tagName;
+  return owner === 'androidx.viewpager.widget.ViewPager' || owner === 'androidx.viewpager2.widget.ViewPager2';
+}
+
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
@@ -282,7 +297,7 @@ function* xmlNodes(
     allowText: boolean;
     inWebView: boolean;
     viewport?: Bounds;
-    inHorizontalScrollView?: boolean;
+    wideHorizontalSwipe?: boolean;
   }[] = [{element: root, allowText: true, inWebView: false}];
   for (let node = pending.pop(); node; node = pending.pop()) {
     const {element, allowText, inWebView, viewport} = node;
@@ -320,14 +335,13 @@ function* xmlNodes(
       }
     }
     // Only the nearest scroll container determines the gesture for a native card.
-    const inHorizontalScrollView =
-      !childInWebView &&
-      (isScroller ? className === 'android.widget.HorizontalScrollView' : node.inHorizontalScrollView);
+    const wideHorizontalSwipe =
+      !childInWebView && (isScroller ? usesWideHorizontalSwipe(element, className) : node.wideHorizontalSwipe);
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({
           element: child as Element,
-          inHorizontalScrollView,
+          wideHorizontalSwipe,
           allowText: allowChildText,
           inWebView: childInWebView,
           viewport: childViewport,
@@ -352,7 +366,7 @@ function* xmlNodes(
       visible &&
       (visible.x === viewport.x || visible.x + visible.width === viewport.x + viewport.width) &&
       visible.width < 0.02 * Math.min(viewport.width, visible.height);
-    yield {tag: element.tagName, attr, caption, hint, inHorizontalScrollView, webViewEdgeSliver};
+    yield {tag: element.tagName, attr, caption, hint, wideHorizontalSwipe, webViewEdgeSliver};
   }
 }
 
@@ -895,7 +909,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
     afterEditSelector,
     iosClassChain,
     ...(safe ? {origin} : {}),
-    ...(node.inHorizontalScrollView ? {inHorizontalScrollView: true} : {}),
+    ...(node.wideHorizontalSwipe ? {wideHorizontalSwipe: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),
   };
 }
