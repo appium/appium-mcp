@@ -7,15 +7,35 @@ Choose one UI plugin per server.
 
 ### Refs or Focused?
 
-Start with **Focused** on a prepared device. Use **Refs** when the host manages the session and the agent only needs to observe and operate the current app.
+Choose **Refs** for UI tasks that use only snapshots, ref actions and scrolling. Choose **Focused** when the agent also needs inspection tools, app lifecycle commands or gestures outside the ref actions.
 
 | Task | Mode |
 | --- | --- |
 | Discover or prepare a local device, then operate it | [Compact](#plugin-reference) keeps all standard tools alongside the agent tools. |
 | Create or attach to a session, launch an app or [write a standalone test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#focused-catalog) includes session management, inspection and gestures. |
-| Operate an open app in a host-managed session | [Refs](agent-host.md#runtime-modes) exposes only snapshot, actions and scroll. |
+| Manage a session and interact through refs only | [Standalone Refs](#start-standalone-refs) adds session management to the three agent tools. |
+| Operate an open app in a host-managed session | [Host-managed Refs](agent-host.md#runtime-modes) exposes only snapshot, actions and scroll. |
 
 [Compare measured performance](#performance-comparison) or [see all plugin options](#plugin-reference).
+
+### Start standalone Refs
+
+Run these commands in the same project directory.
+
+```sh
+npm install appium-mcp
+npx appium-mcp --plugin appium-mcp/experimental/agent-refs
+```
+
+The CLI plugin exposes four tools. Use `appium_session_management` to create or attach to a session, list sessions, select the active session, delete a session you created or detach from a borrowed one. All UI interactions use `appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`. For a prepared device, supply the target app in the session capabilities or start with the app already open.
+
+For example, using an existing remote session, call `appium_session_management` with the following arguments.
+
+```json
+{"action":"attach","remoteServerUrl":"http://127.0.0.1:4723","sessionId":"<session ID>"}
+```
+
+Call `appium_agent_snapshot` with `{}` to inspect the active session. After switching sessions, get a fresh snapshot before using refs. When finished, call `appium_session_management` with `{"action":"detach"}` to leave the borrowed session running.
 
 ### Start Focused on a prepared device
 
@@ -31,16 +51,16 @@ For Compact, replace `agent-focused` with `agent-compact`.
 
 ### Local and remote sessions
 
-Focused and Compact work with embedded drivers and remote Appium sessions.
+Standalone Refs, Focused and Compact work with embedded drivers and remote Appium sessions.
 Keep the session in `NATIVE_APP`. For remote UiAutomator2 or XCUITest,
 make sure the session reports its `automationName` and the server supports
 the driver's [native commands](#platform-behavior).
 
 - **Local, device setup required:** Start Compact and [select and prepare the device](getting-started.md#start-a-session) in that same server process. Keep using Compact for the task.
-- **Local, device ready:** Focused omits device selection and preparation. Selections from another process do not carry over. Call `appium_session_management` with `action=create`, `platform` and explicit capabilities. For iOS, include the WDA capabilities for your prepared device.
+- **Local, device ready:** Standalone Refs and Focused omit device selection and preparation. Selections from another process do not carry over. Call `appium_session_management` with `action=create`, `platform` and explicit capabilities. For iOS, include the WDA capabilities for your prepared device.
 - **Remote:** [Create or attach to a session](remote.md) with `appium_session_management`. Skip local device selection.
 
-For example, to create a local session in Focused, replace the serial with the one from `adb devices`.
+For example, to create a local session in standalone Refs or Focused, replace the serial with the one from `adb devices`.
 
 ```json
 {"action":"create","platform":"android","capabilities":"{\"appium:udid\":\"<device serial>\"}"}
@@ -48,7 +68,7 @@ For example, to create a local session in Focused, replace the serial with the o
 
 Call [`appium_agent_snapshot`](#interact-with-a-screen) with the session ID to inspect
 the screen. When finished, detach from an existing session or delete one you created.
-With Refs, the host handles both connection and cleanup.
+With the three-tool `refs` runtime mode, the host handles connection and cleanup.
 
 ## Interact with a screen
 
@@ -75,7 +95,7 @@ Use `appium_perform_actions` in the full catalog for custom paths or timing.
 Pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
 
 To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
-when starting the server with `agent-compact` or `agent-focused`. Test the app’s
+when starting the server with `agent-refs`, `agent-compact` or `agent-focused`. Test the app’s
 recognizer and the device’s touch-and-hold delay first. On an Android emulator
 with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
 standard `appium_gesture` tool accepts an explicit duration in milliseconds.
@@ -167,14 +187,14 @@ contexts through MCP clears the saved samples.
 ## Performance comparison
 
 Among the three Appium MCP catalogs in the [Travel preferences benchmark](https://github.com/appium/appium-mcp/blob/3743e3baeaeeac3ff4ee3cecddab42c8ea282c86/evals/mobile-workflows/results/five-providers/README.md),
-**Focused took the least total time and Refs used the fewest tokens.** Both passed all
+**Focused took the least total time and host-managed Refs used the fewest tokens.** Both passed all
 12 attempts. Compared with Standard, Focused took 42.7% less time and used 47.5% fewer tokens.
 
 | Catalog | Tools | Android passed | iOS passed | Total agent time | Total model tokens | MCP calls |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Standard | 32 | 6/6 | 4/6 | 442.83 s | 3,383,130 | 184 |
 | **Focused** | 13 | 6/6 | 6/6 | **253.80 s** | 1,774,795 | 60 |
-| Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
+| Host-managed Refs | 3 | 6/6 | 6/6 | 277.51 s | **1,368,062** | 59 |
 
 In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
 Totals include failed attempts and retries within a turn. Time excludes server and device
@@ -184,17 +204,17 @@ See [more benchmarks](experimental-agent-results.md) for other apps and catalog 
 ## Plugin reference
 
 Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
-**Compact and Focused add the same three agent tools.** Compact keeps all standard tools
-available. Focused restricts them to [ten built-ins](#focused-catalog).
+**Standalone Refs, Focused and Compact share the same three UI tools.** Standalone Refs adds session management, Focused includes [ten built-ins](#focused-catalog) and Compact keeps all standard tools.
 
-The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP 3.3.7 catalog.
+The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP catalog.
 Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
 Check `tools/list` for the tools your server exposes.
 
 | Startup plugin | Additional agent tools | Available standard tools | Total tools | Recommended use case |
 | --- | --- | --- | ---: | --- |
 | None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
-| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
+| `agent-refs` | `snapshot`, `actions`, `scroll` | `session_management` | **4** | Manage sessions and operate a prepared app through refs. |
+| `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | Inspect elements, manage apps or use additional gestures. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
 | `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](#native-failure-evidence) or [operation history](#operation-history) in a test runner. |
 

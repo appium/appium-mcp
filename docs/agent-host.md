@@ -33,7 +33,7 @@ const plugin = new AgentFocusedPlugin({
 ## Runtime modes
 
 These modes select which tools the agent can use. For example, `refs` exposes only the
-three agent tools. Use the [client helper](#switch-tools-between-model-turns) with
+three agent tools. The [standalone Refs plugin](experimental-agent-ui.md#start-standalone-refs) also exposes `appium_session_management` for clients without a session host. Use the [client helper](#switch-tools-between-model-turns) with
 `agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
 with `createAgentServer`. Only the server supports `auto`.
 

@@ -15,8 +15,8 @@ const CREATE_SESSION_DESCRIPTION = [
   'Create a new Appium session.',
   'DEFAULT MODE (no remoteServerUrl): use unless the user explicitly provides a server URL.',
   '- Drivers run embedded inside this MCP server; no separate Appium process is needed.',
-  '- Use select_device tool FIRST to discover devices. Ask for platform/device if unknown; do not assume a platform.',
-  '- For iOS simulators, run prepare_ios_simulator before creating the session.',
+  '- Use select_device tool FIRST if available. Otherwise provide explicit capabilities for a prepared device. Ask for platform/device if unknown.',
+  '- For iOS simulators, run prepare_ios_simulator if available before creating the session.',
   '- Call appium_session_management action=create with the selected platform and any returned capabilitiesHint serialized as capabilities.',
   '- Do NOT pass remoteServerUrl for local/embedded mode. NEVER invent a localhost URL.',
   'REMOTE SERVER MODE (only when user explicitly provides a URL):',
@@ -43,7 +43,7 @@ const schema = z.object({
     .enum(DRIVER_MODE_PLATFORMS)
     .optional()
     .describe(
-      'Required for create. For local sessions, match the platform selected via select_device. ' +
+      'Required for create. For local sessions, match the prepared or selected device. ' +
         'For remote sessions, infer from the request; general supports non-Android/iOS drivers (Windows, macOS, custom) and requires remoteServerUrl.',
     ),
   capabilities: z

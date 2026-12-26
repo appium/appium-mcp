@@ -1,5 +1,6 @@
 // Keep this entry point independent of the server and its driver dependencies.
 const refs = /^appium_agent_(snapshot|actions|scroll)$/;
+export const refsWithSessionTools: readonly RegExp[] = [refs, /^appium_session_management$/];
 const interactions = [refs, /^appium_(alert|mobile_keyboard|screenshot)$/];
 export const focusedTools: readonly RegExp[] = [
   ...interactions,

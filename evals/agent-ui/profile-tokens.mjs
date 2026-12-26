@@ -90,6 +90,7 @@ async function checkHostCatalog(expected) {
 if (process.argv[2] === '--focused') {
   const compact = await listTools('.', 'agent-compact');
   const focused = await listTools('.', 'agent-focused');
+  const standaloneRefs = await listTools('.', 'agent-refs');
   const names = new Set(focused.map((tool) => tool.name));
   const expected = [
     'agent_actions',
@@ -114,6 +115,10 @@ if (process.argv[2] === '--focused') {
     refs,
     focused.filter(({name}) => name.startsWith('appium_agent_')),
   );
+  assert.deepEqual(
+    standaloneRefs,
+    compact.filter((tool) => refs.includes(tool) || tool.name === 'appium_session_management'),
+  );
   assert.deepEqual(off, await listTools('.'));
   assert.deepEqual(focused, selectAgentTools(compact, 'focused'));
   assert.deepEqual(interaction.map(({name}) => name).sort(), [
@@ -132,6 +137,7 @@ if (process.argv[2] === '--focused') {
         focused: catalogMetrics(focused),
         interaction: catalogMetrics(interaction),
         refs: catalogMetrics(refs),
+        standaloneRefs: catalogMetrics(standaloneRefs),
         off: catalogMetrics(off),
         host: await checkHostCatalog({off, refs, interaction, focused}),
         focusedNames: [...names],
