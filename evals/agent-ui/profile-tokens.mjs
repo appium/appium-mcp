@@ -173,7 +173,7 @@ for (const {observations} of traces) {
         progress[key] = original[key];
       }
     }
-    const text = snapshotResponse(original.snapshot, controls, original.base ? previous : undefined, true, progress);
+    const text = snapshotResponse(original.snapshot, controls, original.base ? previous : undefined, progress);
     const candidate = JSON.parse(text);
     assert.deepEqual(apply(candidate, previous), rows);
     replay.observations++;
@@ -190,7 +190,7 @@ console.log(
     {
       encoding: 'o200k_base',
       standard: await catalog(process.argv[3] ?? '.'),
-      before: await catalog(process.argv[2], 'agent-actions'),
+      before: await catalog(process.argv[2] ?? '.', 'agent-compact'),
       after: await catalog(process.argv[3] ?? '.', 'agent-compact'),
       replay,
     },

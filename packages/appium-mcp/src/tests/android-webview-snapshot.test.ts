@@ -38,7 +38,7 @@ test('duplicate hints stay ambiguous and content descriptions take priority', ()
 
 test('collect passive WebView text leaves but not input, hidden or sensitive content', () => {
   const visible = new Set<string>();
-  controlsFromXml(web(feedback()), visible, true);
+  controlsFromXml(web(feedback()), visible);
   expect([...visible]).toEqual(['No trips found.']);
   for (const node of [
     feedback(),
@@ -54,7 +54,7 @@ test('collect passive WebView text leaves but not input, hidden or sensitive con
     web(`<android.view.View clickable="true">${feedback()}</android.view.View>`),
   ]) {
     const labels = new Set<string>();
-    controlsFromXml(node, labels, true);
+    controlsFromXml(node, labels);
     expect([...labels]).toEqual([]);
   }
 });

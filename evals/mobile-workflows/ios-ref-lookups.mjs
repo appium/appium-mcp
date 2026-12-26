@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
 
-import {controlsFromWda, wdaExcludedAttributes} from '../../packages/appium-mcp/dist/experimental/snapshot.js';
+import {controlsFromWda, wdaSourceExclusions} from '../../packages/appium-mcp/dist/experimental/snapshot.js';
 
 // Compare the exact production selectors directly on the already running fixture WDA.
 const port = Number(process.argv[2]);
@@ -21,8 +21,8 @@ const session = await request('/session', 'POST', {
 });
 const base = '/session/' + session.sessionId;
 async function compare(label) {
-  const source = await request(base + '/source?format=json&excluded_attributes=' + wdaExcludedAttributes);
-  const control = controlsFromWda(source, undefined, true).find(({row}) => row[1] === label);
+  const source = await request(base + '/source?format=json&excluded_attributes=' + wdaSourceExclusions(false));
+  const control = controlsFromWda(source).find(({row}) => row[1] === label);
   assert.ok(control?.iosClassChain, 'Missing eligible control ' + label);
   const selectors = {xpath: control.selector, 'class chain': control.iosClassChain};
   let id;
@@ -52,8 +52,8 @@ try {
 
   // Outside timing, invert each live parent guard separately. Both ancestry
   // and the final app-wide search must be evaluated by the installed WDA.
-  const source = await request(base + '/source?format=json&excluded_attributes=' + wdaExcludedAttributes);
-  const controls = controlsFromWda(source, undefined, true);
+  const source = await request(base + '/source?format=json&excluded_attributes=' + wdaSourceExclusions(false));
+  const controls = controlsFromWda(source);
   const chain = controls.find(({row}) => row[1] === 'Oslo Central').iosClassChain;
   const query = (value) => request(base + '/elements', 'POST', {using: 'class chain', value});
   const parents = [...chain.matchAll(/\/\.\.\[`[^`]*`\]/gu)];

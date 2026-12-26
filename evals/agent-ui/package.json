@@ -2,6 +2,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "gpt-tokenizer": "3.4.0"
+    "gpt-tokenizer": "3.4.0",
+    "xpath": "0.1.0"
   }
 }

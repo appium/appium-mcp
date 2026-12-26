@@ -3,9 +3,7 @@ import xpath from 'xpath';
 import {z} from 'zod';
 
 import {configureStdioTransportLogging, createAppiumMcpServer} from '../../packages/appium-mcp/dist/core.js';
-import AgentActionsPlugin from '../../packages/appium-mcp/dist/experimental/agent-actions.js';
-import AgentBatchPlugin from '../../packages/appium-mcp/dist/experimental/agent-batch.js';
-import AgentUiPlugin from '../../packages/appium-mcp/dist/experimental/agent-ui.js';
+import AgentCompactPlugin from '../../packages/appium-mcp/dist/experimental/agent-compact.js';
 import {setSession} from '../../packages/appium-mcp/dist/session-store.js';
 import {matrixFixture} from './matrix-fixture.mjs';
 
@@ -107,9 +105,6 @@ const matrix = process.argv.includes('--matrix');
 const fixture = matrix ? matrixFixture() : {driver, metrics};
 await setSession(fixture.driver, 'fixture', {platformName: 'Android'});
 const server = await createAppiumMcpServer({
-  plugins: [
-    formMode ? new AgentActionsPlugin() : batchMode || matrix ? new AgentBatchPlugin() : new AgentUiPlugin(),
-    fixture.metrics,
-  ],
+  plugins: [new AgentCompactPlugin(), fixture.metrics],
 });
 await server.start({transportType: 'stdio'});
