@@ -10,7 +10,7 @@ export interface Control {
   selector: string;
   afterEditSelector?: string;
   iosClassChain?: string;
-  wideHorizontalSwipe?: boolean;
+  nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
 }
 
@@ -152,7 +152,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
-  wideHorizontalSwipe?: boolean;
+  nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
   tag: string;
   hint?: string;
@@ -268,21 +268,6 @@ function androidBounds(value: string | null) {
   return bounds({x, y, width: right - x, height: bottom - y});
 }
 
-function usesWideHorizontalSwipe(element: Element, className: string): boolean {
-  if (className === 'android.widget.HorizontalScrollView') {
-    return true;
-  }
-  // ViewPager2 exposes its scrolling RecyclerView directly under a ViewPager.
-  // A list inside a page must keep its own gesture behavior.
-  const parent = element.parentNode;
-  if (className !== 'androidx.recyclerview.widget.RecyclerView' || parent?.nodeType !== element.ELEMENT_NODE) {
-    return false;
-  }
-  const pager = parent as Element;
-  const owner = pager.getAttribute('class') || pager.tagName;
-  return owner === 'androidx.viewpager.widget.ViewPager' || owner === 'androidx.viewpager2.widget.ViewPager2';
-}
-
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
@@ -297,8 +282,8 @@ function* xmlNodes(
     allowText: boolean;
     inWebView: boolean;
     viewport?: Bounds;
-    wideHorizontalSwipe?: boolean;
-  }[] = [{element: root, allowText: true, inWebView: false}];
+    scrollDepth: number;
+  }[] = [{element: root, allowText: true, inWebView: false, scrollDepth: 0}];
   for (let node = pending.pop(); node; node = pending.pop()) {
     const {element, allowText, inWebView, viewport} = node;
     const attr = (key: string) => element.getAttribute(key);
@@ -310,6 +295,9 @@ function* xmlNodes(
     // ancestor's edges. Those labels must not stop untilLabel one page early.
     const childInWebView = inWebView || className === 'android.webkit.WebView';
     const isScroller = attr('scrollable') === 'true';
+    // Count independently exposed scroll containers. An internal scrolling
+    // view hidden from accessibility does not add a second gesture target.
+    const scrollDepth = node.scrollDepth + Number(isScroller && attr('a11y-important') === 'true');
     const webScroller = childInWebView && isScroller;
     const rect = viewport || webScroller ? androidBounds(attr('bounds')) : undefined;
     const visible = viewport && rect ? visibleRect(rect, viewport) : rect;
@@ -334,17 +322,14 @@ function* xmlNodes(
         attributes?.record(label, attr);
       }
     }
-    // Only the nearest scroll container determines the gesture for a native card.
-    const wideHorizontalSwipe =
-      !childInWebView && (isScroller ? usesWideHorizontalSwipe(element, className) : node.wideHorizontalSwipe);
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({
           element: child as Element,
-          wideHorizontalSwipe,
           allowText: allowChildText,
           inWebView: childInWebView,
           viewport: childViewport,
+          scrollDepth,
         });
       }
     }
@@ -366,7 +351,7 @@ function* xmlNodes(
       visible &&
       (visible.x === viewport.x || visible.x + visible.width === viewport.x + viewport.width) &&
       visible.width < 0.02 * Math.min(viewport.width, visible.height);
-    yield {tag: element.tagName, attr, caption, hint, wideHorizontalSwipe, webViewEdgeSliver};
+    yield {tag: element.tagName, attr, caption, hint, nestedScroll: scrollDepth > 1, webViewEdgeSliver};
   }
 }
 
@@ -909,7 +894,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
     afterEditSelector,
     iosClassChain,
     ...(safe ? {origin} : {}),
-    ...(node.wideHorizontalSwipe ? {wideHorizontalSwipe: true} : {}),
+    ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),
   };
 }

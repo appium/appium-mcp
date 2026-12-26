@@ -2729,93 +2729,82 @@ test('WebView clipping applies to status text and stops at the scroll container 
 test.each([
   ['right', 244, 76],
   ['left', 76, 244],
-] as const)('a %s swipe uses 80%% of a card in a native HorizontalScrollView', async (direction, from, to) => {
+] as const)(
+  'a %s swipe uses 80%% of the Android anchor without inspecting its ancestors',
+  async (direction, from, to) => {
+    const {driver, full, call, sessions} = fixture();
+    Object.assign(sessions.get('a')!.metadata, {capabilities: {pixelRatio: '1'}});
+    driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+    driver.getPageSource.mockResolvedValue(card('First', '[55,102][265,222]'));
+    const {snapshot} = await full();
+    const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0});
+    expect(result.isError).toBeFalsy();
+    expect(driver.executeScript).not.toHaveBeenCalled();
+    expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+      {actions: [{x: from, y: 162}, {type: 'pointerDown'}, {duration: 300, x: to, y: 162}, {type: 'pointerUp'}]},
+    ]);
+  },
+);
+
+test.each([
+  ['left', -63, 32, 132],
+  ['right', 253, 368, 268],
+] as const)('a %s swipe moves only the start away from the Android window edge', async (direction, x, from, to) => {
   const {driver, full, call} = fixture();
-  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
-  driver.getPageSource.mockResolvedValue(`<app>
-    <node class="android.widget.HorizontalScrollView" scrollable="true">
-      <android.widget.LinearLayout>${card('First', '[55,102][265,222]')}</android.widget.LinearLayout>
-    </node>
-  </app>`);
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1, widthPixels: 400}}]);
+  driver.getElementRect.mockResolvedValue({x, y: 102, width: 210, height: 120});
   const {snapshot} = await full();
   const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0});
   expect(result.isError).toBeFalsy();
-  expect(driver.performActions).toHaveBeenCalledTimes(1);
-  expect(driver.performActions.mock.calls[0][0]).toEqual([
-    expect.objectContaining({
-      actions: [
-        {type: 'pointerMove', duration: 0, x: from, y: 162},
-        {type: 'pointerDown', button: 0},
-        {type: 'pointerMove', duration: 300, x: to, y: 162},
-        {type: 'pointerUp', button: 0},
-      ],
-    }),
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: listDisplays', [{}]);
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+    {actions: [{x: from}, {type: 'pointerDown'}, {x: to}, {type: 'pointerUp'}]},
   ]);
 });
 
 test.each([
-  ['right', 759, 320],
-  ['left', 320, 759],
-] as const)('a %s swipe on a ViewPager2 card uses the wider travel', async (direction, from, to) => {
-  const {driver, full, call} = fixture();
-  driver.getWindowRect.mockResolvedValue({x: 0, y: 0, width: 1080, height: 1920});
-  driver.getElementRect.mockResolvedValue({x: 264, y: 268, width: 551, height: 315});
-  driver.getPageSource.mockResolvedValue(`<node class="androidx.viewpager.widget.ViewPager" scrollable="true">
-    <node class="androidx.recyclerview.widget.RecyclerView" scrollable="true">
-      ${card('Page', '[264,268][815,583]')}
-    </node>
-  </node>`);
+  ['true', 223, 97],
+  ['false', 244, 76],
+] as const)('a nested scroller with a11y-important=%s controls swipe travel', async (important, from, to) => {
+  const {driver, full, call, sessions} = fixture();
+  Object.assign(sessions.get('a')!.metadata, {capabilities: {deviceScreenDensity: 160}});
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  driver.getPageSource.mockResolvedValue(`<outer scrollable="true" a11y-important="true">
+    <inner scrollable="true" a11y-important="${important}">${card('First', '[55,102][265,222]')}</inner>
+  </outer>`);
   const {snapshot} = await full();
-  const result = await call('appium_agent_scroll', {snapshot, direction, anchorRef: 0});
-  expect(result.isError).toBeFalsy();
-  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0});
   expect(driver.performActions.mock.calls[0][0]).toMatchObject([
-    {actions: [{x: from, y: 425}, {type: 'pointerDown'}, {duration: 300, x: to, y: 425}, {type: 'pointerUp'}]},
+    {actions: [{x: from}, {type: 'pointerDown'}, {x: to}, {type: 'pointerUp'}]},
   ]);
 });
 
-test('a nested scroller, a WebView and siblings keep the standard anchored swipe', () => {
-  const item = (label: string) => card(label, '[55,102][265,222]');
-  const controls = controlsFromXml(`<app>
-    <android.widget.HorizontalScrollView scrollable="true">
-      ${item('Direct')}
-      <android.view.View scrollable="true">${item('Nested')}</android.view.View>
-      <android.webkit.WebView>${item('Web')}</android.webkit.WebView>
-    </android.widget.HorizontalScrollView>
-    ${item('Sibling')}
-  </app>`);
-  expect(controls.map((c) => [c.row[1], !!c.wideHorizontalSwipe])).toEqual([
-    ['Direct', true],
-    ['Nested', false],
-    ['Web', false],
-    ['Sibling', false],
-  ]);
+test('a protected start must not reverse a short swipe near the edge', async () => {
+  const {driver, full, call, sessions} = fixture();
+  Object.assign(sessions.get('a')!.metadata, {capabilities: {'appium:deviceScreenDensity': 320}});
+  driver.getElementRect.mockResolvedValue({x: 0, y: 102, width: 38, height: 120});
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0});
+  expect(result.isError).toBe(true);
+  expect(driver.performActions).not.toHaveBeenCalled();
 });
 
-test('only the inner RecyclerView of a native ViewPager2 extends anchored swipes', () => {
-  const list = (children: string) =>
-    `<androidx.recyclerview.widget.RecyclerView scrollable="true">${children}</androidx.recyclerview.widget.RecyclerView>`;
-  const item = (label: string) => card(label, '[55,102][265,222]');
-  const pager = (children: string) =>
-    `<androidx.viewpager2.widget.ViewPager2 scrollable="true">${list(children)}</androidx.viewpager2.widget.ViewPager2>`;
-  const controls = controlsFromXml(`<app>
-    ${pager(item('Page') + list(item('Nested')))}
-    ${list(item('Standalone'))}
-    <androidx.viewpager.widget.ViewPager>
-      <android.widget.FrameLayout>${list(item('Page content'))}</android.widget.FrameLayout>
-      <androidx.recyclerview.widget.RecyclerView scrollable="false">
-        ${item('Static')}
-      </androidx.recyclerview.widget.RecyclerView>
-    </androidx.viewpager.widget.ViewPager>
-    <android.webkit.WebView>${pager(item('Web'))}</android.webkit.WebView>
-  </app>`);
-  expect(controls.map((c) => [c.row[1], !!c.wideHorizontalSwipe])).toEqual([
-    ['Page', true],
-    ['Nested', false],
-    ['Standalone', false],
-    ['Page content', false],
-    ['Static', false],
-    ['Web', false],
+test.each(['UiAutomator2', 'XCUITest'])('%s keeps 60%% travel without Android density', async (automation) => {
+  const {driver, full, call} = fixture(automation);
+  if (automation === 'XCUITest') {
+    driver.executeScript.mockResolvedValue({type: 'Button', name: 'Next', isEnabled: '1', isVisible: '1'});
+  } else {
+    driver.executeScript.mockRejectedValue(new Error('Unsupported command'));
+  }
+  driver.getElementRect.mockResolvedValue({x: 40, y: 102, width: 210, height: 120});
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0});
+  expect(result.isError).toBeFalsy();
+  expect(driver.executeScript.mock.calls.filter(([cmd]) => cmd === 'mobile: listDisplays')).toHaveLength(
+    automation === 'UiAutomator2' ? 1 : 0,
+  );
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([
+    {actions: [{x: 82}, {type: 'pointerDown'}, {x: 208}, {type: 'pointerUp'}]},
   ]);
 });
 
@@ -2845,8 +2834,9 @@ test('Android scroll stays within the original visible card after the anchor car
   }
 });
 
-test('the wider swipe stays inside the visible portion of a clipped HorizontalScrollView card', async () => {
+test('an Android swipe stays inside the clipped card and leaves space for Back', async () => {
   const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1, widthPixels: 400}}]);
   driver.getElementRect.mockResolvedValue({x: -80, y: 100, width: 210, height: 120});
   driver.getPageSource.mockResolvedValue(`<android.widget.HorizontalScrollView scrollable="true">
     ${card('First', '[-80,100][130,220]')}
@@ -2854,7 +2844,7 @@ test('the wider swipe stays inside the visible portion of a clipped HorizontalSc
   const {snapshot} = await full();
   await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0});
   expect(driver.performActions.mock.calls[0][0]).toMatchObject([
-    {actions: [{x: 13, y: 160}, {type: 'pointerDown'}, {x: 117, y: 160}, {type: 'pointerUp'}]},
+    {actions: [{x: 32, y: 160}, {type: 'pointerDown'}, {x: 117, y: 160}, {type: 'pointerUp'}]},
   ]);
 });
 

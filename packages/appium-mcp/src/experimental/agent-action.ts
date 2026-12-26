@@ -37,6 +37,7 @@ export interface AgentDriver {
   driver: DriverInstance;
   xcuitest: boolean;
   uiautomator2: boolean;
+  capabilities?: Record<string, unknown>;
 }
 
 // Distinguish a failed lookup from an uncertain gesture. Never replay a gesture.
@@ -74,7 +75,30 @@ function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   };
 }
 
-export async function horizontalSwipeAtRef(driver: DriverInstance, target: Control, direction: 'left' | 'right') {
+async function androidSwipeMargin({driver, uiautomator2, capabilities}: AgentDriver, width: number) {
+  if (!uiautomator2 && String(capabilities?.platformName).toLowerCase() !== 'android') {
+    return 0;
+  }
+  // Android drivers don't report the system gesture insets. Reserve a
+  // density-scaled margin for Back at the starting edge, not the release edge.
+  const ratio = capabilities?.pixelRatio ?? capabilities?.['appium:pixelRatio'];
+  const dpi = capabilities?.deviceScreenDensity ?? capabilities?.['appium:deviceScreenDensity'];
+  let density = Number(ratio) || Number(dpi) / 160;
+  if (uiautomator2 && !(Number.isFinite(density) && density > 0)) {
+    // An attached session may only have its requested capabilities.
+    const displays = await adapterFor(driver)
+      .execute('mobile: listDisplays', {})
+      .catch(() => undefined);
+    if (Array.isArray(displays)) {
+      const display = displays.find((item) => item?.isDefault && item.metrics?.widthPixels === width);
+      density = display?.metrics?.density;
+    }
+  }
+  return Number.isFinite(density) && density > 0 ? Math.ceil(32 * density) : 0;
+}
+
+export async function horizontalSwipeAtRef(device: AgentDriver, target: Control, direction: 'left' | 'right') {
+  const {driver} = device;
   const id = await refResolver(driver)(target);
   const commands = adapterFor(driver);
   const window = await commands.getWindowRect();
@@ -83,15 +107,19 @@ export async function horizontalSwipeAtRef(driver: DriverInstance, target: Contr
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  // Leave enough travel to pass the halfway point even when Android consumes
-  // part of the movement before the card starts scrolling.
-  const inset = target.wideHorizontalSwipe ? 0.1 : 0.2;
+  const margin = await androidSwipeMargin(device, window.width);
+  // A parent can intercept a nested swipe. Keep the shorter travel in that case.
+  const inset = margin && !target.nestedScroll ? 0.1 : 0.2;
   const left = Math.ceil(rect.x + rect.width * inset);
   const right = Math.floor(rect.x + rect.width * (1 - inset));
-  if (right - left < 10) {
+  const towardRight = direction === 'right';
+  const startX = towardRight
+    ? Math.min(right, (window.x ?? 0) + window.width - margin)
+    : Math.max(left, (window.x ?? 0) + margin);
+  const endX = towardRight ? left : right;
+  if ((towardRight ? startX - endX : endX - startX) < 10) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
-  const [startX, endX] = direction === 'right' ? [right, left] : [left, right];
   return {startX, startY: y, endX, endY: y};
 }
 
