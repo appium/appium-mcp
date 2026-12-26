@@ -85,7 +85,7 @@ test('a blocked selection leaves the previous catalog intact for new connections
 test('a late client sees the live catalog and an invalid mode cannot expand it', async () => {
   const server = await createAgentServer({mode: 'focused'});
   server.setMode('refs');
-  expect(() => server.setMode('unknown' as never)).toThrow('Unknown agent mode');
+  expect(() => server.setMode('interaction' as never)).toThrow('Unknown agent mode');
   const {client, names} = await connect(server);
   try {
     expect((await names()).sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
@@ -135,8 +135,8 @@ test('switching between identical selections after policy filtering sends no not
   const server = await createAgentServer({policy: {allowTools: [/^appium_alert$/]}});
   const {client, names, changed} = await connect(server);
   try {
-    server.setMode('interaction');
     server.setMode('focused');
+    server.setMode('off');
     expect(await names()).toEqual(['appium_alert']);
     expect(changed).not.toHaveBeenCalled();
   } finally {

@@ -4,17 +4,21 @@
 
 ### Refs or Focused?
 
-Both CLI plugins can create, attach to and finish sessions. Choose based on
-what the agent needs to do **after the app opens**.
+On a prepared device, start with **Refs** for a user flow. Choose **Focused**
+when the agent also needs to control the app or inspect the device.
+Both CLI plugins can create, attach to and finish sessions.
 
-| Task | Start with | Tools |
-| --- | --- | ---: |
-| Operate a prepared app using screen labels, taps, text entry and scrolling | [Standalone Refs](#start-standalone-refs) | 4 |
-| Relaunch or switch apps, change context, inspect locators, capture screenshots or [write a test](generate-tests.md#write-a-standalone-appium-test-with-focused) | [Focused](#start-focused-on-a-prepared-device) | 13 |
-| Operate an app in a session already managed by your client | [Host-managed Refs](agent-host.md#runtime-modes) | 3 |
+| CLI profile | Tools | What the agent can do |
+| --- | ---: | --- |
+| [Refs](#start-standalone-refs) | 4 | Manage sessions, read snapshots, act on refs and scroll. A booking flow can include form corrections, a PIN, a carousel and a drag between controls. |
+| [Focused](#start-focused-on-a-prepared-device) | 13 | Everything in Refs plus app lifecycle, context switching, alerts, keyboard control, screenshots, page source, element search, gestures and W3C actions. |
 
-Use [Compact](#plugin-reference) for device discovery and preparation.
-For test runner diagnostics, see [Trace](#native-failure-evidence).
+For example, try a WKWebView through native refs first. Choose Focused if you need to switch to its DOM context.
+A [locator for a visible label](#request-locators-by-label) is available in both profiles.
+
+If your application already owns the session, [host-managed Refs](agent-host.md#runtime-modes)
+exposes just the three UI tools. For device discovery and setup, see [Compact](#device-setup-with-compact).
+For recorded test failures and command history, see [Trace](agent-trace.md).
 
 ### Start standalone Refs
 
@@ -181,8 +185,9 @@ Execution stops on the first failure. Confirmed actions remain applied. If dispa
 
 ### Inspect changes in a WebView
 
-With Compact and a driver that supports JavaScript execution in a WebView,
-switch to the WebView first. Use `appium_agent_snapshot` on the same MCP
+Use `appium_context` in Focused to switch to a WebView first. The driver must support
+JavaScript execution. Compact and Trace can also switch contexts. Refs can read
+a timeline if the session is already in the WebView. Use `appium_agent_snapshot` on the same MCP
 server and session throughout the test. For example, a test runner can
 record two samples and let a troubleshooting agent request the comparison.
 
@@ -246,7 +251,7 @@ See [more benchmarks](experimental-agent-results.md) for other apps and catalog 
 ## Plugin reference
 
 Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
-**Standalone Refs, Focused and Compact share the same three UI tools.** Standalone Refs adds session management, Focused includes [ten built-ins](#focused-catalog) and Compact keeps all standard tools.
+All four plugins share the same three UI tools. Choose one per server.
 
 The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP catalog.
 Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
@@ -258,7 +263,7 @@ Check `tools/list` for the tools your server exposes.
 | `agent-refs` | `snapshot`, `actions`, `scroll` | `session_management` | **4** | Manage sessions and operate a prepared app through refs. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | Inspect elements, manage apps or use additional gestures. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
-| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](#native-failure-evidence) or [operation history](#operation-history) in a test runner. |
+| `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](agent-trace.md#native-failure-evidence) or [operation history](agent-trace.md#operation-history) in a test runner. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
 
@@ -269,124 +274,6 @@ node packages/appium-mcp/dist/index.js --plugin ./packages/appium-mcp/dist/exper
 ```
 
 When registering the server in an MCP client with a different working directory, use absolute paths to the entry point and plugin. [CLI plugin loading](plugins.md#load-plugins-from-the-command-line)
-
-### Native failure evidence
-
-Start the server with `--plugin appium-mcp/experimental/agent-trace`. Have your
-runner call `appium_agent_snapshot` immediately before an operation. Record
-the serial WebDriver commands in the runner using elapsed milliseconds from
-one monotonic clock. After a failure, send the latest snapshot ID and the
-timings to `appium_agent_failure` in the same MCP process and native session.
-
-```json
-{
-  "since": "REPLACE_WITH_SNAPSHOT_ID",
-  "commands": [
-    {"op": "click", "startMs": 0, "endMs": 83},
-    {"op": "find", "startMs": 84, "endMs": 291},
-    {"op": "displayed", "startMs": 292, "endMs": 410}
-  ],
-  "at": 2,
-  "reason": "stale",
-  "refs": [1]
-}
-```
-
-- Supply 1–32 commands. `at` identifies the suspect command by zero-based
-  index. The runner reports the reason, including assertion failures and
-  premature actions that can look successful to the driver. Never send raw
-  command arguments, input values or error messages.
-- The tool reads the current UI once. The result includes up to two commands
-  on either side of `at`. `first` is the index of the first returned command
-  in the supplied list. `total` counts all supplied commands.
-- `lengths` gives the two compact row counts. `changed` counts changed
-  positions. `rows` contains up to four `[index, before, after]` examples,
-  prioritizing up to three optional baseline `refs`. A missing row is
-  `null`. An out-of-range ref can be corrected using the same baseline
-  without reading the UI again. Labels are limited to 96 characters. Set `includeText: true` to
-  include up to three status labels per observation in `text`.
-- The observation can lag the failure. Equal rows can hide replaced handles.
-  Positions do not establish identity. The report consumes the baseline and
-  supplies no actionable refs. Request a fresh snapshot before acting.
-  Other MCP screen changes or a newer snapshot can invalidate the baseline.
-
-By default, pass the report to the model and keep the trace tool in the runner.
-Treat UI content as untrusted and redact sensitive labels before sharing.
-The plugin does not intercept other clients. Failure reports do not start recording.
-
-#### Save a failure for later inspection
-
-When a status disappears before the agent can inspect it, have the runner add
-`"save": true` to the request above immediately after the failure. It returns
-`{"id":"FAILURE_ID"}`. This captures the first observation after the failure,
-which can already differ from what the failing command saw. Set `includeText`
-during capture to retain up to three status labels.
-
-Give the agent the ID and access to the lookup form of `appium_agent_failure`
-in the same session. Each lookup reads only saved data and leaves live refs intact.
-
-- `{"id":"FAILURE_ID"}` returns the command and row comparison, up to three
-  disabled button labels and any later sample. Request the snapshot for all labels.
-- `{"id":"FAILURE_ID","snapshot":true}` returns compact failure-time `rows`,
-  `text` and `disabled` under `snapshot`. Input labels without a safe origin are blank.
-- `{"id":"FAILURE_ID","locatorFor":["Reserve","Calculating"]}` returns only
-  the requested targets. Use the same string or array form as for live snapshots.
-  You can combine this with `snapshot: true`. Saved refs are historical positions.
-  On UiAutomator2, a displayed disabled Android button can supply its content
-  description and a captured status label can supply a unique resource ID.
-
-To show delayed feedback, the runner can take a fresh `appium_agent_snapshot`
-after the UI settles and call `appium_agent_record` once with
-`{"action":"settle","id":"FAILURE_ID","snapshot":"NEW_SNAPSHOT_ID","atMs":920}`.
-Use the same runner clock. The summary adds `settled` with the time, row count,
-the original `refs`, rows in that order and optional text. This leaves the failure
-snapshot and its locators unchanged.
-
-Only save screens safe to share. One failure is retained in memory per session.
-The next successful save replaces it. Calling `appium_agent_record` with
-`{"action":"clear"}`, switching context or changing the app lifecycle through
-MCP clears both the saved failure and operation history. If an observation is
-in progress, retry `clear` after it completes.
-
-### Operation history
-
-With `agent-trace`, a runner can also record evidence for a passing test.
-For example, a reservation can succeed even if the user selected a seat
-before a requested sort finished. A final screen alone cannot establish order.
-
-1. Call `appium_agent_snapshot` and choose the row positions to follow.
-   Pass its ID to `appium_agent_record` with
-   `{"action":"start","snapshot":"ID1","atMs":0,"refs":[1,2],"includeText":true}`.
-   Start replaces the previous history. Select up to eight positions, status
-   text, or both. Only record screens safe to share.
-2. Take another snapshot after the trigger and **before** selecting the item.
-   Call `appium_agent_record` with
-   `{"action":"mark","snapshot":"ID2","atMs":125,"commands":[{"op":"click","startMs":5,"endMs":80}]}`.
-   Use one elapsed clock for commands and snapshot completion times. Record
-   another sample immediately after selection. To observe delayed changes,
-   mark a later snapshot without commands.
-3. Expose `appium_agent_history` to the agent when needed. Keep recording
-   under runner control. If your client defers tool discovery, a runner
-   with recorded samples can tell the agent, “If the snapshots leave
-   the sequence unclear, `appium_agent_history` is
-   available for recorded operations and intervening UI states.”
-   Each sample gives the commands since the previous sample, then the
-   observed rows in `refs` order, total row count and
-   optional status text. A missing position is `null`. Labels are clipped
-   to 96 characters. Positions can change identity. They are not live refs.
-4. Call `appium_agent_record` with `{"action":"clear"}` after review.
-   Each session holds one in-memory history in the same process, with up
-   to eight samples and 32 commands total. Overflow rejects the new mark.
-   MCP context switches and lifecycle changes clear the history. On
-   desktop, start a new history when changing windows. A mark from
-   another window is rejected without overwriting the original samples.
-
-Recording and reading reuse snapshots without driver calls or invalidating
-refs. Taking extra snapshots can affect timing. Serialize runner operations
-and supply only command kinds and timings. A sample can lag the operation.
-If both clicks fall between the same two observations, the transition may
-have happened on either side of the second click. Report uncertainty in
-that case. The history provides observations, never an automatic verdict.
 
 ### Focused catalog
 
@@ -401,6 +288,29 @@ three-finger swipe, send one touch pointer per finger in a single
 
 The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
+
+### Device setup with Compact
+
+When the agent needs to discover or prepare a device, start Compact from a project with `appium-mcp` installed.
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-compact
+```
+
+[Select a device and start a session](getting-started.md#start-a-session), then continue with the same three UI tools.
+A host can [limit the tools offered on each turn](agent-host.md#switch-tools-between-model-turns) while keeping the session open.
+
+### Native failure evidence
+
+See [Compare a failing command with the next screen](agent-trace.md#native-failure-evidence).
+
+#### Save a failure for later inspection
+
+See [Save a failure and look up its locators](agent-trace.md#save-a-failure-for-later-inspection).
+
+### Operation history
+
+See [Record and inspect a sequence of observations](agent-trace.md#operation-history).
 
 ## Platform behavior
 

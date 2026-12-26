@@ -124,7 +124,7 @@ The final evaluation recorded 87 model attempts. These included 48 stock-app att
 ## Design decisions
 
 - **Keep zero-based row positions.** The model using explicit row numbers also passed 16/16 stock-app attempts. The numbered format used 4.0% more tokens and three extra MCP calls while finishing 4.1% faster. The longest snapshot had 20 rows. Longer lists remain an open question.
-- **Budget for discovery separately.** Local `o200k_base` estimates for tool definitions were 9,718 tokens for OFF, 520 for refs, 1,066 for interaction and 4,150 for focused. [Publishing one notification per change](https://github.com/appium/appium-mcp/pull/652#issuecomment-7759754481) reduced list requests from ten to six over six switches for a client that refreshed immediately.
+- **Budget for discovery separately.** Local `o200k_base` estimates for tool definitions were 9,718 tokens for OFF, 520 for refs, 1,066 for the [retired interaction mode](agent-host.md#migrating-from-interaction) and 4,150 for focused. [Publishing one notification per change](https://github.com/appium/appium-mcp/pull/652#issuecomment-7759754481) reduced list requests from ten to six over six switches for a client that refreshed immediately.
 - **Check client refresh behavior before using AUTO.** In separate SDK checks the third identical plain snapshot expanded the catalog from 3 to 12. The client used the newly available page-source tool, switched to OFF and re-armed AUTO without losing the driver session. [Codex CLI 0.172.0 needed fresh discovery](https://github.com/appium/appium-mcp/pull/652#issuecomment-7761331887) to use newly exposed tools. Host changes affect all connected clients. Use a dedicated server or select tools per client turn.
 
 ## Running a follow-up

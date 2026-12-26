@@ -42,6 +42,7 @@ describe an earlier proposal. Use the opt-in `appium_ai` tool for vision request
 
 ## Evaluate behavior
 
+- [Diagnose a test run with Trace](agent-trace.md) using failure snapshots and recorded operation history.
 - [Roam on iOS Simulator](experimental-agent-results.md#roam-on-ios-simulator) compares the same three taps in SwiftUI and WKWebView.
 - [Published agent results](experimental-agent-results.md) explain the measured tradeoffs and the versions used.
 - [Evaluation setup](https://github.com/appium/appium-mcp/blob/main/evals/README.md) covers credential-free checks, model runs and Codex with ChatGPT login.
