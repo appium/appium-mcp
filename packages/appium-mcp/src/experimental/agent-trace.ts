@@ -4,10 +4,12 @@ import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
 import AgentCompactPlugin from './agent-compact.js';
-import {screenText, type Screen, type Snapshot} from './observation.js';
+import {sameRow, screenText, type Screen, type Snapshot} from './observation.js';
 import type {Control} from './snapshot.js';
 
 // Runners supply timings, never raw protocol arguments, input values or errors.
+const maxCommands = 32;
+const maxSamples = 8;
 const elapsed = z.number().int().min(0).max(86_400_000);
 const command = z.strictObject({
   op: z.enum(['find', 'displayed', 'enabled', 'read', 'click', 'type', 'clear', 'scroll', 'wait', 'assert', 'other']),
@@ -15,8 +17,13 @@ const command = z.strictObject({
   endMs: elapsed,
 });
 type Command = z.infer<typeof command>;
+const runnerCommands = z.array(command).max(maxCommands);
 
-function serial(commands: Command[], from = 0) {
+function serial(commands: Command[], from = 0, until = Infinity) {
+  // Even a mark with no commands must not move the runner clock backwards.
+  if ((commands.at(-1)?.endMs ?? from) > until) {
+    return false;
+  }
   return commands.every((c, i) => c.endMs >= c.startMs && c.startMs >= (i ? commands[i - 1].endMs : from));
 }
 
@@ -32,9 +39,10 @@ const record = scope
       .optional()
       .describe('Start only: positions to sample throughout.'),
     includeText: z.boolean().optional().describe('Start only: retain up to three status labels per sample.'),
-    commands: z.array(command).max(32).optional().describe('Mark only: serial commands since the preceding sample.'),
+    commands: runnerCommands.optional().describe('Mark only: serial commands since the preceding sample.'),
   })
   .strict();
+type RecordArgs = z.infer<typeof record>;
 
 interface History {
   last: string;
@@ -46,12 +54,13 @@ interface History {
 
 const parameters = scope.extend({
   since: z.string().min(1).describe('Latest native snapshot, taken before the operation.'),
-  commands: z
-    .array(command)
-    .min(1)
-    .max(32)
-    .describe('Serial runner commands with elapsed milliseconds from one origin.'),
-  at: z.number().int().min(0).max(31).describe('Zero-based index of the failing or suspect command.'),
+  commands: runnerCommands.min(1).describe('Serial runner commands with elapsed milliseconds from one origin.'),
+  at: z
+    .number()
+    .int()
+    .min(0)
+    .max(maxCommands - 1)
+    .describe('Zero-based index of the failing or suspect command.'),
   reason: z.enum(['stale', 'missing', 'timeout', 'assertion', 'early', 'error']),
   refs: z.array(z.number().int().nonnegative()).max(3).optional().describe('Relevant pre-operation row indices.'),
   includeText: z.boolean().optional(),
@@ -78,9 +87,7 @@ function changes(before: Control[], after: Control[], refs: number[]) {
   const indices = new Set(refs);
   let changed = 0;
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
-    const a = before[i]?.row;
-    const b = after[i]?.row;
-    if (a?.[0] !== b?.[0] || a?.[1] !== b?.[1] || a?.[2] !== b?.[2]) {
+    if (!sameRow(before[i]?.row, after[i]?.row)) {
       changed++;
       if (indices.size < 4) {
         indices.add(i);
@@ -106,6 +113,34 @@ function report(before: Snapshot, after: Screen, args: z.infer<typeof parameters
   });
 }
 
+function startHistory(screen: Snapshot, args: RecordArgs): History | string {
+  const refs = [...new Set(args.refs)];
+  if (args.commands?.length || (!refs.length && !args.includeText) || refs.some((i) => !screen.controls[i])) {
+    return 'Start with valid positions or includeText and no commands.';
+  }
+  return {refs, includeText: !!args.includeText, samples: [], last: screen.id, windowHandle: screen.windowHandle};
+}
+
+function resumeHistory(history: History | undefined, screen: Snapshot, args: RecordArgs): History | string {
+  if (!history || history.last === screen.id) {
+    return 'Start a history first, then mark a fresh snapshot in the same session.';
+  }
+  if (history.windowHandle !== screen.windowHandle) {
+    return 'Desktop window changed. Start a new history.';
+  }
+  const {commands = []} = args;
+  const {samples} = history;
+  const from = samples[samples.length - 1].atMs;
+  if (args.refs || args.includeText !== undefined || !serial(commands, from, args.atMs)) {
+    return 'Keep the start options and supply serial timings between samples.';
+  }
+  const total = samples.reduce((n, sample) => n + sample.commands.length, commands.length);
+  if (samples.length >= maxSamples || total > maxCommands) {
+    return `History full (${maxSamples} samples or ${maxCommands} commands). Read before restarting.`;
+  }
+  return history;
+}
+
 /** Opt-in runner integration. Keep the regular compact tool catalog unchanged. */
 export default class AgentTracePlugin extends AgentCompactPlugin {
   private readonly histories = new WeakMap<SessionInfo, History>();
@@ -115,7 +150,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
     this.histories.delete(session);
   }
 
-  private capture(session: SessionInfo, args: z.infer<typeof record>) {
+  private capture(session: SessionInfo, args: RecordArgs) {
     const {action, snapshot, atMs, commands = []} = args;
     if (action === 'clear') {
       if (Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
@@ -128,35 +163,10 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
     if (!screen || screen.id !== snapshot || atMs === undefined) {
       return errorResult('Expected the latest snapshot ID and atMs.');
     }
-    let history = this.histories.get(session);
-    if (action === 'start') {
-      const refs = [...new Set(args.refs)];
-      if (commands.length || (!refs.length && !args.includeText) || refs.some((i) => !screen.controls[i])) {
-        return errorResult('Start with valid positions or includeText and no commands.');
-      }
-      history = {refs, includeText: !!args.includeText, samples: [], last: snapshot, windowHandle: screen.windowHandle};
-    } else {
-      if (!history || history.last === snapshot) {
-        return errorResult('Start a history first, then mark a fresh snapshot in the same session.');
-      }
-      if (history.windowHandle !== screen.windowHandle) {
-        return errorResult('Desktop window changed. Start a new history.');
-      }
-      const from = history.samples[history.samples.length - 1].atMs;
-      if (
-        args.refs ||
-        args.includeText !== undefined ||
-        !serial(commands, from) ||
-        (commands.at(-1)?.endMs ?? from) > atMs
-      ) {
-        return errorResult('Keep the start options and supply serial timings between samples.');
-      }
-      if (
-        history.samples.length >= 8 ||
-        history.samples.reduce((n, s) => n + s.commands.length, commands.length) > 32
-      ) {
-        return errorResult('History full (8 samples or 32 commands). Read before restarting.');
-      }
+    const history =
+      action === 'start' ? startHistory(screen, args) : resumeHistory(this.histories.get(session), screen, args);
+    if (typeof history === 'string') {
+      return errorResult(history);
     }
     history.samples.push({
       atMs,
