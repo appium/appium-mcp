@@ -6,7 +6,7 @@ for a model. For CLI setup, see [Choose a mode](experimental-agent-ui.md#choose-
 ## Optional observations in an embedded host
 
 Hosts that construct the plugin directly can opt into three independent features.
-The CLI profile keeps its existing 13 tools by default.
+The Focused CLI profile exposes 13 tools by default.
 
 ```js
 import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
@@ -33,7 +33,11 @@ const plugin = new AgentFocusedPlugin({
 ## Runtime modes
 
 These modes select which tools the agent can use. For example, `refs` exposes only the
-three agent tools. Use the [client helper](#switch-tools-between-model-turns) with
+three UI tools. The host owns session setup and cleanup. To let the agent manage
+sessions directly, start the [standalone Refs plugin](experimental-agent-ui.md#start-standalone-refs)
+and use its four tools without applying the `refs` filter.
+
+Use the [client helper](#switch-tools-between-model-turns) with
 `agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
 with `createAgentServer`. Only the server supports `auto`.
 

@@ -1,10 +1,73 @@
 # Agent mode experiment results
 
-For a prepared device, [start with Focused](experimental-agent-ui.md#choose-a-mode).
-The [Travel preferences comparison](experimental-agent-ui.md#performance-comparison) reports
-success, time and token usage for Standard, Focused and fixed Refs.
+[Choose an agent mode](experimental-agent-ui.md#choose-a-mode) based on what your task needs.
+The Roam replay below checks which observations come back after each tap.
+The [Travel preferences comparison](experimental-agent-ui.md#performance-comparison)
+measures model time and token usage with an existing session.
 
-The separate [PR #652 experiments](https://github.com/appium/appium-mcp/pull/652) below
+## Roam on iOS Simulator
+
+Can the client verify a booking from the last tap alone? In this replay,
+the final `appium_agent_actions` response included **Trip booked!** in `text`
+and **Start over** in the resulting rows. The client could verify success
+without a second snapshot or a screenshot.
+
+| UI | CLI plugin | Interaction path | Passed | UI calls per run | Total tool calls per run |
+| --- | --- | --- | ---: | ---: | ---: |
+| SwiftUI | Refs | Native refs | 3/3 | 4 | 6 |
+| SwiftUI | Focused | Native refs | 3/3 | 4 | 6 |
+| WKWebView | Refs | Native refs | 3/3 | 4 | 6 |
+| WKWebView | Focused | Native refs | 3/3 | 4 | 6 |
+| WKWebView | Focused | DOM | 3/3 | 10 | 15–16 |
+
+**Why four calls?** One snapshot identified the destination. Each tap returned
+the next observation, so the client could use the latest refs for the next step.
+
+| Call | Action | Evidence in the response |
+| ---: | --- | --- |
+| 1 | Read the screen | Lake Kawaguchi |
+| 2 | Tap Lake Kawaguchi | Choose a train |
+| 3 | Tap 08:30 Express | Review your trip |
+| 4 | Tap Confirm trip | Trip booked! and Start over |
+
+Focused used the same four calls when it stayed in `NATIVE_APP`. The DOM
+replay read the HTML once and then found, tapped and reread the page for
+each target. The difference comes from the interaction path. The larger
+catalog alone did not require extra UI calls.
+
+In the initial DOM check, one attempt completed and the next stopped before
+the first tap because the first context list contained only `NATIVE_APP`.
+The table reports a fresh set of three runs with up to five context queries,
+600 ms apart. One run needed a second query. No tap was retried.
+
+Totals include session creation and deletion. The DOM run also listed
+contexts, switched to the WebView and returned to native context. Discovery
+and a separate Appium XML check are excluded. Two additional standalone
+Refs runs attached to an existing session, one per UI. After each detach,
+the owner could still read the confirmation screen.
+
+### Repeat the Roam replay
+
+1. Install [Roam](https://github.com/KazuCocoa/roam-ios-demo/tree/9574d4ec89a743ac885d70434a125b3a7d5b94bd) on a dedicated simulator. Start `node serve.mjs` in the Roam checkout for the web variant. All bookings are simulated.
+2. Start [standalone Refs or Focused](experimental-agent-ui.md#choose-a-mode). Create a fresh iOS session on your Appium server with the simulator UDID, `appium:bundleId` set to `com.example.RoamDemo` and `appium:forceAppLaunch` set to `true`. For WKWebView, add `"appium:processArguments":{"args":["-web"]}`.
+3. Follow the table above. Resolve each target from the latest observation. For the Focused DOM path, add `"appium:additionalWebviewBundleIds":["process-Roam"]` at creation, select the Roam WebView and use CSS selectors `button[aria-label="Lake Kawaguchi"]`, `button[aria-label="08:30 Express"]` and `main button.primary`.
+4. Verify the heading and reset button in the final response. For an independent check, read the native XML through Appium and require both labels with `visible="true"`. Set `appium:settings[pageSourceExcludedAttributes]` to `"accessible,customActions"` at creation so the XML includes visibility. Delete the session you created.
+
+The script replayed fixed steps with [Appium MCP aef30c0](https://github.com/appium/appium-mcp/commit/aef30c0b5bb8bd6091c4eb28d68f7427731b8178),
+Appium 4.1.0 and XCUITest 13.13.1 on an iPhone SE (2nd generation) simulator
+running iOS 26.5. It measured tool calls and response content. Model timing,
+model choice of tools and physical devices were outside this comparison.
+
+### Tool discovery size
+
+The same build exposed 4 tools for standalone Refs (1,582 tokens), 13 for
+Focused (5,027 tokens) and 3 for host-managed Refs (771 tokens). These are
+`o200k_base` counts for serialized tool definitions only. Run the
+[profile check](#reproduce-the-benchmarks) to repeat the measurement.
+
+## Earlier model experiments
+
+The [PR #652 experiments](https://github.com/appium/appium-mcp/pull/652) below
 used an iPhone 17 simulator and an Android API 36 emulator. With the session already
 running, fixed `refs` completed the same 16 Settings and Contacts tasks as `off` with
 58.7% fewer tokens and 34.8% less total time.

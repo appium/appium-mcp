@@ -33,11 +33,12 @@ APPIUM_MCP_IMAGES_DIR=/path/to/templates npx appium-mcp --plugin @appium/mcp-ima
 ### Experimental agent plugins
 
 These plugins ship with `appium-mcp`. Choose one per server.
-For an autonomous agent on a prepared device, start with Focused.
+On a prepared device, choose Refs for ref-based interactions or Focused for additional inspection and gesture tools.
 
 | Plugin | When to use it |
 | --- | --- |
-| `agent-focused` | Work with a smaller tool catalog on a prepared device. |
+| `agent-refs` | Manage sessions and interact using only snapshots, ref actions and scrolling. |
+| `agent-focused` | Also inspect elements, manage apps and use additional gestures. |
 | `agent-compact` | Keep all standard tools for device discovery and setup alongside compact UI actions. |
 | `agent-trace` | Record runner history and compare UI state around a failure. |
 
@@ -46,10 +47,10 @@ packages from that directory, so a copy in the `npx` cache alone is insufficient
 
 ```sh
 npm install appium-mcp
-npx appium-mcp --plugin appium-mcp/experimental/agent-focused
+npx appium-mcp --plugin appium-mcp/experimental/agent-refs
 ```
 
-Replace `agent-focused` with another name from the table.
+Replace `agent-refs` with another name from the table.
 [Compare the tool catalogs](experimental-agent-ui.md) before choosing a mode.
 
 ## Community plugins

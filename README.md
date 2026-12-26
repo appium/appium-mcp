@@ -39,11 +39,18 @@ See [your first session](docs/getting-started.md#start-a-session) for iOS or a r
 
 ## Agent mode
 
-For native UI tasks on a prepared local or remote device, start with
-[Focused](docs/experimental-agent-ui.md#start-focused-on-a-prepared-device).
-[Choose a mode](docs/experimental-agent-ui.md#choose-a-mode),
-[compare time, tokens and success rates](docs/experimental-agent-ui.md#performance-comparison)
-or [write a standalone Appium test](docs/generate-tests.md).
+On a prepared device, [standalone Refs](docs/experimental-agent-ui.md#start-standalone-refs)
+gives an agent four tools to manage the session, read the screen, act on controls and scroll.
+Run this from a project with `appium-mcp` installed.
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-refs
+```
+
+Choose [Focused](docs/experimental-agent-ui.md#start-focused-on-a-prepared-device)
+to switch apps, inspect elements or [write a standalone test](docs/generate-tests.md).
+If your host already manages the session, [runtime Refs](docs/agent-host.md#runtime-modes)
+exposes just the three UI tools.
 
 ## Plugins
 
