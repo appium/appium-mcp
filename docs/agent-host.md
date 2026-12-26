@@ -12,7 +12,7 @@ On a prepared device, start with `refs`. It exposes the same four tools as
 
 Use the [client helper](#switch-tools-between-model-turns) with
 `agent-focused` or `agent-trace`, or [switch the server catalog](#switch-the-server-catalog-at-runtime)
-with `createAgentServer`. Only the server supports `auto`.
+with `createAgentServer`. The [Auto CLI plugin](experimental-agent-ui.md#start-auto) provides the same fallback without a custom host.
 
 | Mode | Default tools | When to use it |
 | --- | ---: | --- |
@@ -128,9 +128,8 @@ publishes the Focused catalog (13 tools by default). The client decides what
 to do next. The server never retries an action.
 
 Use Auto on a dedicated server because a change affects **every connection**.
-There is no `agent-auto` CLI plugin.
 
-1. Start the [Node.js launcher](#nodejs-launcher) with `mode: 'auto'`.
+1. Start [Auto from the CLI](experimental-agent-ui.md#start-auto) or use the [Node.js launcher](#nodejs-launcher) with `mode: 'auto'`.
 2. Handle `notifications/tools/list_changed` by refreshing `tools/list` and updating the tools available to the model.
 3. Use `appium_session_management` to [create or attach a session](remote.md#create-a-session). After the task, delete the session you created or detach from a borrowed session. The tool stays available through fallback.
 
@@ -149,7 +148,8 @@ A plain read is a call to `appium_agent_snapshot` with `{}` on the active sessio
 Asking for a diff with `since` or requesting status with `includeText: true` resets
 the repeated-read counter. A form validation message alone does not trigger fallback.
 
-The driver session stays open. Focused remains active until the host changes modes. Call `setMode('auto')`
+The driver session stays open. The CLI keeps Focused active for the rest of the
+server process. In a custom host, call `setMode('auto')`
 to reset retry history and return to four tools, or `setMode('off')` to
 use standard tools. Fixed modes keep their existing behavior.
 

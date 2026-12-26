@@ -1,6 +1,7 @@
 import {expect, jest, test} from '@jest/globals';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
+import {ToolListChangedNotificationSchema} from '@modelcontextprotocol/sdk/types.js';
 
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentRefsPlugin from '../experimental/agent-refs.js';
@@ -14,6 +15,7 @@ jest.unstable_mockModule('appium-ios-device', () => ({utilities: {getConnectedDe
 const {createAppiumMcpServer} = await import('../create-server.js');
 
 const {createAgentServer} = await import('../experimental/agent-server.js');
+const {default: AgentAutoPlugin} = await import('../experimental/agent-auto.js');
 const refsTools = ['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot', 'appium_session_management'];
 
 test.each(['refs', 'auto'] as const)(
@@ -37,6 +39,58 @@ test.each(['refs', 'auto'] as const)(
     }
   },
 );
+
+test.each([false, true])('standalone Auto expands once and preserves policy (restricted: %s)', async (restricted) => {
+  const {setSession, safeDeleteSession} = await import('../session-store.js');
+  const driver = {
+    getAppiumContext: async () => 'NATIVE_APP',
+    getPageSource: async () => '<app><node class="android.widget.Button" text="Continue"/></app>',
+    deleteSession: async () => {},
+  };
+  const server = await createAppiumMcpServer({
+    plugins: [new AgentAutoPlugin()],
+    policy: restricted ? {allowTools: [/^appium_agent_snapshot$/, /^appium_alert$/]} : undefined,
+  });
+  const client = new Client({name: 'standalone-auto', version: '1'});
+  const changed = jest.fn();
+  client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
+    changed();
+  });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([client.connect(ct), server.connect(st)]);
+  const names = async () => (await client.listTools()).tools.map(({name}) => name).sort();
+  await setSession(driver as never, 'cli-auto');
+  try {
+    const initial = restricted ? ['appium_agent_snapshot'] : refsTools;
+    expect(await names()).toEqual(initial);
+    await expect(client.callTool({name: 'appium_alert', arguments: {}})).rejects.toThrow(/unknown tool/i);
+    for (let i = 1; i <= 4; i++) {
+      const result = await client.callTool({name: 'appium_agent_snapshot', arguments: {}});
+      expect(result.isError).not.toBe(true);
+      const visible = await names();
+      if (i < 3) {
+        expect(visible).toEqual(initial);
+        expect(changed).not.toHaveBeenCalled();
+      } else {
+        expect(changed).toHaveBeenCalledTimes(1);
+        expect(visible).toHaveLength(restricted ? 2 : 13);
+        expect(visible).toEqual(expect.arrayContaining([...initial, 'appium_alert']));
+      }
+    }
+  } finally {
+    await client.close();
+    await safeDeleteSession('cli-auto');
+  }
+});
+
+test('Auto rejects conflicting UI profiles in either order', async () => {
+  for (const plugins of [
+    [new AgentAutoPlugin(), new AgentRefsPlugin()],
+    [new AgentFocusedPlugin(), new AgentAutoPlugin()],
+  ]) {
+    await expect(createAppiumMcpServer({plugins})).rejects.toThrow('Use only one agent profile');
+  }
+});
 
 test('standalone Refs exposes session management and three UI tools', async () => {
   const server = await createAppiumMcpServer({plugins: [new AgentRefsPlugin()]});

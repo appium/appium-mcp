@@ -96,6 +96,54 @@ type DisconnectSessionPolicy = 'delete_all' | 'skip';
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+// Internal contract shared by the CLI and the experimental server. A plugin
+// resolved from the caller's project can use a different copy of this package.
+export const prepareToolCatalog = Symbol.for('appium-mcp.prepareToolCatalog');
+export type PublishTools = (names: readonly string[]) => void;
+type CatalogPlugin = AppiumMcpPlugin & {
+  [prepareToolCatalog](tools: readonly {name: string}[], publish: PublishTools): void;
+};
+
+/** Capture only registrations that pass policy. The profile selects names,
+ * never raw tool implementations or the underlying server. */
+function captureCatalog(server: FastMCP, plugins: AppiumMcpPlugin[]) {
+  const profile = plugins.find((plugin): plugin is CatalogPlugin => prepareToolCatalog in plugin);
+  if (!profile) {
+    return;
+  }
+  if (plugins.filter((plugin) => plugin.name === profile.name || prepareToolCatalog in plugin).length > 1) {
+    throw new Error('Use only one agent profile per server.');
+  }
+  type RegisteredTool = Parameters<FastMCP['addTool']>[0];
+  const catalog = new Map<string, RegisteredTool>();
+  const publish = server.addTools.bind(server);
+  server.addTool = ((tool: RegisteredTool) => {
+    catalog.delete(tool.name);
+    catalog.set(tool.name, tool);
+  }) as FastMCP['addTool'];
+
+  return () => {
+    const tools = [...catalog.values()];
+    let active: RegisteredTool[] = [];
+    profile[prepareToolCatalog](
+      tools.map(({name}) => ({name})),
+      (names) => {
+        const visible = new Set(names);
+        const selected = tools.filter(({name}) => visible.has(name));
+        if (!selected.length) {
+          throw new Error('No tools available for the requested agent mode');
+        }
+        if (selected.length === active.length && selected.every((tool, i) => tool === active[i])) {
+          return;
+        }
+        // Publish once, preserving existing access checks and execution wrappers.
+        publish(tools.map((tool) => (visible.has(tool.name) ? tool : {...tool, canAccess: () => false})));
+        active = selected;
+      },
+    );
+  };
+}
+
 /**
  * Factory function that creates and wires a fully-configured Appium MCP server,
  * with optional plugin support.
@@ -107,14 +155,6 @@ type DisconnectSessionPolicy = 'delete_all' | 'skip';
  * @returns A promise resolving to a configured `FastMCP` instance ready to be `start()`-ed.
  */
 export async function createAppiumMcpServer(options: CreateAppiumMcpServerOptions = {}): Promise<FastMCP> {
-  return buildServer(options);
-}
-
-/** Internal hook for hosting the experimental catalog below policy and execution wrappers. */
-export async function buildServer(
-  options: CreateAppiumMcpServerOptions,
-  prepareRegistry?: (server: FastMCP) => void,
-): Promise<FastMCP> {
   validateConnectionPolicyEnv();
   const {
     plugins = [],
@@ -138,7 +178,7 @@ export async function buildServer(
   });
   wrapTransportStart(server, httpOriginPolicy.cors);
 
-  prepareRegistry?.(server);
+  const publishCatalog = captureCatalog(server, plugins);
   installPolicy(server, policy);
   try {
     await initializeOpenTelemetry();
@@ -168,6 +208,7 @@ export async function buildServer(
   //    name, so plugin tools can intentionally override built-in tools.
   // -------------------------------------------------------------------------
   manager.registerPluginCapabilities();
+  publishCatalog?.();
 
   // -------------------------------------------------------------------------
   // 4. Initialize plugins (after all tools are registered so plugins can look

@@ -7,18 +7,20 @@
 <a id="refs-or-focused"></a>
 <a id="plugin-reference"></a>
 
-On a prepared device, start with **Refs**. Choose **Focused** for app lifecycle,
-context switching, screenshots or additional gestures. Both can manage sessions.
+On a prepared device, start with **Refs**. Choose **Auto** for automatic fallback
+if your client refreshes its tool list. Start with **Focused** if you already
+need app lifecycle, context switching, screenshots or additional gestures.
+All three can manage sessions.
 
 | Startup choice | Default tools | When to use it |
 | --- | ---: | --- |
 | [`agent-refs`](#start-standalone-refs) | 4 | Run a user flow using snapshots, ref actions and scrolling. |
+| [`agent-auto`](#start-auto) | 4 → 13 | Start with Refs and expand to Focused when navigation stalls. |
 | [`agent-focused`](#start-focused-on-a-prepared-device) | 13 | Use all four Refs tools plus [nine additional tools](#focused-catalog). |
 | [`agent-trace`](agent-trace.md) | 38 | Combine standard tools, ref operations and runner diagnostics. |
 | [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
-[Host Refs and Auto](agent-host.md#runtime-modes) start with the same four tools as CLI Refs.
-Auto can expand to Focused when navigation stalls.
+Choose one agent profile per server.
 Optional tools and server policies can change these counts. Check `tools/list` for your server.
 
 Install once in the project directory. Run one of the following commands from that
@@ -45,6 +47,32 @@ Set the target app in the session capabilities or open it before attaching.
 For example, Refs can launch an iOS app at session creation with `appium:bundleId`.
 To terminate and reactivate it during the same session, use Focused.
 
+### Start Auto
+
+```sh
+npx appium-mcp --plugin appium-mcp/experimental/agent-auto
+```
+
+For a client that launches a stdio server, set the command to `npx` and
+the arguments to `["appium-mcp", "--plugin", "appium-mcp/experimental/agent-auto"]`.
+Run it in the project where you installed `appium-mcp`.
+
+Use a dedicated server. Auto starts with the [four Refs tools](#start-standalone-refs).
+Use `appium_session_management` to [create or attach a session](#local-and-remote-sessions).
+When [a fallback condition](agent-host.md#when-auto-expands) occurs, the server keeps the
+session open and publishes the Focused tools for every connected client.
+It never retries an action.
+
+Your client must refresh `tools/list` on `notifications/tools/list_changed`.
+If it caches tools for the entire session, start with Focused instead.
+The CLI stays in Focused until the server process exits. To return to Refs
+without restarting, use the [host API](agent-host.md#switch-the-server-catalog-at-runtime).
+
+To check fallback on a fresh Auto server, open a screen with visible controls.
+Call `appium_agent_snapshot` with `{}` three times without changing the screen.
+After the third identical observation, refresh `tools/list`. With default settings,
+the list grows from 4 to 13 tools and includes `appium_screenshot`.
+
 ### Start Focused on a prepared device
 
 ```sh
@@ -59,7 +87,7 @@ Return to `NATIVE_APP` and take a fresh snapshot before using native refs again.
 ### Local and remote sessions
 
 Pass one of the following examples to `appium_session_management`, replacing
-the placeholders. Both CLI profiles assume the device is ready. If it needs
+the placeholders. Refs, Auto and Focused assume the device is ready. If it needs
 setup, follow the [device setup options](#device-setup) below. Device selections do not carry over between processes.
 
 **Create a local session** with explicit capabilities. This Android example
@@ -121,7 +149,7 @@ Use Focused for [custom gestures](#focused-catalog).
 Pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
 
 To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
-when starting the server with `agent-refs`, `agent-focused` or `agent-trace`. Test the app’s
+when starting the server with `agent-refs`, `agent-auto`, `agent-focused` or `agent-trace`. Test the app’s
 recognizer and the device’s touch-and-hold delay first. On an Android emulator
 with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
 standard `appium_gesture` tool accepts an explicit duration in milliseconds.
@@ -212,7 +240,7 @@ If you need screen refs after setup, choose a workflow that keeps the session av
   in `off`, prepare the session and switch to `refs`, `focused` or `auto` in the same process.
 - **Fixed CLI catalog** — Start [Trace](agent-trace.md) when the same server must expose
   all standard tools and the three UI tools. Trace also exposes three runner tools.
-- **Prepared device** — Start Refs or Focused with explicit capabilities, or attach
+- **Prepared device** — Start Refs, Auto or Focused with explicit capabilities, or attach
   to a running remote session using its server URL and session ID.
 
 ### Migrating from Compact
