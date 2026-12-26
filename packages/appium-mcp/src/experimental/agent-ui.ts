@@ -350,15 +350,17 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
       const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
+      const missed = scroll?.untilLabel && !hasScrollTarget(screen, scroll);
       const result = snapshotResponse(id, screen.controls, baseline, {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
+        ...(missed ? {targetReached: false} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
       });
       this.snapshots.set(session, {id, windowHandle, ...screen});
-      if (scroll?.untilLabel && !hasScrollTarget(screen, scroll)) {
+      if (missed) {
         notify({type: 'missed'});
       } else if (!entry && !steps.length && !scroll && !base && !includeText && !projection && !locatorFor) {
         notify({type: 'read', screen});

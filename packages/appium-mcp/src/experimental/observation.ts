@@ -19,7 +19,7 @@ export function snapshotResponse(
   snapshot: string,
   controls: Control[],
   previous: Snapshot | undefined,
-  progress: {scrolls?: number; completed?: number; text?: string[]},
+  progress: {scrolls?: number; targetReached?: boolean; completed?: number; text?: string[]},
 ) {
   const rows = controls.map((control) => control.row);
   const full = () => JSON.stringify({snapshot, rows, ...progress});

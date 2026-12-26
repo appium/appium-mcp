@@ -189,6 +189,8 @@ For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizont
 
 The tool scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
+If the scroll ends without reaching `untilLabel`, the response includes `"targetReached": false`, even when the target row is present at the edge of the screen. Successful and untargeted scrolls omit this field.
+
 In an Android WebView observed through `NATIVE_APP`, the driver can mark a card as displayed even when it is outside its carousel. Compact snapshots and `untilLabel` ignore elements fully outside a scrollable WebView ancestor's bounds. If bounds are missing or invalid, the driver’s visibility flags still apply.
 
 Partially visible controls keep their snapshot refs. When scrolling left or right, `untilLabel` ignores a thin strip touching either horizontal edge of the scrollable area if its visible width is less than 2% of both the area's width and the control's visible height. This prevents a few pixels of a neighboring card from ending a scroll one page early.

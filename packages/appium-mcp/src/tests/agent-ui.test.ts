@@ -2124,7 +2124,8 @@ test('compact targeted scroll tolerates a stalled swipe and compares more than p
     JSON.parse((await call('appium_agent_scroll', {snapshot, direction: 'down', untilLabel})).content[0].text);
   const found = await scroll((await full()).snapshot, 'Target');
   expect(found).toMatchObject({scrolls: 4, rows: [['Button', 'Target']]});
-  expect(await scroll(found.snapshot, 'Absent')).toMatchObject({scrolls: 2});
+  expect(found).not.toHaveProperty('targetReached');
+  expect(await scroll(found.snapshot, 'Absent')).toMatchObject({scrolls: 2, targetReached: false});
 });
 
 test('switching to a built-in mutation invalidates only the affected session, while reads preserve refs', async () => {
@@ -2687,7 +2688,7 @@ test('an unchanged WebView edge strip reports a missed target after two swipes',
   );
   const {snapshot} = await full();
   const result = await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0, untilLabel: 'Third'});
-  expect(JSON.parse(result.content[0].text).scrolls).toBe(2);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({scrolls: 2, targetReached: false});
   expect(driver.performActions).toHaveBeenCalledTimes(2);
   expect(observe).toHaveBeenLastCalledWith(expect.anything(), {type: 'missed'});
 });
