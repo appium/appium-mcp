@@ -2,6 +2,7 @@ import type {Element} from '@xmldom/xmldom';
 
 import {xpathLiteral} from '../locators/locator-generation.js';
 import {xmlToDOM} from '../locators/source-parsing.js';
+import {visibleRect} from '../tools/gestures/handlers/geometry.js';
 
 export interface Control {
   row: [role: string, label: string, checked?: boolean];
@@ -254,6 +255,15 @@ function webViewHint(className: string, attr: SourceNode['attr']) {
   return hint?.trim() ? hint : undefined;
 }
 
+function androidBounds(value: string | null) {
+  const match = value?.match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/u);
+  if (!match) {
+    return;
+  }
+  const [x, y, right, bottom] = match.slice(1).map(Number);
+  return bounds({x, y, width: right - x, height: bottom - y});
+}
+
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
@@ -263,14 +273,26 @@ function* xmlNodes(
   if (!root) {
     throw new Error('Missing source root');
   }
-  const pending = [{element: root, allowText: true, inWebView: false}];
+  const pending: {element: Element; allowText: boolean; inWebView: boolean; viewport?: Bounds}[] = [
+    {element: root, allowText: true, inWebView: false},
+  ];
   for (let node = pending.pop(); node; node = pending.pop()) {
-    const {element, allowText, inWebView} = node;
+    const {element, allowText, inWebView, viewport} = node;
     const attr = (key: string) => element.getAttribute(key);
     if (attr('visible') === 'false' || attr('displayed') === 'false') {
       continue;
     }
     const className = attr('class') || element.tagName;
+    // UiAutomator2 can report displayed WebView buttons beyond a scrollable
+    // ancestor's edges. Those labels must not stop untilLabel one page early.
+    const childInWebView = inWebView || className === 'android.webkit.WebView';
+    const scrollable = childInWebView && attr('scrollable') === 'true';
+    const rect = viewport || scrollable ? androidBounds(attr('bounds')) : undefined;
+    const visible = viewport && rect ? visibleRect(rect, viewport) : rect;
+    if (visible && (!visible.width || !visible.height)) {
+      continue;
+    }
+    const childViewport = scrollable && visible ? visible : viewport;
     attributes?.inspect?.(attr, className);
     if (attr('enabled') === 'false') {
       continue;
@@ -288,10 +310,14 @@ function* xmlNodes(
         attributes?.record(label, attr);
       }
     }
-    const childInWebView = inWebView || className === 'android.webkit.WebView';
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
-        pending.push({element: child as Element, allowText: allowChildText, inWebView: childInWebView});
+        pending.push({
+          element: child as Element,
+          allowText: allowChildText,
+          inWebView: childInWebView,
+          viewport: childViewport,
+        });
       }
     }
     const caption =
