@@ -1,11 +1,14 @@
+import {randomBytes} from 'node:crypto';
+
 import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
-import AgentCompactPlugin from './agent-compact.js';
+import AgentCompactPlugin, {locatorQuery} from './agent-compact.js';
+import {clip, FailureAttributes, row} from './failure-snapshot.js';
 import {sameRow, screenText, type Screen, type Snapshot} from './observation.js';
-import type {Control} from './snapshot.js';
+import {locatorFields, type Control} from './snapshot.js';
 
 // Runners supply timings, never raw protocol arguments, input values or errors.
 const maxCommands = 32;
@@ -30,8 +33,9 @@ function serial(commands: Command[], from = 0, until = Infinity) {
 const scope = z.object({sessionId: z.string().optional()});
 const record = scope
   .extend({
-    action: z.enum(['start', 'mark', 'clear']),
-    snapshot: z.string().min(1).optional().describe('Latest snapshot ID for start or mark.'),
+    action: z.enum(['start', 'mark', 'settle', 'clear']),
+    id: z.string().min(1).optional().describe('Settle only: saved failure ID.'),
+    snapshot: z.string().min(1).optional().describe('Latest snapshot ID for start, mark or settle.'),
     atMs: elapsed.optional().describe('Elapsed time when the snapshot returned, on the runner command clock.'),
     refs: z
       .array(z.number().int().nonnegative())
@@ -52,7 +56,8 @@ interface History {
   samples: {atMs: number; commands: Command[]; length: number; rows: ReturnType<typeof row>[]; text?: string[]}[];
 }
 
-const parameters = scope.extend({
+const capture = scope.extend({
+  save: z.boolean().optional().describe('Runner: retain the failure snapshot and return its ID only.'),
   since: z.string().min(1).describe('Latest native snapshot, taken before the operation.'),
   commands: runnerCommands.min(1).describe('Serial runner commands with elapsed milliseconds from one origin.'),
   at: z
@@ -66,24 +71,31 @@ const parameters = scope.extend({
   includeText: z.boolean().optional(),
 });
 
-function clip(value: string) {
-  if (value.length <= 96) {
-    return value;
-  }
-  // Avoid cutting a surrogate pair in a long UI string.
-  const end = /[\uD800-\uDBFF]/u.test(value[94]) ? 94 : 95;
-  return value.slice(0, end) + '…';
+const lookup = scope
+  .extend({
+    id: z.string().min(1).describe('Saved failure ID. Omit capture fields.'),
+    snapshot: z.boolean().optional().describe('Return compact rows at failure time.'),
+    locatorFor: locatorQuery,
+  })
+  .strict();
+
+// Keep a flat MCP input object. Validate the two mutually exclusive forms before any driver I/O.
+const parameters = capture
+  .partial()
+  .extend({...lookup.shape, id: lookup.shape.id.optional()})
+  .strict();
+
+interface SavedFailure {
+  id: string;
+  evidence: ReturnType<FailureAttributes['freeze']>;
+  summary: ReturnType<typeof report>;
+  windowHandle?: string;
+  lastMs: number;
+  refs: number[];
+  settled?: {atMs: number; length: number; rows: ReturnType<typeof row>[]; text?: string[]};
 }
 
-function row(control?: Control) {
-  if (!control) {
-    return null;
-  }
-  const [role, label, checked] = control.row;
-  return [clip(role), clip(label), ...(checked === undefined ? [] : [checked])];
-}
-
-function changes(before: Control[], after: Control[], refs: number[]) {
+function changes(before: Control[], after: Control[], refs: number[], saved: boolean) {
   const indices = new Set(refs);
   let changed = 0;
   for (let i = 0; i < Math.max(before.length, after.length); i++) {
@@ -94,13 +106,13 @@ function changes(before: Control[], after: Control[], refs: number[]) {
       }
     }
   }
-  return {changed, rows: Array.from(indices, (i) => [i, row(before[i]), row(after[i])])};
+  return {changed, rows: Array.from(indices, (i) => [i, row(before[i], saved), row(after[i], saved)])};
 }
 
-function report(before: Snapshot, after: Screen, args: z.infer<typeof parameters>) {
+function report(before: Snapshot, after: Screen, args: z.infer<typeof capture>) {
   const {at, commands, refs = [], reason, includeText} = args;
   const first = Math.max(0, at - 2);
-  return JSON.stringify({
+  return {
     base: before.id,
     reason,
     at,
@@ -108,9 +120,9 @@ function report(before: Snapshot, after: Screen, args: z.infer<typeof parameters
     total: commands.length,
     commands: commands.slice(first, at + 3),
     lengths: [before.controls.length, after.controls.length],
-    ...changes(before.controls, after.controls, refs),
+    ...changes(before.controls, after.controls, refs, !!args.save),
     ...(includeText ? {text: [screenText(before).text ?? [], screenText(after).text ?? []]} : {}),
-  });
+  };
 }
 
 function startHistory(screen: Snapshot, args: RecordArgs): History | string {
@@ -143,11 +155,34 @@ function resumeHistory(history: History | undefined, screen: Snapshot, args: Rec
 
 /** Opt-in runner integration. Keep the regular compact tool catalog unchanged. */
 export default class AgentTracePlugin extends AgentCompactPlugin {
+  private readonly failures = new WeakMap<SessionInfo, SavedFailure>();
   private readonly histories = new WeakMap<SessionInfo, History>();
 
   protected override clearTimelines(session: SessionInfo) {
     super.clearTimelines(session);
     this.histories.delete(session);
+    this.failures.delete(session);
+  }
+
+  private readFailure(core: AppiumMcpCore, {sessionId, id, snapshot, locatorFor}: z.infer<typeof lookup>) {
+    const session = core.getSessionInfo(sessionId);
+    if (!session || session.isDeletingSession) {
+      return noActiveDriverSessionResult(sessionId);
+    }
+    const saved = this.failures.get(session);
+    if (!saved || saved.id !== id) {
+      return errorResult('Unknown failure ID in this session.');
+    }
+    const {evidence, summary, settled} = saved;
+    if (snapshot || locatorFor) {
+      return textResult(
+        JSON.stringify({
+          ...(snapshot ? {snapshot: evidence.snapshot} : {}),
+          ...locatorFields(locatorFor, (label) => evidence.targets.get(label) ?? null),
+        }),
+      );
+    }
+    return textResult(JSON.stringify({...summary, disabled: evidence.snapshot.disabled, settled}));
   }
 
   private capture(session: SessionInfo, args: RecordArgs) {
@@ -157,11 +192,37 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
         return errorResult('Clear accepts only action and sessionId.');
       }
       this.histories.delete(session);
+      this.failures.delete(session);
       return textResult('Cleared');
     }
     const screen = this.latestSnapshot(session);
     if (!screen || screen.id !== snapshot || atMs === undefined) {
       return errorResult('Expected the latest snapshot ID and atMs.');
+    }
+    if (action === 'settle') {
+      const saved = this.failures.get(session);
+      if (
+        !saved ||
+        saved.id !== args.id ||
+        saved.settled ||
+        saved.windowHandle !== screen.windowHandle ||
+        atMs < saved.lastMs ||
+        args.refs ||
+        args.commands ||
+        args.includeText !== undefined
+      ) {
+        return errorResult('Settle once with the saved failure ID, latest snapshot and a later runner time.');
+      }
+      saved.settled = {
+        atMs,
+        length: screen.controls.length,
+        rows: saved.refs.map((ref) => row(screen.controls[ref], true)),
+        ...(saved.summary.text ? {text: screenText(screen).text ?? []} : {}),
+      };
+      return textResult('Recorded');
+    }
+    if (args.id !== undefined) {
+      return errorResult('Use id only with settle.');
     }
     const history =
       action === 'start' ? startHistory(screen, args) : resumeHistory(this.histories.get(session), screen, args);
@@ -185,7 +246,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
     registry.addTool({
       name: 'appium_agent_record',
       description:
-        'Runner only. Start or mark history from an existing snapshot, or clear it. No driver calls. Never send raw arguments.',
+        'Runner only. Start or mark history, attach a settled snapshot to a saved failure, or clear both. No driver calls. Never send raw arguments.',
       parameters: record,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (input) => {
@@ -215,17 +276,41 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
     registry.addTool({
       name: 'appium_agent_failure',
       description:
-        'Compare a baseline with the current native UI around a runner-reported failure. Returns up to five commands and four [index,before,after] rows. Consumes the baseline. Take a fresh snapshot before acting.',
+        'Read a saved failure by id. Request snapshot or locatorFor for failure-time details without live reads. Runner: supply since, commands, at and reason to compare the native UI and consume the baseline. Take a fresh snapshot before acting.',
       parameters,
       annotations: {readOnlyHint: true},
       execute: async (input) => {
-        const args = parameters.parse(input);
+        const parsed = parameters.parse(input);
+        if (parsed.id !== undefined) {
+          return this.readFailure(core, lookup.parse(parsed));
+        }
+        const args = capture.strict().parse(parsed);
         if (args.at >= args.commands.length || !serial(args.commands)) {
           throw new Error('Expected a valid command index and serial command timings');
         }
+        const attributes = args.save ? new FailureAttributes() : undefined;
         return this.observe(core, args.sessionId, {
           base: args.since,
-          report: {refs: args.refs, render: (before, after) => report(before, after, args)},
+          report: {
+            refs: args.refs,
+            projection: attributes?.projection,
+            render: (before, after, session) => {
+              const summary = report(before, after, args);
+              if (!attributes) {
+                return JSON.stringify(summary);
+              }
+              const id = randomBytes(9).toString('base64url');
+              this.failures.set(session, {
+                id,
+                summary,
+                evidence: attributes.freeze(after, !!args.includeText),
+                windowHandle: before.windowHandle,
+                lastMs: args.commands[args.commands.length - 1].endMs,
+                refs: args.refs ?? [],
+              });
+              return JSON.stringify({id});
+            },
+          },
         });
       },
     });

@@ -178,6 +178,124 @@ const trace = {
   reason: 'stale',
 };
 
+test('live locator batches preserve order and ambiguity in one observation', async () => {
+  const {snapshot, driver} = fixture();
+  driver.getPageSource.mockResolvedValueOnce(xml('Buy', 'Book', 'Book'));
+  const buy = {label: 'Buy', ref: 0, labelSource: 'name', locator: {strategy: 'xpath', selector: '//*[@name="Buy"]'}};
+  const result = await snapshot({locatorFor: ['Buy', 'Missing', 'Book', 'Buy']});
+  expect(JSON.parse(result.content[0].text).targets).toEqual([
+    buy,
+    {label: 'Missing', locator: null},
+    {label: 'Book', locator: null},
+    buy,
+  ]);
+  for (const locatorFor of [[], [''], ['x'.repeat(97)], Array(9).fill('Buy')]) {
+    await expect(snapshot({locatorFor})).rejects.toThrow();
+  }
+  expect((await snapshot({webview: 'start', locatorFor: ['Buy']})).isError).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+});
+
+test('a runner can share frozen failure evidence and attach a later observation without consuming live refs', async () => {
+  const {call, full, driver, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  driver.getPageSource.mockResolvedValueOnce(`<app>
+    <android.widget.Button content-desc="Refresh" enabled="true" displayed="true"/>
+    <android.widget.Button content-desc="Reserve" enabled="false" displayed="true"/>
+    <android.widget.TextView text="Calculating" resource-id="app:id/fare" displayed="true"/>
+  </app>`);
+  const saved = await call(traceTool, {...trace, since, save: true, refs: [0], includeText: true});
+  const {id} = JSON.parse(saved.content[0].text);
+  expect(id).toEqual(expect.any(String));
+  const read = async (args = {}) => JSON.parse((await call(traceTool, {id, ...args})).content[0].text);
+  const summary = await read();
+  expect(summary).toMatchObject({text: [[], ['Calculating']], disabled: ['Reserve'], lengths: [2, 1]});
+  expect(summary).not.toHaveProperty('snapshot');
+  expect((await call(traceTool, {id, sessionId: 'b'})).isError).toBe(true);
+  expect((await call(traceTool, {id: 'unknown'})).isError).toBe(true);
+  expect((await snapshot({since})).isError).toBe(true);
+  const latest = (await full()).snapshot;
+  const settle = {action: 'settle', id, snapshot: latest, atMs: 100};
+  expect((await call(record, {...settle, atMs: 84})).isError).toBe(true);
+  expect((await call(record, settle)).isError).toBeFalsy();
+  expect((await call(record, settle)).isError).toBe(true);
+  expect(await read()).toEqual({...summary, settled: {atMs: 100, length: 2, rows: [['Button', 'One']], text: []}});
+  const refresh = {ref: 0, labelSource: 'content-desc', locator: {strategy: 'accessibility id', selector: 'Refresh'}};
+  expect(await read({locatorFor: 'Refresh'})).toEqual({target: refresh});
+  expect(await read({locatorFor: 'Unknown'})).toEqual({target: null});
+  const details = await read({snapshot: true, locatorFor: ['Calculating', 'Reserve', 'Unknown', 'Refresh']});
+  expect(details).toEqual({
+    snapshot: {rows: [['Button', 'Refresh']], text: ['Calculating'], disabled: ['Reserve']},
+    targets: [
+      {label: 'Calculating', labelSource: 'text', locator: {strategy: 'id', selector: 'app:id/fare'}},
+      {
+        label: 'Reserve',
+        labelSource: 'content-desc',
+        enabled: false,
+        locator: {strategy: 'accessibility id', selector: 'Reserve'},
+      },
+      {label: 'Unknown', locator: null},
+      {label: 'Refresh', ...refresh},
+    ],
+  });
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect((await snapshot({since: latest})).isError).toBeFalsy();
+  await call(record, {action: 'clear'});
+  expect((await call(traceTool, {id})).isError).toBe(true);
+});
+
+test('saved failures reject mixed requests and expire on replacement or context switch', async () => {
+  const {call, driver, full, core, plugin} = fixture('UiAutomator2', new AgentTracePlugin());
+  const save = async () => {
+    const since = (await full()).snapshot;
+    return JSON.parse((await call(traceTool, {...trace, since, save: true})).content[0].text).id;
+  };
+  const id = await save();
+  for (const args of [
+    {id, ...trace},
+    {id, save: true},
+    {id, locatorFor: []},
+    {id, locatorFor: Array(9).fill('One')},
+    {snapshot: true},
+  ]) {
+    await expect(call(traceTool, args)).rejects.toThrow();
+  }
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  const next = await save();
+  expect((await call(traceTool, {id})).isError).toBe(true);
+  await plugin.beforeCall({
+    toolName: 'appium_context',
+    args: {action: 'switch'},
+    session: core,
+  } as unknown as ToolCallContext);
+  expect((await call(traceTool, {id: next})).isError).toBe(true);
+});
+
+test('saved evidence omits input values, hidden buttons and ambiguous Android locators', async () => {
+  const {call, driver, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  driver.getPageSource.mockResolvedValueOnce(`<app>
+    <android.widget.EditText text="private" resource-id="app:id/input"/>
+    <android.widget.Button password="true" content-desc="sensitive" displayed="true" enabled="false"/>
+    <android.widget.Button content-desc="hidden" displayed="false" enabled="false"/>
+    <android.widget.Button content-desc="Buy" displayed="true" enabled="false"/>
+    <android.widget.Button content-desc="Buy" displayed="true" enabled="true"/>
+    <android.widget.TextView text="Fare" resource-id="app:id/title" displayed="true"/>
+    <android.widget.TextView text="Price" resource-id="app:id/title" displayed="true"/>
+  </app>`);
+  const saved = await call(traceTool, {...trace, since, save: true, includeText: true});
+  const {id} = JSON.parse(saved.content[0].text);
+  for (const options of [{}, {snapshot: true}]) {
+    expect((await call(traceTool, {id, ...options})).content[0].text).not.toMatch(
+      /private|sensitive|hidden|app:id\/input/,
+    );
+  }
+  for (const locatorFor of ['Buy', 'Fare', 'Price', 'private']) {
+    const result = await call(traceTool, {id, locatorFor});
+    expect(JSON.parse(result.content[0].text)).toEqual({target: null});
+  }
+});
+
 test('trace is opt-in and reports bounded command and UI evidence, never actionable refs', async () => {
   expect(fixture().tools.has(traceTool)).toBe(false);
   const {call, full, driver, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());

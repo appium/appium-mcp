@@ -20,6 +20,7 @@ import {
   controlsFromWda,
   controlsFromXml,
   editableRoles,
+  locatorFields,
   targetLocator,
   wdaSourceExclusions,
   type Control,
@@ -28,17 +29,17 @@ import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
 const snapshotScope = {...scope, snapshot: z.string()};
+const locatorLabel = z.string().min(1).max(96);
+export const locatorQuery = z
+  .union([locatorLabel, z.array(locatorLabel).min(1).max(8)])
+  .optional()
+  .describe(
+    'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
+  );
 const snapshotArgs = z.object({
   ...scope,
   since: z.string().optional().describe('Latest snapshot ID for a diff.'),
-  locatorFor: z
-    .string()
-    .min(1)
-    .max(96)
-    .optional()
-    .describe(
-      'Exact current row label. Returns target {ref,labelSource,locator} for a unique control. After a failure report omit since. Verify uniqueness before use.',
-    ),
+  locatorFor: locatorQuery,
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -78,10 +79,11 @@ interface ObservationRequest {
   steps?: AgentAction[];
   scroll?: ScrollRequest;
   includeText?: boolean;
-  locatorFor?: string;
+  locatorFor?: z.infer<typeof locatorQuery>;
   report?: {
     refs?: number[];
-    render: (before: Snapshot, after: Screen) => string;
+    projection?: AndroidSnapshotAttributes;
+    render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
   };
   attributes?: (typeof androidAttributeNames)[number][];
 }
@@ -303,7 +305,9 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
         await performRefActions(device, steps, targets, checkScope, progress, this.refLongPressMs);
       }
       const afterTap = device.uiautomator2 && steps.at(-1)?.action === 'tap';
-      const projection = attributes && device.uiautomator2 ? new AndroidSnapshotAttributes(attributes) : undefined;
+      const projection = device.uiautomator2
+        ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
+        : undefined;
       const {screen, scrolls} = desktop
         ? {screen: await desktop.read(), scrolls: 0}
         : await readObservation(
@@ -320,7 +324,7 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
       if (report && baseline) {
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
-        return textResult(report.render(baseline, screen));
+        return textResult(report.render(baseline, screen, session));
       }
       const id = randomBytes(9).toString('base64url');
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
@@ -330,7 +334,7 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
         ...status,
-        ...(locatorFor !== undefined ? {target: targetLocator(screen.controls, locatorFor)} : {}),
+        ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
       });
       this.snapshots.set(session, {id, windowHandle, ...screen});
