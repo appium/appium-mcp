@@ -135,6 +135,10 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
     return this.screenEpoch.get(session) ?? 0;
   }
 
+  protected isObserving(session: SessionInfo) {
+    return this.busy.has(session);
+  }
+
   protected latestSnapshot(session: SessionInfo) {
     return this.snapshots.get(session);
   }
@@ -207,7 +211,7 @@ export default class AgentCompactPlugin implements AppiumMcpPlugin {
     if (!session || session.isDeletingSession) {
       return noActiveDriverSessionResult(sessionId);
     }
-    if (this.busy.has(session)) {
+    if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
     if (webview) {

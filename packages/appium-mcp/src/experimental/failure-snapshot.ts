@@ -95,6 +95,12 @@ export class FailureAttributes {
           : null,
       );
     }
+    // Match live ambiguity checks without retaining input values as map keys.
+    for (const control of screen.controls) {
+      if (!control.origin) {
+        targets.delete(control.row[1]);
+      }
+    }
     return {snapshot: {rows, text, disabled}, targets};
   }
 }

@@ -92,7 +92,7 @@ interface SavedFailure {
   windowHandle?: string;
   lastMs: number;
   refs: number[];
-  settled?: {atMs: number; length: number; rows: ReturnType<typeof row>[]; text?: string[]};
+  settled?: {atMs: number; length: number; refs: number[]; rows: ReturnType<typeof row>[]; text?: string[]};
 }
 
 function changes(before: Control[], after: Control[], refs: number[], saved: boolean) {
@@ -182,7 +182,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
         }),
       );
     }
-    return textResult(JSON.stringify({...summary, disabled: evidence.snapshot.disabled, settled}));
+    return textResult(JSON.stringify({...summary, disabled: evidence.snapshot.disabled.slice(0, 3), settled}));
   }
 
   private capture(session: SessionInfo, args: RecordArgs) {
@@ -190,6 +190,9 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
     if (action === 'clear') {
       if (Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
         return errorResult('Clear accepts only action and sessionId.');
+      }
+      if (this.isObserving(session)) {
+        return errorResult('Session busy. Retry clear after the pending observation.');
       }
       this.histories.delete(session);
       this.failures.delete(session);
@@ -216,6 +219,7 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
       saved.settled = {
         atMs,
         length: screen.controls.length,
+        refs: saved.refs,
         rows: saved.refs.map((ref) => row(screen.controls[ref], true)),
         ...(saved.summary.text ? {text: screenText(screen).text ?? []} : {}),
       };
@@ -278,7 +282,8 @@ export default class AgentTracePlugin extends AgentCompactPlugin {
       description:
         'Read a saved failure by id. Request snapshot or locatorFor for failure-time details without live reads. Runner: supply since, commands, at and reason to compare the native UI and consume the baseline. Take a fresh snapshot before acting.',
       parameters,
-      annotations: {readOnlyHint: true},
+      // The runner form can replace saved evidence and consumes the baseline.
+      annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (input) => {
         const parsed = parameters.parse(input);
         if (parsed.id !== undefined) {

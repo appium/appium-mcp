@@ -219,7 +219,10 @@ test('a runner can share frozen failure evidence and attach a later observation 
   expect((await call(record, {...settle, atMs: 84})).isError).toBe(true);
   expect((await call(record, settle)).isError).toBeFalsy();
   expect((await call(record, settle)).isError).toBe(true);
-  expect(await read()).toEqual({...summary, settled: {atMs: 100, length: 2, rows: [['Button', 'One']], text: []}});
+  expect(await read()).toEqual({
+    ...summary,
+    settled: {atMs: 100, length: 2, refs: [0], rows: [['Button', 'One']], text: []},
+  });
   const refresh = {ref: 0, labelSource: 'content-desc', locator: {strategy: 'accessibility id', selector: 'Refresh'}};
   expect(await read({locatorFor: 'Refresh'})).toEqual({target: refresh});
   expect(await read({locatorFor: 'Unknown'})).toEqual({target: null});
@@ -269,6 +272,67 @@ test('saved failures reject mixed requests and expire on replacement or context 
     session: core,
   } as unknown as ToolCallContext);
   expect((await call(traceTool, {id: next})).isError).toBe(true);
+});
+
+test('the summary limits disabled labels without truncating the saved snapshot or locator index', async () => {
+  const {call, driver, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  const labels = ['A', 'B', 'C', 'D'];
+  driver.getPageSource.mockResolvedValueOnce(
+    '<app>' +
+      labels
+        .map((label) => `<android.widget.Button content-desc="${label}" displayed="true" enabled="false"/>`)
+        .join('') +
+      '</app>',
+  );
+  const saved = await call(traceTool, {...trace, since, save: true});
+  const {id} = JSON.parse(saved.content[0].text);
+  const summary = await call(traceTool, {id});
+  expect(JSON.parse(summary.content[0].text).disabled).toEqual(labels.slice(0, 3));
+  const details = await call(traceTool, {id, snapshot: true, locatorFor: 'D'});
+  expect(JSON.parse(details.content[0].text)).toMatchObject({
+    snapshot: {disabled: labels},
+    target: {locator: {selector: 'D'}},
+  });
+});
+
+test('a redacted input still makes a matching control label ambiguous', async () => {
+  const {call, driver, full, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
+  const source = `<app>
+    <android.widget.Button content-desc="Book"/>
+    <android.widget.EditText text="Book" resource-id="app:id/input"/>
+  </app>`;
+  driver.getPageSource.mockResolvedValue(source);
+  expect(JSON.parse((await snapshot({locatorFor: 'Book'})).content[0].text).target).toBeNull();
+  const since = (await full()).snapshot;
+  const saved = await call(traceTool, {...trace, since, save: true});
+  const {id} = JSON.parse(saved.content[0].text);
+  const result = await call(traceTool, {id, locatorFor: 'Book', snapshot: true});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    target: null,
+    snapshot: {
+      rows: [
+        ['Button', 'Book'],
+        ['EditText', ''],
+      ],
+    },
+  });
+});
+
+test('clear cannot acknowledge deletion while a failure snapshot is being saved', async () => {
+  const {call, driver, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  let clearRejected: boolean | undefined;
+  driver.getPageSource.mockImplementationOnce(async () => {
+    clearRejected = (await call(record, {action: 'clear'})).isError;
+    return xml('Updated');
+  });
+  const saved = await call(traceTool, {...trace, since, save: true});
+  expect(clearRejected).toBe(true);
+  expect(saved.isError).toBeFalsy();
+  const {id} = JSON.parse(saved.content[0].text);
+  expect((await call(record, {action: 'clear'})).isError).toBeFalsy();
+  expect((await call(traceTool, {id})).isError).toBe(true);
 });
 
 test('saved evidence omits input values, hidden buttons and ambiguous Android locators', async () => {

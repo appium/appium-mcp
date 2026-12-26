@@ -303,8 +303,8 @@ during capture to retain up to three status labels.
 Give the agent the ID and access to the lookup form of `appium_agent_failure`
 in the same session. Each lookup reads only saved data and leaves live refs intact.
 
-- `{"id":"FAILURE_ID"}` returns the command and row comparison, disabled button
-  labels and any later sample.
+- `{"id":"FAILURE_ID"}` returns the command and row comparison, up to three
+  disabled button labels and any later sample. Request the snapshot for all labels.
 - `{"id":"FAILURE_ID","snapshot":true}` returns compact failure-time `rows`,
   `text` and `disabled` under `snapshot`. Input labels without a safe origin are blank.
 - `{"id":"FAILURE_ID","locatorFor":["Reserve","Calculating"]}` returns only
@@ -317,13 +317,14 @@ To show delayed feedback, the runner can take a fresh `appium_agent_snapshot`
 after the UI settles and call `appium_agent_record` once with
 `{"action":"settle","id":"FAILURE_ID","snapshot":"NEW_SNAPSHOT_ID","atMs":920}`.
 Use the same runner clock. The summary adds `settled` with the time, row count,
-rows in the original `refs` order and optional text. This leaves the failure
+the original `refs`, rows in that order and optional text. This leaves the failure
 snapshot and its locators unchanged.
 
 Only save screens safe to share. One failure is retained in memory per session.
 The next successful save replaces it. Calling `appium_agent_record` with
 `{"action":"clear"}`, switching context or changing the app lifecycle through
-MCP clears both the saved failure and operation history.
+MCP clears both the saved failure and operation history. If an observation is
+in progress, retry `clear` after it completes.
 
 ### Operation history
 
