@@ -10,6 +10,11 @@ export interface Snapshot extends Screen {
   windowHandle?: string;
 }
 
+// Selectors and label origins can change without changing the compact UI.
+export function sameRow(a: Control['row'] | undefined, b: Control['row'] | undefined) {
+  return a?.[0] === b?.[0] && a?.[1] === b?.[1] && a?.[2] === b?.[2];
+}
+
 export function snapshotResponse(
   snapshot: string,
   controls: Control[],
@@ -21,10 +26,7 @@ export function snapshotResponse(
   if (!previous) {
     return full();
   }
-  const updates = rows.flatMap((row, index) => {
-    const old = previous.controls[index]?.row;
-    return old && old[0] === row[0] && old[1] === row[1] && old[2] === row[2] ? [] : [[index, row]];
-  });
+  const updates = rows.flatMap((row, index) => (sameRow(previous.controls[index]?.row, row) ? [] : [[index, row]]));
   const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...progress});
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;

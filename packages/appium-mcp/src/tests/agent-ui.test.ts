@@ -98,6 +98,9 @@ test('history rejects invalid marks without losing the preceding evidence', asyn
   expect((await call(record, {action: 'mark', snapshot: first.snapshot, atMs: 7})).isError).toBe(true);
   const mark = {action: 'mark', snapshot: (await full()).snapshot, atMs: 9};
   expect((await call(record, start)).isError).toBe(true);
+  for (const invalid of [{atMs: 3}, {refs: []}, {includeText: false}]) {
+    expect((await call(record, {...mark, ...invalid})).isError).toBe(true);
+  }
   for (const [startMs, endMs] of [
     [2, 5],
     [6, 10],
@@ -106,7 +109,8 @@ test('history rejects invalid marks without losing the preceding evidence', asyn
     expect((await call(record, {...mark, commands: [{op: 'click', startMs, endMs}]})).isError).toBe(true);
   }
   await expect(call(record, {...mark, commands: [{op: 'type', startMs: 4, endMs: 8, value: 'raw'}]})).rejects.toThrow();
-  await call(record, mark);
+  // A failed mark must not consume the snapshot or advance the runner clock.
+  expect((await call(record, {...mark, atMs: 4})).isError).toBeFalsy();
   expect((await call(record, {...mark, action: 'clear'})).isError).toBe(true);
   expect(JSON.parse((await call(history, {})).content[0].text).samples).toHaveLength(2);
   await plugin.beforeCall({
