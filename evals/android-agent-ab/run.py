@@ -211,8 +211,8 @@ def arm_order(arms, repeat, index):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=("settings", "workflows"), default="settings")
-    parser.add_argument("--arms", nargs="+", default=["existing", "experimental"],
-                        choices=["existing", "experimental", "compact", "focused", "off", "refs", "auto"],
+    parser.add_argument("--arms", nargs="+", default=["existing", "compact"],
+                        choices=["existing", "compact", "focused", "off", "refs", "auto"],
                         help="Compare these catalogs on each task (for example: off refs auto).")
     parser.add_argument("--task", action="append", help="Run only these tasks from the selected suite")
     parser.add_argument("--platform", choices=("android", "ios"), default="android")

@@ -39,9 +39,7 @@ For an autonomous agent on a prepared device, start with Focused.
 | --- | --- |
 | `agent-focused` | Work with a smaller tool catalog on a prepared device. |
 | `agent-compact` | Keep all standard tools for device discovery and setup alongside compact UI actions. |
-| `agent-ui` | Inspect the screen after each tap. |
-| `agent-batch` | Tap several targets from one snapshot. |
-| `agent-actions` | Combine form entry and scrolling with dedicated tap and batch tools. |
+| `agent-trace` | Record runner history and compare UI state around a failure. |
 
 Run both commands from the same project directory. The server resolves plugin
 packages from that directory, so a copy in the `npx` cache alone is insufficient.

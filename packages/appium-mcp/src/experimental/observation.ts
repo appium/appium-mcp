@@ -14,7 +14,6 @@ export function snapshotResponse(
   snapshot: string,
   controls: Control[],
   previous: Snapshot | undefined,
-  adaptive: boolean,
   progress: {scrolls?: number; completed?: number; text?: string[]},
 ) {
   const rows = controls.map((control) => control.row);
@@ -27,9 +26,6 @@ export function snapshotResponse(
     return old && old[0] === row[0] && old[1] === row[1] && old[2] === row[2] ? [] : [[index, row]];
   });
   const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...progress});
-  if (!adaptive) {
-    return diff;
-  }
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }

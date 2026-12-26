@@ -9,27 +9,21 @@ import {readWebElementId} from '../tools/tool-response.js';
 import type {DesktopObservation} from './desktop.js';
 import type {Control} from './snapshot.js';
 
-export const ref = z.number().int().nonnegative();
-export const snapshotScope = {sessionId: z.string().optional(), snapshot: z.string()};
-export const refActions = ['tap', 'double_tap', 'clear'] as const;
-export const compactRefActions = [...refActions, 'long_press'] as const;
-
-export function actionStep(actions: typeof refActions | typeof compactRefActions) {
-  return z.union([
-    z.strictObject({action: z.enum(actions), ref}),
-    z.strictObject({
-      action: z.literal('pinch_zoom'),
-      ref,
-      scale: z
-        .number()
-        .positive()
-        .refine((value) => value !== 1)
-        .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
-    }),
-    z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
-  ]);
-}
-export type AgentAction = z.infer<ReturnType<typeof actionStep>>;
+const ref = z.number().int().nonnegative();
+export const actionStep = z.union([
+  z.strictObject({action: z.enum(['tap', 'double_tap', 'clear', 'long_press']), ref}),
+  z.strictObject({
+    action: z.literal('pinch_zoom'),
+    ref,
+    scale: z
+      .number()
+      .positive()
+      .refine((value) => value !== 1)
+      .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
+  }),
+  z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
+]);
+export type AgentAction = z.infer<typeof actionStep>;
 
 export interface AgentDriver {
   desktop?: DesktopObservation;

@@ -1,4 +1,4 @@
-"""Compare two built checkouts with the experimental plugin enabled in both."""
+"""Compare two built checkouts with Compact enabled in both."""
 import argparse
 import json
 from pathlib import Path
@@ -14,9 +14,7 @@ def main():
     parser.add_argument("--task", choices=list(workflows.TASKS), action="append", help="Workflow to compare (default: scroll)")
     parser.add_argument("--compare-hold-duration", action="store_true",
                         help="Use focused in both arms, enabling the 800 ms hold only in the after arm")
-    parser.add_argument("--compact-before", action="store_true", help="Use the compact plugin in the before arm")
     parser.add_argument("--pairs", type=int, default=2, help="Paired repetitions per workflow")
-    parser.add_argument("--compact-after", action="store_true", help="Use the compact plugin in the after arm")
     parser.add_argument("--before", required=True, type=Path, help="Baseline checkout with dist and workflow server")
     parser.add_argument("--after", required=True, type=Path)
     parser.add_argument("--platform", choices=("ios", "android"), required=True)
@@ -29,8 +27,6 @@ def main():
     args = parser.parse_args()
     if args.pairs < 1:
         parser.error("--pairs must be positive")
-    if args.compare_hold_duration and (args.compact_before or args.compact_after):
-        parser.error("--compare-hold-duration selects both catalogs and cannot be combined with the compact flags")
     run.validate_device(parser, args)
     args.suite = "workflows"
     args.output.mkdir(parents=True)
@@ -41,8 +37,7 @@ def main():
                 for arm in arms:
                     run.HERE = getattr(args, arm).resolve() / "evals/android-agent-ab"
                     attempt = args.output / f"{pair}-{task}-{arm}"
-                    compact = args.compact_before if arm == "before" else args.compact_after
-                    plugin = "compact" if compact else "experimental"
+                    plugin = "compact"
                     if args.compare_hold_duration:
                         plugin = "focused"
                         args.short_hold = arm == "after"

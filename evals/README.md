@@ -11,7 +11,7 @@
 | Exercise native UI workflows | [Travel preferences](#five-provider-travel-preferences-evaluation) or [real apps](mobile-workflows/REAL_APPS.md) | Dedicated simulator or emulator and the selected providers |
 
 The model-driven runs are optional and separate from the required CI checks.
-For deterministic snapshot and action benchmarks, see the [agent benchmark commands](../docs/experimental-agent-ui.md#reproduce-the-benchmarks).
+For deterministic snapshot and action benchmarks, see the [agent benchmark commands](../docs/experimental-agent-results.md#reproduce-the-benchmarks).
 
 ## Install and run
 
@@ -208,7 +208,7 @@ Each attempt starts a fresh embedded UiAutomator2 session and loopback MCP serve
 restores the three target settings, opens the assigned Settings activity and
 starts a new ephemeral Codex process in an empty directory. Both arms use the
 same natural-language prompt for each task, model and low reasoning effort.
-The experimental arm adds the agent-actions plugin from #653. The model chooses
+The default comparison adds Compact to the standard tools in the second arm. The model chooses
 from the discovered tools. Both arms have the same rule restricting execution to
 on-screen UI work in the active session. Shell and user-configured plugins are
 disabled. Each pair runs sequentially on the same emulator; arm order reverses
@@ -331,8 +331,7 @@ cancel event and the final persisted toggle. A timeout counts as a failed turn
 even if the state oracle passes. Missing usage remains unknown.
 
 For a paired test of the scroll tool, use two built checkouts, each with the
-workflow-aware `evals/android-agent-ab/server.mjs`. For an earlier checkout,
-copy that evaluation server from this branch after building. The runner loads
+workflow-aware `evals/android-agent-ab/server.mjs`. Both builds must include Compact. The runner loads
 the plugin from each checkout's own dist directory.
 
 ```sh
@@ -342,8 +341,7 @@ python3 evals/mobile-workflows/compare-scroll.py --before /path/to/baseline \
 ```
 
 Use `--platform ios --serial "$UDID" --wda-port 19782` for the iPhone run.
-Both arms expose the experimental plugin. The only tool change under test is
-scroll with observation. Each pair reverses the preceding pair's order and the
+Both arms use Compact by default. Each pair reverses the preceding pair's order and the
 model chooses its own tools.
 
 After a run, export per-attempt metrics with:
@@ -373,19 +371,17 @@ The `double` workflow requires the app's double-tap recognizer to save the
 travel pass as a favorite. The `search` workflow captures both the entered
 query and the selected city after the result list changes. The external oracle
 also checks the other preferences. Install the fixture from this revision on
-both devices for both arms; build a #658 checkout for the before server.
+both devices for both arms; build a baseline with Compact for the before server.
 For the corresponding full comparison, run this once per platform:
 
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --task double --task search \
-  --before /path/to/built-658 --after "$PWD" --compact-after --platform ios \
+  --before /path/to/compact-baseline --after "$PWD" --platform ios \
   --serial "$UDID" --port 19822 --wda-port 19792 --output test-reports/ios-compact
 ```
 
 Use `--platform android --serial "$SERIAL"` and a free MCP port for Android.
-The two pairs per task alternate which arm runs first. The before arm exposes
-the five experimental actions-profile tools, and the candidate exposes the
-three compact-profile tools. Both expose all standard tools under the same guard.
+The two pairs per task alternate which arm runs first. Both expose the three Compact tools and all standard tools under the same guard. The archived results below used the earlier five-tool baseline from #658.
 
 The [per-attempt records](mobile-workflows/results/compact) include successful
 interaction tool durations in `interaction_ms` as `[tool, milliseconds]` pairs.
@@ -401,7 +397,7 @@ To measure representation costs independently of model choices, install
 
 ```sh
 npm ci --prefix evals/agent-ui
-node evals/agent-ui/profile-tokens.mjs /path/to/built-658 "$PWD"
+node evals/agent-ui/profile-tokens.mjs /path/to/compact-baseline "$PWD"
 ```
 
 The script counts actual stdio MCP discovery schemas and replays fixed
@@ -553,8 +549,7 @@ transcripts and diagnostic logs. Use the collector to export the summary records
 
 The [fixed-input results](agent-ui/results) cover standalone tap, batch tap, form
 actions and the full 960-workflow matrix on the consolidated build. Run
-`node evals/agent-ui/profile-tokens.mjs . .` to compare standard, actions and
-compact tool discovery on that same build. The earlier [compact replay
+`node evals/agent-ui/profile-tokens.mjs . .` to compare standard and Compact tool discovery on that same build. The earlier [compact replay
 results](mobile-workflows/results/compact/tokens.json) used the #658 build for
 the actions catalog.
 
@@ -576,7 +571,7 @@ comparison script with the compact profile enabled on **both** checkouts:
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
   --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/ios-post-action-text
 python3 evals/mobile-workflows/collect.py test-reports/ios-post-action-text > test-reports/ios-text-attempts.jsonl
 python3 evals/android-agent-ab/report.py test-reports/ios-text-attempts.jsonl
@@ -611,7 +606,7 @@ mkdir -p test-reports
 node evals/mobile-workflows/ios-ref-lookups.mjs 19969 > test-reports/ios-lookup-pairs.jsonl
 python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
   --wda-port 19969 --port 19970 --model gpt-6.2-sol --pairs 4 --task double --task search \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/ios-native-refs
 python3 evals/mobile-workflows/collect.py test-reports/ios-native-refs > test-reports/ios-native-attempts.jsonl
 ```
@@ -638,7 +633,7 @@ on the same iPhone simulator, with the order reversed in successive pairs.
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
   --wda-port 19979 --port 19980 --model gpt-6.2-sol --pairs 10 --task double --task search \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/ios-compact-guidance
 python3 evals/mobile-workflows/collect.py test-reports/ios-compact-guidance > test-reports/ios-guidance-attempts.jsonl
 python3 evals/android-agent-ab/report.py test-reports/ios-guidance-attempts.jsonl
@@ -658,11 +653,11 @@ alongside the standard tools. Run the two platforms sequentially.
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --platform ios --serial "$UDID" \
   --wda-port 19985 --port 19986 --model gpt-6.2-sol --pairs 10 --task pin \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/longpress-ios
 python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
   --port 19987 --model gpt-6.2-sol --pairs 10 --task pin \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/longpress-android
 for platform in ios android; do
   python3 evals/mobile-workflows/collect.py "test-reports/longpress-$platform" > "test-reports/longpress-$platform.jsonl"
@@ -688,7 +683,7 @@ compact mode enabled. Run ten pairs per flow, alternating which arm goes first.
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --platform android --serial "$SERIAL" \
   --port 19991 --model gpt-6.2-sol --pairs 10 --task double --task pin \
-  --compact-before --compact-after --before /path/to/built-baseline --after "$PWD" \
+  --before /path/to/built-baseline --after "$PWD" \
   --output test-reports/android-compact-text
 python3 evals/mobile-workflows/collect.py test-reports/android-compact-text > test-reports/android-text-attempts.jsonl
 python3 evals/android-agent-ab/report.py test-reports/android-text-attempts.jsonl

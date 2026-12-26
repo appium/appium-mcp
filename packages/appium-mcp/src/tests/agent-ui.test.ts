@@ -3,19 +3,16 @@ import {runInNewContext} from 'node:vm';
 import {expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
-import AgentActionsPlugin from '../experimental/agent-actions.js';
-import AgentBatchPlugin from '../experimental/agent-batch.js';
 import AgentCompactPlugin from '../experimental/agent-compact.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentTracePlugin from '../experimental/agent-trace.js';
-import AgentUiPlugin from '../experimental/agent-ui.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
 
-function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) {
+function fixture(automationName = 'UiAutomator2', plugin = new AgentCompactPlugin()) {
   const driver = {
     executeScript: jest.fn(async (_command: string, _args: unknown[]): Promise<unknown> => ({})),
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
@@ -47,9 +44,9 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
   }
   const snapshot = (args = {}) => call('appium_agent_snapshot', args);
   const full = async (sessionId = 'a') => JSON.parse((await snapshot({sessionId})).content[0].text);
-  const tap = (snapshot: string, ref = 0, sessionId = 'a') => call('appium_agent_tap', {snapshot, ref, sessionId});
   const batch = (snapshot: string, refs: number[], sessionId = 'a') =>
-    call('appium_agent_batch_tap', {snapshot, refs, sessionId});
+    call('appium_agent_actions', {snapshot, steps: refs.map((ref) => ({action: 'tap', ref})), sessionId});
+  const tap = (snapshot: string, ref = 0, sessionId = 'a') => batch(snapshot, [ref], sessionId);
   return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call};
 }
 
@@ -58,7 +55,7 @@ const record = 'appium_agent_record';
 const history = 'appium_agent_history';
 
 test('runner history samples existing snapshots without polling or consuming the latest refs', async () => {
-  const compact = fixture('UiAutomator2', new AgentCompactPlugin());
+  const compact = fixture();
   expect(compact.tools.has(history)).toBe(false);
   expect(compact.tools.has(record)).toBe(false);
   const {call, driver, full, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
@@ -168,13 +165,17 @@ test('history bounds all commands and samples, then starts cleanly with optional
 });
 
 const trace = {
-  commands: Array.from({length: 9}, (_, i) => ({op: i === 4 ? 'click' : 'find', startMs: i * 10, endMs: i * 10 + 5})),
+  commands: Array.from({length: 9}, (_, i) => ({
+    op: i === 4 ? 'click' : 'find',
+    startMs: i * 10,
+    endMs: i * 10 + 5,
+  })),
   at: 4,
   reason: 'stale',
 };
 
 test('trace is opt-in and reports bounded command and UI evidence, never actionable refs', async () => {
-  expect(fixture('UiAutomator2', new AgentCompactPlugin()).tools.has(traceTool)).toBe(false);
+  expect(fixture().tools.has(traceTool)).toBe(false);
   const {call, full, driver, snapshot} = fixture('UiAutomator2', new AgentTracePlugin());
   const labels = Array.from({length: 72}, (_, i) => 'Item ' + i);
   driver.getPageSource.mockResolvedValueOnce(xml(...labels)).mockResolvedValueOnce(xml(...labels.reverse()));
@@ -303,7 +304,7 @@ test('trace includes status text only on request, and does not infer success fro
 });
 
 function webFixture() {
-  const f = fixture('UiAutomator2', new AgentCompactPlugin());
+  const f = fixture();
   f.driver.getAppiumContext.mockResolvedValue('WEBVIEW_demo');
   const read = async (webview: string, sessionId = 'a') => {
     const result = await f.snapshot({sessionId, webview});
@@ -451,22 +452,21 @@ test('full, unchanged, changed, inserted and removed rows reconstruct each scree
     ['Button', 'Two'],
   ]);
   const same = JSON.parse((await snapshot({since: base})).content[0].text);
-  expect(same).toMatchObject({base, length: 2, updates: []});
+  expect(same.rows).toEqual(rows);
   driver.getPageSource.mockResolvedValue(xml('One', 'Three', 'Four'));
   const changed = JSON.parse((await tap(same.snapshot, 1)).content[0].text);
   expect(driver.elementClick).toHaveBeenCalledWith('button-id');
   expect(changed).toMatchObject({
-    base: same.snapshot,
-    length: 3,
-    updates: [
-      [1, ['Button', 'Three']],
-      [2, ['Button', 'Four']],
+    completed: 1,
+    rows: [
+      ['Button', 'One'],
+      ['Button', 'Three'],
+      ['Button', 'Four'],
     ],
   });
   driver.getPageSource.mockResolvedValue(xml('One'));
   expect(JSON.parse((await snapshot({since: changed.snapshot})).content[0].text)).toMatchObject({
-    length: 1,
-    updates: [],
+    rows: [['Button', 'One']],
   });
 });
 
@@ -524,16 +524,10 @@ test('an MCP context switch invalidates the generation even after returning to n
 });
 
 test.each([
-  {compact: false, inputRefs: false, excluded: 'placeholderValue,minValue,maxValue,traits'},
-  {compact: true, inputRefs: false, excluded: 'placeholderValue,minValue,maxValue'},
-  {compact: false, inputRefs: true, excluded: 'minValue,maxValue'},
-  {compact: true, inputRefs: true, excluded: 'minValue,maxValue'},
-])('selects WDA exclusions for compact=$compact and inputRefs=$inputRefs', async ({compact, inputRefs, excluded}) => {
-  class TestPlugin extends AgentUiPlugin {
-    protected override readonly adaptive = compact;
-    protected override inputRefs = inputRefs;
-  }
-  const {driver, full} = fixture('XCUITest', new TestPlugin());
+  {inputRefs: false, excluded: 'placeholderValue,minValue,maxValue'},
+  {inputRefs: true, excluded: 'minValue,maxValue'},
+])('selects WDA exclusions for inputRefs=$inputRefs', async ({inputRefs, excluded}) => {
+  const {driver, full} = fixture('XCUITest', new AgentFocusedPlugin({iosInputRefs: inputRefs}));
   driver.executeScript.mockResolvedValue({type: 'Button', name: 'Next', isEnabled: '1', isVisible: '1'});
   await full();
   expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
@@ -578,13 +572,16 @@ test('requests WDA JSON with source-side exclusions and keeps actionable descend
     {
       format: 'json',
       excludedAttributes:
-        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,customActions,placeholderValue,minValue,maxValue,traits',
+        'accessible,nativeAccessibilityElement,frame,nativeFrame,focused,customActions,placeholderValue,minValue,maxValue',
     },
   ]);
   driver.executeScript.mockResolvedValue(node('Application', '', {children: [node('Button', 'Done')]}));
   const result = await tap(initial.snapshot);
-  expect(JSON.parse(result.content[0].text)).toMatchObject({length: 1, updates: [[0, ['Button', 'Done']]]});
-  expect(driver.findElements).toHaveBeenCalledWith('xpath', expect.stringContaining('@type="XCUIElementTypeButton"'));
+  expect(JSON.parse(result.content[0].text)).toMatchObject({rows: [['Button', 'Done']]});
+  expect(driver.findElements).toHaveBeenCalledWith(
+    '-ios class chain',
+    expect.stringContaining('XCUIElementTypeButton'),
+  );
   expect(driver.getPageSource).not.toHaveBeenCalled();
 });
 
@@ -657,13 +654,17 @@ test('Windows locatorFor uses the observed Name rather than a positional Automat
   const {driver, snapshot} = desktopFixture();
   driver.getPageSource.mockResolvedValue(uiaScreen('Ready'));
   const raw = (await snapshot({locatorFor: 'Book'})).content[0].text;
-  expect(JSON.parse(raw).target).toEqual({ref: 0, labelSource: 'Name', locator: {strategy: 'name', selector: 'Book'}});
+  expect(JSON.parse(raw).target).toEqual({
+    ref: 0,
+    labelSource: 'Name',
+    locator: {strategy: 'name', selector: 'Book'},
+  });
   expect(raw).not.toMatch(/42\.123|submit|private/);
   expect(driver.getPageSource).toHaveBeenCalledTimes(1);
 });
 
 test('native locatorFor follows the label precedence and omits ambiguous, sensitive or missing targets', async () => {
-  const {driver, snapshot} = fixture('Espresso', new AgentCompactPlugin());
+  const {driver, snapshot} = fixture('Espresso');
   driver.getPageSource.mockResolvedValue(`<app>
     <android.widget.Button content-desc="Book" text="Other"/>
     <android.widget.Button text="Repeat" resource-id="a"/>
@@ -756,7 +757,10 @@ test('desktop DOM uses referenced names and ignores decorative icons without dro
       nextNode: () => nodes[++index],
     };
   };
-  const train = {...makeNode('Select', {'aria-labelledby': 'time name', 'aria-label': 'fallback'}), ELEMENT: 'train'};
+  const train = {
+    ...makeNode('Select', {'aria-labelledby': 'time name', 'aria-label': 'fallback'}),
+    ELEMENT: 'train',
+  };
   const labels: Record<string, string> = {time: '08:30', name: 'Express'};
   driver.executeScript.mockImplementation(async (script) =>
     runInNewContext(`(() => {${script}})()`, {
@@ -790,7 +794,10 @@ test('ambiguous desktop controls do not suppress a matching heading', async () =
     webButton,
     {...webButton, element: {ELEMENT: 'other'}},
   ]);
-  expect(JSON.parse((await snapshot({includeText: true})).content[0].text)).toMatchObject({rows: [], text: ['Book']});
+  expect(JSON.parse((await snapshot({includeText: true})).content[0].text)).toMatchObject({
+    rows: [],
+    text: ['Book'],
+  });
 });
 
 test('desktop browser snapshots read rendered controls and revalidate element identity before dispatch', async () => {
@@ -873,11 +880,8 @@ test('unsupported XML, missing invoke support and uncertain outcomes never trigg
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
 
-const batchFixture = () => fixture('UiAutomator2', new AgentBatchPlugin());
-
-test('batch discovery is opt-in, rejects invalid requests before mutating the driver', async () => {
-  expect(fixture().tools.has('appium_agent_batch_tap')).toBe(false);
-  const {full, batch, driver} = batchFixture();
+test('multi-tap actions reject invalid requests before mutating the driver', async () => {
+  const {full, batch, driver} = fixture();
   const {snapshot} = await full();
   for (const refs of [[], Array(9).fill(0), [-1], [0.5]]) {
     await expect(batch(snapshot, refs)).rejects.toThrow();
@@ -887,8 +891,8 @@ test('batch discovery is opt-in, rejects invalid requests before mutating the dr
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
 
-test('serializes batch with other tools, emits a single diff and consumes the input generation', async () => {
-  const {driver, full, batch, tap} = batchFixture();
+test('serializes a batch with other actions, emits a single observation and consumes the input generation', async () => {
+  const {driver, full, batch, tap} = fixture();
   const {snapshot} = await full();
   driver.findElements.mockImplementation(async (_, selector) => [{ELEMENT: selector.includes('One') ? 'id1' : 'id2'}]);
   driver.getPageSource.mockResolvedValue(xml('Done'));
@@ -896,9 +900,7 @@ test('serializes batch with other tools, emits a single diff and consumes the in
   expect(overlap.content[0].text).toMatch(/busy/i);
   expect(JSON.parse(result.content[0].text)).toMatchObject({
     completed: 2,
-    base: snapshot,
-    length: 1,
-    updates: [[0, ['Button', 'Done']]],
+    rows: [['Button', 'Done']],
   });
   expect(driver.elementClick.mock.calls).toEqual([['id2'], ['id1']]);
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
@@ -906,7 +908,7 @@ test('serializes batch with other tools, emits a single diff and consumes the in
 });
 
 test('preflight failure dispatches nothing, and replacement after a tap stops the remainder', async () => {
-  const {driver, full, batch} = batchFixture();
+  const {driver, full, batch} = fixture();
   driver.findElements.mockResolvedValueOnce(['a']).mockResolvedValueOnce([]);
   expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 0\/2/);
   expect(driver.elementClick).not.toHaveBeenCalled();
@@ -916,7 +918,7 @@ test('preflight failure dispatches nothing, and replacement after a tap stops th
 });
 
 test('reports confirmed progress on ambiguous dispatch and observation errors', async () => {
-  const {driver, full, batch} = batchFixture();
+  const {driver, full, batch} = fixture();
   const first = await full();
   driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('timeout'));
   expect((await batch(first.snapshot, [0, 1, 0])).content[0].text).toMatch(/Confirmed 1\/3.*outcome unknown/);
@@ -925,13 +927,11 @@ test('reports confirmed progress on ambiguous dispatch and observation errors', 
   expect((await batch(second.snapshot, [1, 0])).content[0].text).toMatch(/Confirmed 2\/2.*observation failed/);
 });
 
-const actionsFixture = () => fixture('UiAutomator2', new AgentActionsPlugin());
 const form = (value: string) =>
   `<app><android.widget.EditText resource-id="id/name" text="${value}" enabled="true"/>${button('Submit')}</app>`;
 
-test('mixed actions are opt-in, edit a bound field then tap, and return one final diff', async () => {
-  expect(batchFixture().tools.has('appium_agent_actions')).toBe(false);
-  const {driver, full, call, tap} = actionsFixture();
+test('mixed actions edit a bound field then tap and return one observation', async () => {
+  const {driver, full, call, tap} = fixture();
   let text = 'old';
   driver.getPageSource.mockImplementation(async () => form(text));
   driver.findElements.mockImplementation(async (_, selector) => {
@@ -960,9 +960,11 @@ test('mixed actions are opt-in, edit a bound field then tap, and return one fina
   ]);
   expect(concurrent.content[0].text).toMatch(/busy/i);
   expect(JSON.parse(result.content[0].text)).toMatchObject({
-    base: snapshot,
     completed: 3,
-    updates: [[0, ['EditText', '東京']]],
+    rows: [
+      ['EditText', '東京'],
+      ['Button', 'Submit'],
+    ],
   });
   expect(driver.elementClear).toHaveBeenCalledWith('field');
   expect(driver.elementSendKeys).toHaveBeenCalledWith('field', '東京');
@@ -971,13 +973,13 @@ test('mixed actions are opt-in, edit a bound field then tap, and return one fina
 });
 
 test('rejects malformed steps and non-editable targets before the first mutation', async () => {
-  const {driver, full, call} = actionsFixture();
+  const {driver, full, call} = fixture();
   const {snapshot} = await full();
   for (const step of [
     {action: 'type', ref: 0},
     {action: 'clear', ref: 0, text: 'unused'},
     {action: 'swipe', ref: 0},
-    {action: 'long_press', ref: 0},
+    {action: 'long_press', ref: 0, text: 'unexpected'},
   ]) {
     await expect(call('appium_agent_actions', {snapshot, steps: [step]})).rejects.toThrow();
   }
@@ -994,7 +996,7 @@ test('rejects malformed steps and non-editable targets before the first mutation
 });
 
 test('stops on uncertain input without echoing driver text or replaying the batch', async () => {
-  const {driver, full, call, tap} = actionsFixture();
+  const {driver, full, call, tap} = fixture();
   driver.getPageSource.mockResolvedValue(form(''));
   driver.elementSendKeys.mockRejectedValueOnce(new Error('sendKeys failed: private input'));
   const {snapshot} = await full();
@@ -1013,7 +1015,7 @@ test('stops on uncertain input without echoing driver text or replaying the batc
 });
 
 test('stops before typing when an edited field is replaced', async () => {
-  const {driver, full, call} = actionsFixture();
+  const {driver, full, call} = fixture();
   driver.getPageSource.mockResolvedValue(form('old'));
   driver.findElements.mockResolvedValueOnce(['field']).mockResolvedValueOnce(['replacement']);
   const {snapshot} = await full();
@@ -1051,7 +1053,7 @@ test('embedded drivers clear and type into the resolved field ID', async () => {
 });
 
 test('compact iOS search fields support clear and type using the same native ref', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('SearchField', 'Search cities')]));
   const {snapshot, rows} = await full();
   expect(rows).toEqual([['SearchField', 'Search cities']]);
@@ -1073,7 +1075,7 @@ test('compact iOS search fields support clear and type using the same native ref
 });
 
 test('Android rechecks the content description and bound ID after a clear without a resource ID', async () => {
-  const {driver, full, call} = actionsFixture();
+  const {driver, full, call} = fixture();
   driver.getPageSource.mockResolvedValue('<android.widget.EditText content-desc="Display name" text="Guest"/>');
   const result = await call('appium_agent_actions', {
     snapshot: (await full()).snapshot,
@@ -1091,7 +1093,7 @@ test('Android rechecks the content description and bound ID after a clear withou
 });
 
 test('WDA secure fields use element-scoped typing even when their compact row stays unchanged', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   driver.executeScript.mockResolvedValue({
     type: 'SecureTextField',
     name: 'PIN',
@@ -1106,19 +1108,19 @@ test('WDA secure fields use element-scoped typing even when their compact row st
     steps: [{action: 'type', ref: 0, text: '4567'}],
   });
   expect(driver.elementSendKeys).toHaveBeenCalledWith('button-id', '4567');
-  expect(JSON.parse(response.content[0].text)).toMatchObject({completed: 1, updates: []});
+  expect(JSON.parse(response.content[0].text)).toMatchObject({completed: 1, rows: first.rows});
   expect(response.content[0].text).not.toContain('4567');
   expect(driver.getPageSource).not.toHaveBeenCalled();
 });
 
-test('reports known iOS switch state and emits state-only changes in tap diffs', async () => {
+test('reports known iOS switch state and emits state-only changes after a tap', async () => {
   const {driver, full, tap} = fixture('XCUITest');
   const toggle = {type: 'Switch', label: 'Automatic Time Zone', isVisible: true, isEnabled: true};
   driver.executeScript.mockResolvedValueOnce({...toggle, value: '1'}).mockResolvedValueOnce({...toggle, value: '0'});
   const initial = await full();
   expect(initial.rows).toEqual([['Switch', toggle.label, true]]);
   const result = await tap(initial.snapshot);
-  expect(JSON.parse(result.content[0].text).updates).toEqual([[0, ['Switch', toggle.label, false]]]);
+  expect(JSON.parse(result.content[0].text).rows).toEqual([['Switch', toggle.label, false]]);
   driver.executeScript.mockResolvedValueOnce({...toggle, value: null});
   expect((await full()).rows).toEqual([['Switch', toggle.label]]);
 });
@@ -1165,7 +1167,7 @@ test.each([
 );
 
 test('an uncertain long press invalidates refs without retrying or issuing the next action', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   const {snapshot} = await full();
   driver.executeScript.mockRejectedValueOnce(new Error('response lost'));
   const request = {
@@ -1184,7 +1186,7 @@ test('an uncertain long press invalidates refs without retrying or issuing the n
 });
 
 test('an unsupported long press rejects the whole request before any mutation', async () => {
-  const {driver, full, call} = fixture('Espresso', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('Espresso');
   const {snapshot} = await full();
   const result = await call('appium_agent_actions', {
     snapshot,
@@ -1199,7 +1201,7 @@ test('an unsupported long press rejects the whole request before any mutation', 
 });
 
 test('scroll observes current labels, rotates refs, and stops after revealing a target', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentActionsPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   Object.assign(driver, {isIOS: true});
   let label = 'Route 1';
   driver.executeScript.mockImplementation(async (command) => {
@@ -1213,19 +1215,19 @@ test('scroll observes current labels, rotates refs, and stops after revealing a 
   const args = {snapshot: initial.snapshot, direction: 'down', untilLabel: 'Route 28'};
   const scroll = async (params: object) => call('appium_agent_scroll', params);
   const result = JSON.parse((await scroll(args)).content[0].text);
-  expect(result).toMatchObject({base: initial.snapshot, updates: [[0, ['Button', 'Route 28']]], scrolls: 1});
+  expect(result).toMatchObject({rows: [['Button', 'Route 28']], scrolls: 1});
   expect(driver.executeScript).toHaveBeenCalledWith('mobile: swipe', [{direction: 'up'}]);
   expect((await scroll(args)).isError).toBe(true);
   const alreadyVisible = JSON.parse((await scroll({...args, snapshot: result.snapshot})).content[0].text);
-  expect(alreadyVisible).toMatchObject({updates: [], scrolls: 0});
+  expect(alreadyVisible).toMatchObject({rows: result.rows, scrolls: 0});
   const missing = JSON.parse(
     (await scroll({...args, snapshot: alreadyVisible.snapshot, untilLabel: 'Absent'})).content[0].text,
   );
-  expect(missing.scrolls).toBe(4);
+  expect(missing.scrolls).toBe(2);
 });
 
 test('failed experimental scroll invalidates its snapshot and never retries the gesture', async () => {
-  const {driver, full, call, tap} = fixture('XCUITest', new AgentActionsPlugin());
+  const {driver, full, call, tap} = fixture('XCUITest');
   Object.assign(driver, {isIOS: true});
   driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Start', isVisible: '1', isEnabled: '1'});
   const initial = await full();
@@ -1238,7 +1240,7 @@ test('failed experimental scroll invalidates its snapshot and never retries the 
 });
 
 test('compact exposes three tools and reconstructs replacements and sparse diffs', async () => {
-  const {driver, tools, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, tools, full, call, snapshot} = fixture();
   expect([...tools.keys()].sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
   const first = await full();
   driver.getPageSource.mockResolvedValueOnce(xml('New'));
@@ -1263,7 +1265,7 @@ test('compact exposes three tools and reconstructs replacements and sparse diffs
 });
 
 test('iOS double-tap dispatches once to the bound id and observes a new generation', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   const node = {type: 'Button', label: 'Pass', isVisible: true, isEnabled: true};
   driver.executeScript.mockResolvedValue(node);
   const first = await full();
@@ -1275,7 +1277,7 @@ test('iOS double-tap dispatches once to the bound id and observes a new generati
 });
 
 test('Android double-tap does not dispatch after native context changes during rectangle lookup', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   const performActions = jest.fn();
   Object.assign(driver, {
     performActions,
@@ -1294,7 +1296,7 @@ test('Android double-tap does not dispatch after native context changes during r
 });
 
 test('an uncertain iOS double-tap invalidates its ref and is never replayed', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   driver.executeScript.mockResolvedValueOnce({type: 'Button', label: 'Pass', isVisible: true, isEnabled: true});
   const initial = await full();
   driver.executeScript.mockClear().mockRejectedValueOnce(new Error('Lost driver response'));
@@ -1317,7 +1319,7 @@ test.each([
   ['Espresso', 'visible'],
   ['Other', 'displayed'],
 ])('compact %s observations use the visibility in the Android XML for status feedback', async (name, flag) => {
-  const {driver, snapshot, call} = fixture(name, new AgentCompactPlugin());
+  const {driver, snapshot, call} = fixture(name);
   const screen = (status: string) => `<app>
     <android.widget.TextView ${flag}="true" text="${status}" hint="false"/>
     <android.widget.Button ${flag}="true" text="Book"/>
@@ -1353,7 +1355,7 @@ test('visible XML labels require explicit visibility and keep input and hidden s
 });
 
 test('compact UiAutomator2 actions return newly displayed text from the existing source; labels have no refs', async () => {
-  const {driver, full, call, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call, snapshot} = fixture();
   const screen = (name: string, labels: string) => `<hierarchy>${button(name)}${labels}</hierarchy>`;
   driver.getPageSource.mockResolvedValue(screen('Save', androidLabel('Travel preferences')));
   const first = await full();
@@ -1388,25 +1390,23 @@ test('Android text skips controls, fields, input-method subtrees and ineligible 
   expect([...labels]).toEqual(['Favorite saved', '東京', 'x'.repeat(96)]);
 });
 
-test('UiAutomator2 text is bounded on a diff and legacy tools keep their original observations', async () => {
+test('UiAutomator2 text is bounded on a diff', async () => {
   const screen = (labels: string) =>
     '<hierarchy>' + Array.from({length: 15}, (_, i) => button('B' + i)).join('') + labels + '</hierarchy>';
-  for (const plugin of [new AgentCompactPlugin(), new AgentActionsPlugin()]) {
-    const {driver, full, call} = fixture('UiAutomator2', plugin);
-    driver.getPageSource
-      .mockResolvedValueOnce(screen(''))
-      .mockResolvedValueOnce(screen(['First', 'Second', 'Third', 'Fourth'].map((x) => androidLabel(x)).join('')));
-    const {snapshot} = await full();
-    const r = JSON.parse(
-      (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}]})).content[0].text,
-    );
-    expect(r).toMatchObject({base: snapshot, updates: [], completed: 1});
-    expect(r.text).toEqual(plugin instanceof AgentCompactPlugin ? ['First', 'Second', 'Third'] : undefined);
-  }
+  const {driver, full, call} = fixture();
+  driver.getPageSource
+    .mockResolvedValueOnce(screen(''))
+    .mockResolvedValueOnce(screen(['First', 'Second', 'Third', 'Fourth'].map((x) => androidLabel(x)).join('')));
+  const {snapshot} = await full();
+  const r = JSON.parse(
+    (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}]})).content[0].text,
+  );
+  expect(r).toMatchObject({base: snapshot, updates: [], completed: 1});
+  expect(r.text).toEqual(['First', 'Second', 'Third']);
 });
 
 test('compact actions report new standalone iOS text without assigning refs or reading a second source', async () => {
-  const {driver, full, call, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call, snapshot} = fixture('XCUITest');
   const label = (s: string) => wdaNode('StaticText', s);
   const tree = (...children: unknown[]) => wdaNode('Application', '', children);
   const select = wdaNode('Button', 'Oslo Central', [label('Oslo Central')]);
@@ -1460,7 +1460,7 @@ test('only visible direct status labels cross an anonymous native full-window la
     rect,
   };
   const labels = new Set<string>();
-  controlsFromWda(tree, labels, true);
+  controlsFromWda(tree, labels);
   expect([...labels]).toEqual(['Trip booked!']);
 });
 
@@ -1479,7 +1479,7 @@ test('a full-window SwiftUI scroll view exposes a heading and adjacent form feed
   const scroll = (...children: unknown[]) => node('ScrollView', children);
   const status = (...children: unknown[]) => {
     const labels = new Set<string>();
-    controlsFromWda(node('Window', [{...node('Other', children), isVisible: false}]), labels, true);
+    controlsFromWda(node('Window', [{...node('Other', children), isVisible: false}]), labels);
     return [...labels];
   };
   const title = line('Booking', 'Header, StaticText');
@@ -1565,7 +1565,7 @@ test('a full-window WebKit page exposes bounded search and validation labels, no
     const page = {...group(group(...contents)), rect};
     const host = {...box('Other', [box('WebView', [page])]), isVisible: false};
     const labels = new Set<string>();
-    controlsFromWda(box('Window', [host]), labels, true);
+    controlsFromWda(box('Window', [host]), labels);
     return [...labels];
   };
   const field = {...box('TextField', [line('private child')]), value: 'private'};
@@ -1622,7 +1622,7 @@ test('a hidden full-window native host admits only a visible WebKit heading, nev
   };
   const status = (...nodes: unknown[]) => {
     const labels = new Set<string>();
-    controlsFromWda(box('Window', nodes), labels, true);
+    controlsFromWda(box('Window', nodes), labels);
     return [...labels];
   };
   const page = {...box('Other', [heading, wdaNode('StaticText', 'private body')]), label: 'Page', name: 'Page'};
@@ -1688,12 +1688,12 @@ test('WebKit status labels can cross an anonymous layout wrapper but never a hid
     layout(web(label('hidden ancestor'))),
   ]);
   const status = new Set<string>();
-  expect(controlsFromWda(source, status, true).map((c) => c.row)).toEqual([['Button', 'Change trail']]);
+  expect(controlsFromWda(source, status).map((c) => c.row)).toEqual([['Button', 'Change trail']]);
   expect([...status]).toEqual(['Saved Juniper']);
 });
 
 test('iOS text in a diff is bounded, deduplicated, and excludes fields, keyboard and control labels', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   const label = (s: string) => wdaNode('StaticText', s);
   const buttons = Array.from({length: 16}, (_, i) => wdaNode('Button', 'Button ' + i));
   const field = (type: string) => wdaNode(type, 'Input', [wdaNode('Other', '', [label('private content')])]);
@@ -1728,17 +1728,8 @@ test('iOS text in a diff is bounded, deduplicated, and excludes fields, keyboard
   expect((await act(second.snapshot)).text).toBeUndefined();
 });
 
-test('legacy iOS observations keep their payload when the title changes', async () => {
-  const {driver, full, tap} = fixture('XCUITest');
-  driver.executeScript.mockResolvedValue(wdaNode('Button', 'Continue'));
-  const before = await full();
-  driver.executeScript.mockResolvedValue(wdaNode('StaticText', 'Saved'));
-  const after = JSON.parse((await tap(before.snapshot)).content[0].text);
-  expect(after).toEqual({snapshot: after.snapshot, base: before.snapshot, length: 0, updates: []});
-});
-
 test('compact iOS scroll compares the final screen with the base and skips text on a zero-scroll result', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   const screen = (title: string, button: string) =>
     wdaNode('Application', '', [wdaNode('StaticText', title), wdaNode('Button', button)]);
   const home = screen('Routes', 'First');
@@ -1763,7 +1754,7 @@ test('compact iOS scroll compares the final screen with the base and skips text 
 test('native ref queries check each parent to the application root and repeat identity over the entire app', () => {
   const target = {...wdaNode('TextField', 'Search cities'), name: 'searchInput'};
   const tree = wdaNode('Application', '', [wdaNode('Window', '', [target])]);
-  const [control] = controlsFromWda(tree, undefined, true);
+  const [control] = controlsFromWda(tree);
   const eligible = 'enabled == 1 AND visible == 1';
   const field = 'XCUIElementTypeTextField[`name == "searchInput" AND label == "Search cities" AND ' + eligible + '`]';
   expect(control.iosClassChain).toBe(
@@ -1776,17 +1767,12 @@ test('native ref queries check each parent to the application root and repeat id
       '`]/**/' +
       field,
   );
-  expect(controlsFromWda(tree)[0].iosClassChain).toBeUndefined();
-  expect(controlsFromWda(wdaNode('Application', '', [target, target]), undefined, true)).toEqual([]);
+  expect(controlsFromWda(wdaNode('Application', '', [target, target]))).toEqual([]);
 });
 
 test('native refs preserve localized identities, class-chain delimiters and available identity attributes', () => {
   const control = (type: string, name: string | null, label: string | null) =>
-    controlsFromWda(
-      wdaNode('Application', '', [{...wdaNode(type, ''), name, label, value: 'private'}]),
-      undefined,
-      true,
-    )[0];
+    controlsFromWda(wdaNode('Application', '', [{...wdaNode(type, ''), name, label, value: 'private'}]))[0];
   const quoted = control('Button', null, '予約 "`A`" \\50%');
   expect(quoted.iosClassChain).toContain('label == "予約 \\"``A``\\" \\\\50%"');
   expect(quoted.iosClassChain).not.toContain('name ==');
@@ -1799,7 +1785,7 @@ test('native refs preserve localized identities, class-chain delimiters and avai
 });
 
 test('compact iOS resolves a localized switch with just its label in one native lookup', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Switch', '通知🔔')]));
   const observed = await full();
   const result = await call('appium_agent_actions', {
@@ -1816,7 +1802,7 @@ test('compact iOS resolves a localized switch with just its label in one native 
 test('out-of-bounds depth and unsafe or oversized predicate literals keep their guarded XPath', () => {
   const button = {...wdaNode('Button', 'City search'), name: 'ID'};
   for (const label of ['A'.repeat(97), 'Line\nbreak', 'Null\u0000', 'Lone\ud800', 'Line\u2028end']) {
-    const [target] = controlsFromWda(wdaNode('Application', '', [{...button, label}]), undefined, true);
+    const [target] = controlsFromWda(wdaNode('Application', '', [{...button, label}]));
     expect(target.iosClassChain).toBeUndefined();
     expect(target.selector).toContain('not(ancestor-or-self::');
   }
@@ -1824,11 +1810,11 @@ test('out-of-bounds depth and unsafe or oversized predicate literals keep their 
   for (let i = 0; i < 16; i++) {
     tree = wdaNode('Other', '', [tree]);
   }
-  expect(controlsFromWda(tree, undefined, true)[0].iosClassChain).toBeUndefined();
+  expect(controlsFromWda(tree)[0].iosClassChain).toBeUndefined();
 });
 
 function nativeRefFixture() {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   driver.executeScript.mockResolvedValue(
     wdaNode('Application', '', [{...wdaNode('Button', 'Travel pass'), name: 'Travel pass'}]),
   );
@@ -1888,7 +1874,7 @@ test('a later native lookup cannot replace the element already bound in a batch'
 });
 
 test('compact snapshots can read a text-only result and catch delayed changes without exposing field contents', async () => {
-  const {driver, full, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, snapshot} = fixture('XCUITest');
   const screen = (...text: string[]) =>
     wdaNode('Application', '', [
       wdaNode('SecureTextField', '', [wdaNode('StaticText', 'private')]),
@@ -1905,7 +1891,7 @@ test('compact snapshots can read a text-only result and catch delayed changes wi
 });
 
 test('Android text-only snapshots keep read-only labels separate from refs', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   driver.getPageSource.mockResolvedValue('<hierarchy>' + androidLabel('Receipt') + '</hierarchy>');
   const first = await full();
   expect(first).toMatchObject({rows: [], text: ['Receipt']});
@@ -1916,7 +1902,7 @@ test('Android text-only snapshots keep read-only labels separate from refs', asy
 });
 
 test('Android compact checkable rows keep the same label across toggles and expose false explicitly', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   const toggle = (on: boolean) => `<hierarchy>
     <android.widget.Switch text="Alerts" checkable="true" checked="${on}"/>
     <android.widget.Button text="Apply" checked="false" checkable="false"/>
@@ -1929,12 +1915,11 @@ test('Android compact checkable rows keep the same label across toggles and expo
   ]);
   const result = await call('appium_agent_actions', {snapshot: first.snapshot, steps: [{action: 'tap', ref: 0}]});
   expect(JSON.parse(result.content[0].text).rows[0]).toEqual(['Switch', 'Alerts', true]);
-  expect(controlsFromXml(toggle(true))[0].row).toEqual(['Switch', 'Alerts (checked)']);
   expect(driver.findElements.mock.calls[0][1]).toContain('@checked="false"');
 });
 
 test('compact targeted scroll tolerates a stalled swipe and compares more than projected rows', async () => {
-  const {driver, full, call} = fixture('XCUITest', new AgentCompactPlugin());
+  const {driver, full, call} = fixture('XCUITest');
   const tree = (label: string, page: string) =>
     wdaNode('Application', '', [wdaNode('Button', label), wdaNode('StaticText', page)]);
   const first = tree('Repeated', 'Page 1');
@@ -1993,7 +1978,7 @@ test('visible iOS controls survive invisible layout wrappers without admitting h
     hidden('Cell', [add]),
     {...hidden('Other', [add]), isEnabled: false},
   ]);
-  const controls = controlsFromWda(tree, labels, true);
+  const controls = controlsFromWda(tree, labels);
   expect(controls.map((c) => c.row)).toEqual([['Button', 'Add']]);
   expect(controls[0].selector).toContain('XCUIElementTypeOther');
   expect(controls[0].iosClassChain).toContain('XCUIElementTypeOther');
@@ -2006,13 +1991,13 @@ test('Android rows bind a passive caption to its clickable parent and disambigua
   const title = androidLabel('Display &amp; touch', 'resource-id="android:id/title"');
   const nested = `<node class="android.widget.RelativeLayout">${title}${androidLabel('Summary')}</node>`;
   const contact = row(androidLabel('Kate Bell'));
-  const [settings, card] = controlsFromXml(`<hierarchy>${row(nested)}${contact}</hierarchy>`, undefined, true);
+  const [settings, card] = controlsFromXml(`<hierarchy>${row(nested)}${contact}</hierarchy>`);
   expect(settings.row[1]).toBe('Display & touch');
   expect(settings.selector).toContain('@text="Display & touch"');
   expect(card.row[1]).toBe('Kate Bell');
   expect(card.selector).toContain('@clickable="true"');
   expect(card.selector).toContain('@text="Kate Bell"');
-  expect(controlsFromXml(`<hierarchy>${contact}${contact}</hierarchy>`, undefined, true)).toEqual([]);
+  expect(controlsFromXml(`<hierarchy>${contact}${contact}</hierarchy>`)).toEqual([]);
 });
 
 test('Android rows skip hidden, sensitive, interactive and ambiguous child captions', () => {
@@ -2026,9 +2011,7 @@ test('Android rows skip hidden, sensitive, interactive and ambiguous child capti
     `<node class="android.widget.LinearLayout" enabled="false">${androidLabel('private')}</node>`,
     androidLabel('x'.repeat(97)),
   ]) {
-    expect(controlsFromXml(`<node class="android.view.View" clickable="true">${body}</node>`, undefined, true)).toEqual(
-      [],
-    );
+    expect(controlsFromXml(`<node class="android.view.View" clickable="true">${body}</node>`)).toEqual([]);
   }
 });
 
@@ -2037,8 +2020,6 @@ test('a visible-only XML caption binds to its parent and rechecks the observed v
     `<android.view.View clickable="true">
     <android.widget.TextView class="android.widget.TextView" visible="true" hint="false" text="Route"/>
   </android.view.View>`,
-    undefined,
-    true,
   );
   expect(card.row).toEqual(['View', 'Route']);
   expect(card.selector).toContain("@visible='true'");
@@ -2051,8 +2032,6 @@ test('WDA selected traits annotate controls without adding a nonexistent XPath a
       {...wdaNode('Button', 'Dark'), traits: 'Selected, Button'},
       {...wdaNode('Button', 'Light'), value: '1', traits: 'Button'},
     ]),
-    undefined,
-    true,
   );
   expect(selected.row).toEqual(['Button', 'Dark (selected)']);
   expect(other.row).toEqual(['Button', 'Light']);
@@ -2061,7 +2040,7 @@ test('WDA selected traits annotate controls without adding a nonexistent XPath a
 });
 
 test('compact Android tap re-reads the outgoing list once without replaying the tap', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   driver.getPageSource
     .mockResolvedValueOnce(xml('A', 'B', 'C'))
     .mockResolvedValueOnce(xml('A', 'B'))
@@ -2074,7 +2053,7 @@ test('compact Android tap re-reads the outgoing list once without replaying the 
 });
 
 test('explicit compact status reads use the same projection and suppress input content', async () => {
-  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, snapshot} = fixture();
   driver.getPageSource.mockResolvedValue(
     `<app>${button('Done')}${androidLabel('Saved')}<node class="android.widget.EditText">${androidLabel('secret')}</node></app>`,
   );
@@ -2086,7 +2065,7 @@ test('explicit compact status reads use the same projection and suppress input c
 });
 
 test('compact Android projects only requested attributes from the same read, even for unchanged rows', async () => {
-  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, snapshot} = fixture();
   const source = (id: string) => `<app>
     <node class="android.widget.Button" content-desc="Reserve" resource-id="${id}" enabled="true"/>
     <node class="android.widget.Button" text="Two" enabled="true"/>
@@ -2118,7 +2097,7 @@ test('compact Android projects only requested attributes from the same read, eve
 });
 
 test('attribute indexes follow filtered refs and returned text, skipping ambiguous or sensitive values', async () => {
-  const {driver, snapshot} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, snapshot} = fixture();
   driver.getPageSource.mockResolvedValue(`<app>
     ${button('repeat')}${button('repeat')}
     <node class="android.widget.Button" resource-id="disabled" enabled="false"/>
@@ -2141,14 +2120,14 @@ test('attribute indexes follow filtered refs and returned text, skipping ambiguo
 });
 
 test('attribute selection is limited to compact UiAutomator2 reads and allowlisted keys', async () => {
-  const {snapshot, driver} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {snapshot, driver} = fixture();
   for (const attributes of [[], ['text'], ['password'], ['enabled', 'enabled', 'enabled', 'enabled']]) {
     await expect(snapshot({attributes})).rejects.toThrow();
   }
   expect(driver.getPageSource).not.toHaveBeenCalled();
-  const ios = fixture('XCUITest', new AgentCompactPlugin());
+  const ios = fixture('XCUITest');
   ios.driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Save')]));
-  for (const client of [ios, fixture()]) {
+  for (const client of [ios, fixture('Espresso')]) {
     const result = JSON.parse((await client.snapshot({attributes: ['enabled']})).content[0].text);
     expect(result.rows.length).toBeGreaterThan(0);
     expect(result.attributes).toBeUndefined();
@@ -2156,7 +2135,7 @@ test('attribute selection is limited to compact UiAutomator2 reads and allowlist
 });
 
 test('ignored Android attributes still count as an ordinary XCUITest read for auto discovery', async () => {
-  const {plugin, driver, snapshot} = fixture('XCUITest', new AgentCompactPlugin());
+  const {plugin, driver, snapshot} = fixture('XCUITest');
   driver.executeScript.mockResolvedValue(wdaNode('Application', '', []));
   const observe = jest.fn();
   plugin.onNavigation = observe;
@@ -2171,13 +2150,13 @@ test('compact Android role aliases never change the locator or promote custom ed
     'custom.EditText',
   ];
   const source = '<app>' + classes.map((c) => `<node class="${c}" clickable="true" text="Label"/>`).join('') + '</app>';
-  const compact = controlsFromXml(source, undefined, true);
+  const compact = controlsFromXml(source);
   expect(compact.map((c) => c.row[0])).toEqual(['View', 'FloatingActionButton', 'custom.EditText']);
-  expect(compact.map((c) => c.selector)).toEqual(controlsFromXml(source).map((c) => c.selector));
+  classes.forEach((name, index) => expect(compact[index].selector).toContain(name));
 });
 
 test('a changed session during Android settling prevents any further driver read or tap', async () => {
-  const {driver, full, call, sessions} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call, sessions} = fixture();
   const first = await full();
   driver.getPageSource.mockImplementationOnce(async () => {
     sessions.delete('a');
@@ -2193,7 +2172,7 @@ test.each([
   [2, 60, 120],
   [0.5, 120, 60],
 ])('pinch zoom at scale %s uses synchronized touch pointers and observes once', async (scale, start, end) => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentCompactPlugin());
+  const {driver, full, call} = fixture();
   const {snapshot} = await full();
   const request = {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]};
   const result = await call('appium_agent_actions', request);
@@ -2218,7 +2197,7 @@ test.each([
 });
 
 test('pinch rejects invalid scales and offscreen refs without sending touch events', async () => {
-  const {driver, full, call} = fixture('UiAutomator2', new AgentActionsPlugin());
+  const {driver, full, call} = fixture();
   const {snapshot} = await full();
   const pinch = (scale?: number) =>
     call('appium_agent_actions', {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]});
@@ -2300,8 +2279,8 @@ test('opt-in iOS input refs use unique placeholders without publishing values or
     field('TextField', 'Duplicate'),
     field('TextField', 'Duplicate'),
   ]);
-  expect(controlsFromWda(source, undefined, true)).toHaveLength(0);
-  const controls = controlsFromWda(source, undefined, true, true);
+  expect(controlsFromWda(source)).toHaveLength(0);
+  const controls = controlsFromWda(source, undefined, true);
   expect(controls.map((c) => c.row)).toEqual([
     ['TextField', "Friend's name"],
     ['SearchField', 'Search'],

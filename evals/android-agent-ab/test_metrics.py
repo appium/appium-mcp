@@ -5,7 +5,7 @@ from run import IOS_INITIAL, arm_order, ios_passed, score_events
 
 class MetricsTest(unittest.TestCase):
     def test_balanced_order_preserves_defaults_and_reverses_all_modes(self):
-        default = ["existing", "experimental"]
+        default = ["existing", "compact"]
         self.assertEqual(arm_order(default, 1, 1), default)
         self.assertEqual(arm_order(default, 0, 1), default[::-1])
         modes = ["off", "refs", "auto"]

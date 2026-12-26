@@ -41,6 +41,11 @@ async function trial({count, churn, delayMs}, batch) {
     return index;
   }
   function apply(diff) {
+    if (diff.rows) {
+      rows.splice(0, rows.length, ...diff.rows);
+      generation = diff.snapshot;
+      return diff;
+    }
     assert.equal(diff.base, generation);
     rows.length = diff.length;
     for (const [i, row] of diff.updates) {
@@ -51,10 +56,13 @@ async function trial({count, churn, delayMs}, batch) {
   const keys = Array.from({length: count}, (_, i) => i);
   const expectStop = batch && churn === 'replace' && count > 1;
   if (batch) {
-    const result = await measured('appium_agent_batch_tap', {snapshot, refs: keys.map(ref)});
+    const result = await measured('appium_agent_actions', {
+      snapshot,
+      steps: keys.map((key) => ({action: 'tap', ref: ref(key)})),
+    });
     if (expectStop) {
       assert.equal(result.isError, true);
-      assert.ok(result.content[0].text.includes(`Confirmed 1/${count} taps.`));
+      assert.ok(result.content[0].text.includes(`Confirmed 1/${count} actions.`));
       assert.match(result.content[0].text, /Target was replaced/);
     } else {
       const diff = read(result);
@@ -63,7 +71,9 @@ async function trial({count, churn, delayMs}, batch) {
     }
   } else {
     for (const key of keys) {
-      apply(read(await measured('appium_agent_tap', {snapshot: generation, ref: ref(key)})));
+      apply(
+        read(await measured('appium_agent_actions', {snapshot: generation, steps: [{action: 'tap', ref: ref(key)}]})),
+      );
     }
   }
   const end = performance.now();

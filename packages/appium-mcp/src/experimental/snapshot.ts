@@ -285,20 +285,14 @@ function* xmlNodes(
 }
 
 // WDA's JSON source uses unprefixed exclusion keys and is-prefixed boolean fields.
-export function wdaSourceExclusions(compact: boolean, inputRefs: boolean): string {
+export function wdaSourceExclusions(inputRefs: boolean): string {
   const excluded = ['accessible', 'nativeAccessibilityElement', 'frame', 'nativeFrame', 'focused', 'customActions'];
   if (!inputRefs) {
     excluded.push('placeholderValue');
   }
   excluded.push('minValue', 'maxValue');
-  if (!compact && !inputRefs) {
-    excluded.push('traits');
-  }
   return excluded.join(',');
 }
-
-// The iOS reference lookup evaluation uses compact observations without input refs.
-export const wdaExcludedAttributes = wdaSourceExclusions(true, false);
 
 function wdaFlag(value: unknown): boolean {
   if ([true, 1, '1', 'true'].some((flag) => flag === value)) {
@@ -683,22 +677,16 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
   }
 }
 
-export function controlsFromWda(
-  source: unknown,
-  staticText?: Set<string>,
-  nativeRefs = false,
-  inputRefs = false,
-): Control[] {
-  return collectControls(wdaNodes(source, staticText, inputRefs), nativeRefs, staticText);
+export function controlsFromWda(source: unknown, staticText?: Set<string>, inputRefs = false): Control[] {
+  return collectControls(wdaNodes(source, staticText, inputRefs), staticText);
 }
 
 export function controlsFromXml(
   xml: string,
   staticText?: Set<string>,
-  compact = false,
   attributes?: AndroidSnapshotAttributes,
 ): Control[] {
-  return collectControls(xmlNodes(xml, staticText, attributes), compact, staticText, attributes);
+  return collectControls(xmlNodes(xml, staticText, attributes), staticText, attributes);
 }
 
 function removeControlLabels(controls: Control[], staticText?: Set<string>) {
@@ -793,11 +781,11 @@ function controlSelectors(
   return {selector, afterEditSelector};
 }
 
-function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: string, compact: boolean): Control['row'] {
+function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: string): Control['row'] {
   // UiAutomator2 also emits checked=false for ordinary buttons.
-  const checkable = compact && attr('checkable') === 'true';
+  const checkable = attr('checkable') === 'true';
   const state = (checkable ? ['selected'] : ['checked', 'selected']).filter((key) => attr(key) === 'true').join(' ');
-  const displayRole = compact ? (compactRoles.get(role) ?? role) : role;
+  const displayRole = compactRoles.get(role) ?? role;
   const status = wdaDepth !== undefined && attr('traits') === 'Selected' ? 'selected' : state;
   const row: Control['row'] = [displayRole, status ? `${label} (${status})` : label];
   if (checkable || tag === 'XCUIElementTypeSwitch') {
@@ -812,7 +800,7 @@ function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: stri
   return row;
 }
 
-function controlFromNode(node: SourceNode, compact: boolean): Control | undefined {
+function controlFromNode(node: SourceNode): Control | undefined {
   const {tag, attr, wdaDepth, hint} = node;
   const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
   if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
@@ -826,15 +814,14 @@ function controlFromNode(node: SourceNode, compact: boolean): Control | undefine
   }
   const label = origin.value;
   const {selector, afterEditSelector} = controlSelectors(node, role, label, useText);
-  const row = controlRow(node, role, label, compact);
-  const iosClassChain = compact && wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+  const row = controlRow(node, role, label);
+  const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
-  return {row, selector, afterEditSelector, iosClassChain, ...(compact && safe ? {origin} : {})};
+  return {row, selector, afterEditSelector, iosClassChain, ...(safe ? {origin} : {})};
 }
 
 function collectControls(
   nodes: Iterable<SourceNode>,
-  compact: boolean,
   staticText?: Set<string>,
   attributes?: AndroidSnapshotAttributes,
 ): Control[] {
@@ -842,7 +829,7 @@ function collectControls(
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
   for (const node of nodes) {
-    const control = controlFromNode(node, compact);
+    const control = controlFromNode(node);
     if (!control) {
       continue;
     }

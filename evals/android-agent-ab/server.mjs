@@ -1,5 +1,4 @@
 import {createAppiumMcpServer} from '../../packages/appium-mcp/dist/core.js';
-import AgentActionsPlugin from '../../packages/appium-mcp/dist/experimental/agent-actions.js';
 import {safeDeleteAllSessions} from '../../packages/appium-mcp/dist/session-store.js';
 import {createSessionAction} from '../../packages/appium-mcp/dist/tools/session/create-session.js';
 
@@ -9,7 +8,7 @@ const validDevice = ios
   ? /^[0-9a-f-]{36}$/i.test(serial) && /^\d+$/.test(wdaPort)
   : platform === 'android' && /^emulator-\d+$/.test(serial);
 const hosted = ['off', 'refs', 'auto'].includes(arm);
-if ((!hosted && !['existing', 'experimental', 'compact', 'focused'].includes(arm)) || !validDevice) {
+if ((!hosted && !['existing', 'compact', 'focused'].includes(arm)) || !validDevice) {
   throw new Error('Expected arm and emulator serial');
 }
 const startup = process.env.EVAL_IOS_STARTUP;
@@ -131,9 +130,6 @@ const guard = {
   },
 };
 const plugins = [guard];
-if (arm === 'experimental') {
-  plugins.push(new AgentActionsPlugin());
-}
 if (arm === 'focused') {
   const {default: AgentFocusedPlugin} = await import('../../packages/appium-mcp/dist/experimental/agent-focused.js');
   plugins.push(

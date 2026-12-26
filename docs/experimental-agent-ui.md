@@ -7,7 +7,7 @@ Choose one UI plugin per server.
 
 ### Refs or Focused?
 
-Start with **Focused** on a prepared device. Use **Refs** when the host manages the session and the agent only needs screen observations.
+Start with **Focused** on a prepared device. Use **Refs** when the host manages the session and the agent only needs to observe and operate the current app.
 
 | Task | Mode |
 | --- | --- |
@@ -52,14 +52,14 @@ With Refs, the host handles both connection and cleanup.
 
 ## Interact with a screen
 
-1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Compact and focused modes report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
+1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Snapshots report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
 2. Pass the snapshot ID and ref to the action tool for the same session. For example, if `Travel pass` is row 1, call `appium_agent_actions` with the following arguments.
 
    ```json
    {"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}]}
    ```
 
-3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. In compact mode, finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
+3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. Finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
 ### Pinch zoom
 
@@ -72,7 +72,7 @@ Use `appium_perform_actions` in the full catalog for custom paths or timing.
 
 ### Long press
 
-In compact mode, pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
+Pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
 
 To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
 when starting the server with `agent-compact` or `agent-focused`. Test the app’s
@@ -82,7 +82,7 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 ### Text entry and scrolling
 
-`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Both actions and compact modes support `tap`, `double_tap`, `clear` and `type`. Compact mode also supports `long_press`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
+`appium_agent_actions` accepts one to eight ordered steps from the same starting snapshot. Native actions include `tap`, `double_tap`, `long_press`, `pinch_zoom`, `clear` and `type`. To replace an existing value, clear the field before typing. This example replaces the value in row 0 and taps Submit in row 1.
 
 ```json
 {
@@ -97,17 +97,25 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 `type` sends a nonempty string using the driver's native text-entry command. Both text operations accept `EditText`, `TextField`, `SearchField` and `SecureTextField` refs. The driver can accept input while the projected label stays the same, especially for secure fields. MCP tool start logs and optional argument telemetry redact `text` values. Driver logs and app content can still contain typed text.
 
-`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Compact and focused modes stop early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
+`appium_agent_scroll` accepts a snapshot ID and a `direction` of `up` or `down`. It scrolls once by default. Pass `untilLabel` to check the live screen first and scroll up to four times for an exact match. Scrolling stops early after two consecutive gestures leave the returned source unchanged. If identical items repeat or the view is still loading, inspect the result and scroll again if needed.
 
-On UiAutomator2, compact and focused scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
+On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 
 ### Single and batched taps
 
-In modes that expose `appium_agent_tap`, send `{"snapshot":"<snapshot ID>","ref":1}` to tap one target and receive a diff. For `appium_agent_batch_tap`, send `{"snapshot":"<snapshot ID>","refs":[0,2]}`. The batch accepts one to eight ordered refs from the initial screen. A successful batch returns one diff and the number of `completed` taps.
+Use `appium_agent_actions` for one tap or up to eight ordered taps. For one tap, pass `{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":1}]}`. To tap two controls already visible on the same screen, send both steps together.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":0},{"action":"tap","ref":2}]}
+```
+
+The response includes one observation and the number of completed steps. If the first tap opens a new screen, use its returned observation to choose the next ref in a separate call.
+
+When migrating from `agent-ui`, `agent-batch` or `agent-actions`, load `agent-compact` to keep all standard tools. Replace `appium_agent_tap` and `appium_agent_batch_tap` with the step format above.
 
 ## Interpret observations and recover after a failure
 
-A full response contains `{snapshot, rows}`. Replace all cached rows, including when the array is empty. For a diff containing `{snapshot, base, length, updates}`, verify that `base` matches the cached snapshot ID, resize the rows to `length`, then apply each `[index, row]` update. With a base, compact mode chooses the smaller serialized UTF-8 response and the other modes return a diff. To observe again, pass the latest ID as `since` to `appium_agent_snapshot`. Omit `since` for a full snapshot.
+A full response contains `{snapshot, rows}`. Replace all cached rows, including when the array is empty. For a diff containing `{snapshot, base, length, updates}`, verify that `base` matches the cached snapshot ID, resize the rows to `length`, then apply each `[index, row]` update. With a base, the plugin chooses the smaller serialized UTF-8 response, preferring full rows on a tie. To observe again, pass the latest ID as `since` to `appium_agent_snapshot`. Omit `since` for a full snapshot.
 
 Refs belong to one session, native context and snapshot generation. Each accepted observation replaces the generation. A second experimental call on a busy session returns a busy error. Before starting a multi-step request, the plugin binds every target to one live WebDriver element. It resolves the first target last, checks the session before each action and verifies the original element ID again for every subsequent step. After editing an Android field identified by resource ID or content description, revalidation can omit its old text while retaining the other selector predicates and the bound ID. A field identified only by its previous text may require a fresh snapshot.
 
@@ -189,9 +197,6 @@ Check `tools/list` for the tools your server exposes.
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | **Recommended** for autonomous tasks on a prepared device. |
 | `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
 | `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](#native-failure-evidence) or [operation history](#operation-history) in a test runner. |
-| `agent-ui` | `snapshot`, `tap` | All 32 | 34 | Inspect the screen after each tap. |
-| `agent-batch` | `snapshot`, `tap`, `batch_tap` | All 32 | 35 | Tap up to eight targets from one screen and observe once. |
-| `agent-actions` | `snapshot`, `tap`, `batch_tap`, `actions`, `scroll` | All 32 | 37 | Combine form entry and scrolling with dedicated tap and batch tools. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
 
@@ -331,7 +336,7 @@ report consumes a baseline, request a fresh snapshot without `since`.
 
 ### Desktop observations
 
-Compact and focused profiles select a desktop reader using remote session capabilities.
+The agent plugins select a desktop reader using remote session capabilities.
 They retain the same snapshot IDs, rows, text, diffs and zero-based refs. Desktop refs support
 tap only. The current window must match the original window. Re-read the screen after a
 failed action and verify the outcome before continuing.
@@ -352,7 +357,7 @@ the native context. These readers do not change session creation or attachment.
 
 The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
-Compact and focused observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of noninteractive `android.widget.TextView` elements from the XML already used for the observation. A label must report `displayed="true"` (as in UiAutomator2) or, when `displayed` is absent, `visible="true"` (as in Espresso). Either flag set to `false` hides the subtree. The XML format determines eligibility regardless of the driver name. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
+Observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of noninteractive `android.widget.TextView` elements from the XML already used for the observation. A label must report `displayed="true"` (as in UiAutomator2) or, when `displayed` is absent, `visible="true"` (as in Espresso). Either flag set to `false` hides the subtree. The XML format determines eligibility regardless of the driver name. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
 
 With compact snapshots, pass `{"includeText":true}` to see up to three
 eligible status labels even when they were present before. This uses the

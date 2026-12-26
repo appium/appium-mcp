@@ -53,6 +53,11 @@ async function trial(candidate) {
       let generation = snapshot;
       const applyDiff = (text) => {
         const diff = JSON.parse(text);
+        if (diff.rows) {
+          rows.splice(0, rows.length, ...diff.rows);
+          generation = diff.snapshot;
+          return diff;
+        }
         assert.equal(diff.base, generation);
         generation = diff.snapshot;
         rows.length = diff.length;
@@ -78,11 +83,18 @@ async function trial(candidate) {
         assert.deepEqual(rows[refFor('東京')], ['EditText', '東京']);
       } else if (batchMode && candidate) {
         const refs = ['Submit', 'Apply'].map(refFor);
-        const diff = applyDiff(await call('appium_agent_batch_tap', {snapshot, refs}));
+        const diff = applyDiff(
+          await call('appium_agent_actions', {snapshot, steps: refs.map((ref) => ({action: 'tap', ref}))}),
+        );
         assert.equal(diff.completed, 2);
       } else {
         for (const label of batchMode ? ['Submit', 'Apply'] : ['Submit']) {
-          applyDiff(await call('appium_agent_tap', {snapshot: generation, ref: refFor(label)}));
+          applyDiff(
+            await call('appium_agent_actions', {
+              snapshot: generation,
+              steps: [{action: 'tap', ref: refFor(label)}],
+            }),
+          );
         }
       }
       assert.deepEqual(rows[refFor('Done')], ['Button', 'Done']);
@@ -137,7 +149,7 @@ try {
         ? ['single form actions', 'mixed form actions']
         : batchMode
           ? ['single taps', 'batch taps']
-          : ['existing', 'experimental']
+          : ['existing', 'compact']
       )[i],
       success: successful.length,
       trials: runs.length,
