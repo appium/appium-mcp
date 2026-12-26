@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.15.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.3...appium-mcp%403.15.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** start Refs and Auto with the same four tools ([#751](https://github.com/appium/appium-mcp/issues/751)) ([af5de58](https://github.com/appium/appium-mcp/commit/af5de586facae34c3d4feb0c82b67de78c083a15))
+
+
 ## [3.14.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.2...appium-mcp%403.14.3) (2026-12-26)
 
 ### Bug Fixes
