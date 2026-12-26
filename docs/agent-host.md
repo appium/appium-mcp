@@ -13,7 +13,7 @@ sessions directly, start the [standalone Refs plugin](experimental-agent-ui.md#s
 and use its four tools without applying the `refs` filter.
 
 Use the [client helper](#switch-tools-between-model-turns) with
-`agent-compact` or [switch the server catalog](#switch-the-server-catalog-at-runtime)
+`agent-focused` or `agent-trace`, or [switch the server catalog](#switch-the-server-catalog-at-runtime)
 with `createAgentServer`. Only the server supports `auto`.
 
 | Mode | Visible agent tools | Available standard tools | Total tools | Recommended use case |
@@ -69,7 +69,10 @@ const plugin = new AgentFocusedPlugin({
 
 ## Switch tools between model turns
 
-If you control the MCP client, start the server once with `agent-compact`. Keep
+If the client needs all standard tools for setup, start the server with
+[`agent-trace`](agent-trace.md). Each fixed mode filters out the three runner tools.
+On a prepared device, `agent-focused` suffices for switching between `refs` and
+`focused`. In that case `off` selects only the ten available standard tools. Keep
 the full list returned by `tools/list` and choose a subset for each model turn.
 The client can switch modes without reconnecting or losing the Appium session.
 
@@ -155,7 +158,7 @@ process.on('SIGHUP', () => {
 await server.start({transportType: 'stdio'});
 ```
 
-The factory includes the compact plugin. Pass host restrictions in `policy`
+The factory registers the shared UI tools internally. Pass host restrictions in `policy`
 at creation time. Every selection uses only tools admitted at startup. Invalid
 or empty selections throw and leave the previous catalog intact. A hidden tool
 cannot be invoked by name. An action already in progress can finish.

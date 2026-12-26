@@ -88,7 +88,7 @@ async function checkHostCatalog(expected) {
 }
 
 if (process.argv[2] === '--focused') {
-  const compact = await listTools('.', 'agent-compact');
+  const trace = await listTools('.', 'agent-trace');
   const focused = await listTools('.', 'agent-focused');
   const standaloneRefs = await listTools('.', 'agent-refs');
   const names = new Set(focused.map((tool) => tool.name));
@@ -108,23 +108,23 @@ if (process.argv[2] === '--focused') {
     'session_management',
   ].map((name) => 'appium_' + name);
   assert.deepEqual([...names].sort(), expected.sort());
-  const off = selectAgentTools(compact, 'off');
-  const refs = selectAgentTools(compact, 'refs');
+  const off = selectAgentTools(trace, 'off');
+  const refs = selectAgentTools(trace, 'refs');
   assert.deepEqual(
     refs,
     focused.filter(({name}) => name.startsWith('appium_agent_')),
   );
   assert.deepEqual(
     standaloneRefs,
-    compact.filter((tool) => refs.includes(tool) || tool.name === 'appium_session_management'),
+    trace.filter((tool) => refs.includes(tool) || tool.name === 'appium_session_management'),
   );
   assert.deepEqual(off, await listTools('.'));
-  assert.deepEqual(focused, selectAgentTools(compact, 'focused'));
+  assert.deepEqual(focused, selectAgentTools(trace, 'focused'));
   console.log(
     JSON.stringify(
       {
         encoding: 'o200k_base',
-        compact: catalogMetrics(compact),
+        trace: catalogMetrics(trace),
         focused: catalogMetrics(focused),
         refs: catalogMetrics(refs),
         standaloneRefs: catalogMetrics(standaloneRefs),
@@ -186,8 +186,8 @@ console.log(
     {
       encoding: 'o200k_base',
       standard: await catalog(process.argv[3] ?? '.'),
-      before: await catalog(process.argv[2] ?? '.', 'agent-compact'),
-      after: await catalog(process.argv[3] ?? '.', 'agent-compact'),
+      before: await catalog(process.argv[2] ?? '.', 'agent-refs'),
+      after: await catalog(process.argv[3] ?? '.', 'agent-refs'),
       replay,
     },
     null,

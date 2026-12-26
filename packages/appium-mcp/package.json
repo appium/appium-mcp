@@ -40,11 +40,6 @@
       "import": "./dist/core.js"
     },
     "./package.json": "./package.json",
-    "./experimental/agent-compact": {
-      "types": "./dist/experimental/agent-compact.d.ts",
-      "import": "./dist/experimental/agent-compact.js",
-      "default": "./dist/experimental/agent-compact.js"
-    },
     "./experimental/agent-trace": {
       "types": "./dist/experimental/agent-trace.d.ts",
       "import": "./dist/experimental/agent-trace.js",

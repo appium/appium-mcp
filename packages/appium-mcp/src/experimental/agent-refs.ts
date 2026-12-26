@@ -1,8 +1,8 @@
-import AgentCompactPlugin from './agent-compact.js';
 import {refsWithSessionTools} from './agent-tools.js';
+import {AgentUiPlugin} from './agent-ui.js';
 
 /** Standalone Refs adds session management to the host-managed refs catalog. */
-export default class AgentRefsPlugin extends AgentCompactPlugin {
+export default class AgentRefsPlugin extends AgentUiPlugin {
   getToolAllowlist(): readonly RegExp[] {
     return refsWithSessionTools;
   }

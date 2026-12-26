@@ -9,7 +9,7 @@ Start the server from a project with `appium-mcp` installed.
 npx appium-mcp --plugin appium-mcp/experimental/agent-trace
 ```
 
-Trace includes the [Compact catalog](experimental-agent-ui.md#plugin-reference) and three runner tools.
+Trace includes all 32 standard tools, the [three shared UI tools](experimental-agent-ui.md#interact-with-a-screen) and three runner tools.
 
 | Question | Tool | When to use it |
 | --- | --- | --- |

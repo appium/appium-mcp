@@ -208,7 +208,9 @@ Each attempt starts a fresh embedded UiAutomator2 session and loopback MCP serve
 restores the three target settings, opens the assigned Settings activity and
 starts a new ephemeral Codex process in an empty directory. Both arms use the
 same natural-language prompt for each task, model and low reasoning effort.
-The default comparison adds Compact to the standard tools in the second arm. The model chooses
+The second arm adds the three shared UI tools to the standard tools.
+The `compact` arm name is retained for comparisons with archived results.
+The harness loads the internal UI implementation from the built checkout. The model chooses
 from the discovered tools. Both arms have the same rule restricting execution to
 on-screen UI work in the active session. Shell and user-configured plugins are
 disabled. Each pair runs sequentially on the same emulator; arm order reverses
@@ -331,8 +333,7 @@ cancel event and the final persisted toggle. A timeout counts as a failed turn
 even if the state oracle passes. Missing usage remains unknown.
 
 For a paired test of the scroll tool, use two built checkouts, each with the
-workflow-aware `evals/android-agent-ab/server.mjs`. Both builds must include Compact. The runner loads
-the plugin from each checkout's own dist directory.
+workflow-aware `evals/android-agent-ab/server.mjs`. Each checkout must include its own built UI implementation.
 
 ```sh
 python3 evals/mobile-workflows/compare-scroll.py --before /path/to/baseline \
@@ -341,7 +342,7 @@ python3 evals/mobile-workflows/compare-scroll.py --before /path/to/baseline \
 ```
 
 Use `--platform ios --serial "$UDID" --wda-port 19782` for the iPhone run.
-Both arms use Compact by default. Each pair reverses the preceding pair's order and the
+Both arms enable the shared UI tools by default. Each pair reverses the preceding pair's order and the
 model chooses its own tools.
 
 After a run, export per-attempt metrics with:
@@ -365,13 +366,13 @@ to replay each fixture. The isolated scroll comparison uses the latter fixture,
 `0788888` as the before checkout, and this branch as the after checkout.
 The iOS pilot results record the earlier native-scroll implementation.
 
-### Compact profile and additional native operations
+### Additional native operations
 
 The `double` workflow requires the app's double-tap recognizer to save the
 travel pass as a favorite. The `search` workflow captures both the entered
 query and the selected city after the result list changes. The external oracle
 also checks the other preferences. Install the fixture from this revision on
-both devices for both arms; build a baseline with Compact for the before server.
+both devices for both arms. Build the baseline with the three UI tools enabled.
 For the corresponding full comparison, run this once per platform:
 
 ```sh
@@ -381,7 +382,7 @@ python3 evals/mobile-workflows/compare-scroll.py --task double --task search \
 ```
 
 Use `--platform android --serial "$SERIAL"` and a free MCP port for Android.
-The two pairs per task alternate which arm runs first. Both expose the three Compact tools and all standard tools under the same guard. The archived results below used the earlier five-tool baseline from #658.
+The two pairs per task alternate which arm runs first. Both expose the three UI tools and all standard tools under the same guard. The archived results below used the earlier five-tool baseline from #658.
 
 The [per-attempt records](mobile-workflows/results/compact) include successful
 interaction tool durations in `interaction_ms` as `[tool, milliseconds]` pairs.
@@ -397,10 +398,10 @@ To measure representation costs independently of model choices, install
 
 ```sh
 npm ci --prefix evals/agent-ui
-node evals/agent-ui/profile-tokens.mjs /path/to/compact-baseline "$PWD"
+node evals/agent-ui/profile-tokens.mjs /path/to/refs-baseline "$PWD"
 ```
 
-The script counts actual stdio MCP discovery schemas and replays fixed
+The script compares standalone Refs discovery on two builds that both include `agent-refs`. It also replays fixed
 scroll/pin observations captured during the #658 simulator and emulator runs.
 It verifies that every full/diff decision reconstructs identical rows, then
 counts the serialized observation texts with o200k_base. These are separate
@@ -549,7 +550,7 @@ transcripts and diagnostic logs. Use the collector to export the summary records
 
 The [fixed-input results](agent-ui/results) cover standalone tap, batch tap, form
 actions and the full 960-workflow matrix on the consolidated build. Run
-`node evals/agent-ui/profile-tokens.mjs . .` to compare standard and Compact tool discovery on that same build. The earlier [compact replay
+`node evals/agent-ui/profile-tokens.mjs . .` to compare Standard and standalone Refs discovery on that same build. The earlier [compact replay
 results](mobile-workflows/results/compact/tokens.json) used the #658 build for
 the actions catalog.
 
@@ -713,7 +714,7 @@ The remaining answers reported the action, and none claimed to see a pinned indi
 See the [40 attempts](mobile-workflows/results/android-compact-text.jsonl) and the
 [20 pin reports with their classifications](mobile-workflows/results/android-compact-text-pin-reports.jsonl).
 
-### Full and focused compact catalogs
+### Full and Focused catalogs
 
 Use the same build and model for both arms. Install the workflows fixture on an
 API 36 Android emulator and on an iPhone simulator with a dedicated running WDA

@@ -1,4 +1,4 @@
-"""Compare two built checkouts with Compact enabled in both."""
+"""Compare two built checkouts with the shared UI tools enabled in both."""
 import argparse
 import json
 from pathlib import Path

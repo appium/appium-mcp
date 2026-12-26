@@ -4,8 +4,8 @@ import type {FastMCP} from 'fastmcp';
 
 import {buildServer, type CreateAppiumMcpServerOptions} from '../create-server.js';
 import type {SessionInfo} from '../session-store.js';
-import AgentCompactPlugin from './agent-compact.js';
 import {selectAgentTools, type AgentMode} from './agent-tools.js';
+import {AgentUiPlugin} from './agent-ui.js';
 import type {Screen} from './observation.js';
 
 type ServerMode = AgentMode | 'auto';
@@ -22,7 +22,7 @@ export async function createAgentServer({
   plugins = [],
   ...options
 }: CreateAppiumMcpServerOptions & {mode?: ServerMode} = {}): Promise<AgentServer> {
-  const agent = new AgentCompactPlugin();
+  const agent = new AgentUiPlugin();
   const catalog = new Map<string, RegisteredTool>();
   let publish: FastMCP['addTools'];
   const server = await buildServer({...options, plugins: [agent, ...plugins]}, (registry) => {
@@ -64,7 +64,7 @@ export async function createAgentServer({
     active = selected;
   }
 
-  function watchNavigation(): NonNullable<AgentCompactPlugin['onNavigation']> {
+  function watchNavigation(): NonNullable<AgentUiPlugin['onNavigation']> {
     const reads = new WeakMap<SessionInfo, {screen: Screen; count: number}>();
     const misses = new WeakMap<SessionInfo, string>();
     return (session, event) => {

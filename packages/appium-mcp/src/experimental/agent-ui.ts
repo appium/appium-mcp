@@ -129,7 +129,7 @@ function changesScreen(tool: string, action: unknown) {
   }
 }
 
-export default class AgentCompactPlugin implements AppiumMcpPlugin {
+export class AgentUiPlugin implements AppiumMcpPlugin {
   protected inputRefs = false;
   private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false) ? 800 : undefined;
   readonly name = 'experimental-agent-ui';

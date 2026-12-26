@@ -3,16 +3,16 @@ import {runInNewContext} from 'node:vm';
 import {expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
-import AgentCompactPlugin from '../experimental/agent-compact.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentTracePlugin from '../experimental/agent-trace.js';
+import {AgentUiPlugin} from '../experimental/agent-ui.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
 
-function fixture(automationName = 'UiAutomator2', plugin = new AgentCompactPlugin()) {
+function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) {
   const driver = {
     executeScript: jest.fn(async (_command: string, _args: unknown[]): Promise<unknown> => ({})),
     getAppiumContext: jest.fn(async () => 'NATIVE_APP'),
@@ -780,7 +780,7 @@ test('rejects malformed WDA JSON and invalidates the old snapshot', async () => 
   expect((await tap(initial.snapshot)).content[0].text).toMatch(/Stale/);
 });
 
-function desktopFixture(browserName?: string, platform = 'Windows', plugin = new AgentCompactPlugin()) {
+function desktopFixture(browserName?: string, platform = 'Windows', plugin = new AgentUiPlugin()) {
   const f = fixture('Other', plugin);
   for (const session of f.sessions.values()) {
     Object.assign(session.metadata, {platform, capabilities: {browserName}});
@@ -1327,7 +1327,7 @@ test.each([
       } else {
         process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD = shortHold;
       }
-      plugin = new AgentCompactPlugin();
+      plugin = new AgentUiPlugin();
     } finally {
       env.restore();
     }

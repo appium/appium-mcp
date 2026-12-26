@@ -39,8 +39,7 @@ On a prepared device, choose Refs for ref-based interactions or Focused for addi
 | --- | --- |
 | `agent-refs` | Manage sessions and interact using only snapshots, ref actions and scrolling. |
 | `agent-focused` | Also inspect elements, manage apps and use additional gestures. |
-| `agent-compact` | Keep all standard tools for device discovery and setup alongside compact UI actions. |
-| `agent-trace` | Record runner history and compare UI state around a failure. |
+| `agent-trace` | Keep all standard tools and UI refs, and [record test runs](agent-trace.md). |
 
 Run both commands from the same project directory. The server resolves plugin
 packages from that directory, so a copy in the `npx` cache alone is insufficient.

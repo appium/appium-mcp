@@ -9,7 +9,7 @@ Reload the client and request `tools/list`. With the default catalog, try
 
 ## A tool is missing
 
-- **Device discovery:** `select_device` requires Standard or Compact among the recommended modes. For [remote sessions](remote.md), skip discovery.
+- **Device discovery:** `select_device` is available in Standard, Trace and the [host’s `off` mode](agent-host.md#runtime-modes). For [remote sessions](remote.md), skip discovery.
 - **Session management:** in Refs, the host opens and closes sessions. Use [Focused](experimental-agent-ui.md#choose-a-mode) to let the agent manage them.
 - **Vision:** check [required variables](vision.md) and [provider errors](AI_VISION_E2E_GUIDE_EN.md#7-common-error-troubleshooting).
 - **Plugin loading:** install the package in the [working directory used by the server](plugins.md#load-plugins-from-the-command-line).

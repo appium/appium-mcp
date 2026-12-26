@@ -17,7 +17,7 @@ For example, try a WKWebView through native refs first. Choose Focused if you ne
 A [locator for a visible label](#request-locators-by-label) is available in both profiles.
 
 If your application already owns the session, [host-managed Refs](agent-host.md#runtime-modes)
-exposes just the three UI tools. For device discovery and setup, see [Compact](#device-setup-with-compact).
+exposes just the three UI tools. For device discovery and setup, see [Device setup](#device-setup).
 For recorded test failures and command history, see [Trace](agent-trace.md).
 
 ### Start standalone Refs
@@ -61,8 +61,7 @@ and get a fresh snapshot before using native refs again.
 
 Pass one of the following examples to `appium_session_management`, replacing
 the placeholders. Both CLI profiles assume the device is ready. If it needs
-setup, [select and prepare it](getting-started.md#start-a-session) in Compact
-and continue in that server. Device selections do not carry over between processes.
+setup, follow the [device setup options](#device-setup) below. Device selections do not carry over between processes.
 
 **Create a local session** with explicit capabilities. This Android example
 uses a serial from `adb devices`. For iOS, include the device UDID and any
@@ -125,7 +124,7 @@ Use `appium_perform_actions` in the full catalog for custom paths or timing.
 Pass a single step such as `{"action":"long_press","ref":2}` to `appium_agent_actions`. By default the plugin holds the bound element for two seconds using XCUITest’s `mobile: touchAndHold` or UiAutomator2’s `mobile: longClickGesture`. A successful hold returns an observation, so you can choose a menu item or confirm a dialog using its new ref. If the driver loses the response, inspect the UI before repeating the gesture.
 
 To try an 800 ms hold on a prepared device, set `APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD=true`
-when starting the server with `agent-refs`, `agent-compact` or `agent-focused`. Test the app’s
+when starting the server with `agent-refs`, `agent-focused` or `agent-trace`. Test the app’s
 recognizer and the device’s touch-and-hold delay first. On an Android emulator
 with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
 standard `appium_gesture` tool accepts an explicit duration in milliseconds.
@@ -173,7 +172,7 @@ Use `appium_agent_actions` for one tap or up to eight ordered taps. For one tap,
 
 The response includes one observation and the number of completed steps. If the first tap opens a new screen, use its returned observation to choose the next ref in a separate call.
 
-When migrating from `agent-ui`, `agent-batch` or `agent-actions`, load `agent-compact` to keep all standard tools. Replace `appium_agent_tap` and `appium_agent_batch_tap` with the step format above.
+When migrating from `agent-ui`, `agent-batch` or `agent-actions`, choose [Refs or Focused](#choose-a-mode). Replace `appium_agent_tap` and `appium_agent_batch_tap` with the step format above.
 
 ## Interpret observations and recover after a failure
 
@@ -186,7 +185,7 @@ Execution stops on the first failure. Confirmed actions remain applied. If dispa
 ### Inspect changes in a WebView
 
 Use `appium_context` in Focused to switch to a WebView first. The driver must support
-JavaScript execution. Compact and Trace can also switch contexts. Refs can read
+JavaScript execution. Trace can also switch contexts. Refs can read
 a timeline if the session is already in the WebView. Use `appium_agent_snapshot` on the same MCP
 server and session throughout the test. For example, a test runner can
 record two samples and let a troubleshooting agent request the comparison.
@@ -245,13 +244,13 @@ Among the three Appium MCP catalogs in the [Travel preferences benchmark](https:
 
 In this local run, Codex ran six tasks once per platform using Appium MCP 3.2.0 and `gpt-6.2-sol` at low reasoning effort.
 Totals include failed attempts and retries within a turn. Time excludes server and device
-setup. Tokens include cached input and output. Remote latency, `agent-compact` and `auto` were not measured.
+setup. Tokens include cached input and output. The comparison did not measure remote latency or automatic fallback.
 See [more benchmarks](experimental-agent-results.md) for other apps and catalog versions.
 
 ## Plugin reference
 
 Load one plugin at startup using `appium-mcp/experimental/<plugin>`.
-All four plugins share the same three UI tools. Choose one per server.
+All three plugins share the same three UI tools. Choose one per server.
 
 The plugin and [runtime](agent-host.md#runtime-modes) tables use the default Appium MCP catalog.
 Agent tool names omit the `appium_agent_` prefix. Optional tools, other plugins and host policies can change the counts.
@@ -262,7 +261,6 @@ Check `tools/list` for the tools your server exposes.
 | None (Standard) | None | All 32 | 32 | Use standard Appium commands without screen references. |
 | `agent-refs` | `snapshot`, `actions`, `scroll` | `session_management` | **4** | Manage sessions and operate a prepared app through refs. |
 | `agent-focused` | `snapshot`, `actions`, `scroll` | [10 selected](#focused-catalog) | **13** | Inspect elements, manage apps or use additional gestures. |
-| `agent-compact` | `snapshot`, `actions`, `scroll` | All 32 | 35 | Let the agent discover devices, prepare them and complete UI tasks. |
 | `agent-trace` | `snapshot`, `actions`, `scroll`, `failure`, `record`, `history` | All 32 | 38 | Collect [failure evidence](agent-trace.md#native-failure-evidence) or [operation history](agent-trace.md#operation-history) in a test runner. |
 
 For an active session managed by your host, see [runtime modes](agent-host.md#runtime-modes) for `refs` and `auto`.
@@ -277,9 +275,9 @@ When registering the server in an MCP client with a different working directory,
 
 ### Focused catalog
 
-Focused includes the three compact tools and ten built-ins, all with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
+Focused includes the three UI tools and ten built-ins, all with the usual `appium_` prefix. These are `session_management`, `app_lifecycle`, `context`,
 `alert`, `mobile_keyboard`, `screenshot`, `get_page_source`, `find_element`,
-`gesture` and `perform_actions`. For operations outside this list, use `agent-compact`.
+`gesture` and `perform_actions`. For other standard tools, see [Device setup](#device-setup).
 
 Use `appium_gesture` with `pinch_zoom` for a standard pinch. For a rotation or
 three-finger swipe, send one touch pointer per finger in a single
@@ -289,16 +287,25 @@ three-finger swipe, send one touch pointer per finger in a single
 The profile uses [`getToolAllowlist()`](plugins.md#restrict-tool-registration) to filter tools during server registration. A host policy
 can further restrict that list. The same list applies to tools registered by other plugins.
 
-### Device setup with Compact
+### Device setup
 
-When the agent needs to discover or prepare a device, start Compact from a project with `appium-mcp` installed.
+Use Standard (no plugin) to [discover devices and prepare a session](getting-started.md#start-a-session).
+If you need screen refs after setup, choose a workflow that keeps the session available.
 
-```sh
-npx appium-mcp --plugin appium-mcp/experimental/agent-compact
-```
+- **Embedded host** — Start [`createAgentServer`](agent-host.md#switch-the-server-catalog-at-runtime)
+  in `off`, prepare the session and switch to `refs`, `focused` or `auto` in the same process.
+- **Fixed CLI catalog** — Start [Trace](agent-trace.md) when the same server must expose
+  all standard tools and the three UI tools. Trace also exposes three runner tools.
+- **Prepared device** — Start Refs or Focused with explicit capabilities, or attach
+  to a running remote session using its server URL and session ID.
 
-[Select a device and start a session](getting-started.md#start-a-session), then continue with the same three UI tools.
-A host can [limit the tools offered on each turn](agent-host.md#switch-tools-between-model-turns) while keeping the session open.
+### Migrating from Compact
+
+The `appium-mcp/experimental/agent-compact` entry point has been removed.
+Replace the plugin argument or import with [Refs](#start-standalone-refs) or
+[Focused](#start-focused-on-a-prepared-device) for a prepared device.
+If you relied on the full standard catalog, use one of the [device setup workflows](#device-setup).
+The shared UI implementation is internal.
 
 ### Native failure evidence
 
@@ -367,7 +374,7 @@ the native context. These readers do not change session creation or attachment.
 
 ### Mobile observations
 
-The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Compact observations retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
+The snapshot includes named controls and skips decorative nodes, hidden or disabled subtrees and duplicate selectors. XCUITest reads WDA's JSON tree with `mobile: source` and per-request `excludedAttributes` to omit unused attributes such as frames and accessibility flags. Snapshots retain traits to identify selected controls. Visibility and enabled state are retained, and layout containers are traversed to reach controls. Other drivers use their XML page source.
 
 Observations can include up to three standalone labels in `text`. Actions, scrolls that moved at least once and snapshots with `since` report newly visible labels. Use `since` to catch a delayed status message. A fresh snapshot with no controls includes the first eligible labels, so a client can read a text-only result without fetching the full source. For example, a result screen can return `"rows": [], "text": ["Favorite saved"]`. These strings carry no refs. The plugin normalizes whitespace, limits each label to 96 UTF-16 code units, removes duplicates and preserves source order. It skips longer labels, duplicates of control rows, and text inside recognized input fields or keyboard subtrees. On Android, the plugin reads the `text` attribute of noninteractive `android.widget.TextView` elements from the XML already used for the observation. A label must report `displayed="true"` (as in UiAutomator2) or, when `displayed` is absent, `visible="true"` (as in Espresso). Either flag set to `false` hides the subtree. The XML format determines eligibility regardless of the driver name. It skips input hints, password and editable subtrees, text-entry keys, and recognizable native input-method containers. A standalone snapshot establishes the baseline. A dialog title such as “Pin Route 3?” identifies the confirmation prompt. Returning to the list after tapping Confirm shows navigation. Verifying the pinned state on screen requires a separate indicator in the app.
 
