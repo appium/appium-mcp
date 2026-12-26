@@ -5,9 +5,66 @@ import {xmlToDOM} from '../locators/source-parsing.js';
 
 export interface Control {
   row: [role: string, label: string, checked?: boolean];
+  origin?: LabelOrigin;
   selector: string;
   afterEditSelector?: string;
   iosClassChain?: string;
+}
+
+interface LabelOrigin {
+  source:
+    | 'label'
+    | 'content-desc'
+    | 'hint'
+    | 'text'
+    | 'name'
+    | 'resource-id'
+    | 'caption'
+    | 'placeholderValue'
+    | 'aria-label'
+    | 'aria-labelledby'
+    | 'innerText'
+    | 'Name';
+  value: string;
+}
+
+// Only use the label's own attribute. Internal selectors may contain runtime IDs,
+// layout, transient state or editable values and must never become test locators.
+function candidate(control: Control, {source, value}: LabelOrigin) {
+  if (!value || value.length > maxStaticTextLength || /[\p{Cc}\p{Cs}]/u.test(value)) {
+    return null;
+  }
+  switch (source) {
+    case 'Name':
+      return {strategy: 'name', selector: value};
+    case 'content-desc':
+      return {strategy: 'accessibility id', selector: value};
+    case 'resource-id':
+      return {strategy: 'id', selector: value};
+    case 'aria-label':
+    case 'aria-labelledby': {
+      const tag = control.row[0] === 'Link' ? 'a[href]' : 'button';
+      const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+      return {strategy: 'css selector', selector: `${tag}[${source}="${escaped}"]`};
+    }
+    case 'innerText': {
+      const tag = control.row[0] === 'Link' ? 'a[@href]' : 'button';
+      return {strategy: 'xpath', selector: `//${tag}[normalize-space(.)=${xpathLiteral(value)}]`};
+    }
+    case 'caption':
+      return null;
+    default:
+      return {strategy: 'xpath', selector: `//*[@${source}=${xpathLiteral(value)}]`};
+  }
+}
+
+export function targetLocator(controls: Control[], label: string) {
+  const ref = controls.findIndex(({row}) => row[1] === label);
+  const control = controls[ref];
+  if (!control?.origin || controls.some(({row}, i) => i !== ref && row[1] === label)) {
+    return null;
+  }
+  return {ref, labelSource: control.origin.source, locator: candidate(control, control.origin)};
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -683,16 +740,17 @@ function iosRefClassChain(role: string, depth: number | undefined, name: string 
   return `${'*/'.repeat(depth - 1)}${target}${parents}${root}/**/${target}`;
 }
 
-function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: boolean) {
+function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: boolean): LabelOrigin | undefined {
+  const from = (source: LabelOrigin['source'], value = attr(source)) => (value ? {source, value} : undefined);
   return (
-    attr('label') ||
-    attr('content-desc') ||
-    hint ||
-    (useText && attr('text')) ||
-    attr('name') ||
-    attr('resource-id') ||
-    caption?.text ||
-    (wdaDepth !== undefined && attr('placeholderValue'))
+    from('label') ??
+    from('content-desc') ??
+    from('hint', hint ?? null) ??
+    (useText ? from('text') : undefined) ??
+    from('name') ??
+    from('resource-id') ??
+    from('caption', caption?.text ?? null) ??
+    (wdaDepth !== undefined ? from('placeholderValue') : undefined)
   );
 }
 
@@ -762,14 +820,16 @@ function controlFromNode(node: SourceNode, compact: boolean): Control | undefine
   }
   const sensitive = attr('password') === 'true' || role === 'SecureTextField';
   const useText = !sensitive && !hint;
-  const label = controlLabel(node, useText);
-  if (!label) {
+  const origin = controlLabel(node, useText);
+  if (!origin) {
     return;
   }
+  const label = origin.value;
   const {selector, afterEditSelector} = controlSelectors(node, role, label, useText);
   const row = controlRow(node, role, label, compact);
   const iosClassChain = compact && wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
-  return {row, selector, afterEditSelector, iosClassChain};
+  const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
+  return {row, selector, afterEditSelector, iosClassChain, ...(compact && safe ? {origin} : {})};
 }
 
 function collectControls(

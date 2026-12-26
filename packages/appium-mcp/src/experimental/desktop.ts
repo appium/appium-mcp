@@ -37,8 +37,17 @@ for (const node of document.querySelectorAll('button,a[href],h1,h2,[role="status
   if (node.closest(excluded + ',[aria-disabled="true"]') || node.matches(':disabled') || !visible(node)) continue;
   const role = node.matches('button') ? 'Button' : node.matches('a[href]') ? 'Link' : 'Text';
   if (role === 'Text' && (node.closest('button,a') || node.querySelector('button,a'))) continue;
-  const label = (referencedName(node) || node.getAttribute('aria-label')?.trim() || safeText(node)).trim().replace(/\\s+/gu, ' ');
-  if (label && label.length <= 96) rows.push({role, label, element:role === 'Text' ? null : node});
+  const referenced = referencedName(node);
+  const aria = node.getAttribute('aria-label');
+  const label = (referenced || aria?.trim() || safeText(node)).trim().replace(/\\s+/gu, ' ');
+  if (!label || label.length > 96) continue;
+  const source = referenced ? 'aria-labelledby' : aria?.trim() ? 'aria-label' : 'innerText';
+  // XPath normalize-space(.) includes hidden text and trims only XML whitespace.
+  // Keep nonbreaking spaces intact when checking that the visible label would match.
+  const value = source === 'innerText'
+    ? (node.textContent?.replace(/[\\t\\r\\n ]+/gu, ' ').replace(/^ | $/gu, '') === label ? label : '')
+    : node.getAttribute(source);
+  rows.push({role, label, source, value, element:role === 'Text' ? null : node});
 }
 return rows;`;
 
@@ -46,6 +55,8 @@ const domRows = z.array(
   z.object({
     role: z.enum(['Button', 'Link', 'Text']),
     label: z.string().min(1).max(96),
+    source: z.enum(['aria-label', 'aria-labelledby', 'innerText']).optional(),
+    value: z.string().optional(),
     element: z.unknown(),
   }),
 );
@@ -71,7 +82,7 @@ function desktopScreen(controls: Control[], staticText: Set<string>): Screen {
 function browserScreen(result: unknown): Screen {
   const controls: Control[] = [];
   const text = new Set<string>();
-  for (const {role, label, element} of domRows.parse(result)) {
+  for (const {role, label, element, source, value} of domRows.parse(result)) {
     if (role === 'Text') {
       text.add(label);
     } else {
@@ -79,7 +90,11 @@ function browserScreen(result: unknown): Screen {
       if (!id) {
         throw new Error('Missing browser element reference');
       }
-      controls.push({row: [role, label], selector: id});
+      controls.push({
+        row: [role, label],
+        selector: id,
+        origin: source && value !== undefined ? {source, value} : undefined,
+      });
     }
   }
   return desktopScreen(controls, text);
@@ -122,7 +137,11 @@ function automationScreen(source: string): Screen {
       const value = attr(key);
       return value ? [`@${key}=${xpathLiteral(value)}`] : [];
     });
-    controls.push({row: ['Button', label], selector: `//Button[${identity.join(' and ')}]`});
+    controls.push({
+      row: ['Button', label],
+      selector: `//Button[${identity.join(' and ')}]`,
+      origin: {source: 'Name', value: name},
+    });
   }
   return desktopScreen(controls, text);
 }

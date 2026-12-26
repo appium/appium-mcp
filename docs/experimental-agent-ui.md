@@ -303,6 +303,32 @@ can further restrict that list. The same list applies to tools registered by oth
 
 ## Platform behavior
 
+### Request a locator for one row
+
+With a compact snapshot, set `locatorFor` to the exact current row label (1–96 UTF-16 code units).
+For example, `{"locatorFor":"08:30 Express"}` can add this field to the response.
+
+```json
+{
+  "target": {
+    "ref": 0,
+    "labelSource": "aria-label",
+    "locator": {"strategy": "css selector", "selector": "button[aria-label=\"08:30 Express\"]"}
+  }
+}
+```
+
+The field is omitted by default. A diff reports the current target even when no row changed.
+The label source can change independently of the label. A missing, ambiguous, editable or
+password target returns `target: null`. A caption belonging to a child or an unsuitable
+attribute can have `locator: null`. WebView timeline samples have no actionable refs and
+cannot be combined with this option.
+
+The candidate comes from the same observation. Check for exactly one live match and verify
+the intended target before using it in a test. Filtered or offscreen elements can still
+match, and rendered text can differ from the DOM text used by XPath. After a failure
+report consumes a baseline, request a fresh snapshot without `since`.
+
 ### Desktop observations
 
 Compact and focused profiles select a desktop reader using remote session capabilities.
