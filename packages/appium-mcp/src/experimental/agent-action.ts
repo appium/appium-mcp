@@ -83,8 +83,11 @@ export async function horizontalSwipeAtRef(driver: DriverInstance, target: Contr
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  const left = Math.floor(window.x + window.width * 0.2);
-  const right = Math.floor(window.x + window.width * 0.8);
+  const left = Math.ceil(rect.x + rect.width * 0.2);
+  const right = Math.floor(rect.x + rect.width * 0.8);
+  if (right - left < 10) {
+    throw new Error('Scroll anchor is too narrow for a swipe');
+  }
   const [startX, endX] = direction === 'right' ? [right, left] : [left, right];
   return {startX, startY: y, endX, endY: y};
 }

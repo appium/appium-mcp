@@ -2420,10 +2420,10 @@ test('a lost drag response consumes the snapshot without replaying the drag', as
   expect(driver.performActions).toHaveBeenCalledTimes(1);
 });
 
-test('Android scroll keeps the original carousel height after the anchor card leaves the screen', async () => {
+test('Android scroll stays within the original visible card after the anchor card leaves the screen', async () => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();
-  driver.getElementRect.mockResolvedValue({x: 50, y: 100, width: 100, height: 150});
+  driver.getElementRect.mockResolvedValue({x: 90, y: 100, width: 220, height: 150});
   driver.getPageSource
     .mockResolvedValueOnce(xml('One'))
     .mockResolvedValueOnce(xml('Two'))
@@ -2436,9 +2436,9 @@ test('Android scroll keeps the original carousel height after the anchor card le
     expect(actions).toEqual([
       expect.objectContaining({
         actions: [
-          {type: 'pointerMove', duration: 0, x: 320, y: 175},
+          {type: 'pointerMove', duration: 0, x: 266, y: 175},
           {type: 'pointerDown', button: 0},
-          {type: 'pointerMove', duration: 300, x: 80, y: 175},
+          {type: 'pointerMove', duration: 300, x: 134, y: 175},
           {type: 'pointerUp', button: 0},
         ],
       }),
@@ -2455,5 +2455,17 @@ test('anchored scrolling rejects invalid and offscreen refs without a screen-wid
   expect((await scroll(0, 'up')).isError).toBe(true);
   driver.getElementRect.mockResolvedValue({x: 0, y: 820, width: 40, height: 50});
   expect((await scroll(0)).content[0].text).toContain('Scroll anchor is offscreen');
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: -92, y: 20, width: 100, height: 150});
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'left',
+    anchorRef: 0,
+  });
+  expect(result.content[0].text).toContain('Scroll anchor is too narrow');
   expect(driver.performActions).not.toHaveBeenCalled();
 });

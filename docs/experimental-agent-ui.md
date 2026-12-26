@@ -149,7 +149,7 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 {"snapshot":"<snapshot ID>","direction":"right","untilLabel":"Third"}
 ```
 
-For a carousel above or below the middle of the screen, pass the ref of a visible card as `anchorRef`. The horizontal swipe crosses the screen at the center height of the card’s visible area. This assumes a carousel that spans the middle of the screen horizontally. With `untilLabel`, the tool keeps that height for the entire call even when the card leaves the screen. Choose a fresh anchor for the next call.
+For a carousel, pass the ref of a wide visible card as `anchorRef`. The horizontal swipe travels between 20% and 80% of the card’s visible width at its center height. Choose a card wide enough for the app to recognize a swipe. The tool rejects moves shorter than 10 screen units. With `untilLabel`, it reuses those coordinates for the entire call even when the card leaves the screen. Use a single swipe and a fresh anchor each time if the carousel itself can move or resize.
 
 ```json
 {"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"untilLabel":"First"}

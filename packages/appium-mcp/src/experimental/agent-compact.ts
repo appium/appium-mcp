@@ -75,7 +75,7 @@ const scrollArgs = z.object({
     .int()
     .nonnegative()
     .optional()
-    .describe('Left/right: swipe at the height of a visible card ref.'),
+    .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
   untilLabel: z.string().min(1).optional().describe('Exact compact row label to reveal.'),
 });
 
