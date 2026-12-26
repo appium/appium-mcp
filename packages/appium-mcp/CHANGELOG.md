@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.16.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.15.0...appium-mcp%403.16.0) (2026-12-26)
+
+### Features
+
+* **appium-mcp:** support Auto fallback from the CLI ([#752](https://github.com/appium/appium-mcp/issues/752)) ([bb5df45](https://github.com/appium/appium-mcp/commit/bb5df4588dd9992752eacdb30fa13c417db0912e))
+
+
 ## [3.15.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.14.3...appium-mcp%403.15.0) (2026-12-26)
 
 ### Features
