@@ -48,7 +48,9 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
   const batch = (snapshot: string, refs: number[], sessionId = 'a') =>
     call('appium_agent_actions', {snapshot, steps: refs.map((ref) => ({action: 'tap', ref})), sessionId});
   const tap = (snapshot: string, ref = 0, sessionId = 'a') => batch(snapshot, [ref], sessionId);
-  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call};
+  const before = (toolName: string, action: string, sessionId?: string) =>
+    plugin.beforeCall({toolName, args: {sessionId, action}, session: core as unknown as AppiumMcpCore});
+  return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call, before};
 }
 
 const traceTool = 'appium_agent_failure';
@@ -273,6 +275,16 @@ test('saved failures reject mixed requests and expire on replacement or context 
     session: core,
   } as unknown as ToolCallContext);
   expect((await call(traceTool, {id: next})).isError).toBe(true);
+});
+
+test('reading permissions preserves a saved failure but resetting permissions expires it', async () => {
+  const {call, full, before} = fixture('UiAutomator2', new AgentTracePlugin());
+  const since = (await full()).snapshot;
+  const {id} = JSON.parse((await call(traceTool, {...trace, since, save: true})).content[0].text);
+  await before('appium_mobile_permissions', 'get');
+  expect((await call(traceTool, {id})).isError).toBeFalsy();
+  await before('appium_mobile_permissions', 'reset');
+  expect((await call(traceTool, {id})).isError).toBe(true);
 });
 
 test('the summary limits disabled labels without truncating the saved snapshot or locator index', async () => {
@@ -2160,17 +2172,22 @@ test('compact targeted scroll tolerates a stalled swipe and compares more than p
   expect(await scroll(found.snapshot, 'Absent')).toMatchObject({scrolls: 2, targetReached: false});
 });
 
+test('permission changes discard WebView history that can belong to a previous app process', async () => {
+  const {driver, read, before} = webFixture();
+  driver.executeScript.mockResolvedValue(frame());
+  await read('start');
+  await before('appium_mobile_permissions', 'get');
+  expect((await read('diff')).changes).toHaveLength(1);
+  await before('appium_mobile_permissions', 'update');
+  expect((await read('diff')).changes).toEqual([]);
+});
+
 test('switching to a built-in mutation invalidates only the affected session, while reads preserve refs', async () => {
-  const {plugin, core, full, tap, driver} = fixture();
-  const before = (toolName: string, action: string) =>
-    plugin.beforeCall({
-      toolName,
-      args: {sessionId: 'a', action},
-      session: core as unknown as AppiumMcpCore,
-    });
+  const {before, full, tap, driver} = fixture();
   const a = await full();
   const b = await full('b');
   await before('appium_app_lifecycle', 'query_state');
+  await before('appium_mobile_permissions', 'get');
   await before('appium_alert', 'get_text');
   await before('appium_mobile_keyboard', 'is_shown');
   expect((await tap(a.snapshot)).isError).toBeFalsy();
@@ -2179,9 +2196,11 @@ test('switching to a built-in mutation invalidates only the affected session, wh
     ['appium_alert', 'accept'],
     ['appium_mobile_keyboard', 'hide'],
     ['appium_app_lifecycle', 'activate'],
+    ['appium_mobile_permissions', 'update'],
+    ['appium_mobile_permissions', 'reset'],
   ]) {
     const {snapshot} = await full();
-    await before(tool, action);
+    await before(tool, action, 'a');
     expect((await tap(snapshot)).content[0].text).toMatch(/stale/i);
   }
   expect((await tap(b.snapshot, 0, 'b')).isError).toBeFalsy();

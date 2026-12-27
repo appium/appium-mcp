@@ -211,5 +211,6 @@ The snapshot samples up to 32 rendered controls and labels in document order
 in the current frame, with labels limited to 80 characters. A `truncated`
 flag indicates additional rows. A missing row can reflect filtering or
 truncation. Samples may miss intermediate states and do not guarantee
-clickability. Start a new timeline for each test, page or frame. Switching
-contexts through MCP clears the saved samples.
+clickability. Start a new timeline for each test, page or frame. MCP context
+switches, app lifecycle changes and permission updates or resets clear the
+saved samples and invalidate old refs for that session.
