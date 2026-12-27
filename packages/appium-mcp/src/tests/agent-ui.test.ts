@@ -2836,6 +2836,7 @@ test('nestedSwipe rejects missing, non-nested, vertical and multi-swipe requests
 test.each([
   ['Espresso', 1, 210, 'UiAutomator2'],
   ['UiAutomator2', 0, 210, 'density'],
+  ['UiAutomator2', 1, 17, 'too narrow'],
   ['UiAutomator2', 2, 30, 'too narrow'],
 ] as const)(
   'nestedSwipe fails before dispatch without %s prerequisites (%s, %s)',
@@ -2855,11 +2856,16 @@ test.each([
   },
 );
 
-test('nestedSwipe leaves room for the initial move on a clipped child', async () => {
+test.each([
+  [39, 1, [84, 92.8, 90, 63]],
+  [19, 1, [64, 72.8, 70, 59]],
+  [18, 1, [63, 71.8, 69, 59]],
+  [29, 1.5, [70, 82.8, 79, 61]],
+] as const)('nestedSwipe keeps the probe and final drag inside a %ipx child', async (width, density, xs) => {
   const {driver, full, call} = fixture();
-  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1, widthPixels: 400}}]);
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density, widthPixels: 400}}]);
   driver.getPageSource.mockResolvedValue(nestedCard);
-  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 39, height: 120});
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width, height: 120});
   const result = await call('appium_agent_scroll', {
     snapshot: (await full()).snapshot,
     direction: 'right',
@@ -2868,7 +2874,7 @@ test('nestedSwipe leaves room for the initial move on a clipped child', async ()
   });
   expect(result.isError).toBeFalsy();
   const [pointer] = driver.performActions.mock.calls[0][0] as {actions: {x?: number}[]}[];
-  expect(pointer.actions.filter((a) => a.x !== undefined).map((a) => a.x)).toEqual([84, 92.8, 90, 63]);
+  expect(pointer.actions.filter((a) => a.x !== undefined).map((a) => a.x)).toEqual(xs);
 });
 
 test('a rejected nestedSwipe never falls back to a second gesture', async () => {
