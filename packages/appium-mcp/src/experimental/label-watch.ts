@@ -12,7 +12,7 @@ export const watch = z
   })
   .optional()
   .describe(
-    'Instead of untilLabel: sample one exact row/status for up to ms (default 1500, 0 = inspect now). appeared/gone require a transition. checked/unchecked require a boolean in row[2]. actionable = unique ref. Omit until for transient history. No WebView.',
+    'Sample one exact label (default 1500 ms, 0 = inspect once). checked/unchecked need [role,label,boolean]. For [Button,label] confirmation text use untilLabel alone. appeared/gone need a transition. actionable = unique ref. Omit until for history. No WebView.',
   );
 
 export type LabelWatch = NonNullable<z.infer<typeof watch>>;
