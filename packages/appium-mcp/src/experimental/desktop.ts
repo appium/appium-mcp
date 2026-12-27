@@ -63,12 +63,12 @@ const domRows = z.array(
 
 function desktopScreen(controls: Control[], staticText: Set<string>): Screen {
   const seen = new Set<string>();
-  const duplicates = new Set<string>();
+  const duplicates = new Map<string, 'ambiguous'>();
   for (const {
     row: [, label],
   } of controls) {
     if (seen.has(label)) {
-      duplicates.add(label);
+      duplicates.set(label, 'ambiguous');
     }
     seen.add(label);
   }
@@ -76,7 +76,8 @@ function desktopScreen(controls: Control[], staticText: Set<string>): Screen {
   for (const {row} of unique) {
     staticText.delete(row[1]);
   }
-  return {controls: unique, staticText};
+  // Keep duplicate labels as evidence for a later watch, never as actionable refs.
+  return {controls: unique, staticText, evidence: duplicates.size ? {filtered: duplicates} : undefined};
 }
 
 function browserScreen(result: unknown): Screen {

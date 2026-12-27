@@ -197,9 +197,10 @@ States describe the compact screen. An absent label may be filtered out.
 An actionable ref can still be obscured or replaced before a tap.
 Duplicate control labels produce `ambiguous`. A targeted UiAutomator2 read
 can also report a visible disabled Android button by content description
-as `disabled`, without giving it a ref. Ordinary snapshots omit disabled
-buttons, so a prior baseline may show `absent`. A filtered disabled or
-ambiguous match alone never confirms `appeared`. Compare the reported state
+as `disabled`, without giving it a ref. Ordinary snapshots omit these buttons
+and duplicate controls from the rows but retain their label states for a
+later watch. Enabling a visible button or resolving a duplicate alone does
+not confirm `appeared`. Compare the reported state
 with the expected postcondition before deciding whether to continue.
 Use `watch` separately from `untilLabel` or WebView timelines.
 
