@@ -93,9 +93,10 @@ snapshot and its locators unchanged.
 
 Only save screens safe to share. One failure is retained in memory per session.
 The next successful save replaces it. Calling `appium_agent_record` with
-`{"action":"clear"}`, switching context or changing the app lifecycle through
-MCP clears both the saved failure and operation history. If an observation is
-in progress, retry `clear` after it completes.
+`{"action":"clear"}` clears both the saved failure and operation history.
+MCP also clears both on context switches, app lifecycle changes and permission
+updates or resets. Reading permissions preserves both. If an observation
+is in progress, retry `clear` after it completes.
 
 ## Operation history
 
@@ -126,9 +127,9 @@ before a requested sort finished. A final screen alone cannot establish order.
 4. Call `appium_agent_record` with `{"action":"clear"}` after review.
    Each session holds one in-memory history in the same process, with up
    to eight samples and 32 commands total. Overflow rejects the new mark.
-   MCP context switches and lifecycle changes clear the history. On
-   desktop, start a new history when changing windows. A mark from
-   another window is rejected without overwriting the original samples.
+   MCP context switches, lifecycle changes and permission updates or resets
+   clear the history. On desktop, start a new history when changing windows.
+   A mark from another window is rejected without overwriting the original samples.
 
 Recording and reading reuse snapshots without driver calls or invalidating
 refs. Taking extra snapshots can affect timing. Serialize runner operations

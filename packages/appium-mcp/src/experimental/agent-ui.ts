@@ -156,6 +156,8 @@ function changesScreen(tool: string, action: unknown) {
       return action === 'hide';
     case 'appium_orientation':
       return action === 'set';
+    case 'appium_mobile_permissions':
+      return action === 'update' || action === 'reset';
     case 'appium_app_lifecycle':
       return action !== 'list' && action !== 'is_installed' && action !== 'query_state';
     case 'appium_gesture':
@@ -254,7 +256,12 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       if (entry) {
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
-        if (toolName === 'appium_context' || toolName === 'appium_app_lifecycle') {
+        // Permission changes can restart the app without changing the session ID.
+        if (
+          toolName === 'appium_context' ||
+          toolName === 'appium_app_lifecycle' ||
+          toolName === 'appium_mobile_permissions'
+        ) {
           this.clearTimelines(entry);
         }
         this.screenEpoch.set(entry, this.currentEpoch(entry) + 1);
