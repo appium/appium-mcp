@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.19.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.18.0...appium-mcp%403.19.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** describe ref gestures for test generation on request ([#758](https://github.com/appium/appium-mcp/issues/758)) ([0411f92](https://github.com/appium/appium-mcp/commit/0411f92fbdff193129d3ae6cf412de0a86a864bd))
+
+
 ## [3.18.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.17.0...appium-mcp%403.18.0) (2026-12-27)
 
 ### Features
