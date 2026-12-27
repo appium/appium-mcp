@@ -126,7 +126,10 @@ export async function prepareHorizontalSwipe(
     ? Math.min(right, (window.x ?? 0) + window.width - margin)
     : Math.max(left, (window.x ?? 0) + margin);
   const endX = towardRight ? left : right;
-  if ((towardRight ? startX - endX : endX - startX) < 10) {
+  // The rightward probe adds travel to a leftward drag. Check its length
+  // after planning the probe, but never allow a zero or reversed swipe.
+  const minSpan = nestedSwipe && towardRight ? 1 : 10;
+  if ((towardRight ? startX - endX : endX - startX) < minSpan) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
   if (!nestedSwipe) {
@@ -149,7 +152,12 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
   const downX = movingLeft ? Math.min(startX, Math.floor(rightEdge) - slop - 2) : startX;
   const threshold = downX + slop;
   const probe = threshold + 0.8;
-  if (movingLeft ? downX - endX < 10 : probe >= endX) {
+  const dragStartX = threshold - Math.round(2 * density);
+  // Keep existing paths. If clipping leaves less than 10 px from touch-down,
+  // require the actual drag after the probe to cover 10 dp (at least 10 px).
+  const minDrag = Math.max(10, Math.round(10 * density));
+  const shortLeftDrag = downX - endX < 10 && dragStartX - endX < minDrag;
+  if (movingLeft ? shortLeftDrag : probe >= endX) {
     throw new Error('Scroll anchor is too narrow for nestedSwipe');
   }
   const move = (x: number, duration: number) => ({type: 'pointerMove', x, y, duration});
@@ -160,7 +168,7 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
     pause(40),
     move(probe, 16),
     pause(50),
-    move(threshold - Math.round(2 * density), 32),
+    move(dragStartX, 32),
     pause(32),
     move(endX, 300),
     {type: 'pointerUp', button: 0},
