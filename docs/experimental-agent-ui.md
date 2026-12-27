@@ -141,6 +141,20 @@ or status label. If absent, it reads again after 180 ms and, if needed, after an
 A match confirms presence only. If `targetReached` is false, inspect the latest state
 before deciding what to do. The app may still be processing the action.
 
+If feedback can arrive late, pass the same `untilLabel` to `appium_agent_snapshot`.
+Pass the snapshot ID returned by the action as `since` to request a diff.
+The tool can still return full rows when they are smaller.
+
+```json
+{"since":"<latest snapshot ID>","untilLabel":"Trip details","includeText":true}
+```
+
+The snapshot checks immediately. If the label is absent, it waits 2.5 seconds and
+reads once more without repeating the action. It returns the latest refs and
+`targetReached`. A false result means the label was not observed during those
+reads. The action may still succeed later. Omit `untilLabel` for an ordinary
+single read. WebView timeline snapshots do not support this option.
+
 ### Drag between refs
 
 To drag row 0 onto row 1, pass both visible controls from the same native snapshot to `appium_agent_actions`.

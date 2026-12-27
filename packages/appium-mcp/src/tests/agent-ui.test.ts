@@ -2332,6 +2332,69 @@ test('untilLabel bounds reads on a miss and returns the latest actionable snapsh
   expect(driver.elementClick).toHaveBeenCalledTimes(2);
 });
 
+test('a targeted snapshot catches silent feedback after a missed action without replaying it', async () => {
+  const {driver, full, snapshot, call} = fixture();
+  // Keep enough unchanged rows for a diff to be smaller than the full response.
+  const buttons = ['Save', 'Cancel', 'Edit', 'Share'].map(button).join('');
+  const initial = `<app>${buttons}</app>`;
+  driver.getPageSource.mockResolvedValue(initial);
+  const first = await full();
+  const action = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    untilLabel: 'Saved',
+  });
+  const missed = JSON.parse(action.content[0].text);
+  expect(missed.targetReached).toBe(false);
+  driver.getPageSource
+    .mockResolvedValueOnce(initial)
+    .mockResolvedValueOnce(`<app>${buttons}${androidLabel('Saved')}</app>`);
+  const next = await snapshot({since: missed.snapshot, untilLabel: 'Saved', includeText: true});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({
+    base: missed.snapshot,
+    updates: [],
+    targetReached: true,
+    text: ['Saved'],
+  });
+  expect(driver.getPageSource).toHaveBeenCalledTimes(6);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('snapshot untilLabel stops on a visible row and retains usable refs after a miss', async () => {
+  const {driver, snapshot, tap} = fixture();
+  const found = await snapshot({untilLabel: 'One'});
+  expect(JSON.parse(found.content[0].text).targetReached).toBe(true);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  const next = JSON.parse((await snapshot({untilLabel: 'On'})).content[0].text);
+  expect(next.targetReached).toBe(false);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  driver.getPageSource.mockResolvedValue(xml('Next'));
+  expect((await tap(next.snapshot)).isError).toBeFalsy();
+});
+
+test('a targeted snapshot rechecks the context before its delayed read', async () => {
+  const {driver, snapshot} = fixture();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    driver.getAppiumContext.mockResolvedValue('WEBVIEW_other');
+    return xml('One');
+  });
+  const result = await snapshot({untilLabel: 'Saved'});
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('native context changed');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+});
+
+test('rejecting untilLabel on a WebView timeline preserves the previous refs', async () => {
+  const {driver, full, snapshot} = fixture();
+  const first = await full();
+  const invalid = await snapshot({webview: 'start', untilLabel: 'Saved'});
+  expect(invalid.isError).toBe(true);
+  expect(invalid.content[0].text).toContain('untilLabel');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect((await snapshot({since: first.snapshot})).isError).toBeFalsy();
+});
+
 test('untilLabel stops reading on a context change after dispatch', async () => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();
