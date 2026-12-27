@@ -71,6 +71,13 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({
   ...snapshotScope,
   steps: z.array(actionStep).min(1).max(8),
+  untilLabel: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
+    ),
   includeGesture: z
     .boolean()
     .optional()
@@ -105,6 +112,7 @@ interface ObservationRequest {
   entry?: TextEntry;
   base?: string;
   steps?: AgentAction[];
+  untilLabel?: string;
   includeGesture?: boolean;
   scroll?: ScrollRequest;
   includeText?: boolean;
@@ -225,8 +233,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       parameters: actionsArgs,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
-        const {sessionId, snapshot, steps, includeGesture} = actionsArgs.parse(args);
-        return this.observe(core, sessionId, {base: snapshot, steps, includeGesture});
+        const {sessionId, snapshot, ...actions} = actionsArgs.parse(args);
+        return this.observe(core, sessionId, {base: snapshot, ...actions});
       },
     });
   }
@@ -238,6 +246,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       entry,
       base,
       steps = [],
+      untilLabel,
       includeGesture,
       scroll,
       includeText,
@@ -365,17 +374,15 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const projection = device.uiautomator2
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
-      const {screen, scrolls, gesture} = desktop
-        ? {screen: await desktop.read(), scrolls: 0, gesture: undefined}
-        : await readObservation(
-            device,
-            scroll && {...scroll, anchor},
-            checkScope,
-            progress,
-            afterTap ? previous : undefined,
-            this.inputRefs,
-            projection,
-          );
+      const {screen, scrolls, gesture} = await readObservation(
+        device,
+        scroll && {...scroll, anchor},
+        checkScope,
+        progress,
+        {beforeTap: afterTap ? previous : undefined, untilLabel},
+        this.inputRefs,
+        projection,
+      );
       await checkScope();
       const baseline = base ? previous : undefined;
       if (report && baseline) {
@@ -394,6 +401,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(gesture ? {gesture} : {}),
         ...(includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...(missed ? {targetReached: false} : {}),
+        ...(untilLabel ? {targetReached: hasActionLabel(screen, untilLabel)} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
@@ -438,12 +446,16 @@ function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest)
   return screen.controls.some((c) => c.row[1] === untilLabel && !(horizontal && c.webViewEdgeSliver));
 }
 
+function hasActionLabel(screen: Screen, label: string) {
+  return screen.staticText?.has(label) || screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver);
+}
+
 async function readObservation(
   device: AgentDriver,
   scroll: (ScrollRequest & {anchor?: Control}) | undefined,
   checkScope: () => Promise<void>,
   progress: {stage: string},
-  beforeTap?: Snapshot,
+  {beforeTap, untilLabel}: {beforeTap?: Snapshot; untilLabel?: string},
   inputRefs = false,
   projection?: AndroidSnapshotAttributes,
 ) {
@@ -454,6 +466,9 @@ async function readObservation(
   let lastRead: {source: unknown; screen: Screen} | undefined;
   let unchanged = 0;
   const readScreen = async (): Promise<Screen> => {
+    if (device.desktop) {
+      return device.desktop.read();
+    }
     const source = xcuitest
       ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
       : await adapterFor(driver).getPageSource();
@@ -474,9 +489,17 @@ async function readObservation(
   };
   // A targeted scroll first checks the live screen: the app may have moved since the base.
   let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();
-  // UiAutomator2 can return the outgoing list (or a fragment of it) during a
-  // transition. Re-read at most once and never repeat the action.
-  if (beforeTap && mayBeTransitioning(beforeTap, screen)) {
+  // An explicit destination replaces the UiAutomator2 tap heuristic. Only retry reads.
+  if (untilLabel) {
+    for (const wait of [180, 360]) {
+      if (hasActionLabel(screen, untilLabel)) {
+        break;
+      }
+      await delay(wait);
+      await checkScope();
+      screen = await readScreen();
+    }
+  } else if (beforeTap && mayBeTransitioning(beforeTap, screen)) {
     await delay(180);
     await checkScope();
     screen = await readScreen();
