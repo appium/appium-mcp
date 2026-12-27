@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.2...appium-mcp%403.22.3) (2026-12-27)
+
+### Bug Fixes
+
+* **appium-mcp:** invalidate agent refs and history on permission changes ([#768](https://github.com/appium/appium-mcp/issues/768)) ([c2a6d04](https://github.com/appium/appium-mcp/commit/c2a6d04bdeb96a49d97b56db2c8568a3049d2bce))
+* **appium-mcp:** invalidate agent snapshots on hierarchy settings updates ([#769](https://github.com/appium/appium-mcp/issues/769)) ([b6a2860](https://github.com/appium/appium-mcp/commit/b6a286078169e19be03bd2c44ad45eda6d3f407d))
+* **appium-mcp:** preserve filtered label states across agent observations ([#767](https://github.com/appium/appium-mcp/issues/767)) ([2ef71e1](https://github.com/appium/appium-mcp/commit/2ef71e11916d5f8ea85407b6f80b1425ab8d283d))
+
+
 ## [3.22.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.1...appium-mcp%403.22.2) (2026-12-27)
 
 **Note:** Version bump only for package appium-mcp
