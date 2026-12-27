@@ -77,6 +77,10 @@ const scrollArgs = z.object({
     .nonnegative()
     .optional()
     .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
+  includeGesture: z
+    .boolean()
+    .optional()
+    .describe('With anchorRef: include a reusable W3C swipe formula for test generation.'),
   nestedSwipe: z
     .boolean()
     .optional()
@@ -268,6 +272,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
       return errorResult('Use a current anchorRef with left or right scrolling.');
     }
+    if (scroll?.includeGesture && !anchor) {
+      return errorResult('includeGesture requires anchorRef for a horizontal swipe.');
+    }
     if (scroll?.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
       return errorResult('nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.');
     }
@@ -338,8 +345,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const projection = device.uiautomator2
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
-      const {screen, scrolls} = desktop
-        ? {screen: await desktop.read(), scrolls: 0}
+      const {screen, scrolls, gesture} = desktop
+        ? {screen: await desktop.read(), scrolls: 0, gesture: undefined}
         : await readObservation(
             device,
             scroll && {...scroll, anchor},
@@ -364,6 +371,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const result = snapshotResponse(id, screen.controls, baseline, {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
+        ...(gesture ? {gesture} : {}),
         ...(missed ? {targetReached: false} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
@@ -453,6 +461,7 @@ async function readObservation(
     screen = await readScreen();
   }
   let scrolls = 0;
+  let gesture: string | undefined;
   if (scroll) {
     // The original card can leave the viewport after the first swipe.
     let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
@@ -461,11 +470,14 @@ async function readObservation(
       await checkScope();
       if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
         swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
+        if (scroll.includeGesture) {
+          gesture = swipe.describe();
+        }
         await checkScope();
       }
       progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
       if (swipe) {
-        await swipe();
+        await swipe.perform();
         await delay(300);
       } else if (xcuitest) {
         // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
@@ -483,5 +495,5 @@ async function readObservation(
       screen = await readScreen();
     }
   }
-  return {screen, scrolls};
+  return {screen, scrolls, gesture};
 }
