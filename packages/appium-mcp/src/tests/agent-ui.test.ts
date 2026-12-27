@@ -2375,9 +2375,9 @@ test('a changed session during Android settling prevents any further driver read
 });
 
 test.each([
-  [2, 60, 120],
-  [0.5, 120, 60],
-])('pinch zoom at scale %s uses synchronized touch pointers and observes once', async (scale, start, end) => {
+  [2, 90, 180],
+  [0.5, 180, 90],
+])('UiAutomator2 pinch at scale %s uses the visible diagonal and observes once', async (scale, start, end) => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();
   const request = {snapshot, steps: [{action: 'pinch_zoom', ref: 0, scale}]};
@@ -2390,9 +2390,9 @@ test.each([
       id: `finger${index + 1}`,
       parameters: {pointerType: 'touch'},
       actions: [
-        {type: 'pointerMove', duration: 0, x: 200 + side * start, y: 300},
+        {type: 'pointerMove', duration: 0, x: 200 + side * start, y: 300 + side * start},
         {type: 'pointerDown', button: 0},
-        {type: 'pointerMove', duration: 454, x: 200 + side * end, y: 300},
+        {type: 'pointerMove', duration: 454, x: 200 + side * end, y: 300 + side * end},
         {type: 'pointerUp', button: 0},
       ],
     })),
@@ -2400,6 +2400,40 @@ test.each([
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
   expect((await call('appium_agent_actions', request)).isError).toBe(true);
   expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('UiAutomator2 uses independent radii within the visible part of a clipped ref', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: -100, y: 600, width: 400, height: 300});
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    includeGesture: true,
+    steps: [{action: 'pinch_zoom', ref: 0, scale: 2}],
+  });
+  const {gestures} = JSON.parse(result.content[0].text);
+  expect(gestures.pinch_zoom).toContain('D=floor(min(0.45*n,c-p,p+n-1-c))');
+  expect(gestures.pinch_zoom).toContain('both axes');
+  expect(driver.performActions).toHaveBeenCalledWith(
+    [-1, 1].map((side) =>
+      expect.objectContaining({
+        actions: expect.arrayContaining([
+          {type: 'pointerMove', duration: 0, x: 150 + side * 67, y: 700 + side * 45},
+          {type: 'pointerMove', duration: 454, x: 150 + side * 135, y: 700 + side * 90},
+        ]),
+      }),
+    ),
+  );
+});
+
+test('a ref below the window has no usable diagonal even if its width fits', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: 20, y: 800, width: 300, height: 80});
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [{action: 'pinch_zoom', ref: 0, scale: 0.5}],
+  });
+  expect(result.content[0].text).toContain('No space for pinch');
+  expect(driver.performActions).not.toHaveBeenCalled();
 });
 
 test('pinch rejects invalid scales and offscreen refs without sending touch events', async () => {
@@ -2601,8 +2635,8 @@ test('one description per gesture kind accompanies a diff without extra driver c
   expect(driver.performActions).toHaveBeenCalledTimes(3);
 });
 
-test('a pinch description covers both scales and the visible pixel caps', async () => {
-  const {full, call} = fixture();
+test('a horizontal pinch description covers both scales and the visible pixel caps', async () => {
+  const {full, call} = fixture('Espresso');
   const result = await call('appium_agent_actions', {
     snapshot: (await full()).snapshot,
     includeGesture: true,
@@ -2619,7 +2653,7 @@ test('a pinch description covers both scales and the visible pixel caps', async 
 });
 
 test('pinch descriptions floor distances to both fractional element edges', async () => {
-  const {driver, full, call} = fixture();
+  const {driver, full, call} = fixture('Espresso');
   driver.getElementRect.mockResolvedValue({x: 100.5, y: 100, width: 100, height: 200});
   const result = await call('appium_agent_actions', {
     snapshot: (await full()).snapshot,
@@ -2630,7 +2664,7 @@ test('pinch descriptions floor distances to both fractional element edges', asyn
   expect(driver.performActions).toHaveBeenCalledWith(
     [101, 199].map((x) =>
       expect.objectContaining({
-        actions: expect.arrayContaining([expect.objectContaining({type: 'pointerMove', duration: 454, x})]),
+        actions: expect.arrayContaining([expect.objectContaining({type: 'pointerMove', duration: 454, x, y: 200})]),
       }),
     ),
   );

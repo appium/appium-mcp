@@ -392,7 +392,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
         ...(gesture ? {gesture} : {}),
-        ...(includeGesture ? {gestures: describeRefGestures(steps, device.xcuitest, this.refLongPressMs)} : {}),
+        ...(includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...(missed ? {targetReached: false} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),

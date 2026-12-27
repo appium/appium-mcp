@@ -1,3 +1,4 @@
+import type {Rect} from '@appium/types';
 import {z} from 'zod';
 
 import {setValue} from '../command.js';
@@ -215,8 +216,39 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
 const DRAG_HOLD_MS = 600;
 const DRAG_MOVE_MS = 600;
 
+// Android's scale detector needs a minimum span before it starts reporting scale factors.
+// Use the visible diagonal, leaving a margin on each side of the bound control.
+const PINCH_RADIUS_RATIO = 0.45;
+
+function refPinchTarget(rect: Rect, window: Rect, uiautomator2: boolean) {
+  if (!uiautomator2) {
+    const {cx, cy, spread} = resolveElementPinchTarget(rect, window);
+    if (!(cy >= rect.y && cy < rect.y + rect.height)) {
+      return;
+    }
+    return {cx, cy, spread: Math.min(spread, Math.floor(cx - rect.x), Math.floor(rect.x + rect.width - 1 - cx))};
+  }
+
+  const {x, y, width, height} = visibleRect(rect, window);
+  const axis = (origin: number, size: number) => {
+    const center = Math.floor(origin + size / 2);
+    const radius = Math.floor(Math.min(PINCH_RADIUS_RATIO * size, center - origin, origin + size - 1 - center));
+    return {center, radius};
+  };
+  const horizontal = axis(x, width);
+  const vertical = axis(y, height);
+  if (!(vertical.radius >= 0)) {
+    return;
+  }
+  return {cx: horizontal.center, cy: vertical.center, spread: horizontal.radius, spreadY: vertical.radius};
+}
+
 // Describe each action kind once, without retaining step data or reading the device again.
-export function describeRefGestures(steps: AgentAction[], xcuitest: boolean, holdMs = DEFAULT_LONG_PRESS_DURATION_MS) {
+export function describeRefGestures(
+  steps: AgentAction[],
+  {xcuitest, uiautomator2}: AgentDriver,
+  holdMs = DEFAULT_LONG_PRESS_DURATION_MS,
+) {
   const gestures: Record<string, string> = {};
   for (const action of new Set(steps.map((step) => step.action))) {
     switch (action) {
@@ -237,6 +269,15 @@ export function describeRefGestures(steps: AgentAction[], xcuitest: boolean, hol
           : `W3C touch. Move to floor(x+w/2), floor(y+h/2) of the fresh element rect in ${DOUBLE_TAP_MOVE_MS} ms, down, up, pause ${DOUBLE_TAP_GAP_MS} ms, down, up.`;
         break;
       case 'pinch_zoom':
+        if (uiautomator2) {
+          gestures.pinch_zoom =
+            'W3C two simultaneous touches. Intersect the fresh element rect with the window. ' +
+            'For each axis of this visible rect (origin p, size n), c=floor(p+n/2), ' +
+            `D=floor(min(${PINCH_RADIUS_RATIO}*n,c-p,p+n-1-c)). For scale s>1 use radii max(1,floor(D/s)) to D, ` +
+            'for s<1 use D to max(1,floor(D*s)). Keep zero radii zero. ' +
+            `For signs -1,+1 use c+sign*radius on both axes. Move to start in 0 ms, down, move to end in ${pinchDurationMs()} ms, up.`;
+          break;
+        }
         gestures.pinch_zoom =
           'W3C two simultaneous touches. Use fresh element rect E and window W. ' +
           'Center x=floor((max(E.x,W.x)+min(E.x+E.width,W.x+W.width))/2), y likewise with heights. ' +
@@ -339,14 +380,8 @@ export async function performRefActions(
       case 'pinch_zoom': {
         const rect = await adapterFor(driver).getElementRect(id);
         const windowRect = await adapterFor(driver).getWindowRect();
-        const target = resolveElementPinchTarget(rect, windowRect);
-        // Keep both fingers inside the visible portion of the bound control.
-        target.spread = Math.min(
-          target.spread,
-          Math.floor(target.cx - rect.x),
-          Math.floor(rect.x + rect.width - 1 - target.cx),
-        );
-        if (!(target.spread >= 2 && target.cy >= rect.y && target.cy < rect.y + rect.height)) {
+        const target = refPinchTarget(rect, windowRect, uiautomator2);
+        if (!target || !Number.isFinite(target.spread) || target.spread < 2) {
           throw new Error('No space for pinch on the visible target');
         }
         const pinch = buildPinchActions(target, step.scale);

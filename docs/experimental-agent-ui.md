@@ -142,6 +142,9 @@ two fingers on a visible control. Use `0.5` to pinch inward. Scale must be posit
 and different from 1. It describes the change in finger separation, so the app
 determines the resulting zoom. The tool resolves the live ref, sends both touch
 pointers in one W3C Actions command and returns the observation after the batch.
+On UiAutomator2 the fingers move along the visible control's diagonal to give
+Android's scale detector more room. A small control may still be too short
+to reach the device's minimum span. Check the app's zoom level after the gesture.
 Use Focused for [custom gestures](#focused-catalog).
 
 ### Long press
