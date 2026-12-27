@@ -156,6 +156,50 @@ function changesScreen(tool: string, action: unknown) {
   }
 }
 
+function validateObservation(
+  {webview, base, report, scroll, locatorFor, steps = []}: ObservationRequest,
+  previous: Snapshot | undefined,
+  anchor: Control | undefined,
+) {
+  const controls = previous?.controls ?? [];
+  if (webview) {
+    if (locatorFor !== undefined) {
+      return 'WebView timeline rows do not have actionable refs.';
+    }
+    if (base !== undefined) {
+      return 'Use since only with native snapshots.';
+    }
+    return;
+  }
+  if (base !== undefined && previous?.id !== base) {
+    return 'Stale snapshot. Request a full snapshot.';
+  }
+  if (report?.refs?.some((ref) => !controls[ref])) {
+    return 'Unknown pre-operation ref. Check the baseline rows.';
+  }
+  if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
+    return 'Use a current anchorRef with left or right scrolling.';
+  }
+  if (scroll?.includeGesture && !anchor) {
+    return 'includeGesture requires anchorRef for a horizontal swipe.';
+  }
+  if (scroll?.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
+    return 'nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.';
+  }
+  for (const step of steps) {
+    const target = controls[step.ref];
+    if (!target || (step.action === 'drag' && !controls[step.toRef])) {
+      return 'Unknown ref. Check the snapshot rows.';
+    }
+    if ((step.action === 'type' || step.action === 'clear') && !editableRoles.has(target.row[0])) {
+      return 'Text entry and clear require an editable field ref.';
+    }
+    if (step.action === 'drag' && step.ref === step.toRef) {
+      return 'Drag requires two distinct refs.';
+    }
+  }
+}
+
 export class AgentUiPlugin implements AppiumMcpPlugin {
   protected inputRefs = false;
   private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false) ? 800 : undefined;
@@ -242,19 +286,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {
-      entry,
-      base,
-      steps = [],
-      untilLabel,
-      includeGesture,
-      scroll,
-      includeText,
-      attributes,
-      report,
-      webview,
-      locatorFor,
-    }: ObservationRequest,
+    request: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -263,66 +295,42 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
-    if (webview) {
-      if (locatorFor !== undefined) {
-        return errorResult('WebView timeline rows do not have actionable refs.');
-      }
-      if (base !== undefined) {
-        return errorResult('Use since only with native snapshots.');
-      }
-      this.snapshots.delete(session);
-      this.busy.add(session);
-      const epoch = this.currentEpoch(session);
-      try {
-        const result = await this.timeline.capture(
-          session,
-          webview,
-          () =>
-            core.getSessionInfo(session.sessionId) === session &&
-            !session.isDeletingSession &&
-            this.currentEpoch(session) === epoch,
-        );
-        return textResult(JSON.stringify(result));
-      } catch (err) {
-        return errorResult(toolErrorMessage(err));
-      } finally {
-        this.busy.delete(session);
-      }
-    }
     const previous = this.snapshots.get(session);
-    if (base !== undefined && previous?.id !== base) {
-      return errorResult('Stale snapshot. Request a full snapshot.');
-    }
-    if (report?.refs?.some((ref) => !previous?.controls[ref])) {
-      return errorResult('Unknown pre-operation ref. Check the baseline rows.');
-    }
-    const controls = previous?.controls ?? [];
-    const anchor = scroll?.anchorRef === undefined ? undefined : controls[scroll.anchorRef];
-    if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
-      return errorResult('Use a current anchorRef with left or right scrolling.');
-    }
-    if (scroll?.includeGesture && !anchor) {
-      return errorResult('includeGesture requires anchorRef for a horizontal swipe.');
-    }
-    if (scroll?.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
-      return errorResult('nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.');
-    }
-    for (const step of steps) {
-      const target = controls[step.ref];
-      if (!target || (step.action === 'drag' && !controls[step.toRef])) {
-        return errorResult('Unknown ref. Check the snapshot rows.');
-      }
-      if ((step.action === 'type' || step.action === 'clear') && !editableRoles.has(target.row[0])) {
-        return errorResult('Text entry and clear require an editable field ref.');
-      }
-      if (step.action === 'drag' && step.ref === step.toRef) {
-        return errorResult('Drag requires two distinct refs.');
-      }
+    const anchorRef = request.scroll?.anchorRef;
+    const anchor = anchorRef === undefined ? undefined : previous?.controls[anchorRef];
+    const problem = validateObservation(request, previous, anchor);
+    if (problem) {
+      return errorResult(problem);
     }
 
+    const epoch = this.currentEpoch(session);
+    const isCurrent = () =>
+      core.getSessionInfo(session.sessionId) === session &&
+      !session.isDeletingSession &&
+      this.currentEpoch(session) === epoch;
     this.busy.add(session);
     this.snapshots.delete(session);
-    const epoch = this.screenEpoch.get(session);
+    try {
+      if (request.webview) {
+        const result = await this.timeline.capture(session, request.webview, isCurrent);
+        return textResult(JSON.stringify(result));
+      }
+      return await this.observeScreen(session, request, previous, anchor, isCurrent);
+    } catch (err) {
+      return errorResult(toolErrorMessage(err));
+    } finally {
+      this.busy.delete(session);
+    }
+  }
+
+  private async observeScreen(
+    session: SessionInfo,
+    request: ObservationRequest,
+    previous: Snapshot | undefined,
+    anchor: Control | undefined,
+    isCurrent: () => boolean,
+  ) {
+    const {entry, base, steps = [], scroll, report, untilLabel, attributes} = request;
     const observer = this.onNavigation;
     // A host can change mode while a driver command is pending.
     const notify = (event: NavigationEvent) => {
@@ -340,12 +348,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
           throw new Error('Desktop window changed');
         }
       }
-      if (
-        (!desktop && (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP') ||
-        core.getSessionInfo(session.sessionId) !== session ||
-        session.isDeletingSession ||
-        this.screenEpoch.get(session) !== epoch
-      ) {
+      if ((!desktop && (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP') || !isCurrent()) {
         throw new Error('Session, screen or native context changed');
       }
     };
@@ -368,21 +371,19 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         progress.stage = 'Text sent, observation failed';
       }
       if (steps.length) {
-        await performRefActions(device, steps, controls, checkScope, progress, this.refLongPressMs);
+        await performRefActions(device, steps, previous?.controls ?? [], checkScope, progress, this.refLongPressMs);
       }
       const afterTap = device.uiautomator2 && steps.at(-1)?.action === 'tap';
       const projection = device.uiautomator2
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
-      const {screen, scrolls, gesture} = await readObservation(
-        device,
-        scroll && {...scroll, anchor},
-        checkScope,
-        progress,
-        {beforeTap: afterTap ? previous : undefined, untilLabel},
-        this.inputRefs,
+      const {screen, scrolls, gesture} = await readObservation(device, checkScope, progress, {
+        scroll: scroll && {...scroll, anchor},
+        beforeTap: afterTap ? previous : undefined,
+        untilLabel,
+        inputRefs: this.inputRefs,
         projection,
-      );
+      });
       await checkScope();
       const baseline = base ? previous : undefined;
       if (report && baseline) {
@@ -390,6 +391,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
       }
+      const {includeText, includeGesture, locatorFor} = request;
       const id = randomBytes(9).toString('base64url');
       // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
       const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
@@ -424,8 +426,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const prefix = steps.length ? `Confirmed ${progress.completed}/${steps.length} actions. ` : '';
       const reason = err instanceof IosTextEntryError ? `[${err.code}] ${err.message}` : toolErrorMessage(err);
       return errorResult(`${prefix}${progress.stage}. ${reason}. Request a full snapshot.`);
-    } finally {
-      this.busy.delete(session);
     }
   }
 }
@@ -450,14 +450,44 @@ function hasActionLabel(screen: Screen, label: string) {
   return screen.staticText?.has(label) || screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver);
 }
 
+async function readAfterAction(
+  readScreen: () => Promise<Screen>,
+  checkScope: () => Promise<void>,
+  beforeTap?: Snapshot,
+  untilLabel?: string,
+) {
+  let screen = await readScreen();
+  // A specific label replaces the UiAutomator2 tap heuristic. Never replay steps.
+  const readAgain = async (wait: number) => {
+    await delay(wait);
+    await checkScope();
+    return readScreen();
+  };
+  if (!untilLabel) {
+    return beforeTap && mayBeTransitioning(beforeTap, screen) ? readAgain(180) : screen;
+  }
+  for (const wait of [180, 360]) {
+    if (hasActionLabel(screen, untilLabel)) {
+      break;
+    }
+    screen = await readAgain(wait);
+  }
+  return screen;
+}
+
+interface ReadOptions {
+  scroll?: ScrollRequest & {anchor?: Control};
+  beforeTap?: Snapshot;
+  untilLabel?: string;
+  inputRefs: boolean;
+  projection?: AndroidSnapshotAttributes;
+}
+
 async function readObservation(
   device: AgentDriver,
-  scroll: (ScrollRequest & {anchor?: Control}) | undefined,
   checkScope: () => Promise<void>,
   progress: {stage: string},
-  {beforeTap, untilLabel}: {beforeTap?: Snapshot; untilLabel?: string},
-  inputRefs = false,
-  projection?: AndroidSnapshotAttributes,
+  {scroll, beforeTap, untilLabel, inputRefs, projection}: ReadOptions,
 ) {
   const {driver, xcuitest, uiautomator2} = device;
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
@@ -487,57 +517,44 @@ async function readObservation(
     }
     return screen;
   };
-  // A targeted scroll first checks the live screen: the app may have moved since the base.
-  let screen: Screen = scroll && !scroll.untilLabel ? {controls: []} : await readScreen();
-  // An explicit destination replaces the UiAutomator2 tap heuristic. Only retry reads.
-  if (untilLabel) {
-    for (const wait of [180, 360]) {
-      if (hasActionLabel(screen, untilLabel)) {
-        break;
-      }
-      await delay(wait);
-      await checkScope();
-      screen = await readScreen();
-    }
-  } else if (beforeTap && mayBeTransitioning(beforeTap, screen)) {
-    await delay(180);
-    await checkScope();
-    screen = await readScreen();
+  if (!scroll) {
+    return {screen: await readAfterAction(readScreen, checkScope, beforeTap, untilLabel), scrolls: 0};
   }
+
+  // Check a targeted scroll against the live screen before moving.
+  let screen: Screen = scroll.untilLabel ? await readScreen() : {controls: []};
   let scrolls = 0;
   let gesture: string | undefined;
-  if (scroll) {
-    // The original card can leave the viewport after the first swipe.
-    let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
-    const limit = scroll.untilLabel ? 4 : 1;
-    while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
+  // The original card can leave the viewport after the first swipe.
+  let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
+  const limit = scroll.untilLabel ? 4 : 1;
+  while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
+    await checkScope();
+    if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
+      swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
+      if (scroll.includeGesture) {
+        gesture = swipe.describe();
+      }
       await checkScope();
-      if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
-        swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
-        if (scroll.includeGesture) {
-          gesture = swipe.describe();
-        }
-        await checkScope();
-      }
-      progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
-      if (swipe) {
-        await swipe.perform();
-        await delay(300);
-      } else if (xcuitest) {
-        // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
-        const direction = FLIPPED_DIRECTION[scroll.direction];
-        await adapterFor(driver).execute('mobile: swipe', {direction});
-      } else {
-        await performScreenScroll(driver, {
-          direction: scroll.direction,
-          distance: 1,
-          settleAfterRelease: uiautomator2,
-        });
-      }
-      scrolls++;
-      progress.stage = `Scroll completed (${scrolls}), observation failed`;
-      screen = await readScreen();
     }
+    progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+    if (swipe) {
+      await swipe.perform();
+      await delay(300);
+    } else if (xcuitest) {
+      // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
+      const direction = FLIPPED_DIRECTION[scroll.direction];
+      await adapterFor(driver).execute('mobile: swipe', {direction});
+    } else {
+      await performScreenScroll(driver, {
+        direction: scroll.direction,
+        distance: 1,
+        settleAfterRelease: uiautomator2,
+      });
+    }
+    scrolls++;
+    progress.stage = `Scroll completed (${scrolls}), observation failed`;
+    screen = await readScreen();
   }
   return {screen, scrolls, gesture};
 }
