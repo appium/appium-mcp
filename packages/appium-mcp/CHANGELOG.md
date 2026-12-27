@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.20.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.19.1...appium-mcp%403.20.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** wait for an optional label after agent actions ([#760](https://github.com/appium/appium-mcp/issues/760)) ([97d81fc](https://github.com/appium/appium-mcp/commit/97d81fc1b6120c6bb65c0c64135419cd637b4f9b))
+
+
 ## [3.19.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.19.0...appium-mcp%403.19.1) (2026-12-27)
 
 ### Bug Fixes
