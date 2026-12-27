@@ -1001,6 +1001,23 @@ test('desktop browser snapshots read rendered controls and revalidate element id
   expect(driver.getPageSource).not.toHaveBeenCalled();
 });
 
+test('untilLabel uses the same desktop observation and never clicks again while waiting', async () => {
+  const {driver, full, call} = desktopFixture('browser', 'linux');
+  driver.executeScript
+    .mockResolvedValueOnce([webButton])
+    .mockResolvedValueOnce([webButton])
+    .mockResolvedValueOnce([webButton])
+    .mockResolvedValueOnce([{role: 'Text', label: 'Booked', element: null}]);
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    untilLabel: 'Booked',
+  });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, targetReached: true, text: ['Booked']});
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+});
+
 test('browser snapshots reject a changed window, a replaced node, a renamed control or an ambiguous label', async () => {
   const {driver, full, act} = desktopFixture('browser');
   for (const next of [
@@ -2256,6 +2273,81 @@ test('compact Android tap re-reads the outgoing list once without replaying the 
   expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 1, rows: [['Button', 'New']]});
   expect(driver.getPageSource).toHaveBeenCalledTimes(3);
   expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('untilLabel observes through intermediate feedback without repeating a gesture', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getPageSource
+    .mockResolvedValueOnce(xml('One', 'Two'))
+    .mockResolvedValueOnce(`<app>${androidLabel('Working')}</app>`)
+    .mockResolvedValueOnce(xml('Opened'));
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [{action: 'double_tap', ref: 0}],
+    untilLabel: 'Opened',
+    includeGesture: true,
+  });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    completed: 1,
+    targetReached: true,
+    rows: [['Button', 'Opened']],
+    gestures: {double_tap: expect.any(String)},
+  });
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(4);
+});
+
+test('untilLabel stops on an immediate status even if compact text is truncated', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getPageSource.mockResolvedValue(`<app>${['A', 'B', 'C', 'Saved'].map((s) => androidLabel(s)).join('')}</app>`);
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [
+      {action: 'tap', ref: 0},
+      {action: 'tap', ref: 1},
+    ],
+    untilLabel: 'Saved',
+  });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 2, targetReached: true, text: ['A', 'B', 'C']});
+  expect(driver.elementClick).toHaveBeenCalledTimes(2);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('untilLabel bounds reads on a miss and returns the latest actionable snapshot', async () => {
+  const {driver, full, call, tap} = fixture();
+  const {snapshot} = await full();
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    untilLabel: 'On',
+  });
+  const next = JSON.parse(result.content[0].text);
+  expect(next).toMatchObject({completed: 1, targetReached: false});
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(4);
+  driver.getPageSource.mockResolvedValue(xml('Next'));
+  expect((await tap(next.snapshot)).isError).toBeFalsy();
+  expect(driver.elementClick).toHaveBeenCalledTimes(2);
+});
+
+test('untilLabel stops reading on a context change after dispatch', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    driver.getAppiumContext.mockResolvedValue('WEBVIEW_other');
+    return xml('One');
+  });
+  const result = await call('appium_agent_actions', {
+    snapshot,
+    steps: [{action: 'pinch_zoom', ref: 0, scale: 2}],
+    untilLabel: 'Zoomed',
+  });
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('Confirmed 1/1 actions');
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
 test('explicit compact status reads use the same projection and suppress input content', async () => {

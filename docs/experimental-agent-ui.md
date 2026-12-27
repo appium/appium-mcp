@@ -125,6 +125,22 @@ after selecting another session.
 
 3. Read the resulting observation and use its snapshot ID and refs for the next action. When a tap reveals a new screen, choose the next target from that response. Finish when the resulting controls or newly visible text confirm the requested outcome. For example, a new “Favorite saved” label can confirm a save even when there are no interactive rows. The `completed` count alone describes how many steps ran.
 
+### Wait for a result after actions
+
+When you know the destination label, set `untilLabel` on `appium_agent_actions`.
+Choose a label absent from the starting screen.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"double_tap","ref":1}],"untilLabel":"Trip details"}
+```
+
+The tool runs the batch once and checks the resulting screen for an exact compact row
+or status label. If absent, it reads again after 180 ms and, if needed, after another
+360 ms. It never repeats the steps. The response includes the last observation and
+`targetReached`, even when the matched status falls outside the three returned text labels.
+A match confirms presence only. If `targetReached` is false, inspect the latest state
+before deciding what to do. The app may still be processing the action.
+
 ### Drag between refs
 
 To drag row 0 onto row 1, pass both visible controls from the same native snapshot to `appium_agent_actions`.
