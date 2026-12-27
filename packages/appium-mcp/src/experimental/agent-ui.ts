@@ -11,6 +11,7 @@ import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
 import {
+  describeRefGestures,
   prepareHorizontalSwipe,
   performRefActions,
   actionStep,
@@ -67,7 +68,14 @@ const snapshotArgs = z.object({
     ),
 });
 
-const actionsArgs = z.object({...snapshotScope, steps: z.array(actionStep).min(1).max(8)});
+const actionsArgs = z.object({
+  ...snapshotScope,
+  steps: z.array(actionStep).min(1).max(8),
+  includeGesture: z
+    .boolean()
+    .optional()
+    .describe('Include reusable gesture descriptions by action name for drag, long_press, double_tap and pinch_zoom.'),
+});
 const scrollArgs = z.object({
   ...snapshotScope,
   direction: z.enum(['up', 'down', 'left', 'right']).describe('Direction to reveal, opposite the swipe.'),
@@ -97,6 +105,7 @@ interface ObservationRequest {
   entry?: TextEntry;
   base?: string;
   steps?: AgentAction[];
+  includeGesture?: boolean;
   scroll?: ScrollRequest;
   includeText?: boolean;
   locatorFor?: z.infer<typeof locatorQuery>;
@@ -216,8 +225,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       parameters: actionsArgs,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (args) => {
-        const {sessionId, snapshot, steps} = actionsArgs.parse(args);
-        return this.observe(core, sessionId, {base: snapshot, steps});
+        const {sessionId, snapshot, steps, includeGesture} = actionsArgs.parse(args);
+        return this.observe(core, sessionId, {base: snapshot, steps, includeGesture});
       },
     });
   }
@@ -225,7 +234,18 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
   protected async observe(
     core: Pick<AppiumMcpCore, 'getSessionInfo'>,
     sessionId: string | undefined,
-    {entry, base, steps = [], scroll, includeText, attributes, report, webview, locatorFor}: ObservationRequest,
+    {
+      entry,
+      base,
+      steps = [],
+      includeGesture,
+      scroll,
+      includeText,
+      attributes,
+      report,
+      webview,
+      locatorFor,
+    }: ObservationRequest,
   ) {
     const session = core.getSessionInfo(sessionId);
     if (!session || session.isDeletingSession) {
@@ -372,6 +392,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(entry ? {readback} : {}),
         ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
         ...(gesture ? {gesture} : {}),
+        ...(includeGesture ? {gestures: describeRefGestures(steps, device.xcuitest, this.refLongPressMs)} : {}),
         ...(missed ? {targetReached: false} : {}),
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),

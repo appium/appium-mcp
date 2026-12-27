@@ -42,10 +42,14 @@ export function resolveElementPinchTarget(elementRect: Rect, windowRect: Rect): 
   };
 }
 
+export function pinchDurationMs(velocity = DEFAULT_VELOCITY) {
+  return Math.floor((1 / Math.abs(velocity)) * 1000);
+}
+
 export function buildPinchActions({cx, cy, spread}: PinchTarget, scale: number, velocity = DEFAULT_VELOCITY) {
   const start = scale < 1 ? spread : Math.max(1, Math.floor(spread / scale));
   const end = scale < 1 ? Math.max(1, Math.floor(spread * scale)) : spread;
-  const duration = Math.floor((1 / Math.abs(velocity)) * 1000);
+  const duration = pinchDurationMs(velocity);
   return [-1, 1].map((side, index) => ({
     type: 'pointer',
     id: `finger${index + 1}`,

@@ -91,6 +91,9 @@ export async function doubleTapElement(driver: DriverInstance, id: string, check
   await doubleTapAt(driver, x, y);
 }
 
+export const DOUBLE_TAP_MOVE_MS = 10;
+export const DOUBLE_TAP_GAP_MS = 100;
+
 async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
   await adapterFor(driver).performActions([
     {
@@ -98,10 +101,10 @@ async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
       id: 'finger1',
       parameters: {pointerType: 'touch'},
       actions: [
-        {type: 'pointerMove', duration: 10, x, y},
+        {type: 'pointerMove', duration: DOUBLE_TAP_MOVE_MS, x, y},
         {type: 'pointerDown', button: 0},
         {type: 'pointerUp', button: 0},
-        {type: 'pause', duration: 100},
+        {type: 'pause', duration: DOUBLE_TAP_GAP_MS},
         {type: 'pointerDown', button: 0},
         {type: 'pointerUp', button: 0},
       ],

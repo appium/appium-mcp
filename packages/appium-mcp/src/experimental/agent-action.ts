@@ -4,9 +4,14 @@ import {setValue} from '../command.js';
 import {adapterFor} from '../drivers/adapter.js';
 import type {DriverInstance} from '../session-store.js';
 import {visibleRect} from '../tools/gestures/handlers/geometry.js';
-import {buildPinchActions, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
+import {buildPinchActions, pinchDurationMs, resolveElementPinchTarget} from '../tools/gestures/handlers/pinch.js';
 import {performW3CDrag} from '../tools/gestures/handlers/swipe-scroll.js';
-import {DEFAULT_LONG_PRESS_DURATION_MS, doubleTapElement} from '../tools/gestures/handlers/tap.js';
+import {
+  DEFAULT_LONG_PRESS_DURATION_MS,
+  DOUBLE_TAP_GAP_MS,
+  DOUBLE_TAP_MOVE_MS,
+  doubleTapElement,
+} from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {DesktopObservation} from './desktop.js';
 import type {Control} from './snapshot.js';
@@ -207,6 +212,44 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
   ];
 }
 
+const DRAG_HOLD_MS = 600;
+const DRAG_MOVE_MS = 600;
+
+// Describe each action kind once, without retaining step data or reading the device again.
+export function describeRefGestures(steps: AgentAction[], xcuitest: boolean, holdMs = DEFAULT_LONG_PRESS_DURATION_MS) {
+  const gestures: Record<string, string> = {};
+  for (const action of new Set(steps.map((step) => step.action))) {
+    switch (action) {
+      case 'drag':
+        gestures.drag =
+          'W3C touch. Intersect each fresh element rect with the window. Use floor(x+w/2), floor(y+h/2) of each visible rect. ' +
+          `Move to source center in 0 ms, down, pause ${DRAG_HOLD_MS} ms, move to destination center in ${DRAG_MOVE_MS} ms, up.`;
+        break;
+      case 'long_press':
+        gestures.long_press = xcuitest
+          ? `XCUITest mobile: touchAndHold with elementId and duration ${holdMs / 1000} s.`
+          : `UiAutomator2 mobile: longClickGesture, duration ${holdMs} ms. ` +
+            `W3C alternative: one touch, move to floor(x+w/2), floor(y+h/2) of the fresh element rect in 0 ms, down, pause ${holdMs} ms, up.`;
+        break;
+      case 'double_tap':
+        gestures.double_tap = xcuitest
+          ? 'XCUITest mobile: doubleTap with elementId.'
+          : `W3C touch. Move to floor(x+w/2), floor(y+h/2) of the fresh element rect in ${DOUBLE_TAP_MOVE_MS} ms, down, up, pause ${DOUBLE_TAP_GAP_MS} ms, down, up.`;
+        break;
+      case 'pinch_zoom':
+        gestures.pinch_zoom =
+          'W3C two simultaneous touches. Use fresh element rect E and window W. ' +
+          'Center x=floor((max(E.x,W.x)+min(E.x+E.width,W.x+W.width))/2), y likewise with heights. ' +
+          'Let e,w be the shorter sides of E,W. D=min(max(floor(.3*e),floor(.15*w)),floor(.3*w)). ' +
+          'Cap D by distances from center to all W edges and left/right E edges (last pixel = origin+size-1). ' +
+          'For scale s>1 use radii max(1,floor(D/s)) to D. For s<1 use D to max(1,floor(D*s)). ' +
+          `For signs -1,+1 move to (x+sign*startRadius,y) in 0 ms, down, move to (x+sign*endRadius,y) in ${pinchDurationMs()} ms, up.`;
+        break;
+    }
+  }
+  return Object.keys(gestures).length ? gestures : undefined;
+}
+
 export async function performRefActions(
   {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
   steps: AgentAction[],
@@ -285,7 +328,12 @@ export async function performRefActions(
         }
         await checkScope();
         progress.stage = 'Drag outcome unknown';
-        await performW3CDrag(driver, {startX: from.x, startY: from.y, endX: to.x, endY: to.y}, 600, 600);
+        await performW3CDrag(
+          driver,
+          {startX: from.x, startY: from.y, endX: to.x, endY: to.y},
+          DRAG_MOVE_MS,
+          DRAG_HOLD_MS,
+        );
         break;
       }
       case 'pinch_zoom': {
