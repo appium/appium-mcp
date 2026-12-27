@@ -95,6 +95,31 @@ async function androidSwipeDensity({driver, uiautomator2, capabilities}: AgentDr
   return Number.isFinite(density) && density > 0 ? density : 0;
 }
 
+const backMarginDp = 32;
+const swipeMs = 300;
+const touchSlopDp = 8;
+const probePaddingPx = 2;
+
+// Describe a successful plan, without persisting a trace or exposing screen coordinates.
+// Use the same insets and timing as the dispatched swipe. Both directions share one formula.
+function describeSwipe(inset: number, density: number, nested: boolean) {
+  const scale = density ? 'dpi/160' : '0';
+  const geometry =
+    `W3C touch. Use fresh visible anchor (x,y,w,h), window edges A,B, d=${scale}. ` +
+    `Y=floor(y+h/2), L=ceil(x+w*${inset}), R=floor(x+w*${1 - inset}), M=ceil(${backMarginDp}*d). ` +
+    'Reveal left: S=max(L,A+M), E=R. Reveal right: S=min(R,B-M), E=L. At Y, move(X,ms). ';
+  const finish = `move(E,${swipeMs}), up.`;
+  if (!nested) {
+    return geometry + 'move(S,0), down, ' + finish;
+  }
+  return (
+    geometry +
+    `P=round(${touchSlopDp}*d). For right only set S=min(S,floor(x+w)-P-${probePaddingPx}). T=S+P. ` +
+    'move(S,0), down, pause(40), move(T+0.8,16), pause(50), move(T-round(2*d),32), pause(32), ' +
+    finish
+  );
+}
+
 export async function prepareHorizontalSwipe(
   device: AgentDriver,
   target: Control,
@@ -116,7 +141,7 @@ export async function prepareHorizontalSwipe(
   const density = await androidSwipeDensity(device, window.width);
   // Android drivers don't report the system gesture insets. Reserve a
   // density-scaled margin for Back at the starting edge, not the release edge.
-  const margin = Math.ceil(32 * density);
+  const margin = Math.ceil(backMarginDp * density);
   // A parent can intercept a nested swipe. Keep the shorter travel in that case.
   const inset = margin && !target.nestedScroll ? 0.1 : 0.2;
   const left = Math.ceil(rect.x + rect.width * inset);
@@ -129,11 +154,16 @@ export async function prepareHorizontalSwipe(
   if ((towardRight ? startX - endX : endX - startX) < 10) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
+  const describe = () => describeSwipe(inset, density, nestedSwipe);
   if (!nestedSwipe) {
-    return () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, 300, 0);
+    return {describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
   }
   const actions = nestedSwipeActions(startX, endX, y, rect.x + rect.width, density);
-  return () => commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]);
+  return {
+    describe,
+    perform: () =>
+      commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]),
+  };
 }
 
 function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: number, density: number) {
@@ -142,11 +172,11 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
   }
   // Some parents truncate X while their children round it. Move right just
   // past the estimated 8 dp touch slop for the child, then back before dragging.
-  const slop = Math.round(8 * density);
+  const slop = Math.round(touchSlopDp * density);
   // A previous swipe may have left only part of the child visible. Make room
   // for the rightward move without shifting the release point.
   const movingLeft = startX > endX;
-  const downX = movingLeft ? Math.min(startX, Math.floor(rightEdge) - slop - 2) : startX;
+  const downX = movingLeft ? Math.min(startX, Math.floor(rightEdge) - slop - probePaddingPx) : startX;
   const threshold = downX + slop;
   const probe = threshold + 0.8;
   if (movingLeft ? downX - endX < 10 : probe >= endX) {
@@ -162,7 +192,7 @@ function nestedSwipeActions(startX: number, endX: number, y: number, rightEdge: 
     pause(50),
     move(threshold - Math.round(2 * density), 32),
     pause(32),
-    move(endX, 300),
+    move(endX, swipeMs),
     {type: 'pointerUp', button: 0},
   ];
 }

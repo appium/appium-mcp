@@ -2821,6 +2821,60 @@ test.each([
   ]);
 });
 
+test('anchored swipes explain W3C coordinates and timing only on request', async () => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);
+  driver.getPageSource.mockResolvedValue(nestedCard);
+  driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
+  const scroll = async (options: object) => {
+    const result = await call('appium_agent_scroll', {
+      snapshot: (await full()).snapshot,
+      direction: 'right',
+      anchorRef: 0,
+      ...options,
+    });
+    return JSON.parse(result.content[0].text);
+  };
+
+  expect(await scroll({})).not.toHaveProperty('gesture');
+  const ordinary = await scroll({includeGesture: true});
+  expect(ordinary.gesture).toContain('L=ceil(x+w*0.2), R=floor(x+w*0.8), M=ceil(32*d)');
+  expect(ordinary.gesture).toContain('move(S,0), down, move(E,300), up.');
+  const nested = await scroll({includeGesture: true, nestedSwipe: true});
+  expect(nested.gesture).toContain('P=round(8*d). For right only set S=min(S,floor(x+w)-P-2). T=S+P.');
+  expect(nested.gesture).toContain(
+    'move(S,0), down, pause(40), move(T+0.8,16), pause(50), move(T-round(2*d),32), pause(32), move(E,300), up.',
+  );
+  expect(driver.getElementRect).toHaveBeenCalledTimes(3);
+  expect(driver.performActions).toHaveBeenCalledTimes(3);
+});
+
+test('gesture uses the selected inset, survives a diff, and is absent for zero scrolls', async () => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);
+  driver.getPageSource.mockResolvedValue(xml('One', 'Two', 'Three', 'Four', 'Five'));
+  const {snapshot} = await full();
+  const args = {snapshot, direction: 'left', includeGesture: true};
+  expect((await call('appium_agent_scroll', args)).isError).toBe(true);
+  const anchored = {...args, anchorRef: 0};
+  const skipped = await call('appium_agent_scroll', {...anchored, untilLabel: 'One'});
+  const before = JSON.parse(skipped.content[0].text);
+  expect(before.scrolls).toBe(0);
+  expect(before).not.toHaveProperty('gesture');
+  const result = await call('appium_agent_scroll', {...anchored, snapshot: before.snapshot});
+  const after = JSON.parse(result.content[0].text);
+  expect(after.base).toBe(before.snapshot);
+  expect(after.gesture).toContain('L=ceil(x+w*0.1), R=floor(x+w*0.9)');
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test('a swipe without Android density describes a zero margin', async () => {
+  const {full, call} = fixture();
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'right', anchorRef: 0, includeGesture: true});
+  expect(JSON.parse(result.content[0].text).gesture).toContain('d=0. Y=floor(y+h/2), L=ceil(x+w*0.2)');
+});
+
 test('nestedSwipe rejects missing, non-nested, vertical and multi-swipe requests', async () => {
   const {driver, full, call} = fixture();
   driver.getPageSource.mockResolvedValue(`<app>${nestedCard}${card('Second', '[55,250][265,370]')}</app>`);

@@ -205,6 +205,18 @@ Partially visible controls keep their snapshot refs. When scrolling left or righ
 
 On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 
+#### Reusing an anchored swipe in a test
+
+Set `includeGesture: true` on a horizontal scroll with `anchorRef` to get a compact W3C touch description for test generation. The optional `gesture` string accompanies either a full snapshot or a diff. A scroll that already meets `untilLabel` omits it. No extra driver calls are needed.
+
+```json
+{"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"includeGesture":true}
+```
+
+The description gives the coordinate formulas for both reveal directions and the ordered moves and pauses in milliseconds. Use the visible anchor rectangle and window edges measured **before** the swipe. Preserve fractional coordinates. For a multi-swipe `untilLabel` call, reuse the first rectangle for all `scrolls` in that call. The description explains the dispatched path. Check the resulting screen separately to verify which container moved.
+
+For a `nestedSwipe` retry, use the updated anchor and request its own description. When exporting repeated walkthroughs, keep each distinct formula once and associate it with the corresponding steps. Treat descriptions as data, never as executable code.
+
 ### Single and batched taps
 
 Use `appium_agent_actions` for one tap or up to eight ordered taps. For one tap, pass `{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":1}]}`. To tap two controls already visible on the same screen, send both steps together.
