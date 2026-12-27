@@ -187,7 +187,10 @@ Omit `until` to sample the full window for brief feedback such as
 `"watch":{"label":"Network error","ms":2000}`. This returns the change
 history without a success verdict. Set `ms: 0` to inspect once. The default
 budget is 1500 ms and the maximum is 5000 ms. There are at most 12 reads.
-An in-flight driver command can finish after the budget. Polling can miss
+An in-flight driver command can finish after the budget. In that case
+the response includes the latest screen, but the late sample does not
+count toward transitions or success. Zero requests one immediate read
+without a deadline. Polling can miss
 short-lived events or labels that the driver omits.
 
 States describe the compact screen. An absent label may be filtered out.

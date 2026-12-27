@@ -54,6 +54,8 @@ function reached(goal: LabelWatch['until'], state: State, prior?: State) {
   }
 }
 
+const maxReads = 12;
+
 // Bound both elapsed polling time and driver calls. An in-flight source read may finish later.
 export async function watchLabel(
   {label, until, ms = 1500}: LabelWatch,
@@ -64,23 +66,37 @@ export async function watchLabel(
   const before = baseline && stateOf(baseline, label);
   const transitions: [number, State][] = [];
   const start = performance.now();
+  const deadline = start + ms;
+  const interval = Math.ceil(ms / (maxReads - 1));
   let previous: State | undefined = before;
-  for (let i = 0; ; i++) {
-    const screen = await read();
-    const elapsed = Math.round(performance.now() - start);
-    const state = stateOf(screen, label);
-    if (!i || previous !== state) {
-      transitions.push([elapsed, state]);
+  let targetReached = false;
+  let screen = await read();
+  for (let count = 1; ; count++) {
+    const sampled = performance.now();
+    // Keep the latest refs, but do not count a late response as proof.
+    // Zero is an immediate inspection, not a deadline for the first read.
+    if (ms && sampled > deadline) {
+      break;
     }
-    const targetReached = reached(until, state, previous);
-    if (targetReached || elapsed >= ms || i === 11) {
-      return {
-        screen,
-        observation: {before, transitions, elapsedMs: elapsed, ...(until ? {targetReached} : {})},
-      };
+    const state = stateOf(screen, label);
+    if (count === 1 || previous !== state) {
+      transitions.push([Math.round(sampled - start), state]);
+    }
+    targetReached = reached(until, state, previous);
+    if (targetReached || sampled >= deadline || count === maxReads) {
+      break;
     }
     previous = state;
-    await delay(Math.min(ms - elapsed, Math.ceil(ms / 11)));
+    await delay(Math.min(deadline - sampled, interval));
+    if (performance.now() >= deadline) {
+      break;
+    }
     await checkScope();
+    if (performance.now() >= deadline) {
+      break;
+    }
+    screen = await read();
   }
+  const elapsedMs = Math.round(performance.now() - start);
+  return {screen, observation: {before, transitions, elapsedMs, ...(until ? {targetReached} : {})}};
 }

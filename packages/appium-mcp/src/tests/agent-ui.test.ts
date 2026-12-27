@@ -6,6 +6,7 @@ import {adapterFor} from '../drivers/adapter.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentTracePlugin from '../experimental/agent-trace.js';
 import {AgentUiPlugin} from '../experimental/agent-ui.js';
+import {watchLabel} from '../experimental/label-watch.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 
@@ -2462,6 +2463,37 @@ test('a disabled button omitted from the baseline is not a new appearance', asyn
     targetReached: false,
     transitions: [[expect.any(Number), 'disabled']],
   });
+});
+
+test.each(['timer', 'scope', 'source'] as const)('watch enforces its deadline across the %s', async (stage) => {
+  const screen = {controls: [], staticText: new Set(['Saved'])};
+  let time = 0;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => time);
+  const read = jest
+    .fn(async () => {
+      time = 11;
+      return screen;
+    })
+    .mockImplementationOnce(async () => ({controls: [], staticText: new Set<string>()}));
+  const check = jest.fn(async () => {
+    if (stage === 'scope') {
+      time = 10;
+    }
+  });
+  try {
+    if (stage === 'timer') {
+      clock.mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(10);
+    }
+    const result = await watchLabel({label: 'Saved', until: 'present', ms: 10}, undefined, read, check);
+    expect(result.observation).toMatchObject({targetReached: false, transitions: [[0, 'absent']]});
+    expect(check).toHaveBeenCalledTimes(stage === 'timer' ? 0 : 1);
+    expect(read).toHaveBeenCalledTimes(stage === 'source' ? 2 : 1);
+    if (stage === 'source') {
+      expect(result.screen).toBe(screen);
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test('a targeted snapshot catches silent feedback after a missed action without replaying it', async () => {
