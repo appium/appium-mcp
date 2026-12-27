@@ -126,7 +126,10 @@ export async function prepareHorizontalSwipe(
     ? Math.min(right, (window.x ?? 0) + window.width - margin)
     : Math.max(left, (window.x ?? 0) + margin);
   const endX = towardRight ? left : right;
-  if ((towardRight ? startX - endX : endX - startX) < 10) {
+  // The rightward probe adds travel to a leftward drag. Check its length
+  // after planning the probe, but never allow a zero or reversed swipe.
+  const minSpan = nestedSwipe && towardRight ? 1 : 10;
+  if ((towardRight ? startX - endX : endX - startX) < minSpan) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
   if (!nestedSwipe) {

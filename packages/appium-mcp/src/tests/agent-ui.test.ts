@@ -2877,6 +2877,25 @@ test.each([
   expect(pointer.actions.filter((a) => a.x !== undefined).map((a) => a.x)).toEqual(xs);
 });
 
+test('nestedSwipe checks the final drag after adjusting for the Android back margin', async () => {
+  const {driver, full, call} = fixture();
+  driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 1, widthPixels: 400}}]);
+  driver.getPageSource.mockResolvedValue(nestedCard);
+  driver.getElementRect.mockResolvedValue({x: 355, y: 102, width: 30, height: 120});
+  const swipe = async (nestedSwipe: boolean) =>
+    call('appium_agent_scroll', {snapshot: (await full()).snapshot, direction: 'right', anchorRef: 0, nestedSwipe});
+
+  expect((await swipe(false)).isError).toBe(true);
+  expect((await swipe(true)).isError).toBeFalsy();
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+  const [pointer] = driver.performActions.mock.calls[0][0] as {actions: {x?: number}[]}[];
+  expect(pointer.actions.filter((a) => a.x !== undefined).map((a) => a.x)).toEqual([368, 376.8, 374, 361]);
+
+  driver.getElementRect.mockResolvedValue({x: 362, y: 102, width: 30, height: 120});
+  expect((await swipe(true)).isError).toBe(true);
+  expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
 test('a rejected nestedSwipe never falls back to a second gesture', async () => {
   const {driver, full, call} = fixture();
   driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);
