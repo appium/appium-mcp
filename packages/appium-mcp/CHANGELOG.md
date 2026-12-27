@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.19.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.19.0...appium-mcp%403.19.1) (2026-12-27)
+
+### Bug Fixes
+
+* **appium-mcp:** use the visible diagonal for UiAutomator2 ref pinches ([#759](https://github.com/appium/appium-mcp/issues/759)) ([3defa9f](https://github.com/appium/appium-mcp/commit/3defa9f0034a0d27e104fb2e830db8f5598b167e))
+
+
 ## [3.19.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.18.0...appium-mcp%403.19.0) (2026-12-27)
 
 ### Features
