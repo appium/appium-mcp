@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.21.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.20.1...appium-mcp%403.21.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** recheck an optional label in agent snapshots ([#763](https://github.com/appium/appium-mcp/issues/763)) ([9dad141](https://github.com/appium/appium-mcp/commit/9dad141936e063339d3b9e457902176958fa069b))
+
+
 ## [3.20.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.20.0...appium-mcp%403.20.1) (2026-12-27)
 
 **Note:** Version bump only for package appium-mcp
