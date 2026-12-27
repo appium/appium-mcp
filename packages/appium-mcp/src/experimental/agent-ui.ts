@@ -357,34 +357,16 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         observer?.(session, event);
       }
     };
-    const desktop = desktopObservation(session);
-    let windowHandle = base ? previous?.windowHandle : undefined;
-    const checkScope = async () => {
-      if (desktop) {
-        const current = await desktop.window();
-        windowHandle ??= current;
-        if (windowHandle !== current) {
-          throw new Error('Desktop window changed');
-        }
-      }
-      if ((!desktop && (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP') || !isCurrent()) {
-        throw new Error('Session, screen or native context changed');
-      }
-    };
+    const baseline = base ? previous : undefined;
+    const scope = observationScope(session, baseline?.windowHandle, isCurrent);
+    const {desktop, checkScope} = scope;
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
         throw new Error('Desktop observations support tap steps only');
       }
       await checkScope();
-      const automation = session.metadata.automationName?.toLowerCase();
-      const device = {
-        desktop,
-        driver: session.driver,
-        capabilities: session.metadata.capabilities,
-        xcuitest: isXCUITestDriverSession(session.driver) || automation === 'xcuitest',
-        uiautomator2: isAndroidUiautomator2DriverSession(session.driver) || automation === 'uiautomator2',
-      };
+      const device = observationDevice(session, desktop);
       const readback = entry ? await enterIosText(device, entry, checkScope, progress) : undefined;
       if (entry) {
         progress.stage = 'Text sent, observation failed';
@@ -397,7 +379,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
       const waits = steps.length ? actionLabelWaits : snapshotLabelWaits;
-      const baseline = base ? previous : undefined;
       const {screen, scrolls, gesture, observation} = await readObservation(device, checkScope, progress, {
         watch: request.watch,
         baseline,
@@ -431,20 +412,11 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
       });
-      this.snapshots.set(session, {id, windowHandle, ...screen});
+      this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
+      const targeted = base || includeText || projection || locatorFor || untilLabel || observation;
       if (missed) {
         notify({type: 'missed'});
-      } else if (
-        entry ||
-        steps.length ||
-        scroll ||
-        base ||
-        includeText ||
-        projection ||
-        locatorFor ||
-        untilLabel ||
-        observation
-      ) {
+      } else if (entry || steps.length || scroll || targeted) {
         notify({type: 'reset'});
       } else {
         notify({type: 'read', screen});
@@ -461,6 +433,40 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       return errorResult(`${prefix}${progress.stage}. ${reason}. Request a full snapshot.`);
     }
   }
+}
+
+function observationScope(session: SessionInfo, windowHandle: string | undefined, isCurrent: () => boolean) {
+  const desktop = desktopObservation(session);
+  const checkScope = async () => {
+    if (desktop) {
+      const current = await desktop.window();
+      windowHandle ??= current;
+      if (windowHandle !== current) {
+        throw new Error('Desktop window changed');
+      }
+    }
+    if ((!desktop && (await adapterFor(session.driver).getCurrentContext()) !== 'NATIVE_APP') || !isCurrent()) {
+      throw new Error('Session, screen or native context changed');
+    }
+  };
+  return {
+    desktop,
+    checkScope,
+    get windowHandle() {
+      return windowHandle;
+    },
+  };
+}
+
+function observationDevice({driver, metadata}: SessionInfo, desktop: AgentDriver['desktop']): AgentDriver {
+  const automation = metadata.automationName?.toLowerCase();
+  return {
+    desktop,
+    driver,
+    capabilities: metadata.capabilities,
+    xcuitest: isXCUITestDriverSession(driver) || automation === 'xcuitest',
+    uiautomator2: isAndroidUiautomator2DriverSession(driver) || automation === 'uiautomator2',
+  };
 }
 
 function mayBeTransitioning(before: Snapshot, after: Screen) {
@@ -518,18 +524,8 @@ interface ReadOptions {
   projection?: AndroidSnapshotAttributes;
 }
 
-async function readObservation(
-  device: AgentDriver,
-  checkScope: () => Promise<void>,
-  progress: {stage: string},
-  {scroll, beforeTap, labelCheck, inputRefs, projection, watch, baseline}: ReadOptions,
-): Promise<{
-  screen: Screen;
-  scrolls: number;
-  gesture?: string;
-  observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
-}> {
-  const {driver, xcuitest, uiautomator2} = device;
+function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll}: ReadOptions) {
+  const {driver, xcuitest} = device;
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
@@ -558,6 +554,29 @@ async function readObservation(
     }
     return screen;
   };
+  return {
+    readScreen,
+    get unchanged() {
+      return unchanged;
+    },
+  };
+}
+
+async function readObservation(
+  device: AgentDriver,
+  checkScope: () => Promise<void>,
+  progress: {stage: string},
+  options: ReadOptions,
+): Promise<{
+  screen: Screen;
+  scrolls: number;
+  gesture?: string;
+  observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
+}> {
+  const {driver, xcuitest, uiautomator2} = device;
+  const {scroll, watch, baseline, beforeTap, labelCheck} = options;
+  const reader = screenReader(device, options);
+  const {readScreen} = reader;
   if (watch) {
     return {...(await watchLabel(watch, baseline, readScreen, checkScope)), scrolls: 0};
   }
@@ -572,7 +591,7 @@ async function readObservation(
   // The original card can leave the viewport after the first swipe.
   let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
   const limit = scroll.untilLabel ? 4 : 1;
-  while (scrolls < limit && unchanged < 2 && !hasScrollTarget(screen, scroll)) {
+  while (scrolls < limit && reader.unchanged < 2 && !hasScrollTarget(screen, scroll)) {
     await checkScope();
     if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);

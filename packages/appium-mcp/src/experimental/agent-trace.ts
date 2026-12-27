@@ -160,6 +160,10 @@ export default class AgentTracePlugin extends AgentUiPlugin {
 
   protected override clearTimelines(session: SessionInfo) {
     super.clearTimelines(session);
+    this.clearEvidence(session);
+  }
+
+  private clearEvidence(session: SessionInfo) {
     this.histories.delete(session);
     this.failures.delete(session);
   }
@@ -194,8 +198,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
       if (this.isObserving(session)) {
         return errorResult('Session busy. Retry clear after the pending observation.');
       }
-      this.histories.delete(session);
-      this.failures.delete(session);
+      this.clearEvidence(session);
       return textResult('Cleared');
     }
     const screen = this.latestSnapshot(session);
@@ -203,27 +206,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
       return errorResult('Expected the latest snapshot ID and atMs.');
     }
     if (action === 'settle') {
-      const saved = this.failures.get(session);
-      if (
-        !saved ||
-        saved.id !== args.id ||
-        saved.settled ||
-        saved.windowHandle !== screen.windowHandle ||
-        atMs < saved.lastMs ||
-        args.refs ||
-        args.commands ||
-        args.includeText !== undefined
-      ) {
-        return errorResult('Settle once with the saved failure ID, latest snapshot and a later runner time.');
-      }
-      saved.settled = {
-        atMs,
-        length: screen.controls.length,
-        refs: saved.refs,
-        rows: saved.refs.map((ref) => row(screen.controls[ref], true)),
-        ...(saved.summary.text ? {text: screenText(screen).text ?? []} : {}),
-      };
-      return textResult('Recorded');
+      return this.settleFailure(session, screen, args, atMs);
     }
     if (args.id !== undefined) {
       return errorResult('Use id only with settle.');
@@ -243,6 +226,60 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     history.last = snapshot;
     this.histories.set(session, history);
     return textResult(JSON.stringify({samples: history.samples.length}));
+  }
+
+  private settleFailure(session: SessionInfo, screen: Snapshot, args: RecordArgs, atMs: number) {
+    const saved = this.failures.get(session);
+    if (
+      !saved ||
+      saved.id !== args.id ||
+      saved.settled ||
+      saved.windowHandle !== screen.windowHandle ||
+      atMs < saved.lastMs ||
+      args.refs ||
+      args.commands ||
+      args.includeText !== undefined
+    ) {
+      return errorResult('Settle once with the saved failure ID, latest snapshot and a later runner time.');
+    }
+    saved.settled = {
+      atMs,
+      length: screen.controls.length,
+      refs: saved.refs,
+      rows: saved.refs.map((ref) => row(screen.controls[ref], true)),
+      ...(saved.summary.text ? {text: screenText(screen).text ?? []} : {}),
+    };
+    return textResult('Recorded');
+  }
+
+  private captureFailure(core: AppiumMcpCore, args: z.infer<typeof capture>) {
+    if (args.at >= args.commands.length || !serial(args.commands)) {
+      throw new Error('Expected a valid command index and serial command timings');
+    }
+    const attributes = args.save ? new FailureAttributes() : undefined;
+    return this.observe(core, args.sessionId, {
+      base: args.since,
+      report: {
+        refs: args.refs,
+        projection: attributes?.projection,
+        render: (before, after, session) => {
+          const summary = report(before, after, args);
+          if (!attributes) {
+            return JSON.stringify(summary);
+          }
+          const id = randomBytes(9).toString('base64url');
+          this.failures.set(session, {
+            id,
+            summary,
+            evidence: attributes.freeze(after, !!args.includeText),
+            windowHandle: before.windowHandle,
+            lastMs: args.commands[args.commands.length - 1].endMs,
+            refs: args.refs ?? [],
+          });
+          return JSON.stringify({id});
+        },
+      },
+    });
   }
 
   override register(registry: McpRegistry, core: AppiumMcpCore) {
@@ -289,34 +326,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
         if (parsed.id !== undefined) {
           return this.readFailure(core, lookup.parse(parsed));
         }
-        const args = capture.strict().parse(parsed);
-        if (args.at >= args.commands.length || !serial(args.commands)) {
-          throw new Error('Expected a valid command index and serial command timings');
-        }
-        const attributes = args.save ? new FailureAttributes() : undefined;
-        return this.observe(core, args.sessionId, {
-          base: args.since,
-          report: {
-            refs: args.refs,
-            projection: attributes?.projection,
-            render: (before, after, session) => {
-              const summary = report(before, after, args);
-              if (!attributes) {
-                return JSON.stringify(summary);
-              }
-              const id = randomBytes(9).toString('base64url');
-              this.failures.set(session, {
-                id,
-                summary,
-                evidence: attributes.freeze(after, !!args.includeText),
-                windowHandle: before.windowHandle,
-                lastMs: args.commands[args.commands.length - 1].endMs,
-                refs: args.refs ?? [],
-              });
-              return JSON.stringify({id});
-            },
-          },
-        });
+        return this.captureFailure(core, capture.strict().parse(parsed));
       },
     });
   }
