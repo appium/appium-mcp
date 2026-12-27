@@ -698,6 +698,59 @@ test('reports uncertain and completed action outcomes and consumes the ref on fa
   expect((await tap(second.snapshot)).content[0].text).toMatch(/Stale/);
 });
 
+test.each([
+  {ignoreUnimportantViews: true},
+  {ignoreUnimportantViews: false, waitForIdleTimeout: 100},
+  {snapshotMaxDepth: 3},
+])('hierarchy settings invalidate refs and watch baselines for the affected session: %j', async (settings) => {
+  const {plugin, core, full, snapshot, tap, driver} = fixture();
+  const a = await full();
+  const b = await full('b');
+  await plugin.beforeCall({
+    toolName: 'appium_driver_settings',
+    args: {sessionId: 'a', action: 'update', settings},
+    session: core as unknown as AppiumMcpCore,
+  });
+  const watch = {label: 'One', until: 'gone', ms: 0};
+  expect((await snapshot({since: a.snapshot, watch})).content[0].text).toMatch(/stale/i);
+  expect((await tap(a.snapshot)).content[0].text).toMatch(/stale/i);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  expect((await tap(b.snapshot, 0, 'b')).isError).toBeFalsy();
+  expect((await tap((await full()).snapshot)).isError).toBeFalsy();
+});
+
+test('a hierarchy update during a watch discards the in-flight result', async () => {
+  const {plugin, core, full, snapshot, driver} = fixture();
+  const first = await full();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    await plugin.beforeCall({
+      toolName: 'appium_driver_settings',
+      args: {action: 'update', settings: {ignoreUnimportantViews: true}},
+      session: core as unknown as AppiumMcpCore,
+    });
+    return xml('Two');
+  });
+  const result = await snapshot({since: first.snapshot, watch: {label: 'One', until: 'gone', ms: 0}});
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain('screen or native context changed');
+});
+
+test('reading driver settings and updating timeouts preserve current refs', async () => {
+  const {plugin, core, full, tap} = fixture();
+  const first = await full();
+  for (const args of [
+    {action: 'get'},
+    {action: 'update', settings: {waitForIdleTimeout: 100, waitForSelectorTimeout: 200}},
+  ]) {
+    await plugin.beforeCall({
+      toolName: 'appium_driver_settings',
+      args,
+      session: core as unknown as AppiumMcpCore,
+    });
+  }
+  expect((await tap(first.snapshot)).isError).toBeFalsy();
+});
+
 test('an MCP context switch invalidates the generation even after returning to native', async () => {
   const {plugin, core, full, tap, driver} = fixture();
   const {snapshot} = await full();

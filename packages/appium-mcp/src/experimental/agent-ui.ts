@@ -145,8 +145,17 @@ type NavigationEvent =
 
 // Clients can switch from ref actions to built-ins without starting another session.
 // Invalidate before dispatch because even a failed command may have changed the UI.
-function changesScreen(tool: string, action: unknown) {
+function changesScreen(tool: string, {action, settings}: ToolCallContext['args']) {
   switch (tool) {
+    case 'appium_driver_settings':
+      // Changing the source hierarchy can make an unchanged label appear or disappear.
+      // Check the keys before dispatch, even when switching compression off.
+      return (
+        action === 'update' &&
+        typeof settings === 'object' &&
+        settings !== null &&
+        (Object.hasOwn(settings, 'ignoreUnimportantViews') || Object.hasOwn(settings, 'snapshotMaxDepth'))
+      );
     case 'appium_context':
       return action === 'switch';
     case 'appium_alert':
@@ -248,7 +257,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
   }
 
   async beforeCall({toolName, args, session}: ToolCallContext) {
-    if (changesScreen(toolName, args.action)) {
+    if (changesScreen(toolName, args)) {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
         this.onNavigation?.(entry, {type: 'reset'});

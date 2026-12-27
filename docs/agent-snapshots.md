@@ -10,6 +10,12 @@ Each observation replaces the previous refs for that session. Concurrent calls o
 When a base is available, the server sends the smaller of the full response and the diff by UTF-8 byte count.
 It sends full rows on a tie. See [how to apply updates](experimental-agent-ui.md#interpret-observations-and-recover-after-a-failure).
 
+After an `appium_driver_settings` update that includes `ignoreUnimportantViews` or
+`snapshotMaxDepth`, take a full snapshot before using refs, diffs or a label watch.
+Changing the source hierarchy can hide or reveal controls on an unchanged screen.
+MCP invalidates the previous snapshot before dispatch, even if you send the same value.
+Reading settings or updating only timeouts preserves the snapshot.
+
 Before a batch, the server binds every target to a live WebDriver element, resolving the first target last.
 It checks the session before each action and verifies the original element ID on subsequent steps.
 After editing an Android field identified by resource ID or content description, the lookup can omit its old text
