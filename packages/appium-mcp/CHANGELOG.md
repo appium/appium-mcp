@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.17.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.2...appium-mcp%403.17.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** offer an opt-in swipe for nested Android lists ([#755](https://github.com/appium/appium-mcp/issues/755)) ([f8d1dce](https://github.com/appium/appium-mcp/commit/f8d1dcef0bd4bba316cf2960a999fef296b1072f))
+
+
 ## [3.16.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.1...appium-mcp%403.16.2) (2026-12-26)
 
 ### Bug Fixes
