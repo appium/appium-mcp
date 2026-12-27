@@ -1,11 +1,32 @@
-import {DOMParser, MIME_TYPE} from '@xmldom/xmldom';
+import {DOMImplementation, DOMParser, MIME_TYPE, NAMESPACE} from '@xmldom/xmldom';
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
+import {parse} from 'parse5';
+import type {DefaultTreeAdapterTypes} from 'parse5';
 
 const domParser = new DOMParser();
 
 export const xmlToDOM = (string: string): XMLDocument => domParser.parseFromString(string, MIME_TYPE.XML_TEXT);
 
-export const htmlToDOM = (source: string): XMLDocument => domParser.parseFromString(source, MIME_TYPE.HTML);
+/** Browsers return HTML that is not XML, so xmldom cannot parse it. */
+export function htmlToDOM(source: string): XMLDocument {
+  // An XHTML document keeps the case of SVG names such as clipPath; an HTML document does not.
+  const document = new DOMImplementation().createDocument(NAMESPACE.HTML, '');
+  const appendElements = (parent: XMLNode, {childNodes}: DefaultTreeAdapterTypes.ParentNode): void => {
+    for (const child of childNodes) {
+      if (!('tagName' in child)) {
+        continue;
+      }
+      const element = document.createElement(child.tagName);
+      for (const {prefix, name, value} of child.attrs) {
+        element.setAttribute(prefix ? `${prefix}:${name}` : name, value);
+      }
+      parent.appendChild(element);
+      appendElements(element, child);
+    }
+  };
+  appendElements(document, parse(source));
+  return document;
+}
 
 interface ElementAttributes {
   [key: string]: string;

@@ -15,7 +15,7 @@ export function selectNodes<T extends Node = Node>(
   // namespace prefixes to the XPath sent to the browser.
   const document = context.ownerDocument ?? context;
   const namespaceResolver =
-    'contentType' in document && document.contentType === MIME_TYPE.HTML
+    'contentType' in document && document.contentType === MIME_TYPE.XML_XHTML_APPLICATION
       ? (prefix: string) => (prefix === '' ? NAMESPACE.HTML : document.lookupNamespaceURI(prefix))
       : undefined;
   // Keep selectors and generated UI text out of the process-wide cache.

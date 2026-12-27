@@ -89,3 +89,29 @@ test('HTML void elements and duplicate identifiers yield distinct browser XPath 
     '(//button[@name="same"])[2]',
   ]);
 });
+
+describe('HTML that is not XML', () => {
+  const source =
+    '<html><head></head><body><svg><clipPath id="round"></clipPath><use xlink:href="#icon"></use></svg><o:p></o:p><a"b></a"b>' +
+    '<button id="menu" @click="open = true" :class="state">Menu</button>' +
+    '<template><button id="menu"></button></template><noscript><a id="menu" href="/"></a></noscript>' +
+    '<input name="two\nlines"></body></html>';
+
+  test('yields locators for the controls that are on the page', () => {
+    const elements = generateAllElementLocators(source, false, 'uiautomator2', {fetchableOnly: true});
+    expect(elements.map((e) => e.locators)).toEqual([
+      {id: 'menu', xpath: '//button[@id="menu"]'},
+      {xpath: '//input[@name="two\nlines"]'},
+    ]);
+  });
+
+  test('keeps the case of SVG element names', () => {
+    const elements = generateAllElementLocators(source, false, 'uiautomator2', {query: 'clipPath'});
+    expect(elements.map((e) => e.tagName)).toEqual(['clipPath']);
+  });
+
+  test('can be searched by the value of any attribute', () => {
+    const elements = generateAllElementLocators(source, false, 'uiautomator2', {query: 'open = true'});
+    expect(elements.map((e) => e.locators.id)).toEqual(['menu']);
+  });
+});
