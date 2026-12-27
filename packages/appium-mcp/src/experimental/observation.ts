@@ -1,8 +1,9 @@
-import type {Control} from './snapshot.js';
+import type {Control, LabelEvidence} from './snapshot.js';
 
 export interface Screen {
   controls: Control[];
   staticText?: ReadonlySet<string>;
+  evidence?: LabelEvidence;
 }
 
 export interface Snapshot extends Screen {

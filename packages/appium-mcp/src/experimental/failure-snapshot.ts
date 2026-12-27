@@ -1,5 +1,5 @@
 import {screenText, type Screen} from './observation.js';
-import {AndroidSnapshotAttributes, controlTarget, type Control} from './snapshot.js';
+import {AndroidSnapshotAttributes, controlTarget, disabledButton, type Control} from './snapshot.js';
 
 export function clip(value: string) {
   if (value.length <= 96) {
@@ -42,18 +42,8 @@ export class FailureAttributes {
         this.counts.set(id, (this.counts.get(id) ?? 0) + 1);
       }
     }
-    const label = attr('content-desc');
-    if (
-      label &&
-      label.trim() &&
-      label.length <= 96 &&
-      !/[\p{Cc}\p{Cs}]/u.test(label) &&
-      role === 'android.widget.Button' &&
-      attr('enabled') === 'false' &&
-      attr('displayed') === 'true' &&
-      attr('password') !== 'true' &&
-      attr('editable') !== 'true'
-    ) {
+    const label = disabledButton(attr, role);
+    if (label) {
       this.disabled.add(label);
     }
   });

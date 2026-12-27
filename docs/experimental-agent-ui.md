@@ -155,6 +155,51 @@ reads once more without repeating the action. It returns the latest refs and
 reads. The action may still succeed later. Omit `untilLabel` for an ordinary
 single read. WebView timeline snapshots do not support this option.
 
+### Watch a state change or brief feedback
+
+Use `watch` on `appium_agent_actions` or `appium_agent_snapshot` when the
+final screen alone cannot answer the question. For example, the screen
+may already say Saved before the action.
+
+```json
+{"snapshot":"<snapshot ID>","steps":[{"action":"tap","ref":0}],"watch":{"label":"Saved","until":"appeared","ms":2000}}
+```
+
+The tool samples one exact compact label. `before` is the state in the
+supplied baseline (the action snapshot or `since`). `transitions` contains
+the first sample and subsequent changes as pairs of elapsed milliseconds
+and observed state. Times start when observation begins after the batch.
+Only the final screen provides refs. For example, a return to Saved can
+look like this, with the final rows omitted here.
+
+```json
+{"before":"present","transitions":[[80,"absent"],[1180,"present"]],"elapsedMs":1180,"targetReached":true}
+```
+
+| Goal | When sampling stops early |
+| --- | --- |
+| `present` | The label is observed |
+| `appeared` / `gone` | The label changes from absent to present or vice versa, including across the baseline |
+| `checked` / `unchecked` | A unique row has the corresponding boolean at index 2 |
+| `actionable` | A single compact ref is available, including a switch with a known state |
+
+Omit `until` to sample the full window for brief feedback such as
+`"watch":{"label":"Network error","ms":2000}`. This returns the change
+history without a success verdict. Set `ms: 0` to inspect once. The default
+budget is 1500 ms and the maximum is 5000 ms. There are at most 12 reads.
+An in-flight driver command can finish after the budget. Polling can miss
+short-lived events or labels that the driver omits.
+
+States describe the compact screen. An absent label may be filtered out.
+An actionable ref can still be obscured or replaced before a tap.
+Duplicate control labels produce `ambiguous`. A targeted UiAutomator2 read
+can also report a visible disabled Android button by content description
+as `disabled`, without giving it a ref. Ordinary snapshots omit disabled
+buttons, so a prior baseline may show `absent`. A filtered disabled or
+ambiguous match alone never confirms `appeared`. Compare the reported state
+with the expected postcondition before deciding whether to continue.
+Use `watch` separately from `untilLabel` or WebView timelines.
+
 ### Drag between refs
 
 To drag row 0 onto row 1, pass both visible controls from the same native snapshot to `appium_agent_actions`.

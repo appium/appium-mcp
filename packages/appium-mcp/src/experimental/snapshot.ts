@@ -107,6 +107,28 @@ export const androidAttributeNames = ['resource-id', 'content-desc', 'enabled'] 
 type AndroidAttribute = (typeof androidAttributeNames)[number];
 type Values = Partial<Record<AndroidAttribute, string | boolean>>;
 
+export function disabledButton(attr: SourceNode['attr'], role: string) {
+  const label = attr('content-desc');
+  if (
+    label?.trim() &&
+    label.length <= 96 &&
+    !/[\p{Cc}\p{Cs}]/u.test(label) &&
+    role === 'android.widget.Button' &&
+    attr('enabled') === 'false' &&
+    attr('displayed') === 'true' &&
+    attr('password') !== 'true' &&
+    attr('editable') !== 'true'
+  ) {
+    return label;
+  }
+}
+
+// Only track filtered matches for the one requested label. Never expose refs for them.
+export interface LabelEvidence {
+  label: string;
+  filtered?: 'disabled' | 'ambiguous';
+}
+
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
 export class AndroidSnapshotAttributes {
   private readonly controls = new WeakMap<Control, Values>();
@@ -116,6 +138,10 @@ export class AndroidSnapshotAttributes {
     private readonly keys: readonly AndroidAttribute[],
     readonly inspect?: (attr: SourceNode['attr'], className: string) => void,
   ) {}
+
+  beginRead() {
+    this.labels.clear();
+  }
 
   record(target: Control | string, attr: SourceNode['attr']) {
     const values: Values = {};
@@ -272,6 +298,7 @@ function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
   attributes?: AndroidSnapshotAttributes,
+  evidence?: LabelEvidence,
 ): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
   if (!root) {
@@ -307,6 +334,9 @@ function* xmlNodes(
     const childViewport = webScroller && visible ? visible : viewport;
     attributes?.inspect?.(attr, className);
     if (attr('enabled') === 'false') {
+      if (evidence && disabledButton(attr, className) === evidence.label) {
+        evidence.filtered = evidence.filtered ? 'ambiguous' : 'disabled';
+      }
       continue;
     }
     const allowChildText = allowText && allowsAndroidText(className, attr);
@@ -748,16 +778,23 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
   }
 }
 
-export function controlsFromWda(source: unknown, staticText?: Set<string>, inputRefs = false): Control[] {
-  return collectControls(wdaNodes(source, staticText, inputRefs), staticText);
+export function controlsFromWda(
+  source: unknown,
+  staticText?: Set<string>,
+  inputRefs = false,
+  evidence?: LabelEvidence,
+): Control[] {
+  return collectControls(wdaNodes(source, staticText, inputRefs), staticText, undefined, evidence);
 }
 
 export function controlsFromXml(
   xml: string,
   staticText?: Set<string>,
   attributes?: AndroidSnapshotAttributes,
+  evidence?: LabelEvidence,
 ): Control[] {
-  return collectControls(xmlNodes(xml, staticText, attributes), staticText, attributes);
+  attributes?.beginRead();
+  return collectControls(xmlNodes(xml, staticText, attributes, evidence), staticText, attributes, evidence);
 }
 
 function removeControlLabels(controls: Control[], staticText?: Set<string>) {
@@ -903,6 +940,7 @@ function collectControls(
   nodes: Iterable<SourceNode>,
   staticText?: Set<string>,
   attributes?: AndroidSnapshotAttributes,
+  evidence?: LabelEvidence,
 ): Control[] {
   const controls: Control[] = [];
   const seen = new Set<string>();
@@ -921,6 +959,9 @@ function collectControls(
       attributes.record(control, node.attr);
     }
     controls.push(control);
+  }
+  if (evidence && controls.some((c) => c.row[1] === evidence.label && ambiguous.has(c.selector))) {
+    evidence.filtered = 'ambiguous';
   }
   return removeControlLabels(
     controls.filter(({selector}) => !ambiguous.has(selector)),
