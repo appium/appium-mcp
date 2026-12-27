@@ -21,6 +21,7 @@ import {
 } from './agent-action.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
+import {watch, watchLabel, type LabelWatch} from './label-watch.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
 import {
   androidAttributeNames,
@@ -48,6 +49,7 @@ export const locatorQuery = z
   );
 const snapshotArgs = z.object({
   ...scope,
+  watch,
   since: z.string().optional().describe('Latest snapshot ID for a diff.'),
   untilLabel: z
     .string()
@@ -79,6 +81,7 @@ const snapshotArgs = z.object({
 
 const actionsArgs = z.object({
   ...snapshotScope,
+  watch,
   steps: z.array(actionStep).min(1).max(8),
   untilLabel: z
     .string()
@@ -117,6 +120,7 @@ const scrollArgs = z.object({
 type ScrollRequest = Omit<z.infer<typeof scrollArgs>, 'sessionId' | 'snapshot'>;
 
 interface ObservationRequest {
+  watch?: LabelWatch;
   webview?: 'start' | 'mark' | 'diff';
   entry?: TextEntry;
   base?: string;
@@ -166,11 +170,14 @@ function changesScreen(tool: string, action: unknown) {
 }
 
 function validateObservation(
-  {webview, base, report, scroll, locatorFor, untilLabel, steps = []}: ObservationRequest,
+  {webview, base, report, scroll, locatorFor, untilLabel, watch, steps = []}: ObservationRequest,
   previous: Snapshot | undefined,
   anchor: Control | undefined,
 ) {
   const controls = previous?.controls ?? [];
+  if (watch && (untilLabel || webview)) {
+    return 'Use watch without untilLabel or a WebView timeline.';
+  }
   if (webview) {
     if (untilLabel !== undefined) {
       return 'WebView timelines do not support untilLabel.';
@@ -390,7 +397,10 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
       const waits = steps.length ? actionLabelWaits : snapshotLabelWaits;
-      const {screen, scrolls, gesture} = await readObservation(device, checkScope, progress, {
+      const baseline = base ? previous : undefined;
+      const {screen, scrolls, gesture, observation} = await readObservation(device, checkScope, progress, {
+        watch: request.watch,
+        baseline,
         scroll: scroll && {...scroll, anchor},
         beforeTap: afterTap ? previous : undefined,
         labelCheck: untilLabel ? {label: untilLabel, waits} : undefined,
@@ -398,7 +408,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         projection,
       });
       await checkScope();
-      const baseline = base ? previous : undefined;
       if (report && baseline) {
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
@@ -417,6 +426,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...(missed ? {targetReached: false} : {}),
         ...(untilLabel ? {targetReached: hasActionLabel(screen, untilLabel)} : {}),
+        ...observation,
         ...status,
         ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
         ...projection?.project(screen.controls, status.text),
@@ -424,7 +434,17 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle, ...screen});
       if (missed) {
         notify({type: 'missed'});
-      } else if (entry || steps.length || scroll || base || includeText || projection || locatorFor || untilLabel) {
+      } else if (
+        entry ||
+        steps.length ||
+        scroll ||
+        base ||
+        includeText ||
+        projection ||
+        locatorFor ||
+        untilLabel ||
+        observation
+      ) {
         notify({type: 'reset'});
       } else {
         notify({type: 'read', screen});
@@ -489,6 +509,8 @@ async function readUntilSettled(
 }
 
 interface ReadOptions {
+  watch?: LabelWatch;
+  baseline?: Snapshot;
   scroll?: ScrollRequest & {anchor?: Control};
   beforeTap?: Snapshot;
   labelCheck?: {label: string; waits: number[]};
@@ -500,8 +522,13 @@ async function readObservation(
   device: AgentDriver,
   checkScope: () => Promise<void>,
   progress: {stage: string},
-  {scroll, beforeTap, labelCheck, inputRefs, projection}: ReadOptions,
-) {
+  {scroll, beforeTap, labelCheck, inputRefs, projection, watch, baseline}: ReadOptions,
+): Promise<{
+  screen: Screen;
+  scrolls: number;
+  gesture?: string;
+  observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
+}> {
   const {driver, xcuitest, uiautomator2} = device;
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
@@ -520,16 +547,20 @@ async function readObservation(
       return lastRead.screen;
     }
     const staticText = new Set<string>();
+    const evidence = watch && {label: watch.label};
     const controls = xcuitest
-      ? controlsFromWda(source, staticText, inputRefs)
-      : controlsFromXml(source, staticText, projection);
-    const screen = {controls, staticText};
+      ? controlsFromWda(source, staticText, inputRefs, evidence)
+      : controlsFromXml(source, staticText, projection, evidence);
+    const screen = {controls, staticText, evidence};
     if (scroll?.untilLabel) {
       unchanged = 0;
       lastRead = {source, screen};
     }
     return screen;
   };
+  if (watch) {
+    return {...(await watchLabel(watch, baseline, readScreen, checkScope)), scrolls: 0};
+  }
   if (!scroll) {
     return {screen: await readUntilSettled(readScreen, checkScope, beforeTap, labelCheck), scrolls: 0};
   }

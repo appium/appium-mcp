@@ -6,6 +6,7 @@ import {adapterFor} from '../drivers/adapter.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import AgentTracePlugin from '../experimental/agent-trace.js';
 import {AgentUiPlugin} from '../experimental/agent-ui.js';
+import {watchLabel} from '../experimental/label-watch.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
 
@@ -2330,6 +2331,169 @@ test('untilLabel bounds reads on a miss and returns the latest actionable snapsh
   driver.getPageSource.mockResolvedValue(xml('Next'));
   expect((await tap(next.snapshot)).isError).toBeFalsy();
   expect(driver.elementClick).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ['appeared', 'Saved', 'Saved', false],
+  ['appeared', 'Ready', 'Saved', true],
+  ['gone', 'Saved', 'Ready', true],
+  ['gone', 'Ready', 'Ready', false],
+  ['present', 'Saved', 'Saved', true],
+] as const)('watch %s on status %s → %s', async (until, from, to, expected) => {
+  const {driver, full, call} = fixture();
+  const view = (status: string) => `<app>${button('Save')}${androidLabel(status)}</app>`;
+  driver.getPageSource.mockResolvedValueOnce(view(from)).mockResolvedValueOnce(view(to));
+  const first = await full();
+  const response = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    watch: {label: 'Saved', until, ms: 0},
+  });
+  expect(JSON.parse(response.content[0].text)).toMatchObject({
+    before: from === 'Ready' ? 'absent' : 'present',
+    targetReached: expected,
+    completed: 1,
+  });
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('watch records only state changes, keeps the final refs and ignores unrelated text', async () => {
+  const {driver, snapshot, tap} = fixture();
+  const view = (status: string) => `<app>${button('Save')}${androidLabel(status)}</app>`;
+  driver.getPageSource
+    .mockResolvedValueOnce(view('Ready'))
+    .mockResolvedValueOnce(view('Retry'))
+    .mockResolvedValue(view('Ready'));
+  const response = await snapshot({watch: {label: 'Retry', ms: 300}});
+  const result = JSON.parse(response.content[0].text);
+  expect(result.transitions.map(([, state]: [number, string]) => state)).toEqual(['absent', 'present', 'absent']);
+  expect(result.targetReached).toBeUndefined();
+  expect(response.content[0].text).not.toContain('Ready');
+  expect(driver.getPageSource.mock.calls.length).toBeLessThanOrEqual(12);
+  expect((await tap(result.snapshot)).isError).toBeFalsy();
+});
+
+test('watch waits for a unique checked row and retains its final Android attributes', async () => {
+  const {driver, snapshot} = fixture();
+  const view = (checked: boolean) =>
+    `<app><android.widget.Switch content-desc="Alerts" enabled="true" checkable="true" checked="${checked}" /></app>`;
+  driver.getPageSource.mockResolvedValueOnce(view(false)).mockResolvedValue(view(true));
+  const response = await snapshot({attributes: ['enabled'], watch: {label: 'Alerts', until: 'checked', ms: 500}});
+  expect(JSON.parse(response.content[0].text)).toMatchObject({
+    targetReached: true,
+    transitions: [
+      [expect.any(Number), 'unchecked'],
+      [expect.any(Number), 'checked'],
+    ],
+    attributes: {0: {enabled: true}},
+  });
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+
+test('a disabled Android button is evidence only, never a live ref', async () => {
+  const {driver, snapshot} = fixture();
+  const view = (enabled: boolean) =>
+    `<app><android.widget.Button content-desc="Book" displayed="true" enabled="${enabled}" /></app>`;
+  driver.getPageSource.mockResolvedValueOnce(view(false)).mockResolvedValue(view(true));
+  const first = JSON.parse((await snapshot({watch: {label: 'Book', until: 'actionable', ms: 0}})).content[0].text);
+  expect(first).toMatchObject({rows: [], targetReached: false, transitions: [[expect.any(Number), 'disabled']]});
+  const next = await snapshot({since: first.snapshot, watch: {label: 'Book', until: 'actionable', ms: 0}});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({before: 'disabled', targetReached: true});
+});
+
+test('watch rejects incompatible options before consuming refs or dispatching', async () => {
+  const {driver, snapshot, full, call, tap} = fixture();
+  const first = await full();
+  const watch = {label: 'One', ms: 0};
+  expect((await snapshot({watch, webview: 'start'})).isError).toBe(true);
+  expect(
+    (
+      await call('appium_agent_actions', {
+        snapshot: first.snapshot,
+        steps: [{action: 'tap', ref: 0}],
+        watch,
+        untilLabel: 'One',
+      })
+    ).isError,
+  ).toBe(true);
+  await expect(snapshot({watch: {...watch, ms: 5001}})).rejects.toThrow();
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect((await tap(first.snapshot)).isError).toBeFalsy();
+});
+
+test('watch does not read another context or replay a mutation after a scope change', async () => {
+  const {driver, full, call} = fixture();
+  const first = await full();
+  driver.getPageSource.mockImplementationOnce(async () => {
+    driver.getAppiumContext.mockResolvedValue('WEBVIEW_other');
+    return xml('One');
+  });
+  const result = await call('appium_agent_actions', {
+    snapshot: first.snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    watch: {label: 'Done', until: 'appeared', ms: 500},
+  });
+  expect(result.content[0].text).toContain('Confirmed 1/1 actions');
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test('watch leaves ambiguous rows unresolved and never infers a switch from a button', async () => {
+  const {driver, snapshot} = fixture();
+  driver.getPageSource.mockResolvedValueOnce(xml('Save', 'Save')).mockResolvedValueOnce(xml('Save'));
+  const ambiguous = await snapshot({watch: {label: 'Save', until: 'actionable', ms: 0}});
+  expect(JSON.parse(ambiguous.content[0].text)).toMatchObject({
+    targetReached: false,
+    transitions: [[expect.any(Number), 'ambiguous']],
+  });
+  const ordinary = await snapshot({watch: {label: 'Save', until: 'unchecked', ms: 0}});
+  expect(JSON.parse(ordinary.content[0].text).targetReached).toBe(false);
+});
+
+test('a disabled button omitted from the baseline is not a new appearance', async () => {
+  const {driver, full, snapshot} = fixture();
+  driver.getPageSource.mockResolvedValue(
+    '<app><android.widget.Button content-desc="Book" displayed="true" enabled="false" /></app>',
+  );
+  const first = await full();
+  const next = await snapshot({since: first.snapshot, watch: {label: 'Book', until: 'appeared', ms: 0}});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({
+    targetReached: false,
+    transitions: [[expect.any(Number), 'disabled']],
+  });
+});
+
+test.each(['timer', 'scope', 'source'] as const)('watch enforces its deadline across the %s', async (stage) => {
+  const screen = {controls: [], staticText: new Set(['Saved'])};
+  let time = 0;
+  const clock = jest.spyOn(performance, 'now').mockImplementation(() => time);
+  const read = jest
+    .fn(async () => {
+      time = 11;
+      return screen;
+    })
+    .mockImplementationOnce(async () => ({controls: [], staticText: new Set<string>()}));
+  const check = jest.fn(async () => {
+    if (stage === 'scope') {
+      time = 10;
+    }
+  });
+  try {
+    if (stage === 'timer') {
+      clock.mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(10);
+    }
+    const result = await watchLabel({label: 'Saved', until: 'present', ms: 10}, undefined, read, check);
+    expect(result.observation).toMatchObject({targetReached: false, transitions: [[0, 'absent']]});
+    expect(check).toHaveBeenCalledTimes(stage === 'timer' ? 0 : 1);
+    expect(read).toHaveBeenCalledTimes(stage === 'source' ? 2 : 1);
+    if (stage === 'source') {
+      expect(result.screen).toBe(screen);
+    }
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test('a targeted snapshot catches silent feedback after a missed action without replaying it', async () => {
