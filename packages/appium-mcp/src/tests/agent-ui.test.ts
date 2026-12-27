@@ -2838,6 +2838,7 @@ test('anchored swipes explain W3C coordinates and timing only on request', async
 
   expect(await scroll({})).not.toHaveProperty('gesture');
   const ordinary = await scroll({includeGesture: true});
+  expect(ordinary.gesture).toContain('d=default display metrics.density');
   expect(ordinary.gesture).toContain('L=ceil(x+w*0.2), R=floor(x+w*0.8), M=ceil(32*d)');
   expect(ordinary.gesture).toContain('move(S,0), down, move(E,300), up.');
   const nested = await scroll({includeGesture: true, nestedSwipe: true});
@@ -2866,6 +2867,23 @@ test('gesture uses the selected inset, survives a diff, and is absent for zero s
   expect(after.base).toBe(before.snapshot);
   expect(after.gesture).toContain('L=ceil(x+w*0.1), R=floor(x+w*0.9)');
   expect(driver.performActions).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  [{pixelRatio: 2, deviceScreenDensity: 480}, 'pixelRatio', 64],
+  [{'appium:deviceScreenDensity': 480}, 'dpi/160', 96],
+] as const)('swipe formula uses the same density source as dispatch for %j', async (capabilities, scale, start) => {
+  const {driver, full, call, sessions} = fixture();
+  const session = sessions.get('a');
+  if (!session) {
+    throw new Error('Missing test session');
+  }
+  Object.assign(session.metadata, {capabilities});
+  const {snapshot} = await full();
+  const result = await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0, includeGesture: true});
+  expect(JSON.parse(result.content[0].text).gesture).toContain(`d=${scale}.`);
+  expect(driver.performActions.mock.calls[0][0]).toMatchObject([{actions: [{x: start}, {}, {}, {}]}]);
+  expect(driver.executeScript).not.toHaveBeenCalled();
 });
 
 test('a swipe without Android density describes a zero margin', async () => {

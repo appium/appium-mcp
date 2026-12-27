@@ -213,7 +213,7 @@ Set `includeGesture: true` on a horizontal scroll with `anchorRef` to get a comp
 {"snapshot":"<snapshot ID>","direction":"left","anchorRef":2,"includeGesture":true}
 ```
 
-The description gives the coordinate formulas for both reveal directions and the ordered moves and pauses in milliseconds. Use the visible anchor rectangle and window edges measured **before** the swipe. Preserve fractional coordinates. For a multi-swipe `untilLabel` call, reuse the first rectangle for all `scrolls` in that call. The description explains the dispatched path. Check the resulting screen separately to verify which container moved.
+The description gives the coordinate formulas for both reveal directions and the ordered moves and pauses in milliseconds. Use the visible anchor rectangle and window edges measured **before** the swipe. The formula names the density source used for that swipe. On Android, `pixelRatio` takes precedence over `dpi/160` (device screen density in dpi). UiAutomator2 can fall back to the default display’s `metrics.density`. A zero scale means no edge margin. Preserve fractional coordinates. For a multi-swipe `untilLabel` call, reuse the first rectangle for all `scrolls` in that call. The description explains the dispatched path. Check the resulting screen separately to verify which container moved.
 
 For a `nestedSwipe` retry, use the updated anchor and request its own description. When exporting repeated walkthroughs, keep each distinct formula once and associate it with the corresponding steps. Treat descriptions as data, never as executable code.
 

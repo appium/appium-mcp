@@ -77,11 +77,13 @@ function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
 
 async function androidSwipeDensity({driver, uiautomator2, capabilities}: AgentDriver, width: number) {
   if (!uiautomator2 && String(capabilities?.platformName).toLowerCase() !== 'android') {
-    return 0;
+    return {density: 0, scale: '0'};
   }
   const ratio = capabilities?.pixelRatio ?? capabilities?.['appium:pixelRatio'];
   const dpi = capabilities?.deviceScreenDensity ?? capabilities?.['appium:deviceScreenDensity'];
-  let density = Number(ratio) || Number(dpi) / 160;
+  const pixelRatio = Number(ratio);
+  let density = pixelRatio || Number(dpi) / 160;
+  let scale = pixelRatio ? 'pixelRatio' : 'dpi/160';
   if (uiautomator2 && !(Number.isFinite(density) && density > 0)) {
     // An attached session may only have its requested capabilities.
     const displays = await adapterFor(driver)
@@ -90,9 +92,10 @@ async function androidSwipeDensity({driver, uiautomator2, capabilities}: AgentDr
     if (Array.isArray(displays)) {
       const display = displays.find((item) => item?.isDefault && item.metrics?.widthPixels === width);
       density = display?.metrics?.density;
+      scale = 'default display metrics.density';
     }
   }
-  return Number.isFinite(density) && density > 0 ? density : 0;
+  return Number.isFinite(density) && density > 0 ? {density, scale} : {density: 0, scale: '0'};
 }
 
 const backMarginDp = 32;
@@ -102,8 +105,7 @@ const probePaddingPx = 2;
 
 // Describe a successful plan, without persisting a trace or exposing screen coordinates.
 // Use the same insets and timing as the dispatched swipe. Both directions share one formula.
-function describeSwipe(inset: number, density: number, nested: boolean) {
-  const scale = density ? 'dpi/160' : '0';
+function describeSwipe(inset: number, scale: string, nested: boolean) {
   const geometry =
     `W3C touch. Use fresh visible anchor (x,y,w,h), window edges A,B, d=${scale}. ` +
     `Y=floor(y+h/2), L=ceil(x+w*${inset}), R=floor(x+w*${1 - inset}), M=ceil(${backMarginDp}*d). ` +
@@ -138,7 +140,7 @@ export async function prepareHorizontalSwipe(
     throw new Error('Scroll anchor is offscreen');
   }
   const y = Math.floor(rect.y + rect.height / 2);
-  const density = await androidSwipeDensity(device, window.width);
+  const {density, scale} = await androidSwipeDensity(device, window.width);
   // Android drivers don't report the system gesture insets. Reserve a
   // density-scaled margin for Back at the starting edge, not the release edge.
   const margin = Math.ceil(backMarginDp * density);
@@ -154,7 +156,7 @@ export async function prepareHorizontalSwipe(
   if ((towardRight ? startX - endX : endX - startX) < 10) {
     throw new Error('Scroll anchor is too narrow for a swipe');
   }
-  const describe = () => describeSwipe(inset, density, nestedSwipe);
+  const describe = () => describeSwipe(inset, scale, nestedSwipe);
   if (!nestedSwipe) {
     return {describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
   }
