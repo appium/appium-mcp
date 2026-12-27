@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.21.0...appium-mcp%403.22.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** observe a compact label across state changes ([#764](https://github.com/appium/appium-mcp/issues/764)) ([b8899f8](https://github.com/appium/appium-mcp/commit/b8899f8efe16f9752cc39ea837106f90a5e133bb))
+
+
 ## [3.21.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.20.1...appium-mcp%403.21.0) (2026-12-27)
 
 ### Features
