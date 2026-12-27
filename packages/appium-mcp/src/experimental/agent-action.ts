@@ -228,7 +228,7 @@ export function describeRefGestures(steps: AgentAction[], xcuitest: boolean, hol
       case 'long_press':
         gestures.long_press = xcuitest
           ? `XCUITest mobile: touchAndHold with elementId and duration ${holdMs / 1000} s.`
-          : `UiAutomator2 mobile: longClickGesture, duration ${holdMs} ms. ` +
+          : `UiAutomator2 mobile: longClickGesture with elementId and duration ${holdMs} ms. ` +
             `W3C alternative: one touch, move to floor(x+w/2), floor(y+h/2) of the fresh element rect in 0 ms, down, pause ${holdMs} ms, up.`;
         break;
       case 'double_tap':
@@ -241,7 +241,7 @@ export function describeRefGestures(steps: AgentAction[], xcuitest: boolean, hol
           'W3C two simultaneous touches. Use fresh element rect E and window W. ' +
           'Center x=floor((max(E.x,W.x)+min(E.x+E.width,W.x+W.width))/2), y likewise with heights. ' +
           'Let e,w be the shorter sides of E,W. D=min(max(floor(.3*e),floor(.15*w)),floor(.3*w)). ' +
-          'Cap D by distances from center to all W edges and left/right E edges (last pixel = origin+size-1). ' +
+          'Cap D by distances from center to all W edges and by floor(x-E.x) and floor(E.x+E.width-1-x) (last pixel = origin+size-1). ' +
           'For scale s>1 use radii max(1,floor(D/s)) to D. For s<1 use D to max(1,floor(D*s)). ' +
           `For signs -1,+1 move to (x+sign*startRadius,y) in 0 ms, down, move to (x+sign*endRadius,y) in ${pinchDurationMs()} ms, up.`;
         break;

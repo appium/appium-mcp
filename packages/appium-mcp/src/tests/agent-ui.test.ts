@@ -1351,7 +1351,9 @@ test.each([
         long_press: `XCUITest mobile: touchAndHold with elementId and duration ${duration} s.`,
       });
     } else {
-      expect(gestures.long_press).toContain(`mobile: longClickGesture, duration ${duration} ms. W3C alternative:`);
+      expect(gestures.long_press).toContain(
+        `mobile: longClickGesture with elementId and duration ${duration} ms. W3C alternative:`,
+      );
       expect(gestures.long_press).toContain(`pause ${duration} ms, up.`);
     }
     expect(driver.executeScript).toHaveBeenCalledWith(command, [{elementId: 'button-id', duration}]);
@@ -2614,6 +2616,24 @@ test('a pinch description covers both scales and the visible pixel caps', async 
   expect(gestures.pinch_zoom).toContain('floor(D/s)');
   expect(gestures.pinch_zoom).toContain('floor(D*s)');
   expect(gestures.pinch_zoom).toContain('454 ms');
+});
+
+test('pinch descriptions floor distances to both fractional element edges', async () => {
+  const {driver, full, call} = fixture();
+  driver.getElementRect.mockResolvedValue({x: 100.5, y: 100, width: 100, height: 200});
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    includeGesture: true,
+    steps: [{action: 'pinch_zoom', ref: 0, scale: 2}],
+  });
+  expect(JSON.parse(result.content[0].text).gestures.pinch_zoom).toContain('floor(x-E.x) and floor(E.x+E.width-1-x)');
+  expect(driver.performActions).toHaveBeenCalledWith(
+    [101, 199].map((x) =>
+      expect.objectContaining({
+        actions: expect.arrayContaining([expect.objectContaining({type: 'pointerMove', duration: 454, x})]),
+      }),
+    ),
+  );
 });
 
 test('invalid drag destinations reject the batch before any tap', async () => {
