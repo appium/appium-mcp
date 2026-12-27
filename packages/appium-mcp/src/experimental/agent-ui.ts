@@ -33,6 +33,7 @@ import {
   targetLocator,
   wdaSourceExclusions,
   type Control,
+  type LabelEvidence,
 } from './snapshot.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
@@ -543,11 +544,11 @@ function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll
       return lastRead.screen;
     }
     const staticText = new Set<string>();
-    const evidence = watch && {label: watch.label};
+    const evidence: LabelEvidence = {watchedLabel: watch?.label, filtered: new Map()};
     const controls = xcuitest
       ? controlsFromWda(source, staticText, inputRefs, evidence)
       : controlsFromXml(source, staticText, projection, evidence);
-    const screen = {controls, staticText, evidence};
+    const screen = {controls, staticText, evidence: evidence.filtered.size ? evidence : undefined};
     if (scroll?.untilLabel) {
       unchanged = 0;
       lastRead = {source, screen};

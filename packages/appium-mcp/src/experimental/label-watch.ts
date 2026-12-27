@@ -19,7 +19,7 @@ export type LabelWatch = NonNullable<z.infer<typeof watch>>;
 
 function stateOf({controls, staticText, evidence}: Screen, label: string) {
   const matches = controls.filter((c) => c.row[1] === label && !c.webViewEdgeSliver);
-  const filtered = evidence?.label === label ? evidence.filtered : undefined;
+  const filtered = evidence?.filtered.get(label);
   if (matches.length > 1 || (matches.length && filtered)) {
     return 'ambiguous';
   }
@@ -41,7 +41,7 @@ type State = ReturnType<typeof stateOf>;
 function reached(goal: LabelWatch['until'], state: State, prior?: State) {
   switch (goal) {
     case 'appeared':
-      // An ordinary baseline can omit disabled or ambiguous matches.
+      // A filtered match alone does not establish an appearance.
       return prior === 'absent' && state !== 'absent' && state !== 'disabled' && state !== 'ambiguous';
     case 'gone':
       return prior !== undefined && prior !== 'absent' && state === 'absent';

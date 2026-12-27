@@ -123,10 +123,11 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
   }
 }
 
-// Only track filtered matches for the one requested label. Never expose refs for them.
+// The next watch may use an ordinary snapshot as its baseline. Keep label
+// states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
-  label: string;
-  filtered?: 'disabled' | 'ambiguous';
+  watchedLabel?: string;
+  filtered: Map<string, 'disabled' | 'ambiguous'>;
 }
 
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
@@ -334,8 +335,9 @@ function* xmlNodes(
     const childViewport = webScroller && visible ? visible : viewport;
     attributes?.inspect?.(attr, className);
     if (attr('enabled') === 'false') {
-      if (evidence && disabledButton(attr, className) === evidence.label) {
-        evidence.filtered = evidence.filtered ? 'ambiguous' : 'disabled';
+      const label = evidence && disabledButton(attr, className);
+      if (evidence && label) {
+        evidence.filtered.set(label, evidence.filtered.has(label) ? 'ambiguous' : 'disabled');
       }
       continue;
     }
@@ -960,11 +962,16 @@ function collectControls(
     }
     controls.push(control);
   }
-  if (evidence && controls.some((c) => c.row[1] === evidence.label && ambiguous.has(c.selector))) {
-    evidence.filtered = 'ambiguous';
-  }
-  return removeControlLabels(
-    controls.filter(({selector}) => !ambiguous.has(selector)),
-    staticText,
-  );
+  const unique = controls.filter(({selector, row, origin}) => {
+    if (!ambiguous.has(selector)) {
+      return true;
+    }
+    const label = row[1];
+    // Do not retain an unrequested input value as baseline evidence.
+    if (evidence && label.length <= maxStaticTextLength && (origin || label === evidence.watchedLabel)) {
+      evidence.filtered.set(label, 'ambiguous');
+    }
+    return false;
+  });
+  return removeControlLabels(unique, staticText);
 }

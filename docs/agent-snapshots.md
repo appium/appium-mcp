@@ -63,7 +63,9 @@ failed action and verify the outcome before continuing.
   editable and password subtrees. Taps require the advertised `windows: invoke` extension.
   A failed invocation never falls back to a pointer click.
 
-Both readers omit controls with duplicate labels. Mobile browser sessions still require
+Both readers omit controls with duplicate labels. A watch reports these labels as
+`ambiguous`. A second matching control does not mean the first disappeared.
+Mobile browser sessions still require
 the native context. These readers do not change session creation or attachment.
 
 ## Mobile observations

@@ -1056,6 +1056,36 @@ const uiaScreen = (status: string) => `<Window ${uiaAttrs}>
   ${uiaButton}
 </Window>`;
 
+test.each(['browser', 'uia'])('desktop watch distinguishes duplicate labels from disappearance on %s', async (kind) => {
+  const {driver, snapshot, full} = desktopFixture(kind === 'browser' ? 'chrome' : undefined);
+  const show = (count: number) => {
+    driver.executeScript.mockResolvedValue(
+      Array.from({length: count}, (_, i) => ({...webButton, element: {ELEMENT: String(i)}})),
+    );
+    driver.getPageSource.mockResolvedValue(`<Window ${uiaAttrs}>${uiaButton.repeat(count)}</Window>`);
+  };
+  const observe = async (since: string, until: string) => {
+    const result = await snapshot({since, locatorFor: 'Book', watch: {label: 'Book', until, ms: 0}});
+    return JSON.parse(result.content[0].text);
+  };
+  show(1);
+  const first = await full();
+  show(2);
+  const duplicate = await observe(first.snapshot, 'gone');
+  expect(duplicate).toMatchObject({
+    targetReached: false,
+    transitions: [[expect.any(Number), 'ambiguous']],
+    rows: [],
+    target: null,
+  });
+  const ordinary = await full();
+  show(1);
+  const unique = await observe(ordinary.snapshot, 'appeared');
+  expect(unique).toMatchObject({before: 'ambiguous', targetReached: false, rows: [['Button', 'Book']]});
+  show(0);
+  expect(await observe(unique.snapshot, 'gone')).toMatchObject({targetReached: true, rows: []});
+});
+
 test('UI Automation reads Name and invokes only advertised buttons after a unique lookup', async () => {
   const {driver, snapshot, act} = desktopFixture();
   driver.getPageSource
@@ -2438,6 +2468,54 @@ test('watch does not read another context or replay a mutation after a scope cha
   expect(result.content[0].text).toContain('Confirmed 1/1 actions');
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
   expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
+test.each(['UiAutomator2', 'XCUITest'])('a duplicate becoming unique is not a new appearance on %s', async (name) => {
+  const {driver, full, snapshot} = fixture(name);
+  const save = wdaNode('Button', 'Save');
+  driver.executeScript
+    .mockResolvedValueOnce(wdaNode('Application', '', [save, save]))
+    .mockResolvedValueOnce(wdaNode('Application', '', [save]));
+  driver.getPageSource.mockResolvedValueOnce(xml('Save', 'Save')).mockResolvedValueOnce(xml('Save'));
+  const first = await full();
+  expect(first.rows).toEqual([]);
+  const result = await snapshot({since: first.snapshot, watch: {label: 'Save', until: 'appeared', ms: 0}});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    before: 'ambiguous',
+    transitions: [[expect.any(Number), 'actionable']],
+    targetReached: false,
+  });
+});
+
+test('an already visible disabled button becoming enabled is not a new appearance', async () => {
+  const {driver, full, snapshot} = fixture();
+  const view = (enabled: boolean) =>
+    `<app><android.widget.Button content-desc="Book" displayed="true" enabled="${enabled}" /></app>`;
+  driver.getPageSource.mockResolvedValueOnce(view(false)).mockResolvedValueOnce(view(true));
+  const first = await full();
+  expect(first.rows).toEqual([]);
+  const next = await snapshot({since: first.snapshot, watch: {label: 'Book', until: 'appeared', ms: 0}});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({
+    before: 'disabled',
+    targetReached: false,
+    rows: [['Button', 'Book']],
+  });
+});
+
+test('ordinary snapshots exclude sensitive and hidden labels from watch baselines', async () => {
+  const {driver, full, snapshot} = fixture();
+  const field = '<android.widget.EditText content-desc="Secret" editable="true" />';
+  driver.getPageSource
+    .mockResolvedValueOnce(`<app>
+    <android.widget.Button content-desc="Secret" displayed="true" enabled="false" password="true" />
+    <android.widget.Button content-desc="Secret" displayed="false" enabled="false" />
+    ${field}${field}
+  </app>`)
+    .mockResolvedValueOnce(xml('Secret'));
+  const first = await full();
+  expect(JSON.stringify(first)).not.toContain('Secret');
+  const next = await snapshot({since: first.snapshot, watch: {label: 'Secret', until: 'appeared', ms: 0}});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({before: 'absent', targetReached: true});
 });
 
 test('watch leaves ambiguous rows unresolved and never infers a switch from a button', async () => {
