@@ -447,7 +447,26 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       const prefix = steps.length ? `Confirmed ${progress.completed}/${steps.length} actions. ` : '';
       const reason = err instanceof IosTextEntryError ? `[${err.code}] ${err.message}` : toolErrorMessage(err);
-      return errorResult(`${prefix}${progress.stage}. ${reason}. Request a full snapshot.`);
+      const message = `${prefix}${progress.stage}. ${reason}.`;
+      // Only a failed lookup after a confirmed step can use this recovery path.
+      // Never replay a step or treat an uncertain dispatch as a failed lookup.
+      if (
+        err instanceof UnresolvedRefError &&
+        progress.completed &&
+        baseline &&
+        !steps.some((s) => s.action === 'type' || s.action === 'clear')
+      ) {
+        const screen = await readRecoveryScreen(observationDevice(session, desktop), this.inputRefs, checkScope);
+        if (screen && isCurrent()) {
+          const id = randomBytes(9).toString('base64url');
+          const fresh = snapshotResponse(id, screen.controls, undefined, screenText(screen, baseline));
+          this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
+          const hint =
+            err.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
+          return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
+        }
+      }
+      return errorResult(`${message} Request a full snapshot.`);
     }
   }
 }
@@ -484,6 +503,30 @@ function observationDevice({driver, metadata}: SessionInfo, desktop: AgentDriver
     xcuitest: isXCUITestDriverSession(driver) || automation === 'xcuitest',
     uiautomator2: isAndroidUiautomator2DriverSession(driver) || automation === 'uiautomator2',
   };
+}
+
+async function readRecoveryScreen(device: AgentDriver, inputRefs: boolean, checkScope: () => Promise<void>) {
+  try {
+    await checkScope();
+    const screen = await screenReader(device, {inputRefs}).readScreen();
+    await checkScope();
+    // Native readers omit origins for editable or sensitive values, including
+    // custom fields. Desktop readers already exclude editable subtrees.
+    if (device.desktop || screen.controls.every(({origin}) => origin)) {
+      return screen;
+    }
+  } catch {
+    // Retain the original lookup failure if the screen cannot be inspected safely.
+  }
+}
+
+function possibleNavigation(before: Snapshot, after: Screen) {
+  // A changed element ID or a single missing row does not establish navigation.
+  if (before.controls.length < 2 || after.controls.length < 2) {
+    return false;
+  }
+  const labels = new Set(before.controls.map((c) => c.row[1]));
+  return after.controls.every((c) => !labels.has(c.row[1]));
 }
 
 function mayBeTransitioning(before: Snapshot, after: Screen) {

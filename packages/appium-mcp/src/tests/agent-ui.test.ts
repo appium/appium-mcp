@@ -1086,13 +1086,15 @@ test('untilLabel uses the same desktop observation and never clicks again while 
 
 test('browser snapshots reject a changed window, a replaced node, a renamed control or an ambiguous label', async () => {
   const {driver, full, act} = desktopFixture('browser');
-  for (const next of [
-    [{...webButton, element: {ELEMENT: 'new'}}],
-    [{...webButton, label: 'Cancel'}],
-    [webButton, webButton],
-  ]) {
+  for (const [next, reason] of [
+    [[{...webButton, element: {ELEMENT: 'new'}}], 'replaced (stale)'],
+    [[{...webButton, label: 'Cancel'}], 'No matching control'],
+    [[webButton, webButton], 'ambiguous'],
+  ] as const) {
     driver.executeScript.mockResolvedValueOnce([webButton]).mockResolvedValueOnce(next);
-    expect((await act((await full()).snapshot)).isError).toBe(true);
+    const failed = await act((await full()).snapshot);
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0].text).toContain(reason);
   }
   driver.executeScript.mockResolvedValue([webButton]);
   const before = await full();
@@ -1216,11 +1218,70 @@ test('preflight failure dispatches nothing, and replacement after a tap stops th
   expect(driver.elementClick.mock.calls).toEqual([['a']]);
 });
 
+test.each([
+  {matches: [], next: ['One', 'Reload'], cause: 'No matching control', transition: false},
+  {matches: ['a', 'b'], next: ['One', 'Two', 'Two'], cause: 'ambiguous', transition: false},
+  {matches: ['replacement'], next: ['One', 'Two'], cause: 'replaced (stale)', transition: false},
+  {matches: [], next: ['Receipt', 'Close'], cause: 'No matching control', transition: true},
+])('diagnoses a stopped batch and returns usable refs for $next', async ({matches, next, cause, transition}) => {
+  const {driver, full, batch, tap} = fixture();
+  const first = await full();
+  driver.findElements.mockResolvedValueOnce(['second']).mockResolvedValueOnce(['first']).mockResolvedValueOnce(matches);
+  driver.getPageSource.mockResolvedValue(xml(...next));
+  const failed = await batch(first.snapshot, [0, 1]);
+  expect(failed.isError).toBe(true);
+  const text = failed.content[0].text;
+  expect(text).toContain('Confirmed 1/2 actions. Next tap not dispatched');
+  expect(text).toContain(cause);
+  expect(text.includes('Possible screen transition')).toBe(transition);
+  expect(text).not.toContain('//*');
+  expect(driver.elementClick.mock.calls).toEqual([['first']]);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  const current = JSON.parse(text.slice(text.indexOf('{')));
+  expect(current.rows[0]).toEqual(['Button', next[0]]);
+  if (matches.length > 1) {
+    expect(current.rows).toHaveLength(1);
+  }
+  expect((await tap(first.snapshot)).content[0].text).toMatch(/Stale/);
+  expect((await tap(current.snapshot)).isError).toBeFalsy();
+});
+
+test.each(['read', 'context', 'session', 'input', 'custom field'])(
+  'falls back to the original lookup failure on %s',
+  async (failure) => {
+    const {driver, full, batch, sessions} = fixture();
+    const first = await full();
+    driver.findElements.mockResolvedValueOnce(['second']).mockResolvedValueOnce(['first']).mockResolvedValueOnce([]);
+    driver.getPageSource.mockImplementationOnce(async () => {
+      if (failure === 'read') {
+        throw new Error('private source error');
+      }
+      if (failure === 'input') {
+        return '<app><android.widget.EditText text="private content" /></app>';
+      }
+      if (failure === 'custom field') {
+        return '<app><android.widget.Button editable="true" text="private content" /></app>';
+      }
+      if (failure === 'context') {
+        driver.getAppiumContext.mockResolvedValue('WEBVIEW_other');
+      } else {
+        sessions.delete('a');
+      }
+      return xml('private content');
+    });
+    const failed = await batch(first.snapshot, [0, 1]);
+    expect(failed.content[0].text).toContain('No matching control. Request a full snapshot.');
+    expect(failed.content[0].text).not.toContain('private');
+    expect(driver.elementClick.mock.calls).toEqual([['first']]);
+  },
+);
+
 test('reports confirmed progress on ambiguous dispatch and observation errors', async () => {
   const {driver, full, batch} = fixture();
   const first = await full();
   driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('timeout'));
   expect((await batch(first.snapshot, [0, 1, 0])).content[0].text).toMatch(/Confirmed 1\/3.*outcome unknown/);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
   const second = await full();
   driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
   expect((await batch(second.snapshot, [1, 0])).content[0].text).toMatch(/Confirmed 2\/2.*observation failed/);
@@ -1326,6 +1387,7 @@ test('stops before typing when an edited field is replaced', async () => {
     ],
   });
   expect(result.content[0].text).toMatch(/Confirmed 1\/2 actions.*replaced/);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
   expect(driver.elementSendKeys).not.toHaveBeenCalled();
 });
 

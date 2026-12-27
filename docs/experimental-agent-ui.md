@@ -334,6 +334,24 @@ Keep the latest snapshot for each session and context. Send one request at a tim
 Pass the latest ID as `since` to check for changes. Omit it for a full snapshot.
 See [how refs are validated](agent-snapshots.md#snapshot-lifetime) and [how to read status text](agent-snapshots.md#read-status-text).
 
+### When a batch stops before the next action
+
+If a later lookup fails after a confirmed step, the error can include a fresh
+`snapshot` and full `rows`. Use those refs to choose the next action. Skip
+confirmed steps. When no snapshot is included, request a fresh one.
+
+| Evidence | Recovery |
+| --- | --- |
+| Target was replaced (stale) | Verify that the new control still represents the intended target. |
+| No matching control | Check for a changed label, delayed content or an offscreen target. |
+| Multiple matches | Narrow the scope until the intended target is unique. |
+| Possible screen transition | Check the destination before continuing. A different set of labels is a clue, not proof of navigation. |
+
+MCP makes at most one extra observation for this lookup failure. It skips
+automatic recovery snapshots for batches containing text entry or clearing,
+and withholds them for editable rows or a changed session, window or context.
+An unknown dispatch outcome still requires independent verification.
+
 ## Reference
 
 ### Focused catalog
