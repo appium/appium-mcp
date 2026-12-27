@@ -291,19 +291,17 @@ export function describeRefGestures(
   return Object.keys(gestures).length ? gestures : undefined;
 }
 
-export async function performRefActions(
-  {driver, xcuitest, uiautomator2, desktop}: AgentDriver,
-  steps: AgentAction[],
-  controls: Control[],
-  checkScope: () => Promise<void>,
-  progress: {stage: string; completed: number},
-  refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
-) {
-  if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
-    throw new Error('Long press requires XCUITest or UiAutomator2');
-  }
+const actionNames: Record<AgentAction['action'], string> = {
+  drag: 'Drag',
+  tap: 'Tap',
+  double_tap: 'Double tap',
+  long_press: 'Long press',
+  pinch_zoom: 'Pinch zoom',
+  type: 'Text entry',
+  clear: 'Clear',
+};
 
-  const desktopTap = await desktop?.prepareTap();
+async function bindActionRefs({driver, desktop}: AgentDriver, steps: AgentAction[], controls: Control[]) {
   const resolveId = refResolver(driver, desktop);
   // Bind the first target last so its lookup also serves as the first dispatch check.
   // Later steps must still resolve to the IDs bound before any mutation.
@@ -327,17 +325,48 @@ export async function performRefActions(
     bound.set(target, id);
     return id;
   };
+  return {resolveBound, edited};
+}
+
+async function dragCoordinates(driver: DriverInstance, id: string, destination: string) {
+  if (destination === id) {
+    throw new Error('Drag endpoints resolve to the same element');
+  }
+  const commands = adapterFor(driver);
+  const window = await commands.getWindowRect();
+  const center = async (element: string) => {
+    const rect = visibleRect(await commands.getElementRect(element), window);
+    if (!(rect.width >= 1 && rect.height >= 1)) {
+      throw new Error('Drag endpoint is offscreen');
+    }
+    return {x: Math.floor(rect.x + rect.width / 2), y: Math.floor(rect.y + rect.height / 2)};
+  };
+  const from = await center(id);
+  const to = await center(destination);
+  if (from.x === to.x && from.y === to.y) {
+    throw new Error('Drag endpoints overlap');
+  }
+  return {startX: from.x, startY: from.y, endX: to.x, endY: to.y};
+}
+
+export async function performRefActions(
+  device: AgentDriver,
+  steps: AgentAction[],
+  controls: Control[],
+  checkScope: () => Promise<void>,
+  progress: {stage: string; completed: number},
+  refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
+) {
+  const {driver, xcuitest, uiautomator2, desktop} = device;
+  if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
+    throw new Error('Long press requires XCUITest or UiAutomator2');
+  }
+
+  const desktopTap = await desktop?.prepareTap();
+  const {resolveBound, edited} = await bindActionRefs(device, steps, controls);
   for (const step of steps) {
     const target = controls[step.ref];
-    const name = {
-      drag: 'Drag',
-      tap: 'Tap',
-      double_tap: 'Double tap',
-      long_press: 'Long press',
-      pinch_zoom: 'Pinch zoom',
-      type: 'Text entry',
-      clear: 'Clear',
-    }[step.action];
+    const name = actionNames[step.action];
     progress.stage = progress.completed ? `Next ${name.toLowerCase()} not dispatched` : 'No action dispatched';
     if (steps.length > 1) {
       await checkScope();
@@ -350,44 +379,24 @@ export async function performRefActions(
     switch (step.action) {
       case 'drag': {
         const destination = await resolveBound(controls[step.toRef]);
-        if (destination === id) {
-          throw new Error('Drag endpoints resolve to the same element');
-        }
-        const commands = adapterFor(driver);
-        const window = await commands.getWindowRect();
-        const center = async (element: string) => {
-          const rect = visibleRect(await commands.getElementRect(element), window);
-          if (!(rect.width >= 1 && rect.height >= 1)) {
-            throw new Error('Drag endpoint is offscreen');
-          }
-          return {x: Math.floor(rect.x + rect.width / 2), y: Math.floor(rect.y + rect.height / 2)};
-        };
-        const from = await center(id);
-        const to = await center(destination);
-        if (from.x === to.x && from.y === to.y) {
-          throw new Error('Drag endpoints overlap');
-        }
+        const coordinates = await dragCoordinates(driver, id, destination);
         await checkScope();
         progress.stage = 'Drag outcome unknown';
-        await performW3CDrag(
-          driver,
-          {startX: from.x, startY: from.y, endX: to.x, endY: to.y},
-          DRAG_MOVE_MS,
-          DRAG_HOLD_MS,
-        );
+        await performW3CDrag(driver, coordinates, DRAG_MOVE_MS, DRAG_HOLD_MS);
         break;
       }
       case 'pinch_zoom': {
-        const rect = await adapterFor(driver).getElementRect(id);
-        const windowRect = await adapterFor(driver).getWindowRect();
-        const target = refPinchTarget(rect, windowRect, uiautomator2);
-        if (!target || !Number.isFinite(target.spread) || target.spread < 2) {
+        const commands = adapterFor(driver);
+        const rect = await commands.getElementRect(id);
+        const windowRect = await commands.getWindowRect();
+        const center = refPinchTarget(rect, windowRect, uiautomator2);
+        if (!center || !Number.isFinite(center.spread) || center.spread < 2) {
           throw new Error('No space for pinch on the visible target');
         }
-        const pinch = buildPinchActions(target, step.scale);
+        const pinch = buildPinchActions(center, step.scale);
         await checkScope();
         progress.stage = `${name} outcome unknown`;
-        await adapterFor(driver).performActions(pinch);
+        await commands.performActions(pinch);
         break;
       }
       case 'tap':
