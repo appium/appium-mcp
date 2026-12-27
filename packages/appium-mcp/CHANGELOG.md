@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.17.0...appium-mcp%403.18.0) (2026-12-27)
+
+### Features
+
+* **appium-mcp:** describe anchored W3C swipes on request ([#757](https://github.com/appium/appium-mcp/issues/757)) ([273ec40](https://github.com/appium/appium-mcp/commit/273ec40dd42312ed986e90c34883cfbecd7e4b8f))
+
+### Bug Fixes
+
+* **appium-mcp:** count the final drag on clipped nested swipe anchors ([#756](https://github.com/appium/appium-mcp/issues/756)) ([34d2ced](https://github.com/appium/appium-mcp/commit/34d2ced30ddb516a882729f64f9158667e8b97c5))
+
+
 ## [3.17.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.16.2...appium-mcp%403.17.0) (2026-12-27)
 
 ### Features
