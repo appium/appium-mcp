@@ -67,7 +67,7 @@ export async function setSession(
  * @throws {Error} If there is no target session, the session is missing, or
  *   the session is owned by MCP Appium.
  */
-export function detachSession(sessionId?: string): void {
+export function detachSession(sessionId?: string): Promise<void> {
   const id = sessionId ?? getSessionId();
   if (!id) {
     throw new Error('No active session to detach.');
@@ -83,8 +83,8 @@ export function detachSession(sessionId?: string): void {
   }
 
   removeSession(session);
-  void removePersistedSession(id);
   log.info(`Session ${id} detached successfully.`);
+  return removePersistedSession(id);
 }
 
 export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
@@ -118,7 +118,7 @@ export async function safeDeleteSession(sessionId?: string): Promise<boolean> {
 
     // Attach may have replaced this entry while deletion was pending.
     if (removeSession(session)) {
-      void removePersistedSession(id);
+      await removePersistedSession(id);
     }
 
     log.info(`Session ${id} deleted successfully.`);

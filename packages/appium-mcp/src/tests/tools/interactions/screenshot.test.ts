@@ -24,6 +24,7 @@ const mockAddUIResourceToResponse = jest.fn((response: any, factory: () => unkno
 jest.unstable_mockModule('../../../session-store.js', () => ({
   getDriver: mockGetDriver,
   setSession: mockSetSession,
+  restoreSessionOnce: (_id: string, restore: (current: () => boolean) => Promise<void>) => restore(() => true),
 }));
 
 jest.unstable_mockModule('../../../persistence.js', () => ({
@@ -219,6 +220,9 @@ describe('executeScreenshot resolveDriver', () => {
       capabilities: {platformName: 'Android'},
     });
     mockAttachToRemoteSession.mockResolvedValue(remoteClient);
+    mockSetSession.mockImplementationOnce(async () => {
+      mockGetDriver.mockReturnValue(remoteClient);
+    });
 
     const result = await executeScreenshot({
       returnRawBase64: true,

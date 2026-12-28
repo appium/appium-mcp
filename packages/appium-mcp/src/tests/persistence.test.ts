@@ -9,6 +9,7 @@ import {afterEach, describe, expect, test} from '@jest/globals';
 import {
   readPersistedSession,
   readAllPersistedSessions,
+  removePersistedSession,
   type PersistedSession,
   writePersistedSession,
 } from '../persistence.js';
@@ -202,4 +203,27 @@ test('a lookup migrates a legacy record but never adopts a mismatched id', async
   await expectCanonicalSession(dir, entry.sessionId, entry.remoteServerUrl);
   await writeSessionFile(dir, hashedSessionFilename('other'), entry);
   expect(await readPersistedSession('other')).toBeNull();
+});
+
+test('a removal issued while a write is pending leaves no session to restore', async () => {
+  await createTempPersistenceDir();
+  const entry = persistedSession('pending', 'http://old.example');
+  await Promise.all([writePersistedSession(entry), removePersistedSession(entry.sessionId)]);
+  expect(await readPersistedSession(entry.sessionId)).toBeNull();
+});
+
+test('an immediate lookup after removal cannot return the detached session', async () => {
+  await createTempPersistenceDir();
+  const entry = persistedSession('reused', 'http://old.example');
+  const replacement = persistedSession(entry.sessionId, 'http://new.example');
+  await writePersistedSession(entry);
+  const [, detached, , attached] = await Promise.all([
+    removePersistedSession(entry.sessionId),
+    readPersistedSession(entry.sessionId),
+    writePersistedSession(replacement),
+    readPersistedSession(entry.sessionId),
+  ]);
+  expect(detached).toBeNull();
+  expect(attached).toEqual(replacement);
+  expect(await readAllPersistedSessions()).toEqual([replacement]);
 });

@@ -3,11 +3,12 @@ import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals
 const attachToSession = jest.fn<() => Promise<any>>();
 const readPersistedSession = jest.fn<() => Promise<unknown>>(async () => null);
 const removePersistedSession = jest.fn(async (_id: string) => {});
+const writePersistedSession = jest.fn(async () => {});
 jest.unstable_mockModule('webdriver', () => ({default: {attachToSession}}));
 jest.unstable_mockModule('../persistence.js', () => ({
   readPersistedSession,
   removePersistedSession,
-  writePersistedSession: async () => {},
+  writePersistedSession,
 }));
 
 const {attachSessionAction} = await import('../tools/session/attach-session.js');
@@ -32,9 +33,9 @@ beforeEach(async () => {
   } as Response);
 });
 
-afterEach(() => {
+afterEach(async () => {
   if (getSessionInfo(sessionId)) {
-    detachSession(sessionId);
+    await detachSession(sessionId);
   }
   fetchMock.mockRestore();
 });
@@ -71,6 +72,24 @@ describe('reattaching an existing session', () => {
     expect(removePersistedSession).not.toHaveBeenCalled();
     expect(originalDriver.deleteSession).not.toHaveBeenCalled();
   });
+
+  test.each(['detach', 'delete', 'replace'])('a late reattach cannot undo a concurrent %s', async (action) => {
+    const {safeDeleteSession} = await import('../session-store.js');
+    const newer = {sessionId};
+    attachToSession.mockImplementationOnce(async () => {
+      if (action === 'replace') {
+        await setSession(newer as never, sessionId, {}, 'attached', replacementUrl);
+      } else if (action === 'detach') {
+        await detachSession(sessionId);
+      } else {
+        await safeDeleteSession(sessionId);
+      }
+      return {sessionId};
+    });
+    const result = await attachSessionAction({sessionId, remoteServerUrl: originalUrl});
+    expect(result.isError).toBe(true);
+    expect(getSessionInfo(sessionId)?.driver).toBe(action === 'replace' ? newer : undefined);
+  });
 });
 
 test.each([
@@ -91,7 +110,7 @@ test.each([
 
 test('concurrent tool calls restore one shared driver for the same persisted id', async () => {
   const {resolveDriver} = await import('../tools/tool-response.js');
-  detachSession(sessionId);
+  await detachSession(sessionId);
   readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
   const client = {sessionId, getTimeouts: jest.fn(async () => ({}))};
   attachToSession.mockResolvedValue(client);
@@ -103,9 +122,51 @@ test('concurrent tool calls restore one shared driver for the same persisted id'
   expect(client.getTimeouts).toHaveBeenCalledTimes(1);
 });
 
+test.each(['detach', 'delete'])('%s waits for persisted cleanup before reporting success', async (action) => {
+  const {detachSessionAction} = await import('../tools/session/detach-session.js');
+  const {deleteSessionAction} = await import('../tools/session/delete-session.js');
+  let removed = false;
+  removePersistedSession.mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    removed = true;
+  });
+  const run = action === 'detach' ? detachSessionAction : deleteSessionAction;
+  expect((await run(sessionId)).isError).toBeFalsy();
+  expect(removed).toBe(true);
+  expect(getSessionInfo(sessionId)).toBeNull();
+});
+
+test('a pending restore cannot revive a session after an intervening attach and detach', async () => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  await detachSession(sessionId);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
+  attachToSession.mockResolvedValue({
+    sessionId,
+    getTimeouts: async () => {
+      await setSession(originalDriver, sessionId, {}, 'attached', replacementUrl);
+      await detachSession(sessionId);
+      return {};
+    },
+  });
+  expect(await resolveDriver(sessionId)).toMatchObject({ok: false});
+  expect(getSessionInfo(sessionId)).toBeNull();
+});
+
+test('a detach during the final persisted write does not return a removed driver', async () => {
+  const {resolveDriver} = await import('../tools/tool-response.js');
+  await detachSession(sessionId);
+  readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
+  attachToSession.mockResolvedValue({sessionId, getTimeouts: async () => ({})});
+  writePersistedSession.mockImplementationOnce(async () => {
+    await detachSession(sessionId);
+  });
+  expect(await resolveDriver(sessionId)).toMatchObject({ok: false});
+  expect(getSessionInfo(sessionId)).toBeNull();
+});
+
 test('failed liveness checks leave a newer attachment and its persistence intact', async () => {
   const {resolveDriver} = await import('../tools/tool-response.js');
-  detachSession(sessionId);
+  await detachSession(sessionId);
   removePersistedSession.mockClear();
   const replacement = {sessionId};
   readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
@@ -130,7 +191,7 @@ test.each([
   {status: 404, message: 'upstream mentioned invalid session id'},
 ])('preserves an owned session for retry after %p', async (failure) => {
   const {resolveDriver} = await import('../tools/tool-response.js');
-  detachSession(sessionId);
+  await detachSession(sessionId);
   removePersistedSession.mockClear();
   const entry = {sessionId, ownership: 'owned', remoteServerUrl: originalUrl};
   readPersistedSession.mockResolvedValueOnce(entry).mockResolvedValueOnce(entry);
@@ -149,7 +210,7 @@ test.each([
 
 test.each(['throw', 'return'])('prunes an explicitly expired session (%s)', async (mode) => {
   const {resolveDriver} = await import('../tools/tool-response.js');
-  detachSession(sessionId);
+  await detachSession(sessionId);
   removePersistedSession.mockClear();
   readPersistedSession.mockResolvedValueOnce({sessionId, ownership: 'attached', remoteServerUrl: originalUrl});
   attachToSession.mockResolvedValue({

@@ -92,6 +92,7 @@ jest.unstable_mockModule('../../../session-store', () => ({
   setSession: jest.fn(),
   getDriver: jest.fn(),
   getSessionOwnership: jest.fn(),
+  getSessionInfo: jest.fn(),
   getSessionId: jest.fn(),
   listSessions: jest.fn(),
   detachSession: jest.fn(),
@@ -112,6 +113,7 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils', () => ({
 const {
   getDriver,
   getSessionOwnership,
+  getSessionInfo,
   getSessionId,
   listSessions,
   detachSession,
@@ -149,6 +151,7 @@ beforeEach(() => {
   mockSelectedDevicePlatform = 'ios';
   mockSelectedDevice = 'device-udid';
   mockGetSessionOwnership.mockReturnValue(null);
+  jest.mocked(getSessionInfo).mockReturnValue(null);
   mockAttachToSession.mockResolvedValue({
     sessionId: 'attached-session-id',
     capabilities: {platformName: 'Android'},
@@ -729,7 +732,7 @@ describe('appium_session_management tool', () => {
 
     test('replaces an existing attached session without detaching it first', async () => {
       const tool = await getToolExecute();
-      mockGetSessionOwnership.mockReturnValue('attached');
+      jest.mocked(getSessionInfo).mockReturnValue({ownership: 'attached'} as ReturnType<typeof getSessionInfo>);
       mockFetch.mockResolvedValue({
         ok: true,
         json: async () => ({value: {platformName: 'Android'}}),
@@ -752,7 +755,7 @@ describe('appium_session_management tool', () => {
 
     test('rejects attaching over an existing owned session', async () => {
       const tool = await getToolExecute();
-      mockGetSessionOwnership.mockReturnValue('owned');
+      jest.mocked(getSessionInfo).mockReturnValue({ownership: 'owned'} as ReturnType<typeof getSessionInfo>);
 
       const result = await tool.execute(
         {
