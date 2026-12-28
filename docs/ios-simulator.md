@@ -21,6 +21,11 @@ XCUITest checks [runtime support for preinstalled WDA](https://appium.github.io/
 and installs and launches WDA even if the bundle was cached.
 Wait for session creation to succeed before sending commands.
 
+For embedded iOS and tvOS sessions, MCP expands `appium:options` before
+choosing how to start WDA and assigning ports. Within the same capability
+object, grouped values take precedence over top-level values. Session input
+overrides configuration defaults subject to the configured tool input rules.
+
 To boot only, use `skipWda=true`. This omits the WDA capabilities. Use this
 option with your own XCUITest configuration if the driver rejects the runtime, or when
 connecting to an external WDA with `appium:webDriverAgentUrl`.

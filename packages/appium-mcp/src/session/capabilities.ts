@@ -3,8 +3,8 @@ import {fs} from '@appium/support';
 import {IOSManager} from '../devicemanager/ios-manager.js';
 import {log} from '../logger.js';
 import {
-  acceptsEmptyRemoteSetting,
-  getAppiumCapability,
+  acceptsEmptySetting,
+  expandAppiumOptions,
   prepareRemoteDriverOptions,
 } from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
@@ -31,10 +31,10 @@ interface CapabilitiesConfig {
 /**
  * Remove empty string values from capabilities object
  */
-export function filterEmptyCapabilities(capabilities: Capabilities, remotePlatform?: 'android' | 'ios'): Capabilities {
+export function filterEmptyCapabilities(capabilities: Capabilities, platform?: 'android' | 'ios'): Capabilities {
   const filtered = {...capabilities};
   Object.keys(filtered).forEach((key) => {
-    if (filtered[key] === '' && !(remotePlatform && acceptsEmptyRemoteSetting(key, remotePlatform))) {
+    if (filtered[key] === '' && !(platform && acceptsEmptySetting(key, platform))) {
       delete filtered[key];
     }
   });
@@ -119,9 +119,12 @@ export async function buildIOSCapabilities(
 ): Promise<Capabilities> {
   const selectedLocalDevice = getSelectedLocalDevice();
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
-  const givenCaps = {...configCaps, ...customCaps};
-  const preinstalled = getAppiumCapability(givenCaps, 'usePreinstalledWDA');
-  const externalUrl = getAppiumCapability(givenCaps, 'webDriverAgentUrl');
+  // Use the same capabilities for WDA selection, port allocation and XCUITest.
+  const givenCaps = isRemoteServer
+    ? {...configCaps, ...customCaps}
+    : {...expandAppiumOptions(configCaps), ...expandAppiumOptions(customCaps)};
+  const preinstalled = givenCaps['appium:usePreinstalledWDA'];
+  const externalUrl = givenCaps['appium:webDriverAgentUrl'];
   if (!isRemoteServer && preinstalled && externalUrl) {
     throw new Error(
       'Choose either appium:webDriverAgentUrl for an external WDA or the preinstalled WDA capabilities. Check CAPABILITIES_CONFIG as well.',
@@ -142,46 +145,28 @@ export async function buildIOSCapabilities(
     }
   }
 
-  const selectedDeviceUdid =
-    !isRemoteServer && !givenCaps['appium:udid'] && selectedIOSDevice?.platform === 'ios'
-      ? selectedIOSDevice.udid
-      : undefined;
   const selectedDeviceInfo = selectedIOSDevice?.info;
 
   log.debug('Selected device info:', selectedDeviceInfo);
 
-  const defaultCaps: Capabilities = {
+  const capabilities: Capabilities = {
     platformName: 'iOS',
     'appium:automationName': 'XCUITest',
     'appium:deviceName': selectedDeviceInfo?.name || 'iPhone Simulator',
+    'appium:newCommandTimeout': 300,
+    ...(deviceType === 'simulator' &&
+      !preinstalled &&
+      !externalUrl && {
+        'appium:usePrebuiltWDA': true,
+        'appium:wdaStartupRetries': 4,
+        'appium:wdaStartupRetryInterval': 20000,
+      }),
+    ...(selectedDeviceInfo?.platform?.trim() && {'appium:platformVersion': selectedDeviceInfo.platform}),
+    ...(selectedIOSDevice && {'appium:udid': selectedIOSDevice.udid}),
+    ...givenCaps,
   };
 
-  const platformVersion =
-    selectedDeviceInfo?.platform && selectedDeviceInfo.platform.trim() !== '' ? selectedDeviceInfo.platform : undefined;
-
-  const additionalCaps: Record<string, any> =
-    deviceType === 'simulator' && !preinstalled && !externalUrl
-      ? {
-          'appium:usePrebuiltWDA': true,
-          'appium:wdaStartupRetries': 4,
-          'appium:wdaStartupRetryInterval': 20000,
-        }
-      : {};
-  additionalCaps['appium:newCommandTimeout'] = 300;
-  log.debug('Platform version:', platformVersion);
-
-  const capabilities = {
-    ...defaultCaps,
-    ...additionalCaps,
-    // Auto-detected platform version as fallback (before config)
-    ...(platformVersion && {'appium:platformVersion': platformVersion}),
-    ...configCaps,
-    ...(selectedDeviceUdid && {'appium:udid': selectedDeviceUdid}),
-    // customCaps should override additionalCaps.
-    ...customCaps,
-  };
-
-  const filtered = filterEmptyCapabilities(capabilities, isRemoteServer ? 'ios' : undefined);
+  const filtered = filterEmptyCapabilities(capabilities, 'ios');
   return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'ios') : filtered;
 }
 

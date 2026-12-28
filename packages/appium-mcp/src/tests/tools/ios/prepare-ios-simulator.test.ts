@@ -31,7 +31,7 @@ const {default: register} = await import('../../../tools/ios/prepare-ios-simulat
 let execute: (args: any) => Promise<any>;
 register({
   addTool: (tool: any) => {
-    execute = tool.execute;
+    execute = (args) => tool.execute(tool.parameters.parse(args));
   },
 } as any);
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
@@ -77,6 +77,15 @@ test('skips booting an already booted simulator', async () => {
   listSimulators.mockResolvedValue([{name: 'iPhone', udid: 'sim', state: 'Booted'}]);
   expect((await prepare({skipWda: true})).boot.status).toBe('skipped');
   expect(boot).not.toHaveBeenCalled();
+});
+
+test('does not resolve WDA for a missing simulator', async () => {
+  listSimulators.mockResolvedValue([]);
+  const result = await prepare();
+  expect(result.ready).toBe(false);
+  expect(result.boot.status).toBe('failed');
+  expect(result.capabilitiesHint).toBeUndefined();
+  expect(hasAccess).not.toHaveBeenCalled();
 });
 
 test('reports boot monitor failure without proceeding to WDA', async () => {
@@ -133,6 +142,7 @@ test('reads simulator architectures through coresim when resolving cached WDA', 
   const result = await prepare();
   expect(result.ready).toBe(true);
   expect(result.capabilitiesHint['appium:prebuiltWDAPath']).toBe(result.wdaAppPath);
+  expect(result.wda_download.status).toBe('skipped');
   expect(getEnv).toHaveBeenCalledWith('sim', 'SIMULATOR_ARCHS');
   const arch = process.arch === 'x64' ? 'x86_64' : 'arm64';
   expect(result.wdaAppPath).toContain(join(sep, '16.17.7', `extracted-ios-${arch}`, sep));
@@ -164,6 +174,7 @@ test('requests a refreshed tvOS bundle for the target architecture', async () =>
   downloadWda.mockResolvedValueOnce(app);
   const result = await prepare({forceRefreshWda: true, platform: 'tvos'});
   expect(result.ready).toBe(true);
+  expect(result.wda_download.status).toBe('completed');
   expect(result.capabilitiesHint).toEqual({
     platformName: 'tvOS',
     'appium:udid': 'sim',

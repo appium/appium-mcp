@@ -171,6 +171,10 @@ async function getToolExecute() {
 // ── appium_session_management tool tests ─────────────────────────────────────────────────
 
 describe('embedded session initialization', () => {
+  beforeEach(() => {
+    mockListSessions.mockReturnValue([]);
+  });
+
   test.each(['iOS', 'tvOS'])(
     'hands the prepared %s bundle to XCUITest with session-owned ports',
     async (platformName) => {
@@ -180,7 +184,6 @@ describe('embedded session initialization', () => {
         'appium:usePreinstalledWDA': true,
         'appium:prebuiltWDAPath': '/cache/WDA.app',
       };
-      mockListSessions.mockReturnValue([]);
       const tool = await getToolExecute();
       const result = await tool.execute(
         {action: 'create', platform: 'ios', capabilities: JSON.stringify(hint)},
@@ -228,19 +231,56 @@ describe('embedded session initialization', () => {
     expect(mockClearSelectedDevice).not.toHaveBeenCalled();
   });
 
-  test('leaves an explicitly configured external WDA in control of its ports', async () => {
+  test.each(['webDriverAgentUrl', 'appium:webDriverAgentUrl'])(
+    'passes grouped %s directly to XCUITest without allocating ports',
+    async (key) => {
+      const url = 'http://localhost:8100';
+      const capabilities = {'appium:webDriverAgentUrl': 'http://localhost:8200', 'appium:options': {[key]: url}};
+      const result = await createSessionAction({platform: 'ios', capabilities});
+      expect(result.isError).not.toBe(true);
+      const args = mockEmbeddedSession.mock.lastCall?.[0];
+      expect(args).toMatchObject({alwaysMatch: {'appium:webDriverAgentUrl': url}});
+      for (const name of ['usePrebuiltWDA', 'wdaLocalPort', 'mjpegServerPort']) {
+        expect(args).not.toHaveProperty(['alwaysMatch', `appium:${name}`]);
+      }
+    },
+  );
+
+  test('passes grouped preinstalled WDA options and explicit ports to the embedded driver', async () => {
+    const options = {
+      usePreinstalledWDA: true,
+      'appium:prebuiltWDAPath': '/cache/WDA.app',
+      wdaLocalPort: 8123,
+      mjpegServerPort: 9234,
+      'settings[pageSourceExcludedAttributes]': '',
+    };
+    const result = await createSessionAction({platform: 'ios', capabilities: {'appium:options': options}});
+    expect(result.isError).not.toBe(true);
+    const args = mockEmbeddedSession.mock.lastCall?.[0];
+    expect(args).toMatchObject({
+      alwaysMatch: {
+        'appium:usePreinstalledWDA': true,
+        'appium:prebuiltWDAPath': '/cache/WDA.app',
+        'appium:wdaLocalPort': 8123,
+        'appium:mjpegServerPort': 9234,
+      },
+    });
+    expect(args).not.toHaveProperty(['alwaysMatch', 'appium:usePrebuiltWDA']);
+    expect(mockInitialSettings.mock.lastCall?.[0]).toMatchObject({pageSourceExcludedAttributes: ''});
+  });
+
+  test('keeps configured WDA options when other options are supplied and leaves remote groups alone', async () => {
     const config = {'appium:options': {webDriverAgentUrl: 'http://localhost:8100'}};
-    const caps = await buildIOSCapabilities(config, undefined, false);
-    expect(caps).toMatchObject(config);
-    expect(caps).not.toHaveProperty('appium:usePrebuiltWDA');
-    expect((await assignEmbeddedDriverPorts('ios', caps)).allocatedPorts).toEqual([]);
+    const local = await buildIOSCapabilities(config, {'appium:options': {deviceName: 'Simulator'}}, false);
+    expect(local['appium:webDriverAgentUrl']).toBe(config['appium:options'].webDriverAgentUrl);
+    expect(local).not.toHaveProperty('appium:usePrebuiltWDA');
+    expect(await buildIOSCapabilities(config, undefined, true)).toMatchObject(config);
   });
 
   test.each(['android', 'ios'] as const)(
     'applies initial settings before registering the %s session',
     async (platform) => {
       mockSelectedDevice = null;
-      mockListSessions.mockReturnValue([]);
       const result = await createSessionAction({
         platform,
         capabilities: {

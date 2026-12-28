@@ -1,6 +1,5 @@
 import {log} from '../../logger.js';
 import type {Capabilities} from '../../session/types.js';
-import {getAppiumCapability} from '../../utils/embedded-driver-options.js';
 import {findFreePort, releaseReservedPorts} from '../../utils/ports.js';
 
 /**
@@ -39,7 +38,7 @@ export async function assignEmbeddedDriverPorts(
 
   // An externally managed WDA already owns its ports.
   // wdaLocalPort/mjpegServerPort would be ignored, so don't reserve them.
-  if (platform === 'ios' && getAppiumCapability(result, 'webDriverAgentUrl')) {
+  if (platform === 'ios' && result['appium:webDriverAgentUrl']) {
     return {capabilities: result, allocatedPorts};
   }
 
