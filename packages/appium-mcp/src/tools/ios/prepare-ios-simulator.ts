@@ -95,7 +95,6 @@ async function prepareSimulator(
   };
 
   // ── Step 1: Boot simulator ──
-  let runtimeVersion: string | undefined;
   try {
     const iosManager = IOSManager.getInstance();
     const simulators = await iosManager.listSimulators();
@@ -109,7 +108,6 @@ async function prepareSimulator(
       return result;
     }
 
-    runtimeVersion = simulator.platform;
     if (simulator.state === 'Booted') {
       result.boot = {
         status: 'skipped',
@@ -134,13 +132,6 @@ async function prepareSimulator(
     result.wda_download = {status: 'skipped', detail: 'skipWda=true'};
     result.wda_install = {status: 'skipped', detail: 'skipWda=true'};
     result.ready = true;
-    return result;
-  }
-
-  if (runtimeVersion && Number.parseInt(runtimeVersion, 10) < 17) {
-    result.wda_download.detail =
-      'Preinstalled WDA requires iOS/tvOS 17+. Use skipWda=true with your own WDA configuration.';
-    result.wda_install.detail = 'Unsupported simulator runtime';
     return result;
   }
 
@@ -208,9 +199,9 @@ export default function prepareIosSimulator(server: FastMCP): void {
   server.addTool({
     name: 'prepare_ios_simulator',
     description:
-      'Boot a local iOS/tvOS simulator and prepare the WDA bundle for XCUITest (iOS/tvOS 17+). ' +
+      'Boot a local iOS/tvOS simulator and prepare the WDA bundle for XCUITest. ' +
       'When ready, pass capabilitiesHint as JSON in capabilities to appium_session_management action=create. ' +
-      'XCUITest installs and launches WDA at session creation. skipWda=true only boots. ' +
+      'XCUITest checks runtime support, installs and launches WDA at session creation. skipWda=true only boots. ' +
       'Set APPIUM_MCP_WDA_APP_PATH to use a local .app instead of downloading.',
     parameters: prepareIosSimulatorSchema,
     annotations: {

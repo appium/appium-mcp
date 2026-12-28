@@ -79,17 +79,6 @@ test('skips booting an already booted simulator', async () => {
   expect(boot).not.toHaveBeenCalled();
 });
 
-test('boots an older simulator without offering unsupported capabilities', async () => {
-  listSimulators.mockResolvedValue([{name: 'iPhone', udid: 'sim', state: 'Booted', platform: '16.4'}]);
-  const result = await prepare();
-  expect(result.ready).toBe(false);
-  expect(result.capabilitiesHint).toBeUndefined();
-  expect(result.wda_download.detail).toContain('skipWda=true');
-  expect(hasAccess).not.toHaveBeenCalled();
-  expect(downloadWda).not.toHaveBeenCalled();
-  expect((await prepare({skipWda: true})).ready).toBe(true);
-});
-
 test('reports boot monitor failure without proceeding to WDA', async () => {
   waitForBoot.mockRejectedValue(new Error('boot timed out'));
   const result = await prepare();
@@ -98,22 +87,26 @@ test('reports boot monitor failure without proceeding to WDA', async () => {
   expect(result.capabilitiesHint).toBeUndefined();
 });
 
-test('prepares a local bundle without starting WDA or polling a port', async () => {
-  const fetch = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP request'));
-  const result = await prepare({forceRefreshWda: true});
-  expect(result.ready).toBe(true);
-  expect(result.wda_install.status).toBe('skipped');
-  expect(result.capabilitiesHint).toEqual({
-    'appium:udid': 'sim',
-    'appium:usePreinstalledWDA': true,
-    'appium:prebuiltWDAPath': resolve('/mock/WDA.app'),
-  });
-  expect(result.webDriverAgentUrl).toBeUndefined();
-  expect(result.wdaLocalPort).toBeUndefined();
-  expect(getEnv).not.toHaveBeenCalled();
-  expect(downloadWda).not.toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
-});
+test.each(['16.4', '17.0'])(
+  'prepares WDA on iOS %s and leaves runtime checks and launch to XCUITest',
+  async (platform) => {
+    listSimulators.mockResolvedValue([{name: 'iPhone', udid: 'sim', state: 'Booted', platform}]);
+    const fetch = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected HTTP request'));
+    const result = await prepare({forceRefreshWda: true});
+    expect(result.ready).toBe(true);
+    expect(result.wda_install.status).toBe('skipped');
+    expect(result.capabilitiesHint).toEqual({
+      'appium:udid': 'sim',
+      'appium:usePreinstalledWDA': true,
+      'appium:prebuiltWDAPath': resolve('/mock/WDA.app'),
+    });
+    expect(result.webDriverAgentUrl).toBeUndefined();
+    expect(result.wdaLocalPort).toBeUndefined();
+    expect(getEnv).not.toHaveBeenCalled();
+    expect(downloadWda).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
 
 test('does not hand off an incomplete local bundle', async () => {
   hasAccess.mockResolvedValue(false);

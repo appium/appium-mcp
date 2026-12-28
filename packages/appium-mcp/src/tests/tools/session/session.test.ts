@@ -203,6 +203,20 @@ describe('embedded session initialization', () => {
     },
   );
 
+  test('reports the driver error when XCUITest rejects the runtime for preinstalled WDA', async () => {
+    const message = 'Preinstalled WDA is unsupported on this runtime';
+    mockEmbeddedSession.mockRejectedValueOnce(new Error(message));
+    const capabilities = {
+      'appium:platformVersion': '16.4',
+      'appium:usePreinstalledWDA': true,
+      'appium:prebuiltWDAPath': '/cache/WDA.app',
+    };
+    const result = await createSessionAction({platform: 'ios', capabilities});
+    expect(mockEmbeddedSession.mock.lastCall?.[0]).toMatchObject({alwaysMatch: capabilities});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]).toMatchObject({text: expect.stringContaining(message)});
+  });
+
   test.each([
     {'appium:webDriverAgentUrl': 'http://localhost:8100'},
     {'appium:options': {webDriverAgentUrl: 'http://localhost:8100'}},
