@@ -1,4 +1,10 @@
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
 import {describe, test, expect, jest, beforeEach} from '@jest/globals';
+
+import type {ScreenshotDeps} from '../../../tools/interactions/screenshot.js';
 
 const mockGetDriver = jest.fn((_sessionId?: string): any => null);
 const mockSetSession = jest.fn(async () => {});
@@ -6,10 +12,10 @@ const mockReadPersistedSession = jest.fn(async (): Promise<any> => null);
 const mockRemovePersistedSession = jest.fn(async () => {});
 const mockAttachToRemoteSession = jest.fn(async (_opts: any): Promise<any> => ({}));
 const mockValidateRemoteServerUrl = jest.fn((_url: string, _regex?: string) => {});
-const mockGetScreenshot = jest.fn(async () => 'dGVzdA=='); // "test" base64
+const mockGetScreenshot = jest.fn(async (_elementId?: string) => 'dGVzdA=='); // "test" base64
 const mockClientSupportsMcpApps = jest.fn(() => false);
 const mockIsMcpAppsEnabled = jest.fn(() => true);
-const mockCreateUIResource = jest.fn(() => ({}));
+const mockCreateUIResource = jest.fn((_uri: string) => ({}));
 const mockCreateScreenshotViewerUI = jest.fn((_base64: string, _filepath: string) => '');
 const mockAddUIResourceToResponse = jest.fn((response: any, factory: () => unknown) => ({
   content: [...response.content, factory()],
@@ -55,6 +61,7 @@ jest.unstable_mockModule('../../../ui/mcp-ui-utils.js', () => ({
 }));
 
 const {executeScreenshot, default: registerScreenshot} = await import('../../../tools/interactions/screenshot.js');
+const savedPath = join('/screenshots', 'screenshot_123.png');
 
 function textFromResult(result: {
   content: Array<{type: string; text?: string}>;
@@ -98,6 +105,51 @@ describe('executeScreenshot resolveDriver', () => {
       mimeType: 'image/png',
     });
     expect(mockGetScreenshot).toHaveBeenCalledTimes(1);
+    expect(mockGetScreenshot).toHaveBeenCalledWith(undefined);
+  });
+
+  test('preserves concurrent captures and viewer identities in the same millisecond', async () => {
+    mockGetDriver.mockReturnValue({});
+    mockGetScreenshot.mockResolvedValueOnce('b25l').mockResolvedValueOnce('dHdv');
+    const dir = await mkdtemp(join(tmpdir(), 'appium-screenshot-'));
+    const originalDir = process.env.SCREENSHOTS_DIR;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(123);
+    try {
+      process.env.SCREENSHOTS_DIR = dir;
+      const results = await Promise.all([executeScreenshot({}), executeScreenshot({})]);
+      expect(results.every((result) => !result.isError)).toBe(true);
+      const calls = mockCreateScreenshotViewerUI.mock.calls;
+      expect(calls).toHaveLength(2);
+      const paths = calls.map(([, filepath]) => filepath);
+      expect(paths).toContain(join(dir, 'screenshot_123.png'));
+      expect(new Set(paths).size).toBe(2);
+      for (const [data, filepath] of calls) {
+        expect(await readFile(filepath)).toEqual(Buffer.from(data, 'base64'));
+        expect(results.map(textFromResult)).toContain(`Screenshot saved successfully to: ${filepath}`);
+      }
+      expect(new Set(mockCreateUIResource.mock.calls.map(([uri]) => uri)).size).toBe(2);
+      expect(mockGetScreenshot).toHaveBeenCalledTimes(2);
+    } finally {
+      clock.mockRestore();
+      if (originalDir === undefined) {
+        delete process.env.SCREENSHOTS_DIR;
+      } else {
+        process.env.SCREENSHOTS_DIR = originalDir;
+      }
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+
+  test.each(['capture', 'mkdir', 'write'] as const)('reports %s failures without retrying', async (stage) => {
+    mockGetDriver.mockReturnValue({});
+    const deps = screenshotDeps();
+    const operation = {capture: mockGetScreenshot, mkdir: deps.mkdir, write: deps.writeFile}[stage];
+    operation.mockRejectedValueOnce(new Error('operation failed'));
+    const result = await executeScreenshot({deps});
+    expect(result.isError).toBe(true);
+    expect(textFromResult(result)).toContain('operation failed');
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(mockCreateScreenshotViewerUI).not.toHaveBeenCalled();
   });
 
   test('keeps saved screenshot base64 out of model content for MCP Apps clients', async () => {
@@ -106,20 +158,24 @@ describe('executeScreenshot resolveDriver', () => {
 
     const result = await executeScreenshot({
       deps,
+      elementId: 'element-uuid-123',
       useMcpApps: true,
     });
 
+    expect(mockGetScreenshot).toHaveBeenCalledWith('element-uuid-123');
+    expect(deps.mkdir).toHaveBeenCalledWith('/screenshots', {recursive: true});
+    expect(deps.writeFile).toHaveBeenCalledWith(savedPath, Buffer.from('test'), {flag: 'wx'});
     expect(result.content).toEqual([
       {
         type: 'text',
-        text: 'Screenshot saved successfully to: /screenshots/screenshot_123.png',
+        text: `Screenshot saved successfully to: ${savedPath}`,
       },
     ]);
     expect(result.structuredContent).toEqual({
       screenshot: {
         data: 'dGVzdA==',
         mimeType: 'image/png',
-        filepath: '/screenshots/screenshot_123.png',
+        filepath: savedPath,
       },
     });
     expect(mockAddUIResourceToResponse).not.toHaveBeenCalled();
@@ -132,7 +188,7 @@ describe('executeScreenshot resolveDriver', () => {
     await executeScreenshot({deps: screenshotDeps()});
 
     expect(mockAddUIResourceToResponse).toHaveBeenCalledTimes(1);
-    expect(mockCreateScreenshotViewerUI).toHaveBeenCalledWith('dGVzdA==', '/screenshots/screenshot_123.png');
+    expect(mockCreateScreenshotViewerUI).toHaveBeenCalledWith('dGVzdA==', savedPath);
   });
 
   test('returns no-active-session error when nothing is available to rehydrate', async () => {
@@ -244,8 +300,8 @@ describe('appium_screenshot MCP Apps registration', () => {
 
 function screenshotDeps() {
   return {
-    writeFile: jest.fn(async () => {}),
-    mkdir: jest.fn(async () => {}),
+    writeFile: jest.fn<ScreenshotDeps['writeFile']>().mockResolvedValue(undefined),
+    mkdir: jest.fn<ScreenshotDeps['mkdir']>().mockResolvedValue(undefined),
     resolveScreenshotDir: () => '/screenshots',
     dateNow: () => 123,
   };
