@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.13](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.12...appium-mcp%403.22.13) (2026-12-28)
+
+### Performance Improvements
+
+* **appium-mcp:** skip duplicate web content for simple tag selectors ([#784](https://github.com/appium/appium-mcp/issues/784)) ([ad03fc2](https://github.com/appium/appium-mcp/commit/ad03fc257bdca77c47c2c99d5dc4a20a8bc77ea6))
+
+
 ## [3.22.12](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.11...appium-mcp%403.22.12) (2026-12-28)
 
 ### Bug Fixes
