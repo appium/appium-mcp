@@ -178,17 +178,20 @@ export function desktopObservation(session: SessionInfo) {
     read,
     async resolve(target: Control) {
       // Re-read before dispatch. Reject recycled buttons, changed labels and new duplicates.
-      const current = (await read()).controls.find(
-        (c) => c.selector === target.selector && c.row[0] === target.row[0] && c.row[1] === target.row[1],
-      );
+      const screen = await read();
+      const [role, label] = target.row;
+      if (screen.evidence?.filtered.has(label)) {
+        return {reason: 'ambiguous'} as const;
+      }
+      const current = screen.controls.find((c) => c.row[0] === role && c.row[1] === label);
       if (!current) {
-        return;
+        return {reason: 'missing'} as const;
       }
-      if (browser) {
-        return current.selector;
+      if (current.selector !== target.selector) {
+        return {reason: 'stale'} as const;
       }
-      const matches = await driver.findElements('xpath', current.selector);
-      return Array.isArray(matches) && matches.length === 1 ? readWebElementId(matches[0]) : undefined;
+      // Windows controls still need the same unique XPath lookup as native refs.
+      return {id: browser ? current.selector : undefined};
     },
     async prepareTap() {
       if (browser) {

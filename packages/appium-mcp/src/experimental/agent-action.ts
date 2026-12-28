@@ -46,16 +46,30 @@ export interface AgentDriver {
   capabilities?: Record<string, unknown>;
 }
 
+const lookupFailures = {
+  missing: 'No matching control',
+  ambiguous: 'Multiple matches (ambiguous). Narrow the scope before acting',
+  stale: 'Target was replaced (stale). Verify the new target',
+  unresolved: 'Could not resolve a unique control',
+};
+
 // Distinguish a failed lookup from an uncertain gesture. Never replay a gesture.
 export class UnresolvedRefError extends Error {
-  constructor(readonly selector: string) {
-    super('Control disappeared or is ambiguous');
+  constructor(
+    readonly selector: string,
+    readonly reason: keyof typeof lookupFailures,
+  ) {
+    super(lookupFailures[reason]);
   }
 }
 
 function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
+    // A class chain is only a hint. Diagnose the authoritative XPath lookup.
+    if (strategy === 'xpath' && Array.isArray(matches) && matches.length !== 1) {
+      throw new UnresolvedRefError(selector, matches.length ? 'ambiguous' : 'missing');
+    }
     return Array.isArray(matches) && matches.length === 1 && readWebElementId(matches[0]);
   };
   return async (target: Control, selector = target.selector) => {
@@ -73,9 +87,18 @@ function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
         }
       }
     }
-    const id = desktop ? await desktop.resolve(target) : await uniqueId('xpath', selector);
+    if (desktop) {
+      const result = await desktop.resolve(target);
+      if (result.reason) {
+        throw new UnresolvedRefError(selector, result.reason);
+      }
+      if (result.id) {
+        return result.id;
+      }
+    }
+    const id = await uniqueId('xpath', selector);
     if (!id) {
-      throw new UnresolvedRefError(selector);
+      throw new UnresolvedRefError(selector, 'unresolved');
     }
     return id;
   };
@@ -320,7 +343,7 @@ async function bindActionRefs({driver, desktop}: AgentDriver, steps: AgentAction
   const resolveBound = async (target: Control) => {
     const id = await resolveId(target, edited.has(target) ? target.afterEditSelector : undefined);
     if (bound.has(target) && bound.get(target) !== id) {
-      throw new Error('Target was replaced');
+      throw new UnresolvedRefError(target.selector, 'stale');
     }
     bound.set(target, id);
     return id;
