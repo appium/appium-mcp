@@ -3,7 +3,7 @@ import {runInNewContext} from 'node:vm';
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
-import {WEB_ELEMENT_TREE, webElementsToDOM} from '../locators/source-parsing.js';
+import {WEB_ELEMENT_TREE, webElementsToDOM, webPageSourceScript} from '../locators/source-parsing.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import generateLocators from '../tools/test-generation/locators.js';
 
@@ -66,6 +66,29 @@ describe('web locator generation', () => {
       [-1, 'html', ['id', 'html']],
       [0, 'form', ['id', 'form']],
     ]);
+  });
+
+  test('limits searchable comments to the saved document element', () => {
+    const html = {};
+    const markup = '<html><!--inside--></html>';
+    const document = {
+      documentElement: html,
+      querySelectorAll: () => [html],
+      createTreeWalker(root: unknown) {
+        const inside = {parentElement: html, nodeType: 8, data: 'inside'};
+        const outside = {parentElement: null, nodeType: 8, data: 'outside'};
+        const nodes = root === html ? [inside] : [inside, outside];
+        return {nextNode: () => nodes.shift()};
+      },
+    };
+    const result = runInNewContext(`(function () { ${webPageSourceScript(true)} })()`, {
+      document,
+      NodeFilter: {SHOW_TEXT: 4, SHOW_COMMENT: 128},
+      Node: {prototype: {parentElement: null}},
+      Element: {prototype: {localName: 'html', attributes: [], outerHTML: markup}},
+    });
+    expect(result).toEqual([markup, [[-1, 'html']], [[0, -1, 8, 'inside']]]);
+    expect(() => webElementsToDOM([[-1, 'html']], [[-1, -1, 8, 'outside']])).toThrow();
   });
 
   test('keeps names, attribute values and element order from the browser', () => {

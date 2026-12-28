@@ -33,7 +33,7 @@ return rows;`;
 // Capture the saved HTML and searchable tree in one browser turn. Only XPath
 // can inspect text and comments. Pattern searches need just the elements.
 const collectContent = `
-const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
+const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
 for (let node = walker.nextNode(); node; node = walker.nextNode()) {
   content.push([indices.get(node.parentElement), indices.get(node.nextElementSibling) ?? -1, node.nodeType, node.data]);
 }`;
@@ -80,7 +80,7 @@ export function webElementsToDOM(rows: unknown, content: unknown = []): XMLDocum
       throw new Error('Invalid web content node');
     }
     const [index, next, type, data] = item;
-    const parent = index === -1 ? document : elements[index];
+    const parent = elements[index];
     const before = next === -1 ? null : elements[next];
     if (
       !Number.isInteger(index) ||

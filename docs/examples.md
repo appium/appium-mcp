@@ -167,7 +167,7 @@ The returned UUID (`ai-element:x,y:bbox`) flows directly into `appium_gesture`:
 
 By default, `appium_get_page_source` returns the full source inline. Use `saveToFile: true` when filtering. Only the returned summary is filtered.
 
-For browsers and WebViews that support script execution, a filtered request captures the full HTML and live DOM together. For example, `{"saveToFile": true, "selector": "//button"}` skips buttons inside inert `<template>` content even though the file includes that markup. The server evaluates XPath 3.1 locally. Native sessions use XML. If script execution is unavailable, the driver source must be parseable as XML for filtering.
+For browsers and WebViews that support script execution, a filtered request saves the document element's HTML and searches its live DOM. The doctype and comments outside the root element are excluded from both. For example, `{"saveToFile": true, "selector": "//button"}` skips buttons inside inert `<template>` content even though the file includes that markup. The server evaluates XPath 3.1 locally. Native sessions use XML. If script execution is unavailable, the driver source must be parseable as XML for filtering.
 
 Each save creates a new file on the **MCP server's filesystem** and returns JSON `{filepath, bytes}`. Files retain the `.xml` suffix even for HTML. Set `PAGE_SOURCES_DIR` to choose a directory (relative paths resolve from the server working directory). The default is the OS temporary directory. Files have unique names and owner-only permissions. Remove saved files when no longer needed.
 
