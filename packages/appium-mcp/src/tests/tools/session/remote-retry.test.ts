@@ -2,9 +2,11 @@ import {once} from 'node:events';
 import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 
-import {expect, test} from '@jest/globals';
+import {expect, jest, test} from '@jest/globals';
 
-import {createSessionAction} from '../../../tools/session/create-session.js';
+// Keep local USB discovery out of the remote transport test on Node 22.
+jest.unstable_mockModule('appium-ios-device', () => ({utilities: {getConnectedDevices: jest.fn()}}));
+const {createSessionAction} = await import('../../../tools/session/create-session.js');
 
 test('does not create another session when the server loses the response', async () => {
   const requests: string[] = [];
