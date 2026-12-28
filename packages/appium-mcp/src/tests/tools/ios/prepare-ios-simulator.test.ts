@@ -13,6 +13,7 @@ const launchApp = jest.fn<(...args: any[]) => Promise<void>>();
 const terminateApp = jest.fn<(...args: any[]) => Promise<void>>();
 const isAppInstalled = jest.fn<(...args: any[]) => Promise<boolean>>();
 const listProcesses = jest.fn<(udid: string) => Promise<{name: string}[]>>();
+const getAppContainer = jest.fn<(...args: any[]) => Promise<string>>();
 jest.unstable_mockModule('@appium/coresim', () => ({
   NativeSimctl: class {
     getEnv = getEnv;
@@ -23,13 +24,18 @@ jest.unstable_mockModule('@appium/coresim', () => ({
     terminateApp = terminateApp;
     isAppInstalled = isAppInstalled;
     listProcesses = listProcesses;
+    getAppContainer = getAppContainer;
   },
 }));
 const listSimulators = jest.fn<() => Promise<any[]>>();
+// WebDriverAgentLib version by the path of the app bundle that embeds it.
+const wdaLibVersions = new Map<string, string>();
+// Built without node:path so the lookup is the same on every host.
+const WDA_LIB_MANIFEST_SUFFIX = '/WebDriverAgentLib.framework/Info.plist';
 const releaseReservedPort = jest.fn();
 
 jest.unstable_mockModule('../../../logger.js', () => ({
-  log: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
+  log: {debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn()},
 }));
 
 jest.unstable_mockModule('../../../devicemanager/ios-manager.js', () => ({
@@ -44,10 +50,19 @@ jest.unstable_mockModule('@appium/support', () => ({
     hasAccess: jest.fn(async () => true),
     readdir: jest.fn(async () => ['1.0.0']),
     stat: jest.fn(async () => ({isDirectory: () => true})),
+    glob: jest.fn(async (_pattern: string, {cwd}: {cwd: string}) =>
+      wdaLibVersions.has(cwd) ? [`${cwd}${WDA_LIB_MANIFEST_SUFFIX}`] : [],
+    ),
   },
   net: {},
   zip: {},
-  plist: {parsePlistFile: jest.fn(async () => ({CFBundleIdentifier: 'custom.WebDriverAgentRunner'}))},
+  plist: {
+    parsePlistFile: jest.fn(async (file: string) =>
+      file.endsWith(WDA_LIB_MANIFEST_SUFFIX)
+        ? {CFBundleShortVersionString: wdaLibVersions.get(file.slice(0, -WDA_LIB_MANIFEST_SUFFIX.length))}
+        : {CFBundleIdentifier: 'custom.WebDriverAgentRunner'},
+    ),
+  },
 }));
 const {default: register} = await import('../../../tools/ios/prepare-ios-simulator.js');
 let execute: (args: any) => Promise<any>;
@@ -69,6 +84,8 @@ beforeEach(() => {
   waitForBoot.mockResolvedValue();
   isAppInstalled.mockResolvedValue(false);
   listProcesses.mockResolvedValue([]);
+  getAppContainer.mockResolvedValue('/installed/WDA.app');
+  wdaLibVersions.clear();
   jest.spyOn(globalThis, 'fetch').mockResolvedValue({ok: true} as Response);
 });
 afterEach(() => {
@@ -124,6 +141,43 @@ test('relaunches an installed, running WDA without reinstalling', async () => {
   expect(installApp).not.toHaveBeenCalled();
   expect(terminateApp).toHaveBeenCalledWith('sim', 'custom.WebDriverAgentRunner');
   expect(terminateApp.mock.invocationCallOrder[0]).toBeLessThan(launchApp.mock.invocationCallOrder[0]);
+});
+
+test('keeps an installed WDA of the same version', async () => {
+  isAppInstalled.mockResolvedValue(true);
+  wdaLibVersions.set('/installed/WDA.app', '17.7.3').set('/mock/WDA.app', '17.7.3');
+  const result = await prepare();
+  expect(result.ready).toBe(true);
+  expect(installApp).not.toHaveBeenCalled();
+  expect(result.wda_install.detail).toContain('already installed');
+});
+
+test('replaces an installed WDA of another version before launching it', async () => {
+  isAppInstalled.mockResolvedValue(true);
+  listProcesses.mockResolvedValue([{name: 'custom.WebDriverAgentRunner'}]);
+  wdaLibVersions.set('/installed/WDA.app', '16.15.2').set('/mock/WDA.app', '17.7.3');
+  const result = await prepare();
+  expect(result.ready).toBe(true);
+  expect(getAppContainer).toHaveBeenCalledWith('sim', 'custom.WebDriverAgentRunner', 'app');
+  expect(installApp).toHaveBeenCalledWith('sim', '/mock/WDA.app');
+  expect(terminateApp.mock.invocationCallOrder[0]).toBeLessThan(installApp.mock.invocationCallOrder[0]);
+  expect(installApp.mock.invocationCallOrder[0]).toBeLessThan(launchApp.mock.invocationCallOrder[0]);
+  expect(result.wda_install.detail).not.toContain('already installed');
+});
+
+test('replaces an installed WDA whose version cannot be read', async () => {
+  isAppInstalled.mockResolvedValue(true);
+  getAppContainer.mockRejectedValue(new Error('no container'));
+  wdaLibVersions.set('/mock/WDA.app', '17.7.3');
+  expect((await prepare()).ready).toBe(true);
+  expect(installApp).toHaveBeenCalledWith('sim', '/mock/WDA.app');
+});
+
+test('reinstalls WDA of the same version when a refresh is forced', async () => {
+  isAppInstalled.mockResolvedValue(true);
+  wdaLibVersions.set('/installed/WDA.app', '17.7.3').set('/mock/WDA.app', '17.7.3');
+  expect((await prepare({forceRefreshWda: true})).ready).toBe(true);
+  expect(installApp).toHaveBeenCalledWith('sim', '/mock/WDA.app');
 });
 
 test('reads simulator architectures through coresim when resolving cached WDA', async () => {

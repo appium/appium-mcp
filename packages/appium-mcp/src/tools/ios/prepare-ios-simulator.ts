@@ -36,6 +36,9 @@ interface PrepareResult {
   capabilitiesHint?: Record<string, any>;
 }
 
+// The runner's own Info.plist always says 1.0. Only the embedded library carries the WDA version.
+const WDA_LIB_MANIFEST = 'PlugIns/*.xctest/Frameworks/WebDriverAgentLib*.framework/Info.plist';
+
 // ── Filesystem helpers ──
 
 interface WDAState {
@@ -105,6 +108,34 @@ async function getAppBundleId(appPath: string): Promise<string> {
   return manifest.CFBundleIdentifier;
 }
 
+async function getWdaVersion(appPath: string): Promise<string | undefined> {
+  const [manifestPath] = await fs.glob(WDA_LIB_MANIFEST, {cwd: appPath, absolute: true});
+  if (!manifestPath) {
+    return undefined;
+  }
+  const manifest = (await plist.parsePlistFile(manifestPath)) as {CFBundleShortVersionString?: string};
+  return manifest.CFBundleShortVersionString;
+}
+
+/** Whether the simulator holds another WDA version than the given bundle. Both share one bundle ID. */
+async function isInstalledWdaOutdated(simulatorUdid: string, bundleId: string, wdaAppPath: string): Promise<boolean> {
+  const expected = await getWdaVersion(wdaAppPath).catch(() => undefined);
+  if (!expected) {
+    return false;
+  }
+  let installed: string | undefined;
+  try {
+    installed = await getWdaVersion(await new NativeSimctl().getAppContainer(simulatorUdid, bundleId, 'app'));
+  } catch (error: any) {
+    log.debug(`Cannot read the version of the installed WDA: ${error.message}`);
+  }
+  if (installed === expected) {
+    return false;
+  }
+  log.info(`Installed WDA version is ${installed ?? 'unknown'}, expected ${expected}`);
+  return true;
+}
+
 async function getWDAState(simulatorUdid: string, bundleId: string): Promise<WDAState> {
   const simulator = new NativeSimctl();
   const installed = await simulator.isAppInstalled(simulatorUdid, bundleId);
@@ -141,7 +172,7 @@ async function resolveWdaAppPath(
       throw new Error(`APPIUM_MCP_WDA_APP_PATH points to a non-existent path: ${envAppPath}`);
     }
     if (forceRefreshWda) {
-      log.warn('forceRefreshWda=true is ignored because APPIUM_MCP_WDA_APP_PATH is set');
+      log.warn('forceRefreshWda=true only reinstalls WDA because APPIUM_MCP_WDA_APP_PATH is set');
     }
     return {
       wdaAppPath: envAppPath,
@@ -165,16 +196,19 @@ async function resolveWdaAppPath(
   return {wdaAppPath, version: wdaVersion, source: 'download'};
 }
 
-async function installWdaStep(result: PrepareResult, udid: string, wdaAppPath: string): Promise<void> {
+async function installWdaStep(
+  result: PrepareResult,
+  udid: string,
+  wdaAppPath: string,
+  forceReinstall: boolean,
+): Promise<void> {
   try {
     const bundleId = await getAppBundleId(wdaAppPath);
     const wdaState = await getWDAState(udid, bundleId);
 
-    // Install if not already installed.
-    if (!wdaState.installed) {
-      log.info(`Installing WDA on simulator ${udid}...`);
-      await installAppOnSimulator(wdaAppPath, udid);
-    }
+    // Keep the installed WDA only if it is the one the embedded driver expects.
+    const shouldInstall =
+      !wdaState.installed || forceReinstall || (await isInstalledWdaOutdated(udid, bundleId, wdaAppPath));
 
     // XCUITest won't reuse a WDA it didn't start (its connection factory needs
     // wdaLocalPort free), so the session connects to this instance via the
@@ -184,6 +218,11 @@ async function installWdaStep(result: PrepareResult, udid: string, wdaAppPath: s
     if (wdaState.running) {
       log.info(`Terminating existing WDA (${bundleId}) before relaunch...`);
       await terminateAppOnSimulator(bundleId, udid);
+    }
+
+    if (shouldInstall) {
+      log.info(`Installing WDA on simulator ${udid}...`);
+      await installAppOnSimulator(wdaAppPath, udid);
     }
 
     const wdaPort = await findFreePort();
@@ -212,7 +251,7 @@ async function installWdaStep(result: PrepareResult, udid: string, wdaAppPath: s
     result.capabilitiesHint = {'appium:webDriverAgentUrl': webDriverAgentUrl};
     result.wda_install = {
       status: 'completed',
-      detail: `WDA ${wdaState.installed ? 'already installed, ' : ''}launched and ready on ${webDriverAgentUrl}`,
+      detail: `WDA ${shouldInstall ? '' : 'already installed, '}launched and ready on ${webDriverAgentUrl}`,
     };
     result.ready = true;
   } catch (error: any) {
@@ -308,7 +347,7 @@ async function prepareSimulator(
   }
 
   // ── Step 3: Install & launch WDA ──
-  await installWdaStep(result, udid, wdaAppPath);
+  await installWdaStep(result, udid, wdaAppPath, forceRefreshWda);
   return result;
 }
 
@@ -325,7 +364,7 @@ const prepareIosSimulatorSchema = z.object({
     .boolean()
     .optional()
     .describe('If true, only boot the simulator without downloading or installing WDA. Default: false.'),
-  forceRefreshWda: z.boolean().optional().describe('If true, re-download WDA even if already cached. Default: false.'),
+  forceRefreshWda: z.boolean().optional().describe('If true, re-download and reinstall WDA. Default: false.'),
 });
 
 export default function prepareIosSimulator(server: FastMCP): void {
