@@ -1,0 +1,241 @@
+import {setTimeout as delay} from 'node:timers/promises';
+import {isDeepStrictEqual} from 'node:util';
+
+import {z} from 'zod';
+
+import {adapterFor} from '../drivers/adapter.js';
+import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers/swipe-scroll.js';
+import {prepareHorizontalSwipe, type AgentAction, type AgentDriver} from './agent-action.js';
+import {watchLabel, type LabelWatch} from './label-watch.js';
+import {screenText, type Screen, type Snapshot} from './observation.js';
+import {
+  controlsFromWda,
+  controlsFromXml,
+  wdaSourceExclusions,
+  type AndroidSnapshotAttributes,
+  type Control,
+  type LabelEvidence,
+} from './snapshot.js';
+
+const actionLabelWaits = [180, 360];
+const snapshotLabelWaits = [2500];
+
+export const scrollOptions = z.object({
+  direction: z.enum(['up', 'down', 'left', 'right']).describe('Direction to reveal, opposite the swipe.'),
+  anchorRef: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
+  includeGesture: z
+    .boolean()
+    .optional()
+    .describe('With anchorRef: include a reusable W3C swipe formula for test generation.'),
+  nestedSwipe: z
+    .boolean()
+    .optional()
+    .describe(
+      'UiAutomator2 only: try once if a parent took the swipe. Recheck the child anchorRef first. No untilLabel.',
+    ),
+  untilLabel: z.string().min(1).optional().describe('Exact compact row label to reveal.'),
+});
+
+export type ScrollRequest = z.infer<typeof scrollOptions>;
+
+export function validateScroll(scroll: ScrollRequest, anchor: Control | undefined) {
+  if (scroll.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
+    return 'Use a current anchorRef with left or right scrolling.';
+  }
+  if (scroll.includeGesture && !anchor) {
+    return 'includeGesture requires anchorRef for a horizontal swipe.';
+  }
+  if (scroll.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
+    return 'nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.';
+  }
+}
+
+export async function readRecoveryScreen(device: AgentDriver, inputRefs: boolean, checkScope: () => Promise<void>) {
+  try {
+    await checkScope();
+    const screen = await screenReader(device, {inputRefs}).readScreen();
+    await checkScope();
+    // Native readers omit origins for editable or sensitive values, including
+    // custom fields. Desktop readers already exclude editable subtrees.
+    if (device.desktop || screen.controls.every(({origin}) => origin)) {
+      return screen;
+    }
+  } catch {
+    // Retain the original lookup failure if the screen cannot be inspected safely.
+  }
+}
+
+export function possibleNavigation(before: Snapshot, after: Screen) {
+  // A changed element ID or a single missing row does not establish navigation.
+  if (before.controls.length < 2 || after.controls.length < 2) {
+    return false;
+  }
+  const labels = new Set(before.controls.map((c) => c.row[1]));
+  return after.controls.every((c) => !labels.has(c.row[1]));
+}
+
+function mayBeTransitioning(before: Snapshot, after: Screen) {
+  if (after.controls.length > before.controls.length || screenText(after, before).text) {
+    return false;
+  }
+  if (after.controls.length <= 1 && before.controls.length >= 4) {
+    return true;
+  }
+  const previous = new Set(before.controls.map((c) => c.selector));
+  return after.controls.every((c) => previous.has(c.selector));
+}
+
+function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest) {
+  const horizontal = direction === 'left' || direction === 'right';
+  return screen.controls.some((c) => c.row[1] === untilLabel && !(horizontal && c.webViewEdgeSliver));
+}
+
+function hasActionLabel(screen: Screen, label: string) {
+  return screen.staticText?.has(label) || screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver);
+}
+
+async function readUntilSettled(
+  readScreen: () => Promise<Screen>,
+  checkScope: () => Promise<void>,
+  {baseline, untilLabel, lastAction}: ReadOptions,
+  uiautomator2: boolean,
+) {
+  let screen = await readScreen();
+  // A specific label replaces the UiAutomator2 tap heuristic. Never replay steps.
+  const readAgain = async (wait: number) => {
+    await delay(wait);
+    await checkScope();
+    return readScreen();
+  };
+  if (!untilLabel) {
+    if (uiautomator2 && lastAction === 'tap' && baseline && mayBeTransitioning(baseline, screen)) {
+      screen = await readAgain(180);
+    }
+    return {screen};
+  }
+  for (const wait of lastAction ? actionLabelWaits : snapshotLabelWaits) {
+    if (hasActionLabel(screen, untilLabel)) {
+      return {screen, targetReached: true};
+    }
+    screen = await readAgain(wait);
+  }
+  return {screen, targetReached: hasActionLabel(screen, untilLabel)};
+}
+
+interface ReadOptions {
+  watch?: LabelWatch;
+  baseline?: Snapshot;
+  scroll?: ScrollRequest & {anchor?: Control};
+  untilLabel?: string;
+  lastAction?: AgentAction['action'];
+  inputRefs: boolean;
+  projection?: AndroidSnapshotAttributes;
+}
+
+function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll}: ReadOptions) {
+  const {driver, xcuitest} = device;
+  const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
+  // Keep source comparisons local to one targeted scroll. Identical rows alone
+  // can hide movement through lists with repeated labels.
+  let lastRead: {source: unknown; screen: Screen} | undefined;
+  let unchanged = 0;
+  const readScreen = async (): Promise<Screen> => {
+    if (device.desktop) {
+      return device.desktop.read();
+    }
+    const source = xcuitest
+      ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
+      : await adapterFor(driver).getPageSource();
+    if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
+      unchanged++;
+      return lastRead.screen;
+    }
+    const staticText = new Set<string>();
+    const evidence: LabelEvidence = {watchedLabel: watch?.label, filtered: new Map()};
+    const controls = xcuitest
+      ? controlsFromWda(source, staticText, inputRefs, evidence)
+      : controlsFromXml(source, staticText, projection, evidence);
+    const screen = {controls, staticText, evidence: evidence.filtered.size ? evidence : undefined};
+    if (scroll?.untilLabel) {
+      unchanged = 0;
+      lastRead = {source, screen};
+    }
+    return screen;
+  };
+  return {
+    readScreen,
+    get unchanged() {
+      return unchanged;
+    },
+  };
+}
+
+export interface Observation {
+  screen: Screen;
+  scrolls?: number;
+  targetReached?: boolean;
+  gesture?: string;
+  observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
+}
+
+export async function readObservation(
+  device: AgentDriver,
+  checkScope: () => Promise<void>,
+  progress: {stage: string},
+  options: ReadOptions,
+): Promise<Observation> {
+  const {driver, xcuitest, uiautomator2} = device;
+  const {scroll, watch, baseline} = options;
+  const reader = screenReader(device, options);
+  const {readScreen} = reader;
+  if (watch) {
+    return watchLabel(watch, baseline, readScreen, checkScope);
+  }
+  if (!scroll) {
+    return readUntilSettled(readScreen, checkScope, options, uiautomator2);
+  }
+
+  // Check a targeted scroll against the live screen before moving.
+  let screen: Screen = scroll.untilLabel ? await readScreen() : {controls: []};
+  let scrolls = 0;
+  let gesture: string | undefined;
+  // The original card can leave the viewport after the first swipe.
+  let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
+  const limit = scroll.untilLabel ? 4 : 1;
+  while (scrolls < limit && reader.unchanged < 2 && !hasScrollTarget(screen, scroll)) {
+    await checkScope();
+    if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
+      swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
+      if (scroll.includeGesture) {
+        gesture = swipe.describe();
+      }
+      await checkScope();
+    }
+    progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+    if (swipe) {
+      await swipe.perform();
+      await delay(300);
+    } else if (xcuitest) {
+      // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
+      const direction = FLIPPED_DIRECTION[scroll.direction];
+      await adapterFor(driver).execute('mobile: swipe', {direction});
+    } else {
+      await performScreenScroll(driver, {
+        direction: scroll.direction,
+        distance: 1,
+        settleAfterRelease: uiautomator2,
+      });
+    }
+    scrolls++;
+    progress.stage = `Scroll completed (${scrolls}), observation failed`;
+    screen = await readScreen();
+  }
+  // A scroll reports only a miss. An explicit action label reports either outcome.
+  const missed = scroll.untilLabel && !hasScrollTarget(screen, scroll);
+  return {screen, scrolls, gesture, targetReached: missed ? false : undefined};
+}
