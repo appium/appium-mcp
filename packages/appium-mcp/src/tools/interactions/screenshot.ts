@@ -1,3 +1,5 @@
+import {randomUUID} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 import {fs} from '@appium/support';
@@ -16,18 +18,39 @@ import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-
 export {resolveScreenshotDir};
 
 export interface ScreenshotDeps {
-  writeFile: (filePath: string, data: Buffer) => Promise<unknown>;
+  writeFile: (filePath: string, data: Buffer, options: {flag: 'wx'}) => Promise<unknown>;
   mkdir: (dirPath: string, options?: {recursive?: boolean}) => Promise<unknown>;
   resolveScreenshotDir: typeof resolveScreenshotDir;
   dateNow: () => number;
 }
 
 const defaultDeps: ScreenshotDeps = {
-  writeFile: fs.writeFile,
+  writeFile,
   mkdir: async (dirPath) => await fs.mkdirp(dirPath),
   resolveScreenshotDir,
   dateNow: () => Date.now(),
 };
+
+async function saveScreenshot(deps: ScreenshotDeps, data: Buffer) {
+  const timestamp = String(deps.dateNow());
+  const dir = deps.resolveScreenshotDir();
+  await deps.mkdir(dir, {recursive: true});
+
+  const save = async (id: string) => {
+    const filepath = join(dir, `screenshot_${id}.png`);
+    await deps.writeFile(filepath, data, {flag: 'wx'});
+    return {id, filepath};
+  };
+  try {
+    return await save(timestamp);
+  } catch (err) {
+    // Concurrent sessions can capture within the same millisecond.
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') {
+      throw err;
+    }
+    return save(`${timestamp}-${randomUUID()}`);
+  }
+}
 
 export async function executeScreenshot(opts: {
   deps?: ScreenshotDeps;
@@ -78,19 +101,7 @@ export async function executeScreenshot(opts: {
       };
     }
 
-    // Generate filename with timestamp
-    const timestamp = deps.dateNow();
-    const filename = `screenshot_${timestamp}.png`;
-    const screenshotDir = deps.resolveScreenshotDir();
-
-    // Create a directory if it doesn't exist
-    await deps.mkdir(screenshotDir, {recursive: true});
-
-    const filepath = join(screenshotDir, filename);
-
-    // Save screenshot to disk
-    await deps.writeFile(filepath, screenshotBuffer);
-
+    const {id, filepath} = await saveScreenshot(deps, screenshotBuffer);
     const textResponse = textResult(`Screenshot saved successfully to: ${filepath}`);
 
     // MCP Apps-capable clients receive the image through structuredContent.
@@ -111,10 +122,7 @@ export async function executeScreenshot(opts: {
 
     // Add interactive screenshot viewer UI
     return addUIResourceToResponse(textResponse, () =>
-      createUIResource(
-        `ui://appium-mcp/screenshot-viewer/${Date.now()}`,
-        createScreenshotViewerUI(displayBase64, filepath),
-      ),
+      createUIResource(`ui://appium-mcp/screenshot-viewer/${id}`, createScreenshotViewerUI(displayBase64, filepath)),
     );
   } catch (err: unknown) {
     return errorResult(`Failed to take screenshot. err: ${toolErrorMessage(err)}`);
