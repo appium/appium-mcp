@@ -11,14 +11,15 @@ import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 import {savePageSourceToFile} from './page-source-file.js';
+import {simpleWebTag} from './page-source-summary.js';
 
-async function filteredWebSource(commands: DriverAdapter, withContent: boolean) {
+async function filteredWebSource(commands: DriverAdapter, selector?: string) {
   let result: unknown;
   try {
     if (!commands.executeWebScript || (await sourceContext(commands)).isNative) {
       return;
     }
-    result = await commands.executeWebScript(webPageSourceScript(withContent));
+    result = await commands.executeWebScript(webPageSourceScript(simpleWebTag(selector) === undefined));
   } catch (err) {
     rethrowUnlessUnsupported(err);
     return;
@@ -63,7 +64,7 @@ export default function getPageSource(server: FastMCP): void {
           return errorResult('Use saveToFile=true when selecting or filtering page source nodes.');
         }
         const commands = adapterFor(driver);
-        const web = filtered ? await filteredWebSource(commands, !!args.selector) : undefined;
+        const web = filtered ? await filteredWebSource(commands, args.selector) : undefined;
         const pageSource = web?.html ?? (await commands.getPageSource());
         if (!pageSource) {
           return errorResult('Page source is empty or null');

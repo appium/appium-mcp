@@ -30,8 +30,8 @@ for (const el of document.querySelectorAll('*')) {
 export const WEB_ELEMENT_TREE = `${collectElements}
 return rows;`;
 
-// Capture the saved HTML and searchable tree in one browser turn. Only XPath
-// can inspect text and comments. Pattern searches need just the elements.
+// Capture the saved HTML and searchable tree in one browser turn. Bare tag
+// and literal pattern searches need only elements and their attributes.
 const collectContent = `
 const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
 for (let node = walker.nextNode(); node; node = walker.nextNode()) {
