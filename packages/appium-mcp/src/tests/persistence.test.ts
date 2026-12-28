@@ -111,29 +111,34 @@ describe('readAllPersistedSessions', () => {
     await expectCanonicalSession(dir, sessionId, 'http://legacy.example');
   });
 
-  test('restricts newly written session files to the current user', async () => {
+  test('writes the complete session with owner-only permissions on POSIX', async () => {
     const dir = await createTempPersistenceDir();
     const session = persistedSession('private-session', 'https://alice:secret@example.test');
 
     await writePersistedSession(session);
 
-    const fileStats = await stat(path.join(dir, hashedSessionFilename(session.sessionId)));
-    expect(fileStats.mode & 0o777).toBe(0o600);
+    await expectStoredSession(path.join(dir, hashedSessionFilename(session.sessionId)), session);
   });
 
-  test('repairs permissive permissions on existing session files', async () => {
+  test('reads existing sessions and repairs permissive POSIX permissions', async () => {
     const dir = await createTempPersistenceDir();
     const session = persistedSession('existing-session', 'https://alice:secret@example.test');
     const filePath = path.join(dir, hashedSessionFilename(session.sessionId));
     await writeSessionFile(dir, hashedSessionFilename(session.sessionId), session);
     await chmod(filePath, 0o644);
 
-    await readAllPersistedSessions();
-
-    const fileStats = await stat(filePath);
-    expect(fileStats.mode & 0o777).toBe(0o600);
+    expect(await readAllPersistedSessions()).toEqual([session]);
+    await expectStoredSession(filePath, session);
   });
 });
+
+async function expectStoredSession(file: string, session: PersistedSession) {
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(session);
+  // Windows stat mode bits do not describe the file's access control list.
+  if (process.platform !== 'win32') {
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+  }
+}
 
 async function createTempPersistenceDir(): Promise<string> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'appium-mcp-sessions-'));
@@ -177,7 +182,7 @@ async function expectCanonicalSession(dir: string, sessionId: string, remoteServ
   expect(JSON.parse(raw)).toMatchObject({sessionId, remoteServerUrl});
 }
 
-test('a direct lookup leaves unrelated legacy files untouched and repairs permissions', async () => {
+test('a direct lookup leaves unrelated legacy files untouched and repairs POSIX permissions', async () => {
   const dir = await createTempPersistenceDir();
   const entry = persistedSession('selected', 'http://selected.example');
   await writePersistedSession(entry);
@@ -185,7 +190,7 @@ test('a direct lookup leaves unrelated legacy files untouched and repairs permis
   await chmod(file, 0o644);
   await writeSessionFile(dir, 'older.json', persistedSession('older', 'http://older.example'));
   expect(await readPersistedSession(entry.sessionId)).toEqual(entry);
-  expect((await stat(file)).mode & 0o777).toBe(0o600);
+  await expectStoredSession(file, entry);
   await expectFileExists(path.join(dir, 'older.json'));
 });
 

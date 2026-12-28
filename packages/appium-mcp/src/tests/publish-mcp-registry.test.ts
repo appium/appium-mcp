@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -7,6 +7,22 @@ import {fileURLToPath} from 'node:url';
 import {afterEach, beforeEach, describe, expect, test} from '@jest/globals';
 
 const scriptPath = fileURLToPath(new URL('../../scripts/publish-mcp-registry.sh', import.meta.url));
+// Windows may put the WSL launcher first on PATH. Git Bash accepts the native
+// paths for both the real script and the temporary publisher and sleep stubs.
+function findBash() {
+  if (process.platform === 'win32') {
+    const shell = spawnSync('git', ['var', 'GIT_SHELL_PATH'], {encoding: 'utf8'});
+    if (shell.status === 0) {
+      const bash = path.join(path.dirname(shell.stdout.trim()), 'bash.exe');
+      if (existsSync(bash)) {
+        return bash;
+      }
+    }
+  }
+  return 'bash';
+}
+
+const bash = findBash();
 const propagationError =
   'Error: publish failed: server returned status 400: {"errors":[{"message":"registry validation failed for package 0 (appium-mcp): NPM package \'appium-mcp\' exists, but version \'1.95.8\' was not found (status: 404). A newly published release can take a moment to appear on the registry. Wait and retry, or publish version \'1.95.8\' before registering it"}]}';
 
@@ -43,13 +59,13 @@ echo 'Successfully published'
   });
 
   function publish(failures: number, message = propagationError) {
-    return spawnSync('bash', [scriptPath], {
+    return spawnSync(bash, [scriptPath], {
       cwd,
       encoding: 'utf8',
       timeout: 5000,
       env: {
         ...process.env,
-        PATH: `${cwd}${path.delimiter}${process.env.PATH}`,
+        PATH: [cwd, ...(path.isAbsolute(bash) ? [path.dirname(bash)] : []), process.env.PATH].join(path.delimiter),
         FAILURES: String(failures),
         FAILURE_MESSAGE: message,
       },
