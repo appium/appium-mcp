@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
+import {WEB_ELEMENT_TREE, webElementsToDOM} from '../locators/source-parsing.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import generateLocators from '../tools/test-generation/locators.js';
 
@@ -22,7 +23,66 @@ afterEach(async () => {
   }
 });
 
+function locatorTool() {
+  let tool: any;
+  generateLocators({
+    addTool: (definition: unknown) => {
+      tool = definition;
+    },
+  } as never);
+  const context = {log: {info: jest.fn(), error: jest.fn()}};
+  return () => tool.execute({sessionId: 'webview-locators-test'}, context);
+}
+
 describe('web locator generation', () => {
+  test('keeps names, attribute values and element order from the browser', () => {
+    const document = webElementsToDOM([
+      [-1, 'html'],
+      [0, 'body'],
+      [1, 'svg'],
+      [2, 'clipPath'],
+      [2, 'use', ['xlink:href', '#icon']],
+      [1, 'template'],
+      [1, 'button', ['id', 'save'], ['@click', 'open = true'], ['data-key', 'a&b']],
+      [1, 'button', ['id', 'save']],
+    ]);
+    const elements = generateAllElementLocators(document, false, 'chromium', {fetchableOnly: true});
+    expect(elements.map((e) => e.locators.xpath)).toEqual(['(//button[@id="save"])[1]', '(//button[@id="save"])[2]']);
+    const query = generateAllElementLocators(document, false, 'chromium', {
+      query: 'open = true',
+      xpathAttributes: ['data-key'],
+    });
+    expect(query.map((e) => e.locators.xpath)).toEqual(['//button[@data-key="a&b"]']);
+    expect(generateAllElementLocators(document, false, 'chromium', {query: 'clippath'})[0].tagName).toBe('clipPath');
+  });
+
+  test('rejects a missing parent rather than generating partial locators', () => {
+    expect(() =>
+      webElementsToDOM([
+        [-1, 'html'],
+        [4, 'button'],
+      ]),
+    ).toThrow('Invalid web element parent');
+  });
+
+  test('falls back to source only on unsupported commands', async () => {
+    const driver = {
+      sessionId: 'webview-locators-test',
+      capabilities: {browserName: 'chrome'},
+      executeScript: jest
+        .fn<() => Promise<unknown>>()
+        .mockRejectedValueOnce({error: 'unknown command'})
+        .mockRejectedValueOnce(new Error('connection reset')),
+      getPageSource: jest.fn(async () => html),
+      deleteSession: jest.fn(async () => {}),
+    };
+    await setSession(driver as never, driver.sessionId);
+    const run = locatorTool();
+    expect((await run()).isError).toBeFalsy();
+    expect((await run()).isError).toBe(true);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  });
+
   test('includes HTML controls and excludes non-interactive containers and hidden inputs', () => {
     const elements = generateAllElementLocators(html, false, 'uiautomator2', {fetchableOnly: true});
     expect(elements.map((element) => element.locators.id)).toEqual(['email', 'submit', 'help', 'custom']);
@@ -35,7 +95,7 @@ describe('web locator generation', () => {
     }
   });
 
-  test.each(['UiAutomator2', 'XCUITest'])(
+  test.each(['UiAutomator2', 'XCUITest', 'Espresso'])(
     'reads the live %s context before generating locators',
     async (automationName) => {
       let currentContext = 'WEBVIEW_app';
@@ -44,32 +104,37 @@ describe('web locator generation', () => {
         sessionId: 'webview-locators-test',
         capabilities: {'appium:automationName': automationName},
         getAppiumContext: jest.fn(async () => currentContext),
+        executeScript: jest.fn<(script: string, args: unknown[]) => Promise<unknown>>().mockResolvedValue([
+          [-1, 'html'],
+          [0, 'body'],
+          [1, 'button', ['id', 'menu']],
+        ]),
         getPageSource: jest.fn(async () => source),
         deleteSession: jest.fn(async () => {}),
       };
       await setSession(driver as never, driver.sessionId);
-      let tool: any;
-      generateLocators({
-        addTool: (definition: unknown) => {
-          tool = definition;
-        },
-      } as never);
-      const context = {log: {info: jest.fn(), error: jest.fn()}};
-      const webResult = await tool.execute({sessionId: driver.sessionId}, context);
+      const run = locatorTool();
+      const webResult = await run();
       expect(webResult.isError).toBeFalsy();
-      expect(JSON.parse(webResult.content[0].text).interactableElements).toHaveLength(4);
+      expect(JSON.parse(webResult.content[0].text).interactableElements[0].locators.id).toBe('menu');
+      expect(driver.executeScript).toHaveBeenCalledWith(WEB_ELEMENT_TREE, []);
+      expect(driver.getPageSource).not.toHaveBeenCalled();
 
       currentContext = 'NATIVE_APP';
       source =
-        automationName === 'UiAutomator2'
+        automationName !== 'XCUITest'
           ? '<hierarchy><android.widget.Button content-desc="native"/></hierarchy>'
           : '<XCUIElementTypeApplication><XCUIElementTypeButton name="native"/></XCUIElementTypeApplication>';
-      const nativeResult = await tool.execute({sessionId: driver.sessionId}, context);
+      const nativeResult = await run();
       expect(nativeResult.isError).toBeFalsy();
       const nativeElements = JSON.parse(nativeResult.content[0].text).interactableElements;
       expect(nativeElements).toHaveLength(1);
-      expect(nativeElements[0].locators['accessibility id']).toBe('native');
+      if (automationName !== 'Espresso') {
+        expect(nativeElements[0].locators['accessibility id']).toBe('native');
+      }
       expect(driver.getAppiumContext).toHaveBeenCalledTimes(2);
+      expect(driver.executeScript).toHaveBeenCalledTimes(1);
+      expect(driver.getPageSource).toHaveBeenCalledTimes(1);
     },
   );
 });

@@ -1,4 +1,4 @@
-import {DOMParser, MIME_TYPE} from '@xmldom/xmldom';
+import {DOMImplementation, DOMParser, MIME_TYPE} from '@xmldom/xmldom';
 import type {Document as XMLDocument, Node as XMLNode, Element as XMLElement} from '@xmldom/xmldom';
 
 const domParser = new DOMParser();
@@ -6,6 +6,44 @@ const domParser = new DOMParser();
 export const xmlToDOM = (string: string): XMLDocument => domParser.parseFromString(string, MIME_TYPE.XML_TEXT);
 
 export const htmlToDOM = (source: string): XMLDocument => domParser.parseFromString(source, MIME_TYPE.HTML);
+
+// Keep the browser's element order and all attributes for XPath ranking and
+// query filters. Text nodes, scripts' contents and inert template contents
+// aren't part of the element tree used for locator generation.
+export const WEB_ELEMENT_TREE = `
+const indices = new Map([[null, -1]]);
+return Array.from(document.querySelectorAll('*'), (el, index) => {
+  indices.set(el, index);
+  return [indices.get(el.parentElement), el.localName, ...Array.from(el.attributes, a => [a.name, a.value])];
+});`;
+
+export function webElementsToDOM(rows: unknown): XMLDocument {
+  if (!Array.isArray(rows) || !rows.length) {
+    throw new Error('Expected a non-empty web element tree');
+  }
+  const document = new DOMImplementation().createDocument(null, '');
+  const elements: XMLElement[] = [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || !Number.isInteger(row[0]) || typeof row[1] !== 'string') {
+      throw new Error('Invalid web element');
+    }
+    const [index, name, ...attributes] = row;
+    const parent = !elements.length && index === -1 ? document : elements[index];
+    if (!parent) {
+      throw new Error('Invalid web element parent');
+    }
+    const element = document.createElement(name);
+    for (const pair of attributes) {
+      if (!Array.isArray(pair) || typeof pair[0] !== 'string' || typeof pair[1] !== 'string') {
+        throw new Error('Invalid web element attribute');
+      }
+      element.setAttribute(pair[0], pair[1]);
+    }
+    parent.appendChild(element);
+    elements.push(element);
+  }
+  return document;
+}
 
 interface ElementAttributes {
   [key: string]: string;

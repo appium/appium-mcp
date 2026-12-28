@@ -484,6 +484,16 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
     expect(driver.proxyCommand).not.toHaveBeenCalled();
   });
 
+  test('sends a web script directly to Chromedriver without mobile arguments', async () => {
+    const driver = webviewDriver();
+    await adapterFor(driver as never).executeWebScript?.('return document.title');
+    expect(driver.proxyCommand).toHaveBeenCalledWith('/execute/sync', 'POST', {
+      script: 'return document.title',
+      args: [],
+    });
+    expect(driver.execute).not.toHaveBeenCalled();
+  });
+
   test('fails clearly when no Chromedriver is attached to the web context', async () => {
     const driver = {...webviewDriver(), chromedriver: undefined};
     await expect(adapterFor(driver as never).getPageSource()).rejects.toThrow(/WebView proxy is not active/);

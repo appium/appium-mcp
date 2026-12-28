@@ -10,6 +10,7 @@ export function xcuitestAdapter(driver: XCUITestDriver): DriverAdapter {
   return {
     ...embeddedCommands(driver, 'app'),
     kind: 'xcuitest',
+    executeWebScript: (script) => driver.execute(script, []),
     getCapabilities: () => driver.caps,
     isSimulator: () => driver.isSimulator(),
     isAppInstalled: (id) => driver.isAppInstalled(id),
