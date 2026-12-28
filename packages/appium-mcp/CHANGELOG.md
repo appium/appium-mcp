@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.10](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.9...appium-mcp%403.22.10) (2026-12-28)
+
+**Note:** Version bump only for package appium-mcp
+
+
+
+
+
 ## [3.22.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.8...appium-mcp%403.22.9) (2026-12-28)
 
 ### Bug Fixes
