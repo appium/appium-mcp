@@ -1,8 +1,7 @@
 import webdriver, {type Client} from 'webdriver';
 
-import {readBooleanEnv} from './env.js';
 import {redactUrlCredentials} from './sensitive.js';
-import {withQuietWebDriverLogging} from './webdriver-client-options.js';
+import {remoteClientOptions} from './webdriver-client-options.js';
 
 export interface RemoteAttachOptions {
   remoteServerUrl: string;
@@ -65,9 +64,8 @@ export async function attachToRemoteSession(options: RemoteAttachOptions): Promi
   const user = url.username ? decodeURIComponent(url.username) : undefined;
   const key = url.password ? decodeURIComponent(url.password) : undefined;
   return webdriver.attachToSession(
-    withQuietWebDriverLogging({
+    remoteClientOptions({
       sessionId: options.sessionId,
-      enableDirectConnect: readBooleanEnv('REMOTE_SERVER_ENABLE_DIRECT_CONNECT', true),
       protocol,
       hostname: url.hostname,
       port,

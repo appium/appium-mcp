@@ -1,3 +1,5 @@
+import {webDriverErrorCode} from '../../utils/webdriver-errors.js';
+
 // A client may resolve with a WebDriver error instead of rejecting. Ordinary
 // commands can return arbitrary user data, so only inspect the top level here.
 export async function checked<T>(operation: Promise<T>): Promise<T> {
@@ -9,7 +11,6 @@ export async function checked<T>(operation: Promise<T>): Promise<T> {
 interface WebDriverFailure {
   error?: unknown;
   message?: unknown;
-  name?: unknown;
   value?: {error?: unknown};
 }
 
@@ -26,13 +27,6 @@ function throwIfRemoteError(payload: unknown): void {
   }
 }
 
-function isInvalidSessionId(failure: unknown): boolean {
-  // The protocol code is authoritative. The WebDriver client may instead
-  // expose that code as Error.name. Never infer it from status or prose.
-  const {error, value, name} = asFailure(failure);
-  return (error ?? value?.error ?? name) === 'invalid session id';
-}
-
 /** Return false only for confirmed expiration. Propagate every other failure. */
 export async function sessionCommandSucceeded(operation: () => Promise<unknown>): Promise<boolean> {
   try {
@@ -41,7 +35,7 @@ export async function sessionCommandSucceeded(operation: () => Promise<unknown>)
     throwIfRemoteError(asFailure(result).value);
     return true;
   } catch (err) {
-    if (isInvalidSessionId(err)) {
+    if (webDriverErrorCode(err) === 'invalid session id') {
       return false;
     }
     throw err;

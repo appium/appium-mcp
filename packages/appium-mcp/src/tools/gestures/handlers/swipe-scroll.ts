@@ -6,6 +6,7 @@ import type {ContentResult} from 'fastmcp';
 import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
+import {rethrowUnlessUnsupported} from '../../../utils/webdriver-errors.js';
 import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
@@ -134,7 +135,8 @@ export async function handleSwipe(driver: DriverInstance, args: GestureArgs): Pr
     if (platform === PLATFORM.ios && args.direction && !args.elementUUID && speed !== 'fast') {
       try {
         await commands.execute('mobile: swipe', {direction: args.direction});
-      } catch {
+      } catch (err) {
+        rethrowUnlessUnsupported(err);
         try {
           await commands.execute('mobile: dragFromToForDuration', {
             fromX: coords.startX,
@@ -143,7 +145,8 @@ export async function handleSwipe(driver: DriverInstance, args: GestureArgs): Pr
             toY: coords.endY,
             duration: duration / 1000,
           });
-        } catch {
+        } catch (err) {
+          rethrowUnlessUnsupported(err);
           await performW3CDrag(driver, coords, duration, initialPause);
         }
       }

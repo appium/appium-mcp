@@ -1,4 +1,14 @@
 import {isStdioTransportLoggingConfigured} from '../stdio-logging-state.js';
+import {readBooleanEnv} from './env.js';
+
+export function remoteClientOptions<T extends Record<string, unknown>>(options: T) {
+  return withQuietWebDriverLogging({
+    ...options,
+    enableDirectConnect: readBooleanEnv('REMOTE_SERVER_ENABLE_DIRECT_CONNECT', true),
+    // The driver may have applied a command before its response was lost.
+    connectionRetryCount: 0,
+  });
+}
 
 export const QUIET_WEBDRIVER_LOG_LEVEL = 'warn' as const;
 

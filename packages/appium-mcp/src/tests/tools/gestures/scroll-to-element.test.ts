@@ -39,6 +39,26 @@ const NO_SUCH_ELEMENT = {
 };
 
 describe('handleScrollToElement', () => {
+  test.each(['timeout', 'invalid session id', 'invalid selector', 'unknown error'])(
+    'stops before scrolling on %s even when the message mentions a missing element',
+    async (code) => {
+      mockPerformScreenScroll.mockClear();
+      const driver = {
+        findElement: async () => ({error: code, message: 'no such element'}),
+        getPageSource: jest.fn(async () => '<app/>'),
+      };
+      const result = await handleScrollToElement(driver as never, {
+        action: 'scroll_to_element',
+        strategy: 'xpath',
+        selector: '//*',
+        maxScrollAttempts: 2,
+      });
+      expect(result.isError).toBe(true);
+      expect(driver.getPageSource).not.toHaveBeenCalled();
+      expect(mockPerformScreenScroll).not.toHaveBeenCalled();
+    },
+  );
+
   test('does not treat remote swallowed no-such-element as already visible', async () => {
     const remoteDriver = {
       findElement: jest.fn(async () => NO_SUCH_ELEMENT),
