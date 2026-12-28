@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.5...appium-mcp%403.22.6) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** preserve screenshots captured in the same millisecond ([#772](https://github.com/appium/appium-mcp/issues/772)) ([bf6096c](https://github.com/appium/appium-mcp/commit/bf6096cc4647859a8a5a2852a790eb0053049409))
+
+
 ## [3.22.5](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.4...appium-mcp%403.22.5) (2026-12-28)
 
 **Note:** Version bump only for package appium-mcp
