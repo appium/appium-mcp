@@ -103,7 +103,7 @@
     "fontoxpath": "^3.34.0",
     "ios-mobileprovision-finder": "^1.2.1",
     "lru-cache": "^11.5.0",
-    "teen_process": "^5.0.2",
+    "teen_process": "^5.1.0",
     "webdriver": "^10.2.0",
     "zod": "^4.3.6"
   },
