@@ -169,6 +169,8 @@ By default, `appium_get_page_source` returns the full source inline. Use `saveTo
 
 For browsers and WebViews that support script execution, a filtered request saves the document element's HTML and searches its live DOM. The doctype and comments outside the root element are excluded from both. For example, `{"saveToFile": true, "selector": "//button"}` skips buttons inside inert `<template>` content even though the file includes that markup. The server evaluates XPath 3.1 locally. Native sessions use XML. If script execution is unavailable, the driver source must be parseable as XML for filtering.
 
+For a web search by tag, use a simple selector such as `//button` or `//*` when it meets your needs. These searches avoid transferring a second copy of text and comments alongside the saved HTML. More complex selectors such as `//button[normalize-space(.)='Save']` still receive the text and comments needed for XPath evaluation.
+
 Each save creates a new file on the **MCP server's filesystem** and returns JSON `{filepath, bytes}`. Files retain the `.xml` suffix even for HTML. Set `PAGE_SOURCES_DIR` to choose a directory (relative paths resolve from the server working directory). The default is the OS temporary directory. Files have unique names and owner-only permissions. Remove saved files when no longer needed.
 
 With `NO_UI=true`, the default response still contains the full source and omits the additional HTML UI. File output requires `saveToFile: true` regardless of `NO_UI` and does not embed XML or HTML. Use the default inline mode when the client cannot access server files.

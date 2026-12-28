@@ -206,6 +206,33 @@ describe('page source file responses', () => {
     expect(commands.executeWebScript).toHaveBeenCalledTimes(1);
     expect(commands.executeWebScript.mock.calls[0][0]).not.toContain(selector);
   });
+  test.each(['//button', '//*', '//my-control', '//clipPath'])(
+    'omits content for %s without changing XPath matches or visible siblings',
+    async (selector) => {
+      const rows = [
+        [-1, 'html'],
+        [0, 'body'],
+        [1, 'button', ['name', 'save']],
+        [1, 'span', ['displayed', 'true']],
+        [1, 'my-control', ['name', 'save']],
+        [1, 'clipPath', ['name', 'save']],
+        [1, 'clippath', ['name', 'save lowercase']],
+        [1, 'button', ['name', 'save again']],
+      ];
+      const tool = registerTool();
+      const read = async (xpath: string) => {
+        commands.getCurrentContext.mockResolvedValueOnce('WEBVIEW_app');
+        commands.executeWebScript.mockResolvedValueOnce([html, rows, []]);
+        const response = await tool.execute({saveToFile: true, selector: xpath, pattern: 'save'});
+        return JSON.parse(response.content[0].text).matches;
+      };
+      const matches = await read(selector);
+      expect(matches).toEqual(await read(selector + '[true()]'));
+      expect(matches[0].visibleSiblings).toEqual([{type: 'span', displayed: 'true'}]);
+      expect(commands.executeWebScript.mock.calls[0][0]).not.toContain('SHOW_TEXT');
+      expect(commands.executeWebScript.mock.calls[1][0]).toContain('SHOW_TEXT');
+    },
+  );
   test('omits content for literal browser searches and skips scripts on unfiltered saves', async () => {
     commands.getCapabilities.mockReturnValueOnce({automationName: 'Chromium', browserName: 'chrome'});
     commands.executeWebScript.mockResolvedValueOnce([html, tree, []]);

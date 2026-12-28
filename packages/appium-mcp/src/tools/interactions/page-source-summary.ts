@@ -49,10 +49,17 @@ function parseXml(source: string) {
   }).parseFromString(source, 'text/xml');
 }
 
+/** Only a bare descendant name or wildcard is safe to evaluate without text and comments. */
+export function simpleWebTag(selector?: string): string | undefined {
+  return /^\/\/(\*|[A-Za-z_][A-Za-z0-9_.-]*)$/.exec(selector || '//*')?.[1];
+}
+
 /** Bounded node summaries; a pattern is a literal substring, never an executable expression. */
 export function summarizePageSource(source: string | Document, selector?: string, pattern?: string) {
   const document = typeof source === 'string' ? parseXml(source) : source;
-  const selection = selectNodes(selector || '//*', document);
+  // The browser tree is reconstructed with unprefixed local names in document order.
+  const tag = typeof source === 'string' ? undefined : simpleWebTag(selector);
+  const selection = tag ? Array.from(document.getElementsByTagName(tag)) : selectNodes(selector || '//*', document);
   if (!selection.every(isElement)) {
     throw new Error('selector must be an XPath selecting elements');
   }
