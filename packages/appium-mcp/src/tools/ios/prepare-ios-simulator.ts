@@ -1,19 +1,13 @@
 import path from 'node:path';
 
 import {NativeSimctl} from '@appium/coresim';
-import {fs, plist} from '@appium/support';
-/**
- * Single-call tool to prepare an iOS simulator for Appium testing.
- * Chains: boot simulator → download WDA → install & launch WDA.
- * Each step checks preconditions and skips if already satisfied.
- */
+import {fs} from '@appium/support';
 import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {IOSManager} from '../../devicemanager/ios-manager.js';
 import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
-import {findFreePort, releaseReservedPort} from '../../utils/ports.js';
 import {textResult} from '../tool-response.js';
 import {downloadWda, wdaVersion} from './download-wda.js';
 
@@ -31,20 +25,7 @@ interface PrepareResult {
   ready: boolean;
   udid: string;
   wdaAppPath?: string;
-  wdaLocalPort?: number;
-  webDriverAgentUrl?: string;
-  capabilitiesHint?: Record<string, any>;
-}
-
-// ── Filesystem helpers ──
-
-interface WDAState {
-  installed: boolean;
-  running: boolean;
-}
-
-async function fileExists(filePath: string): Promise<boolean> {
-  return await fs.hasAccess(filePath);
+  capabilitiesHint?: Record<string, string | boolean>;
 }
 
 async function getSimulatorArchitecture(simulatorUdid: string): Promise<string[]> {
@@ -55,72 +36,6 @@ async function getSimulatorArchitecture(simulatorUdid: string): Promise<string[]
   }
   return archs;
 }
-
-async function installAppOnSimulator(appPath: string, simulatorUdid: string): Promise<void> {
-  const simulator = new NativeSimctl();
-  await simulator.installApp(simulatorUdid, appPath);
-}
-
-async function launchAppOnSimulator(bundleId: string, simulatorUdid: string, wdaPort: number): Promise<void> {
-  const simulator = new NativeSimctl();
-  await simulator.launchApp(simulatorUdid, bundleId, {environment: {USE_PORT: String(wdaPort)}});
-}
-
-async function terminateAppOnSimulator(bundleId: string, simulatorUdid: string): Promise<void> {
-  try {
-    const simulator = new NativeSimctl();
-    await simulator.terminateApp(simulatorUdid, bundleId);
-  } catch {
-    // Nothing running to terminate — ignore.
-  }
-}
-
-/** Loopback base URL a simulator's WDA is reachable at for a given local port. */
-function wdaBaseUrl(port: number): string {
-  return `http://127.0.0.1:${port}`;
-}
-
-/** Poll WDA's /status until it responds or the attempt budget is exhausted. */
-async function waitForWdaReady(port: number): Promise<boolean> {
-  const url = `${wdaBaseUrl(port)}/status`;
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      const res = await fetch(url, {signal: AbortSignal.timeout(2000)});
-      if (res.ok) {
-        return true;
-      }
-    } catch {
-      // Not up yet — retry.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  return false;
-}
-
-async function getAppBundleId(appPath: string): Promise<string> {
-  const manifest = (await plist.parsePlistFile(path.join(appPath, 'Info.plist'))) as {CFBundleIdentifier?: string};
-  if (!manifest.CFBundleIdentifier) {
-    throw new Error(`No CFBundleIdentifier found in ${appPath}`);
-  }
-  return manifest.CFBundleIdentifier;
-}
-
-async function getWDAState(simulatorUdid: string, bundleId: string): Promise<WDAState> {
-  const simulator = new NativeSimctl();
-  const installed = await simulator.isAppInstalled(simulatorUdid, bundleId);
-  if (!installed) {
-    return {installed: false, running: false};
-  }
-
-  try {
-    const processes = await simulator.listProcesses(simulatorUdid);
-    return {installed: true, running: processes.some(({name}) => name === bundleId)};
-  } catch {
-    return {installed: true, running: false};
-  }
-}
-
-// ── Main pipeline ──
 
 async function resolveWdaAppPath(
   simulatorUdid: string,
@@ -137,14 +52,14 @@ async function resolveWdaAppPath(
     if (!envAppPath.endsWith('.app')) {
       throw new Error(`APPIUM_MCP_WDA_APP_PATH must point to a .app bundle, got: ${envAppPath}`);
     }
-    if (!(await fileExists(envAppPath))) {
-      throw new Error(`APPIUM_MCP_WDA_APP_PATH points to a non-existent path: ${envAppPath}`);
+    if (!(await fs.hasAccess(path.join(envAppPath, 'Info.plist')))) {
+      throw new Error(`APPIUM_MCP_WDA_APP_PATH points to a missing or incomplete WDA bundle: ${envAppPath}`);
     }
     if (forceRefreshWda) {
       log.warn('forceRefreshWda=true is ignored because APPIUM_MCP_WDA_APP_PATH is set');
     }
     return {
-      wdaAppPath: envAppPath,
+      wdaAppPath: path.resolve(envAppPath),
       version: 'user-provided',
       source: 'env',
     };
@@ -157,67 +72,12 @@ async function resolveWdaAppPath(
 
   const extractDir = resolveAppiumMcpCachePath('wda', wdaVersion, `extracted-${platform}-${archStr}`);
   const wdaAppPath = path.join(extractDir, `${artifactPrefix}-Runner.app`);
-  if (!forceRefreshWda && (await fileExists(wdaAppPath))) {
+  if (!forceRefreshWda && (await fs.hasAccess(path.join(wdaAppPath, 'Info.plist')))) {
     return {wdaAppPath, version: wdaVersion, source: 'cache'};
   }
 
-  await downloadWda(extractDir, platform, 'sim', archStr);
-  return {wdaAppPath, version: wdaVersion, source: 'download'};
-}
-
-async function installWdaStep(result: PrepareResult, udid: string, wdaAppPath: string): Promise<void> {
-  try {
-    const bundleId = await getAppBundleId(wdaAppPath);
-    const wdaState = await getWDAState(udid, bundleId);
-
-    // Install if not already installed.
-    if (!wdaState.installed) {
-      log.info(`Installing WDA on simulator ${udid}...`);
-      await installAppOnSimulator(wdaAppPath, udid);
-    }
-
-    // XCUITest won't reuse a WDA it didn't start (its connection factory needs
-    // wdaLocalPort free), so the session connects to this instance via the
-    // returned webDriverAgentUrl instead. Launch on a freshly allocated port so
-    // each simulator gets its own — terminate any prior instance first so the
-    // port we report is the one actually serving.
-    if (wdaState.running) {
-      log.info(`Terminating existing WDA (${bundleId}) before relaunch...`);
-      await terminateAppOnSimulator(bundleId, udid);
-    }
-
-    const wdaPort = await findFreePort();
-    let ready = false;
-    try {
-      log.info(`Launching WDA (${bundleId}) on port ${wdaPort}...`);
-      await launchAppOnSimulator(bundleId, udid, wdaPort);
-      ready = await waitForWdaReady(wdaPort);
-    } finally {
-      // Once WDA has bound the port the OS guards it; on failure it's free again.
-      // Either way the reservation has served its purpose — release it.
-      releaseReservedPort(wdaPort);
-    }
-
-    if (!ready) {
-      result.wda_install = {
-        status: 'failed',
-        detail: `WDA launched on port ${wdaPort} but did not become ready`,
-      };
-      return;
-    }
-
-    const webDriverAgentUrl = wdaBaseUrl(wdaPort);
-    result.wdaLocalPort = wdaPort;
-    result.webDriverAgentUrl = webDriverAgentUrl;
-    result.capabilitiesHint = {'appium:webDriverAgentUrl': webDriverAgentUrl};
-    result.wda_install = {
-      status: 'completed',
-      detail: `WDA ${wdaState.installed ? 'already installed, ' : ''}launched and ready on ${webDriverAgentUrl}`,
-    };
-    result.ready = true;
-  } catch (error: any) {
-    result.wda_install = {status: 'failed', detail: error.message};
-  }
+  const downloaded = await downloadWda(extractDir, platform, 'sim', archStr);
+  return {wdaAppPath: downloaded, version: wdaVersion, source: 'download'};
 }
 
 async function prepareSimulator(
@@ -235,6 +95,7 @@ async function prepareSimulator(
   };
 
   // ── Step 1: Boot simulator ──
+  let runtimeVersion: string | undefined;
   try {
     const iosManager = IOSManager.getInstance();
     const simulators = await iosManager.listSimulators();
@@ -248,6 +109,7 @@ async function prepareSimulator(
       return result;
     }
 
+    runtimeVersion = simulator.platform;
     if (simulator.state === 'Booted') {
       result.boot = {
         status: 'skipped',
@@ -272,6 +134,13 @@ async function prepareSimulator(
     result.wda_download = {status: 'skipped', detail: 'skipWda=true'};
     result.wda_install = {status: 'skipped', detail: 'skipWda=true'};
     result.ready = true;
+    return result;
+  }
+
+  if (runtimeVersion && Number.parseInt(runtimeVersion, 10) < 17) {
+    result.wda_download.detail =
+      'Preinstalled WDA requires iOS/tvOS 17+. Use skipWda=true with your own WDA configuration.';
+    result.wda_install.detail = 'Unsupported simulator runtime';
     return result;
   }
 
@@ -307,8 +176,15 @@ async function prepareSimulator(
     return result;
   }
 
-  // ── Step 3: Install & launch WDA ──
-  await installWdaStep(result, udid, wdaAppPath);
+  // Keep WDA installation, launch, readiness and teardown in one driver session.
+  result.capabilitiesHint = {
+    'appium:udid': udid,
+    ...(platform === 'tvos' && {platformName: 'tvOS'}),
+    'appium:usePreinstalledWDA': true,
+    'appium:prebuiltWDAPath': wdaAppPath,
+  };
+  result.wda_install.detail = 'XCUITest installs and starts WDA when the session is created.';
+  result.ready = true;
   return result;
 }
 
@@ -324,7 +200,7 @@ const prepareIosSimulatorSchema = z.object({
   skipWda: z
     .boolean()
     .optional()
-    .describe('If true, only boot the simulator without downloading or installing WDA. Default: false.'),
+    .describe('If true, only boot the simulator and omit WDA capabilities. Default: false.'),
   forceRefreshWda: z.boolean().optional().describe('If true, re-download WDA even if already cached. Default: false.'),
 });
 
@@ -332,9 +208,10 @@ export default function prepareIosSimulator(server: FastMCP): void {
   server.addTool({
     name: 'prepare_ios_simulator',
     description:
-      'Boot an iOS/tvOS simulator, download/cache WDA, and launch it on a free per-simulator port. ' +
-      'Pass capabilitiesHint (appium:webDriverAgentUrl) to appium_session_management action=create to reuse WDA. ' +
-      'skipWda=true only boots. APPIUM_MCP_WDA_APP_PATH can point to an extracted WebDriverAgentRunner-Runner.app (absolute path) to skip download.',
+      'Boot a local iOS/tvOS simulator and prepare the WDA bundle for XCUITest (iOS/tvOS 17+). ' +
+      'When ready, pass capabilitiesHint as JSON in capabilities to appium_session_management action=create. ' +
+      'XCUITest installs and launches WDA at session creation. skipWda=true only boots. ' +
+      'Set APPIUM_MCP_WDA_APP_PATH to use a local .app instead of downloading.',
     parameters: prepareIosSimulatorSchema,
     annotations: {
       readOnlyHint: false,

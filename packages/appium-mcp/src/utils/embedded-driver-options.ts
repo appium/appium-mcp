@@ -8,6 +8,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// BaseDriver promotes appium:options over top-level capabilities before session creation.
+export function getAppiumCapability(caps: Record<string, unknown>, name: string): unknown {
+  const options = caps['appium:options'];
+  const key = `appium:${name}`;
+  return isRecord(options) ? (options[name] ?? options[key] ?? caps[key]) : caps[key];
+}
+
 // These settings were accepted as no-ops by XCUITest 12.
 export function supportedXcuitestSettings(settings: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(settings).filter(([key]) => !retiredXcuitestSettings.has(key)));

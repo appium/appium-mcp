@@ -2,7 +2,11 @@ import {fs} from '@appium/support';
 
 import {IOSManager} from '../devicemanager/ios-manager.js';
 import {log} from '../logger.js';
-import {acceptsEmptyRemoteSetting, prepareRemoteDriverOptions} from '../utils/embedded-driver-options.js';
+import {
+  acceptsEmptyRemoteSetting,
+  getAppiumCapability,
+  prepareRemoteDriverOptions,
+} from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
 import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './device-selection.js';
 import type {Capabilities} from './types.js';
@@ -115,6 +119,14 @@ export async function buildIOSCapabilities(
 ): Promise<Capabilities> {
   const selectedLocalDevice = getSelectedLocalDevice();
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
+  const givenCaps = {...configCaps, ...customCaps};
+  const preinstalled = getAppiumCapability(givenCaps, 'usePreinstalledWDA');
+  const externalUrl = getAppiumCapability(givenCaps, 'webDriverAgentUrl');
+  if (!isRemoteServer && preinstalled && externalUrl) {
+    throw new Error(
+      'Choose either appium:webDriverAgentUrl for an external WDA or the preinstalled WDA capabilities. Check CAPABILITIES_CONFIG as well.',
+    );
+  }
 
   const deviceType = selectedIOSDevice?.type || null;
   if (selectedIOSDevice) {
@@ -130,7 +142,6 @@ export async function buildIOSCapabilities(
     }
   }
 
-  const givenCaps = {...configCaps, ...customCaps};
   const selectedDeviceUdid =
     !isRemoteServer && !givenCaps['appium:udid'] && selectedIOSDevice?.platform === 'ios'
       ? selectedIOSDevice.udid
@@ -149,7 +160,7 @@ export async function buildIOSCapabilities(
     selectedDeviceInfo?.platform && selectedDeviceInfo.platform.trim() !== '' ? selectedDeviceInfo.platform : undefined;
 
   const additionalCaps: Record<string, any> =
-    deviceType === 'simulator'
+    deviceType === 'simulator' && !preinstalled && !externalUrl
       ? {
           'appium:usePrebuiltWDA': true,
           'appium:wdaStartupRetries': 4,

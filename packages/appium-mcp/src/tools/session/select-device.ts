@@ -187,7 +187,7 @@ function formatIOSSelectionResponse(deviceName: string, deviceUdid: string): Con
       {
         message: `✅ Device selected: ${deviceName} (${deviceUdid})`,
         instructions:
-          '🚀 You can now call the prepare_ios_simulator tool to boot and setup WDA on the simulator or the appium_prepare_ios_real_device tool to setup WDA on ios real device.',
+          'Use prepare_ios_simulator to boot the simulator and prepare WDA, or appium_prepare_ios_real_device for a real device. Pass capabilitiesHint when creating the session.',
         platform: 'ios',
         capabilities: {
           'appium:udid': deviceUdid,

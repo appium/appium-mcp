@@ -33,7 +33,7 @@ jest.unstable_mockModule('../../../session/device-selection', () => ({
             return mockSelectedDevicePlatform === 'ios' ? 'simulator' : null;
           },
           get info() {
-            return {name: 'iPhone 12', platform: '16.0'};
+            return {name: 'iPhone 12', platform: '17.0'};
           },
         }
       : null,
@@ -171,6 +171,57 @@ async function getToolExecute() {
 // ── appium_session_management tool tests ─────────────────────────────────────────────────
 
 describe('embedded session initialization', () => {
+  test.each(['iOS', 'tvOS'])(
+    'hands the prepared %s bundle to XCUITest with session-owned ports',
+    async (platformName) => {
+      const hint = {
+        ...(platformName === 'tvOS' && {platformName}),
+        'appium:udid': 'device-udid',
+        'appium:usePreinstalledWDA': true,
+        'appium:prebuiltWDAPath': '/cache/WDA.app',
+      };
+      mockListSessions.mockReturnValue([]);
+      const tool = await getToolExecute();
+      const result = await tool.execute(
+        {action: 'create', platform: 'ios', capabilities: JSON.stringify(hint)},
+        undefined,
+      );
+      expect(result.isError).not.toBe(true);
+      const args = mockEmbeddedSession.mock.lastCall?.[0];
+      expect(args).toMatchObject({
+        alwaysMatch: {
+          ...hint,
+          platformName,
+          'appium:platformVersion': '17.0',
+          'appium:wdaLocalPort': expect.any(Number),
+          'appium:mjpegServerPort': expect.any(Number),
+        },
+      });
+      for (const name of ['webDriverAgentUrl', 'usePrebuiltWDA', 'wdaStartupRetries', 'wdaStartupRetryInterval']) {
+        expect(args).not.toHaveProperty(['alwaysMatch', `appium:${name}`]);
+      }
+    },
+  );
+
+  test.each([
+    {'appium:webDriverAgentUrl': 'http://localhost:8100'},
+    {'appium:options': {webDriverAgentUrl: 'http://localhost:8100'}},
+    {'appium:options': {'appium:webDriverAgentUrl': 'http://localhost:8100'}},
+  ])('rejects an external WDA mixed with preinstalled hints before consuming device selection', async (config) => {
+    await expect(
+      buildIOSCapabilities(config, {'appium:usePreinstalledWDA': true, 'appium:prebuiltWDAPath': '/WDA.app'}, false),
+    ).rejects.toThrow('webDriverAgentUrl');
+    expect(mockClearSelectedDevice).not.toHaveBeenCalled();
+  });
+
+  test('leaves an explicitly configured external WDA in control of its ports', async () => {
+    const config = {'appium:options': {webDriverAgentUrl: 'http://localhost:8100'}};
+    const caps = await buildIOSCapabilities(config, undefined, false);
+    expect(caps).toMatchObject(config);
+    expect(caps).not.toHaveProperty('appium:usePrebuiltWDA');
+    expect((await assignEmbeddedDriverPorts('ios', caps)).allocatedPorts).toEqual([]);
+  });
+
   test.each(['android', 'ios'] as const)(
     'applies initial settings before registering the %s session',
     async (platform) => {
@@ -929,7 +980,7 @@ describe('buildIOSCapabilities', () => {
     const caps = await buildIOSCapabilities({'custom:cap': 'value'}, {'appium:bundleId': 'com.example.app'}, false);
     expect(caps.platformName).toBe('iOS');
     expect(caps['appium:deviceName']).toBe('iPhone 12');
-    expect(caps['appium:platformVersion']).toBe('16.0');
+    expect(caps['appium:platformVersion']).toBe('17.0');
     expect(caps['appium:usePrebuiltWDA']).toBe(true);
     expect(caps['appium:wdaStartupRetries']).toBe(4);
     expect(caps['custom:cap']).toBe('value');

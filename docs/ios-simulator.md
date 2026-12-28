@@ -12,8 +12,17 @@ With the [default tools](setup.md), ask your assistant:
 > session, report the window size and delete the session you created.
 
 1. `select_device` returns the simulator UDID.
-2. Call `prepare_ios_simulator` with that `udid`. It boots the simulator and prepares WebDriverAgent (WDA).
-3. Once `ready` is `true`, pass the entire `capabilitiesHint` object as a JSON string in `capabilities` to `appium_session_management` with `action=create` and `platform=ios`. Preserve numbers and booleans inside the string.
+2. For iOS or tvOS 17 and newer, call `prepare_ios_simulator` with that `udid`. For Apple TV, also set `platform=tvos`. The tool boots the simulator and resolves a cached or downloaded WebDriverAgent (WDA) bundle. You can supply a local `.app` via `APPIUM_MCP_WDA_APP_PATH`.
+3. Once `ready` is `true`, pass the entire `capabilitiesHint` object as a JSON string in `capabilities` to `appium_session_management` with `action=create` and `platform=ios` on the same Mac. Preserve the boolean value of `appium:usePreinstalledWDA` and the local path in `appium:prebuiltWDAPath`.
+
+`ready` means preparation is complete. The tool reports `wda_install` as
+`skipped` and no longer returns a WDA URL or port. XCUITest installs and
+launches WDA when creating the session, even if the bundle was cached.
+Wait for session creation to succeed before sending commands.
+
+To boot only, use `skipWda=true`. This omits the WDA capabilities. Use this
+option for older runtimes with your own XCUITest configuration, or when
+connecting to an external WDA with `appium:webDriverAgentUrl`.
 
 Expect a positive width and height. If setup stops, [check the failing WDA step](troubleshooting.md#ios-preparation-fails).
 For a physical device, [prepare signed WDA](ios-device.md).
