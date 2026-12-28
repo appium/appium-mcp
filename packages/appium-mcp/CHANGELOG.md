@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.9](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.8...appium-mcp%403.22.9) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** retry selected remote reads once after transient connection failures ([#777](https://github.com/appium/appium-mcp/issues/777)) ([104744e](https://github.com/appium/appium-mcp/commit/104744edba846a676191308be0035eb8b195d470))
+
+
 ## [3.22.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.7...appium-mcp%403.22.8) (2026-12-28)
 
 ### Bug Fixes
