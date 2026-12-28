@@ -1,5 +1,5 @@
 import {DOMParser} from '@xmldom/xmldom';
-import type {Element, Node} from '@xmldom/xmldom';
+import type {Document, Element, Node} from '@xmldom/xmldom';
 
 import {selectNodes} from '../../utils/xpath.js';
 
@@ -39,15 +39,19 @@ function summarize(node: Element): Record<string, string> {
   return result;
 }
 
-/** Bounded node summaries; a pattern is a literal substring, never an executable expression. */
-export function summarizePageSource(source: string, selector?: string, pattern?: string) {
-  const document = new DOMParser({
+function parseXml(source: string) {
+  return new DOMParser({
     onError: (level, message) => {
       if (level !== 'warning') {
         throw new Error(message);
       }
     },
   }).parseFromString(source, 'text/xml');
+}
+
+/** Bounded node summaries; a pattern is a literal substring, never an executable expression. */
+export function summarizePageSource(source: string | Document, selector?: string, pattern?: string) {
+  const document = typeof source === 'string' ? parseXml(source) : source;
   const selection = selectNodes(selector || '//*', document);
   if (!selection.every(isElement)) {
     throw new Error('selector must be an XPath selecting elements');

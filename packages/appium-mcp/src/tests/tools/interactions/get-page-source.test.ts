@@ -18,6 +18,9 @@ const mockAddUIResourceToResponse = jest.fn((response: any, factory: () => unkno
 
 const commands = {
   getPageSource: mockGetPageSource,
+  getCapabilities: jest.fn(() => ({automationName: 'UiAutomator2', browserName: ''})),
+  getCurrentContext: jest.fn(async () => 'NATIVE_APP'),
+  executeWebScript: jest.fn<(script: string) => Promise<unknown>>(),
 };
 jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
 
@@ -118,6 +121,9 @@ describe('page source file responses', () => {
   let directory: string;
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'page-source-test-'));
+    mockGetPageSource.mockClear();
+    commands.getCurrentContext.mockClear();
+    commands.executeWebScript.mockReset();
     process.env.PAGE_SOURCES_DIR = directory;
     mockGetPageSource.mockResolvedValue('<root><node name="日本語" visible="true"/></root>');
     mockCreatePageSourceInspectorUI.mockClear();
@@ -168,6 +174,75 @@ describe('page source file responses', () => {
     expect(metadata.matches[0].node.name).toBe('日本語');
     expect(metadata.truncated).toBe(false);
     expect(await readFile(metadata.filepath, 'utf8')).toContain('<root>');
+    expect(commands.executeWebScript).not.toHaveBeenCalled();
+  });
+  const html =
+    '<html><body><br><template><button>Ignored</button></template><button @click="save">Go <b>to</b><!--x--> 日本</button></body></html>';
+  const tree = [
+    [-1, 'html'],
+    [0, 'body'],
+    [1, 'br'],
+    [1, 'template'],
+    [1, 'button', ['@click', 'save']],
+    [4, 'b'],
+  ];
+  const content = [
+    [4, 5, 3, 'Go '],
+    [5, -1, 3, 'to'],
+    [4, -1, 8, 'x'],
+    [4, -1, 3, ' 日本'],
+  ];
+
+  test('uses live WebView elements with ordered mixed content while saving the complete HTML', async () => {
+    commands.getCurrentContext.mockResolvedValueOnce('WEBVIEW_app');
+    commands.executeWebScript.mockResolvedValueOnce([html, tree, content]);
+    const selector = "//button[comment()='x' and matches(.,'^Go to 日本$')]";
+    const result = await registerTool().execute({saveToFile: true, selector, pattern: 'save'});
+    const metadata = JSON.parse(result.content[0].text);
+    expect(metadata.matches).toEqual([{node: {type: 'button'}, visibleSiblings: []}]);
+    expect(metadata.bytes).toBe(Buffer.byteLength(html));
+    expect(await readFile(metadata.filepath, 'utf8')).toBe(html);
+    expect(mockGetPageSource).not.toHaveBeenCalled();
+    expect(commands.executeWebScript).toHaveBeenCalledTimes(1);
+    expect(commands.executeWebScript.mock.calls[0][0]).not.toContain(selector);
+  });
+  test('omits content for literal browser searches and skips scripts on unfiltered saves', async () => {
+    commands.getCapabilities.mockReturnValueOnce({automationName: 'Chromium', browserName: 'chrome'});
+    commands.executeWebScript.mockResolvedValueOnce([html, tree, []]);
+    const tool = registerTool();
+    const result = await tool.execute({saveToFile: true, pattern: 'save'});
+    expect(JSON.parse(result.content[0].text).matches).toHaveLength(1);
+    expect(commands.executeWebScript.mock.calls[0][0]).not.toContain('SHOW_TEXT');
+    await tool.execute({saveToFile: true});
+    expect(commands.getCurrentContext).not.toHaveBeenCalled();
+    expect(commands.executeWebScript).toHaveBeenCalledTimes(1);
+    expect(mockGetPageSource).toHaveBeenCalledTimes(1);
+  });
+  test('keeps XML filtering when context discovery is unsupported', async () => {
+    commands.getCurrentContext.mockRejectedValueOnce({error: 'unsupported operation'});
+    const result = await registerTool().execute({saveToFile: true, selector: '//node'});
+    expect(JSON.parse(result.content[0].text).matches).toHaveLength(1);
+    expect(commands.executeWebScript).not.toHaveBeenCalled();
+  });
+  test('falls back to source on unsupported script execution', async () => {
+    commands.getCurrentContext.mockResolvedValueOnce('WEBVIEW_app');
+    commands.executeWebScript.mockRejectedValueOnce({error: 'unknown command'});
+    const result = await registerTool().execute({saveToFile: true, selector: '//node'});
+    expect(JSON.parse(result.content[0].text).matches).toHaveLength(1);
+    expect(mockGetPageSource).toHaveBeenCalledTimes(1);
+  });
+  test('does not retry or write files after a transport error, malformed tree or invalid XPath', async () => {
+    const tool = registerTool();
+    commands.executeWebScript
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce([html, tree, [[4, 1, 3, 'invalid sibling']]])
+      .mockResolvedValueOnce([html, tree, content]);
+    for (const selector of ['//button', '//button', '//*[']) {
+      commands.getCurrentContext.mockResolvedValueOnce('WEBVIEW_app');
+      expect((await tool.execute({saveToFile: true, selector})).isError).toBe(true);
+    }
+    expect(mockGetPageSource).not.toHaveBeenCalled();
+    expect(await readdir(directory)).toEqual([]);
   });
   test('rejects filters when file saving is disabled', async () => {
     expect((await registerTool().execute({saveToFile: false, pattern: 'x'})).isError).toBe(true);
