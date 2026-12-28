@@ -16,26 +16,27 @@ export function sameRow(a: Control['row'] | undefined, b: Control['row'] | undef
   return a?.[0] === b?.[0] && a?.[1] === b?.[1] && a?.[2] === b?.[2];
 }
 
+export interface SnapshotFields {
+  scrolls?: number;
+  gesture?: string;
+  gestures?: Record<string, string>;
+  targetReached?: boolean;
+  completed?: number;
+  text?: string[];
+}
+
 export function snapshotResponse(
-  snapshot: string,
-  controls: Control[],
+  {id: snapshot, controls}: Snapshot,
   previous: Snapshot | undefined,
-  progress: {
-    scrolls?: number;
-    gesture?: string;
-    gestures?: Record<string, string>;
-    targetReached?: boolean;
-    completed?: number;
-    text?: string[];
-  },
+  fields: SnapshotFields,
 ) {
   const rows = controls.map((control) => control.row);
-  const full = () => JSON.stringify({snapshot, rows, ...progress});
+  const full = () => JSON.stringify({snapshot, rows, ...fields});
   if (!previous) {
     return full();
   }
   const updates = rows.flatMap((row, index) => (sameRow(previous.controls[index]?.row, row) ? [] : [[index, row]]));
-  const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...progress});
+  const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...fields});
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }

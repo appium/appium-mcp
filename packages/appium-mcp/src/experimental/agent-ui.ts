@@ -1,45 +1,45 @@
 import {randomBytes} from 'node:crypto';
-import {setTimeout as delay} from 'node:timers/promises';
-import {isDeepStrictEqual} from 'node:util';
 
 import {z} from 'zod';
 
 import {adapterFor} from '../drivers/adapter.js';
 import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from '../plugin.js';
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
-import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers/swipe-scroll.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
 import {
-  describeRefGestures,
-  prepareHorizontalSwipe,
-  performRefActions,
   actionStep,
+  describeRefGestures,
+  editsText,
+  performRefActions,
   UnresolvedRefError,
+  validateActionRefs,
   type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
-import {watch, watchLabel, type LabelWatch} from './label-watch.js';
-import {screenText, snapshotResponse, type Screen, type Snapshot} from './observation.js';
+import {watch, type LabelWatch} from './label-watch.js';
+import {screenText, snapshotResponse, type Screen, type Snapshot, type SnapshotFields} from './observation.js';
+import {
+  possibleNavigation,
+  readObservation,
+  readRecoveryScreen,
+  scrollOptions,
+  validateScroll,
+  type Observation,
+  type ScrollRequest,
+} from './screen-reader.js';
 import {
   androidAttributeNames,
   AndroidSnapshotAttributes,
-  controlsFromWda,
-  controlsFromXml,
-  editableRoles,
   locatorFields,
   targetLocator,
-  wdaSourceExclusions,
   type Control,
-  type LabelEvidence,
 } from './snapshot.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
-const actionLabelWaits = [180, 360];
-const snapshotLabelWaits = [2500];
 const snapshotScope = {...scope, snapshot: z.string()};
 const locatorLabel = z.string().min(1).max(96);
 export const locatorQuery = z
@@ -96,29 +96,7 @@ const actionsArgs = z.object({
     .optional()
     .describe('Include reusable gesture descriptions by action name for drag, long_press, double_tap and pinch_zoom.'),
 });
-const scrollArgs = z.object({
-  ...snapshotScope,
-  direction: z.enum(['up', 'down', 'left', 'right']).describe('Direction to reveal, opposite the swipe.'),
-  anchorRef: z
-    .number()
-    .int()
-    .nonnegative()
-    .optional()
-    .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
-  includeGesture: z
-    .boolean()
-    .optional()
-    .describe('With anchorRef: include a reusable W3C swipe formula for test generation.'),
-  nestedSwipe: z
-    .boolean()
-    .optional()
-    .describe(
-      'UiAutomator2 only: try once if a parent took the swipe. Recheck the child anchorRef first. No untilLabel.',
-    ),
-  untilLabel: z.string().min(1).optional().describe('Exact compact row label to reveal.'),
-});
-
-type ScrollRequest = Omit<z.infer<typeof scrollArgs>, 'sessionId' | 'snapshot'>;
+const scrollArgs = z.object({...snapshotScope, ...scrollOptions.shape});
 
 interface ObservationRequest {
   watch?: LabelWatch;
@@ -208,27 +186,7 @@ function validateObservation(
   if (report?.refs?.some((ref) => !controls[ref])) {
     return 'Unknown pre-operation ref. Check the baseline rows.';
   }
-  if (scroll?.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
-    return 'Use a current anchorRef with left or right scrolling.';
-  }
-  if (scroll?.includeGesture && !anchor) {
-    return 'includeGesture requires anchorRef for a horizontal swipe.';
-  }
-  if (scroll?.nestedSwipe && (!anchor?.nestedScroll || scroll.untilLabel !== undefined)) {
-    return 'nestedSwipe requires an anchorRef inside nested scroll containers and no untilLabel.';
-  }
-  for (const step of steps) {
-    const target = controls[step.ref];
-    if (!target || (step.action === 'drag' && !controls[step.toRef])) {
-      return 'Unknown ref. Check the snapshot rows.';
-    }
-    if ((step.action === 'type' || step.action === 'clear') && !editableRoles.has(target.row[0])) {
-      return 'Text entry and clear require an editable field ref.';
-    }
-    if (step.action === 'drag' && step.ref === step.toRef) {
-      return 'Drag requires two distinct refs.';
-    }
-  }
+  return (scroll && validateScroll(scroll, anchor)) ?? validateActionRefs(steps, controls);
 }
 
 export class AgentUiPlugin implements AppiumMcpPlugin {
@@ -377,6 +335,12 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     const baseline = base ? previous : undefined;
     const scope = observationScope(session, baseline?.windowHandle, isCurrent);
     const {desktop, checkScope} = scope;
+    const publish = (screen: Screen, diffBase: Snapshot | undefined, fields: SnapshotFields) => {
+      const snapshot = {id: randomBytes(9).toString('base64url'), windowHandle: scope.windowHandle, ...screen};
+      const result = snapshotResponse(snapshot, diffBase, fields);
+      this.snapshots.set(session, snapshot);
+      return result;
+    };
     const progress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
@@ -391,84 +355,90 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       if (steps.length) {
         await performRefActions(device, steps, previous?.controls ?? [], checkScope, progress, this.refLongPressMs);
       }
-      const afterTap = device.uiautomator2 && steps.at(-1)?.action === 'tap';
       const projection = device.uiautomator2
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
-      const waits = steps.length ? actionLabelWaits : snapshotLabelWaits;
-      const {screen, scrolls, gesture, observation} = await readObservation(device, checkScope, progress, {
+      const reading = await readObservation(device, checkScope, progress, {
         watch: request.watch,
         baseline,
         scroll: scroll && {...scroll, anchor},
-        beforeTap: afterTap ? previous : undefined,
-        labelCheck: untilLabel ? {label: untilLabel, waits} : undefined,
+        lastAction: steps.at(-1)?.action,
+        untilLabel,
         inputRefs: this.inputRefs,
         projection,
       });
       await checkScope();
+      const {screen} = reading;
       if (report && baseline) {
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
       }
-      const {includeText, includeGesture, locatorFor} = request;
-      const id = randomBytes(9).toString('base64url');
-      // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
-      const feedback = scroll ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
-      const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
-      const missed = scroll?.untilLabel && !hasScrollTarget(screen, scroll);
-      const result = snapshotResponse(id, screen.controls, baseline, {
+      const result = publish(screen, baseline, {
         ...(entry ? {readback} : {}),
-        ...(scroll ? {scrolls} : steps.length ? {completed: progress.completed} : {}),
-        ...(gesture ? {gesture} : {}),
-        ...(includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
-        ...(missed ? {targetReached: false} : {}),
-        ...(untilLabel ? {targetReached: hasActionLabel(screen, untilLabel)} : {}),
-        ...observation,
-        ...status,
-        ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
-        ...projection?.project(screen.controls, status.text),
+        ...(steps.length ? {completed: progress.completed} : {}),
+        ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
+        ...feedbackFields(request, reading, baseline, projection),
       });
-      this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
-      const targeted = base || includeText || projection || locatorFor || untilLabel || observation;
-      if (missed) {
-        notify({type: 'missed'});
-      } else if (entry || steps.length || scroll || targeted) {
-        notify({type: 'reset'});
-      } else {
-        notify({type: 'read', screen});
-      }
+      notify(navigationEvent(request, reading, projection));
       return textResult(result);
     } catch (err) {
-      if (err instanceof UnresolvedRefError && !progress.completed) {
-        notify({type: 'unresolved', selector: err.selector});
-      } else {
-        notify({type: 'reset'});
+      const lookup = err instanceof UnresolvedRefError ? err : undefined;
+      notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
+      const message = failureMessage(err, progress, steps.length);
+      const fallback = () => errorResult(`${message} Request a full snapshot.`);
+      // Only a lookup after a confirmed step can return fresh refs. Never inspect
+      // an edit batch or replay a gesture with an uncertain outcome.
+      if (!lookup || !progress.completed || !baseline || steps.some(editsText)) {
+        return fallback();
       }
-      const prefix = steps.length ? `Confirmed ${progress.completed}/${steps.length} actions. ` : '';
-      const reason = err instanceof IosTextEntryError ? `[${err.code}] ${err.message}` : toolErrorMessage(err);
-      const message = `${prefix}${progress.stage}. ${reason}.`;
-      // Only a failed lookup after a confirmed step can use this recovery path.
-      // Never replay a step or treat an uncertain dispatch as a failed lookup.
-      if (
-        err instanceof UnresolvedRefError &&
-        progress.completed &&
-        baseline &&
-        !steps.some((s) => s.action === 'type' || s.action === 'clear')
-      ) {
-        const screen = await readRecoveryScreen(observationDevice(session, desktop), this.inputRefs, checkScope);
-        if (screen && isCurrent()) {
-          const id = randomBytes(9).toString('base64url');
-          const fresh = snapshotResponse(id, screen.controls, undefined, screenText(screen, baseline));
-          this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
-          const hint =
-            err.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
-          return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
-        }
+      const screen = await readRecoveryScreen(observationDevice(session, desktop), this.inputRefs, checkScope);
+      if (!screen || !isCurrent()) {
+        return fallback();
       }
-      return errorResult(`${message} Request a full snapshot.`);
+      const fresh = publish(screen, undefined, screenText(screen, baseline));
+      const hint =
+        lookup.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
+      return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
     }
   }
+}
+
+function feedbackFields(
+  {includeText, locatorFor}: ObservationRequest,
+  {screen, scrolls, gesture, targetReached, observation}: Observation,
+  baseline: Snapshot | undefined,
+  projection: AndroidSnapshotAttributes | undefined,
+) {
+  // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
+  const feedback = scrolls !== undefined ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
+  const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
+  return {
+    scrolls,
+    gesture,
+    ...(observation ?? {targetReached}),
+    ...status,
+    ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
+    ...projection?.project(screen.controls, status.text),
+  };
+}
+
+function navigationEvent(
+  {scroll, entry, steps, base, includeText, locatorFor, untilLabel}: ObservationRequest,
+  {screen, observation, targetReached}: Observation,
+  projection: AndroidSnapshotAttributes | undefined,
+): NavigationEvent {
+  if (scroll && targetReached === false) {
+    return {type: 'missed'};
+  }
+  const targeted = base || includeText || projection || locatorFor || untilLabel || observation;
+  return entry || steps?.length || scroll || targeted ? {type: 'reset'} : {type: 'read', screen};
+}
+
+function failureMessage(err: unknown, {completed, stage}: {completed: number; stage: string}, count: number) {
+  const prefix = count ? `Confirmed ${completed}/${count} actions. ` : '';
+  const reason = err instanceof IosTextEntryError ? `[${err.code}] ${err.message}` : toolErrorMessage(err);
+  return `${prefix}${stage}. ${reason}.`;
 }
 
 function observationScope(session: SessionInfo, windowHandle: string | undefined, isCurrent: () => boolean) {
@@ -503,181 +473,4 @@ function observationDevice({driver, metadata}: SessionInfo, desktop: AgentDriver
     xcuitest: isXCUITestDriverSession(driver) || automation === 'xcuitest',
     uiautomator2: isAndroidUiautomator2DriverSession(driver) || automation === 'uiautomator2',
   };
-}
-
-async function readRecoveryScreen(device: AgentDriver, inputRefs: boolean, checkScope: () => Promise<void>) {
-  try {
-    await checkScope();
-    const screen = await screenReader(device, {inputRefs}).readScreen();
-    await checkScope();
-    // Native readers omit origins for editable or sensitive values, including
-    // custom fields. Desktop readers already exclude editable subtrees.
-    if (device.desktop || screen.controls.every(({origin}) => origin)) {
-      return screen;
-    }
-  } catch {
-    // Retain the original lookup failure if the screen cannot be inspected safely.
-  }
-}
-
-function possibleNavigation(before: Snapshot, after: Screen) {
-  // A changed element ID or a single missing row does not establish navigation.
-  if (before.controls.length < 2 || after.controls.length < 2) {
-    return false;
-  }
-  const labels = new Set(before.controls.map((c) => c.row[1]));
-  return after.controls.every((c) => !labels.has(c.row[1]));
-}
-
-function mayBeTransitioning(before: Snapshot, after: Screen) {
-  if (after.controls.length > before.controls.length || screenText(after, before).text) {
-    return false;
-  }
-  if (after.controls.length <= 1 && before.controls.length >= 4) {
-    return true;
-  }
-  const previous = new Set(before.controls.map((c) => c.selector));
-  return after.controls.every((c) => previous.has(c.selector));
-}
-
-function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest) {
-  const horizontal = direction === 'left' || direction === 'right';
-  return screen.controls.some((c) => c.row[1] === untilLabel && !(horizontal && c.webViewEdgeSliver));
-}
-
-function hasActionLabel(screen: Screen, label: string) {
-  return screen.staticText?.has(label) || screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver);
-}
-
-async function readUntilSettled(
-  readScreen: () => Promise<Screen>,
-  checkScope: () => Promise<void>,
-  beforeTap?: Snapshot,
-  labelCheck?: ReadOptions['labelCheck'],
-) {
-  let screen = await readScreen();
-  // A specific label replaces the UiAutomator2 tap heuristic. Never replay steps.
-  const readAgain = async (wait: number) => {
-    await delay(wait);
-    await checkScope();
-    return readScreen();
-  };
-  if (!labelCheck) {
-    return beforeTap && mayBeTransitioning(beforeTap, screen) ? readAgain(180) : screen;
-  }
-  for (const wait of labelCheck.waits) {
-    if (hasActionLabel(screen, labelCheck.label)) {
-      break;
-    }
-    screen = await readAgain(wait);
-  }
-  return screen;
-}
-
-interface ReadOptions {
-  watch?: LabelWatch;
-  baseline?: Snapshot;
-  scroll?: ScrollRequest & {anchor?: Control};
-  beforeTap?: Snapshot;
-  labelCheck?: {label: string; waits: number[]};
-  inputRefs: boolean;
-  projection?: AndroidSnapshotAttributes;
-}
-
-function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll}: ReadOptions) {
-  const {driver, xcuitest} = device;
-  const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
-  // Keep source comparisons local to one targeted scroll. Identical rows alone
-  // can hide movement through lists with repeated labels.
-  let lastRead: {source: unknown; screen: Screen} | undefined;
-  let unchanged = 0;
-  const readScreen = async (): Promise<Screen> => {
-    if (device.desktop) {
-      return device.desktop.read();
-    }
-    const source = xcuitest
-      ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
-      : await adapterFor(driver).getPageSource();
-    if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
-      unchanged++;
-      return lastRead.screen;
-    }
-    const staticText = new Set<string>();
-    const evidence: LabelEvidence = {watchedLabel: watch?.label, filtered: new Map()};
-    const controls = xcuitest
-      ? controlsFromWda(source, staticText, inputRefs, evidence)
-      : controlsFromXml(source, staticText, projection, evidence);
-    const screen = {controls, staticText, evidence: evidence.filtered.size ? evidence : undefined};
-    if (scroll?.untilLabel) {
-      unchanged = 0;
-      lastRead = {source, screen};
-    }
-    return screen;
-  };
-  return {
-    readScreen,
-    get unchanged() {
-      return unchanged;
-    },
-  };
-}
-
-async function readObservation(
-  device: AgentDriver,
-  checkScope: () => Promise<void>,
-  progress: {stage: string},
-  options: ReadOptions,
-): Promise<{
-  screen: Screen;
-  scrolls: number;
-  gesture?: string;
-  observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
-}> {
-  const {driver, xcuitest, uiautomator2} = device;
-  const {scroll, watch, baseline, beforeTap, labelCheck} = options;
-  const reader = screenReader(device, options);
-  const {readScreen} = reader;
-  if (watch) {
-    return {...(await watchLabel(watch, baseline, readScreen, checkScope)), scrolls: 0};
-  }
-  if (!scroll) {
-    return {screen: await readUntilSettled(readScreen, checkScope, beforeTap, labelCheck), scrolls: 0};
-  }
-
-  // Check a targeted scroll against the live screen before moving.
-  let screen: Screen = scroll.untilLabel ? await readScreen() : {controls: []};
-  let scrolls = 0;
-  let gesture: string | undefined;
-  // The original card can leave the viewport after the first swipe.
-  let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
-  const limit = scroll.untilLabel ? 4 : 1;
-  while (scrolls < limit && reader.unchanged < 2 && !hasScrollTarget(screen, scroll)) {
-    await checkScope();
-    if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
-      swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
-      if (scroll.includeGesture) {
-        gesture = swipe.describe();
-      }
-      await checkScope();
-    }
-    progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
-    if (swipe) {
-      await swipe.perform();
-      await delay(300);
-    } else if (xcuitest) {
-      // XCTest's mobile: scroll can hold a row long enough to activate its long-press recognizer.
-      const direction = FLIPPED_DIRECTION[scroll.direction];
-      await adapterFor(driver).execute('mobile: swipe', {direction});
-    } else {
-      await performScreenScroll(driver, {
-        direction: scroll.direction,
-        distance: 1,
-        settleAfterRelease: uiautomator2,
-      });
-    }
-    scrolls++;
-    progress.stage = `Scroll completed (${scrolls}), observation failed`;
-    screen = await readScreen();
-  }
-  return {screen, scrolls, gesture};
 }

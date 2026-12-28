@@ -15,7 +15,7 @@ import {
 } from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {DesktopObservation} from './desktop.js';
-import type {Control} from './snapshot.js';
+import {editableRoles, type Control} from './snapshot.js';
 
 const ref = z.number().int().nonnegative();
 export const actionStep = z.union([
@@ -37,6 +37,25 @@ export const actionStep = z.union([
   z.strictObject({action: z.literal('type'), ref, text: z.string().min(1)}),
 ]);
 export type AgentAction = z.infer<typeof actionStep>;
+
+export function editsText(step: AgentAction) {
+  return step.action === 'type' || step.action === 'clear';
+}
+
+export function validateActionRefs(steps: AgentAction[], controls: Control[]) {
+  for (const step of steps) {
+    const target = controls[step.ref];
+    if (!target || (step.action === 'drag' && !controls[step.toRef])) {
+      return 'Unknown ref. Check the snapshot rows.';
+    }
+    if (editsText(step) && !editableRoles.has(target.row[0])) {
+      return 'Text entry and clear require an editable field ref.';
+    }
+    if (step.action === 'drag' && step.ref === step.toRef) {
+      return 'Drag requires two distinct refs.';
+    }
+  }
+}
 
 export interface AgentDriver {
   desktop?: DesktopObservation;
@@ -462,7 +481,7 @@ export async function performRefActions(
         }
         break;
     }
-    if (step.action === 'type' || step.action === 'clear') {
+    if (editsText(step)) {
       edited.add(target);
     }
     progress.completed++;

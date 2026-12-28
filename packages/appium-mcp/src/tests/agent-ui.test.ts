@@ -1213,6 +1213,7 @@ test('preflight failure dispatches nothing, and replacement after a tap stops th
   driver.findElements.mockResolvedValueOnce(['a']).mockResolvedValueOnce([]);
   expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 0\/2/);
   expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
   driver.findElements.mockResolvedValueOnce(['b']).mockResolvedValueOnce(['a']).mockResolvedValueOnce(['replacement']);
   expect((await batch((await full()).snapshot, [0, 1])).content[0].text).toMatch(/Confirmed 1\/2.*replaced/);
   expect(driver.elementClick.mock.calls).toEqual([['a']]);
@@ -1244,6 +1245,21 @@ test.each([
   }
   expect((await tap(first.snapshot)).content[0].text).toMatch(/Stale/);
   expect((await tap(current.snapshot)).isError).toBeFalsy();
+});
+
+test('recovery returns full rows even when a diff would be smaller and becomes the next baseline', async () => {
+  const {driver, full, batch, snapshot} = fixture();
+  const labels = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+  driver.getPageSource.mockResolvedValue(xml(...labels));
+  const first = await full();
+  driver.findElements.mockResolvedValueOnce(['second']).mockResolvedValueOnce(['first']).mockResolvedValueOnce([]);
+  const failed = await batch(first.snapshot, [0, 1]);
+  const text = failed.content[0].text;
+  const fresh = JSON.parse(text.slice(text.indexOf('{')));
+  expect(fresh).toEqual({snapshot: expect.any(String), rows: first.rows});
+  expect(fresh.snapshot).not.toBe(first.snapshot);
+  const next = await snapshot({since: fresh.snapshot});
+  expect(JSON.parse(next.content[0].text)).toMatchObject({base: fresh.snapshot, length: labels.length, updates: []});
 });
 
 test.each(['read', 'context', 'session', 'input', 'custom field'])(
@@ -1289,6 +1305,26 @@ test('reports confirmed progress on ambiguous dispatch and observation errors', 
 
 const form = (value: string) =>
   `<app><android.widget.EditText resource-id="id/name" text="${value}" enabled="true"/>${button('Submit')}</app>`;
+
+test.each([{action: 'type', text: 'private'}, {action: 'clear'}])(
+  'a failed lookup before a pending $action skips recovery reads',
+  async (edit) => {
+    const {driver, full, call} = fixture();
+    driver.getPageSource.mockResolvedValue(form('old'));
+    const {snapshot} = await full();
+    driver.findElements.mockResolvedValueOnce(['field']).mockResolvedValueOnce(['submit']).mockResolvedValueOnce([]);
+    const failed = await call('appium_agent_actions', {
+      snapshot,
+      steps: [
+        {action: 'tap', ref: 1},
+        {...edit, ref: 0},
+      ],
+    });
+    expect(failed.content[0].text).toMatch(/Confirmed 1\/2 actions.*No matching control\. Request a full snapshot\./);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+    expect(driver.elementClick.mock.calls).toEqual([['submit']]);
+  },
+);
 
 test('mixed actions edit a bound field then tap and return one observation', async () => {
   const {driver, full, call, tap} = fixture();
@@ -3375,14 +3411,23 @@ test('WebView clipping applies to status text and stops at the scroll container 
   expect([...labels]).toEqual(['Visible']);
 });
 
+function swipeFixture(capabilities: Record<string, unknown>) {
+  const setup = fixture();
+  const session = setup.sessions.get('a');
+  if (!session) {
+    throw new Error('Missing test session');
+  }
+  Object.assign(session.metadata, {capabilities});
+  return setup;
+}
+
 test.each([
   ['right', 244, 76],
   ['left', 76, 244],
 ] as const)(
   'a %s swipe uses 80%% of the Android anchor without inspecting its ancestors',
   async (direction, from, to) => {
-    const {driver, full, call, sessions} = fixture();
-    Object.assign(sessions.get('a')!.metadata, {capabilities: {pixelRatio: '1'}});
+    const {driver, full, call} = swipeFixture({pixelRatio: '1'});
     driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
     driver.getPageSource.mockResolvedValue(card('First', '[55,102][265,222]'));
     const {snapshot} = await full();
@@ -3415,8 +3460,7 @@ test.each([
   ['true', 223, 97],
   ['false', 244, 76],
 ] as const)('a nested scroller with a11y-important=%s controls swipe travel', async (important, from, to) => {
-  const {driver, full, call, sessions} = fixture();
-  Object.assign(sessions.get('a')!.metadata, {capabilities: {deviceScreenDensity: 160}});
+  const {driver, full, call} = swipeFixture({deviceScreenDensity: 160});
   driver.getElementRect.mockResolvedValue({x: 55, y: 102, width: 210, height: 120});
   driver.getPageSource.mockResolvedValue(`<outer scrollable="true" a11y-important="true">
     <inner scrollable="true" a11y-important="${important}">${card('First', '[55,102][265,222]')}</inner>
@@ -3522,12 +3566,7 @@ test.each([
   [{pixelRatio: 2, deviceScreenDensity: 480}, 'pixelRatio', 64],
   [{'appium:deviceScreenDensity': 480}, 'dpi/160', 96],
 ] as const)('swipe formula uses the same density source as dispatch for %j', async (capabilities, scale, start) => {
-  const {driver, full, call, sessions} = fixture();
-  const session = sessions.get('a');
-  if (!session) {
-    throw new Error('Missing test session');
-  }
-  Object.assign(session.metadata, {capabilities});
+  const {driver, full, call} = swipeFixture(capabilities);
   const {snapshot} = await full();
   const result = await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0, includeGesture: true});
   expect(JSON.parse(result.content[0].text).gesture).toContain(`d=${scale}.`);
@@ -3634,8 +3673,7 @@ test('a rejected nestedSwipe never falls back to a second gesture', async () => 
 });
 
 test('a protected start must not reverse a short swipe near the edge', async () => {
-  const {driver, full, call, sessions} = fixture();
-  Object.assign(sessions.get('a')!.metadata, {capabilities: {'appium:deviceScreenDensity': 320}});
+  const {driver, full, call} = swipeFixture({'appium:deviceScreenDensity': 320});
   driver.getElementRect.mockResolvedValue({x: 0, y: 102, width: 38, height: 120});
   const {snapshot} = await full();
   const result = await call('appium_agent_scroll', {snapshot, direction: 'left', anchorRef: 0});
