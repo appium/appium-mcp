@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.8](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.7...appium-mcp%403.22.8) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** prevent command replay after ambiguous driver failures ([#776](https://github.com/appium/appium-mcp/issues/776)) ([ee88a78](https://github.com/appium/appium-mcp/commit/ee88a784fc842f071027dbdadef3dad6a1cd71e2))
+
+
 ## [3.22.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.6...appium-mcp%403.22.7) (2026-12-28)
 
 ### Bug Fixes
