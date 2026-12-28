@@ -75,6 +75,8 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
   return {
     kind: 'remote',
+    executeWebScript:
+      typeof client.executeScript === 'function' ? (script) => checked(client.executeScript(script, [])) : undefined,
     getWindowHandle: () => checkedRead(() => client.getWindowHandle()),
     getAppiumExtensions: () => checkedRead(() => client.getAppiumExtensions()),
     getCapabilities: () => client.capabilities,

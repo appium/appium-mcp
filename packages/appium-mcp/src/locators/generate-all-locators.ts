@@ -30,19 +30,19 @@ export interface ElementWithLocators {
 /**
  * Main function to generate locators for all elements from sourceXML
  *
- * @param sourceXML - The native XML or web HTML source to process
+ * @param sourceXML - Native XML, web HTML or a browser element tree
  * @param isNative - Whether this is a native context
  * @param automationName - The automation driver name (uiautomator2, xcuitest, etc.)
  * @param filters - Optional filters to apply when selecting elements
  * @returns Array of elements with their generated locators
  */
 export function generateAllElementLocators(
-  sourceXML: string,
+  sourceXML: string | XMLDocument,
   isNative: boolean = true,
   automationName: DriverName,
   filters: LocatorGenerationOptions = {},
 ): ElementWithLocators[] {
-  const sourceDoc = isNative ? xmlToDOM(sourceXML) : htmlToDOM(sourceXML);
+  const sourceDoc = typeof sourceXML !== 'string' ? sourceXML : isNative ? xmlToDOM(sourceXML) : htmlToDOM(sourceXML);
   const sourceJSON = domToJSON(sourceDoc);
   const results: ElementWithLocators[] = [];
 

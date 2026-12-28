@@ -8,6 +8,16 @@ or narrow the candidates by passing a search term.
 {"query":"Calendar"}
 ```
 
+In a browser or WebView, `generate_locators` reads element names, attributes
+and parent relationships from the current document with a fixed WebDriver
+script. This keeps HTML such as SVG references and framework attributes
+intact and skips inert template contents. The script adds request bytes but
+avoids transferring text nodes and inline script bodies. Query terms and
+XPath attribute preferences stay on the MCP server.
+
+Native contexts use page source. Web drivers without script support also
+fall back to page source, where complex HTML may fail to parse.
+
 ## Check a candidate
 
 Use [`appium_find_elements`](examples.md#find-and-interact-with-elements) with

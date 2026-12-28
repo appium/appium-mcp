@@ -30,6 +30,7 @@ export function withChromedriver(driver: AndroidUiautomator2Driver, native: Driv
 
   return {
     ...native,
+    executeWebScript: (script) => proxy('/execute/sync', 'POST', {script, args: []}),
     getPageSource: () => (driver.isWebContext() ? proxy('/source', 'GET') : native.getPageSource()),
     getScreenshot: (id) =>
       id && driver.isWebContext() ? proxy(elementRoute(id, '/screenshot'), 'GET') : native.getScreenshot(id),

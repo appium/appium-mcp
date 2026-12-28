@@ -13,12 +13,26 @@ import type {FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
+import type {DriverAdapter} from '../../drivers/types.js';
 import {generateAllElementLocators} from '../../locators/generate-all-locators.js';
+import {WEB_ELEMENT_TREE, webElementsToDOM} from '../../locators/source-parsing.js';
 import type {DriverName} from '../../locators/types.js';
 import {LOCATOR_GENERATOR_URI} from '../../resources/locator-generator.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createLocatorGeneratorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
+import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
+
+async function locatorSource(commands: DriverAdapter, isNative: boolean) {
+  if (!isNative && commands.executeWebScript) {
+    try {
+      return webElementsToDOM(await commands.executeWebScript(WEB_ELEMENT_TREE));
+    } catch (err) {
+      rethrowUnlessUnsupported(err);
+    }
+  }
+  return commands.getPageSource();
+}
 
 export default function generateLocators(server: FastMCP): void {
   const mcpAppsEnabled = isMcpAppsEnabled();
@@ -65,20 +79,20 @@ export default function generateLocators(server: FastMCP): void {
       const commands = adapterFor(driver);
 
       try {
-        const pageSource = await commands.getPageSource();
-        if (!pageSource) {
-          return errorResult('Page source is empty or null.');
-        }
-
         const capabilities = commands.getCapabilities();
         const driverName = String(
           capabilities['appium:automationName'] ?? capabilities.automationName ?? '',
         ).toLowerCase() as DriverName;
         // Read the driver's current context: a cached NATIVE_APP value can be stale
         // after attaching to a session that already has an active WebView.
-        const isNative = ['uiautomator2', 'xcuitest'].includes(driverName)
+        const isNative = ['uiautomator2', 'xcuitest', 'espresso'].includes(driverName)
           ? (await commands.getCurrentContext()) === 'NATIVE_APP'
           : !capabilities.browserName;
+
+        const pageSource = await locatorSource(commands, isNative);
+        if (!pageSource) {
+          return errorResult('Page source is empty or null.');
+        }
 
         const query = args.query?.trim();
         const elementsWithLocators = generateAllElementLocators(pageSource, isNative, driverName, {
