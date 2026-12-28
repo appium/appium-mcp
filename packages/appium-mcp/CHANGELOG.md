@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.10...appium-mcp%403.22.11) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** generate web locators from the live element tree ([#779](https://github.com/appium/appium-mcp/issues/779)) ([eb94345](https://github.com/appium/appium-mcp/commit/eb94345b18560404cb117168de3cab645b7161cb))
+
+
 ## [3.22.10](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.9...appium-mcp%403.22.10) (2026-12-28)
 
 **Note:** Version bump only for package appium-mcp
