@@ -336,9 +336,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     const scope = observationScope(session, baseline?.windowHandle, isCurrent);
     const {desktop, checkScope} = scope;
     const publish = (screen: Screen, diffBase: Snapshot | undefined, fields: SnapshotFields) => {
-      const snapshot = {id: randomBytes(9).toString('base64url'), windowHandle: scope.windowHandle, ...screen};
-      const result = snapshotResponse(snapshot, diffBase, fields);
-      this.snapshots.set(session, snapshot);
+      const id = randomBytes(9).toString('base64url');
+      const result = snapshotResponse(id, screen.controls, diffBase, fields);
+      this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
     const progress = {completed: 0, stage: 'No action dispatched'};

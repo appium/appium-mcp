@@ -26,7 +26,8 @@ export interface SnapshotFields {
 }
 
 export function snapshotResponse(
-  {id: snapshot, controls}: Snapshot,
+  snapshot: string,
+  controls: Control[],
   previous: Snapshot | undefined,
   fields: SnapshotFields,
 ) {
