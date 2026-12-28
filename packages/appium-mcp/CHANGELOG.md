@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.4](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.3...appium-mcp%403.22.4) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** diagnose failed ref lookups and return fresh controls after partial batches ([#770](https://github.com/appium/appium-mcp/issues/770)) ([1005edf](https://github.com/appium/appium-mcp/commit/1005edf727b913e58cefe2ecd8bbedd59127e9f5))
+
+
 ## [3.22.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.2...appium-mcp%403.22.3) (2026-12-27)
 
 ### Bug Fixes
