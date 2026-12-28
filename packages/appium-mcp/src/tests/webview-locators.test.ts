@@ -1,3 +1,5 @@
+import {runInNewContext} from 'node:vm';
+
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 import {generateAllElementLocators} from '../locators/generate-all-locators.js';
@@ -35,6 +37,37 @@ function locatorTool() {
 }
 
 describe('web locator generation', () => {
+  test('reads DOM properties with a legacy Array.from and named form controls', () => {
+    class Element {
+      constructor(
+        readonly tag: string,
+        readonly parent: Element | null,
+      ) {}
+      get localName() {
+        return this.tag;
+      }
+      get parentElement() {
+        return this.parent;
+      }
+      get attributes() {
+        return [{name: 'id', value: this.tag}];
+      }
+    }
+    const html = new Element('html', null);
+    const form = new Element('form', html);
+    Object.defineProperty(form, 'attributes', {value: new Element('input', form)});
+    const rows = runInNewContext(`(function () { ${WEB_ELEMENT_TREE} })()`, {
+      document: {querySelectorAll: () => [html, form]},
+      Node: Element,
+      Element,
+      Array: {from: (items: unknown[]) => items.slice()},
+    });
+    expect(rows).toEqual([
+      [-1, 'html', ['id', 'html']],
+      [0, 'form', ['id', 'form']],
+    ]);
+  });
+
   test('keeps names, attribute values and element order from the browser', () => {
     const document = webElementsToDOM([
       [-1, 'html'],

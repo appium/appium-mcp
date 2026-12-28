@@ -10,12 +10,22 @@ export const htmlToDOM = (source: string): XMLDocument => domParser.parseFromStr
 // Keep the browser's element order and all attributes for XPath ranking and
 // query filters. Text nodes, scripts' contents and inert template contents
 // aren't part of the element tree used for locator generation.
+// Some pages override Array.from and ignore its mapper. Use the DOM getters
+// directly because form controls can shadow properties such as attributes.
 export const WEB_ELEMENT_TREE = `
 const indices = new Map([[null, -1]]);
-return Array.from(document.querySelectorAll('*'), (el, index) => {
-  indices.set(el, index);
-  return [indices.get(el.parentElement), el.localName, ...Array.from(el.attributes, a => [a.name, a.value])];
-});`;
+const rows = [];
+for (const el of document.querySelectorAll('*')) {
+  const parent = Reflect.get(Node.prototype, 'parentElement', el);
+  const row = [indices.get(parent), Reflect.get(Element.prototype, 'localName', el)];
+  const attrs = Reflect.get(Element.prototype, 'attributes', el);
+  for (let i = 0; i < attrs.length; i++) {
+    row.push([attrs[i].name, attrs[i].value]);
+  }
+  indices.set(el, rows.length);
+  rows.push(row);
+}
+return rows;`;
 
 export function webElementsToDOM(rows: unknown): XMLDocument {
   if (!Array.isArray(rows) || !rows.length) {
