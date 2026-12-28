@@ -48,9 +48,15 @@ when unset. Values are case-insensitive and may contain surrounding whitespace; 
 (including an empty string) fail server startup. They are operator-controlled environment
 settings, not MCP tool arguments.
 
-For new and attached remote sessions, Appium MCP disables automatic WebDriver request retries,
-including retries for reads. A timeout or disconnect can occur after the driver has already
-performed an action. Check the current screen or active sessions before repeating a command.
+For new and attached remote sessions, Appium MCP keeps automatic WebDriver retries disabled.
+The remote adapter retries selected reads once if a GET fails with a transient connection
+error in under one second. These reads cover page source, full screenshots, element text,
+attributes and bounds, window information, active element, orientation, contexts, driver
+settings and extensions. The second request uses the normal timeout and may observe newer state.
+
+This retry excludes WebDriver protocol errors, element screenshots (which can scroll the page),
+scripts and all POST and DELETE requests. A timeout or disconnect can occur after the driver
+has performed an action. Check the current screen or active sessions before repeating a command.
 
 URL-based app installation is an intentional Appium feature. For embedded sessions it downloads
 on the MCP host; for remote sessions it downloads on the remote Appium server. Disabling

@@ -9,6 +9,8 @@ export async function checked<T>(operation: Promise<T>): Promise<T> {
 }
 
 interface WebDriverFailure {
+  code?: unknown;
+  opts?: {method?: unknown};
   error?: unknown;
   message?: unknown;
   value?: {error?: unknown};
@@ -16,6 +18,38 @@ interface WebDriverFailure {
 
 function asFailure(payload: unknown): WebDriverFailure {
   return payload && typeof payload === 'object' ? (payload as WebDriverFailure) : {};
+}
+
+const TRANSIENT_READ_ERRORS = new Set([
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_SOCKET',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+]);
+
+// Opt in at the call site. A GET alone does not guarantee a side-effect-free command.
+export async function retryRead<T>(operation: () => Promise<T>): Promise<T> {
+  const started = performance.now();
+  try {
+    return await operation();
+  } catch (err) {
+    const {code, opts} = asFailure(err);
+    // Avoid paying a long driver timeout twice. Fail closed if the client
+    // doesn't supply the request method or reports a WebDriver error.
+    if (
+      performance.now() - started >= 1000 ||
+      opts?.method !== 'GET' ||
+      webDriverErrorCode(err) !== 'Error' ||
+      typeof code !== 'string' ||
+      !TRANSIENT_READ_ERRORS.has(code)
+    ) {
+      throw err;
+    }
+    return operation();
+  }
 }
 
 function throwIfRemoteError(payload: unknown): void {
