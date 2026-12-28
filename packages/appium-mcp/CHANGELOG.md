@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.7](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.6...appium-mcp%403.22.7) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** prevent stale session restores and order persistence during detach ([#775](https://github.com/appium/appium-mcp/issues/775)) ([3cfe5d8](https://github.com/appium/appium-mcp/commit/3cfe5d829d2a354d024f66fb0430d4f34adeb3e6))
+
+
 ## [3.22.6](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.5...appium-mcp%403.22.6) (2026-12-28)
 
 ### Bug Fixes
