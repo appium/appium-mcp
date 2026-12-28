@@ -1,3 +1,5 @@
+import {join, sep} from 'node:path';
+
 import {afterEach, beforeEach, expect, jest, test} from '@jest/globals';
 
 const getEnv = jest.fn<(udid: string, name: string) => Promise<string>>();
@@ -131,7 +133,7 @@ test('reads simulator architectures through coresim when resolving cached WDA', 
   expect(result.ready).toBe(true);
   expect(getEnv).toHaveBeenCalledWith('sim', 'SIMULATOR_ARCHS');
   const arch = process.arch === 'x64' ? 'x86_64' : 'arm64';
-  expect(result.wdaAppPath).toContain(`/16.17.7/extracted-ios-${arch}/`);
+  expect(result.wdaAppPath).toContain(join(sep, '16.17.7', `extracted-ios-${arch}`, sep));
   expect(downloadWda).not.toHaveBeenCalled();
 });
 
@@ -159,7 +161,7 @@ test('requests a refreshed tvOS bundle for the target architecture', async () =>
   const result = await prepare({forceRefreshWda: true, platform: 'tvos'});
   expect(result.ready).toBe(true);
   expect(downloadWda).toHaveBeenCalledWith(
-    expect.stringContaining('/16.17.7/extracted-tvos-x86_64'),
+    expect.stringContaining(join(sep, '16.17.7', 'extracted-tvos-x86_64')),
     'tvos',
     'sim',
     'x86_64',
