@@ -2,9 +2,8 @@ import webdriver from 'webdriver';
 
 import {log} from '../../logger.js';
 import type {Capabilities} from '../../session/types.js';
-import {readBooleanEnv} from '../../utils/env.js';
 import {getPortFromUrl} from '../../utils/url.js';
-import {withQuietWebDriverLogging} from '../../utils/webdriver-client-options.js';
+import {remoteClientOptions} from '../../utils/webdriver-client-options.js';
 import {identifyDriver} from '../identity.js';
 
 export async function createRemoteSession(remoteServerUrl: string, finalCapabilities: Capabilities) {
@@ -15,14 +14,13 @@ export async function createRemoteSession(remoteServerUrl: string, finalCapabili
   const key = remoteUrl.password ? decodeURIComponent(remoteUrl.password) : undefined;
   log.info(`Sending capabilities to remote server: ${protocol}://${remoteUrl.hostname}:${port}${remoteUrl.pathname}`);
   const client = await webdriver.newSession(
-    withQuietWebDriverLogging({
+    remoteClientOptions({
       protocol,
       hostname: remoteUrl.hostname,
       port,
       path: remoteUrl.pathname,
       ...(user && key ? {user, key} : {}),
       capabilities: finalCapabilities,
-      enableDirectConnect: readBooleanEnv('REMOTE_SERVER_ENABLE_DIRECT_CONNECT', true),
     }),
   );
 

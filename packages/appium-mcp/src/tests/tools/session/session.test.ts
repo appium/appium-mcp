@@ -306,7 +306,7 @@ describe('operator connection policy integration', () => {
     }
   });
 
-  test.each([undefined, 'true', 'false'])('passes direct-connect setting %s to create and attach', async (value) => {
+  test.each([undefined, 'true', 'false'])('sets direct connect %s and disables retries', async (value) => {
     if (value === undefined) {
       delete process.env.REMOTE_SERVER_ENABLE_DIRECT_CONNECT;
     } else {
@@ -321,10 +321,11 @@ describe('operator connection policy integration', () => {
       capabilities: {'appium:app': 'https://example.test/app.apk'},
     });
     expect(result.isError).not.toBe(true);
-    expect(mockNewSession).toHaveBeenCalledWith(expect.objectContaining({enableDirectConnect: value !== 'false'}));
+    const options = expect.objectContaining({enableDirectConnect: value !== 'false', connectionRetryCount: 0});
+    expect(mockNewSession).toHaveBeenCalledWith(options);
     const {attachToRemoteSession} = await import('../../../utils/url.js');
     await attachToRemoteSession({remoteServerUrl: 'http://localhost:4723', sessionId: 'existing', capabilities: {}});
-    expect(mockAttachToSession).toHaveBeenCalledWith(expect.objectContaining({enableDirectConnect: value !== 'false'}));
+    expect(mockAttachToSession).toHaveBeenCalledWith(options);
   });
 
   test.each([

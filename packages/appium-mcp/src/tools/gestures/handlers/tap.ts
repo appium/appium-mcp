@@ -3,6 +3,7 @@ import type {ContentResult} from 'fastmcp';
 import {adapterFor} from '../../../drivers/adapter.js';
 import type {DriverInstance} from '../../../session-store.js';
 import {getPlatformName, PLATFORM} from '../../../session-store.js';
+import {rethrowUnlessUnsupported} from '../../../utils/webdriver-errors.js';
 import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, textResultWithPrimaryElementId, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
@@ -144,8 +145,8 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
               args.elementUUID,
               `Successfully long pressed element ${String(args.elementUUID)} for ${duration}ms.`,
             );
-          } catch {
-            // fall through to W3C Actions fallback
+          } catch (err) {
+            rethrowUnlessUnsupported(err);
           }
         }
         const coords = await resolveCoordsFromElement(driver, args.elementUUID);

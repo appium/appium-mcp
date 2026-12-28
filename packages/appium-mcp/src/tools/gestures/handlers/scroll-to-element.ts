@@ -3,6 +3,7 @@ import type {ContentResult} from 'fastmcp';
 import {adapterFor} from '../../../drivers/adapter.js';
 import {log} from '../../../logger.js';
 import type {DriverInstance} from '../../../session-store.js';
+import {webDriverErrorCode} from '../../../utils/webdriver-errors.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
 import {performScreenScroll} from './swipe-scroll.js';
@@ -73,7 +74,10 @@ async function tryFindElement(driver: DriverInstance, strategy: string, selector
   try {
     await adapterFor(driver).findElement(strategy, selector);
     return true;
-  } catch {
+  } catch (err) {
+    if (webDriverErrorCode(err) !== 'no such element') {
+      throw err;
+    }
     return false;
   }
 }

@@ -48,6 +48,10 @@ when unset. Values are case-insensitive and may contain surrounding whitespace; 
 (including an empty string) fail server startup. They are operator-controlled environment
 settings, not MCP tool arguments.
 
+For new and attached remote sessions, Appium MCP disables automatic WebDriver request retries,
+including retries for reads. A timeout or disconnect can occur after the driver has already
+performed an action. Check the current screen or active sessions before repeating a command.
+
 URL-based app installation is an intentional Appium feature. For embedded sessions it downloads
 on the MCP host; for remote sessions it downloads on the remote Appium server. Disabling
 `ALLOW_REMOTE_APP_URLS` limits these app inputs, not all host network access or all driver
