@@ -22,7 +22,7 @@ export async function detachSessionAction(sessionId?: string): Promise<any> {
   }
 
   try {
-    detachSession(sessionId);
+    await detachSession(sessionId);
   } catch (error: unknown) {
     return errorResult(toolErrorMessage(error));
   }

@@ -10,6 +10,28 @@ import {resolveAppiumMcpSessionsDir} from './utils/paths.js';
 
 const PRIVATE_FILE_MODE = 0o600;
 
+// A legacy lookup can migrate any record in the directory. Order store access
+// in this process, without holding a lock across remote driver commands.
+const pending = new Map<string, Promise<void>>();
+
+async function inStore<T>(dir: string, operation: () => Promise<T>): Promise<T> {
+  const previous = pending.get(dir);
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  pending.set(dir, promise);
+  try {
+    await previous;
+    return await operation();
+  } finally {
+    release();
+    if (pending.get(dir) === promise) {
+      pending.delete(dir);
+    }
+  }
+}
+
 /**
  * On-disk representation of a remote Appium session.
  *
@@ -63,9 +85,10 @@ async function readSessionFile(filePath: string) {
 
 export async function readPersistedSession(sessionId: string): Promise<PersistedSession | null> {
   const dir = getPersistenceDir();
-  if (!dir) {
-    return null;
-  }
+  return dir ? inStore(dir, () => readSession(sessionId, dir)) : null;
+}
+
+async function readSession(sessionId: string, dir: string) {
   const filePath = sessionFilePath(sessionId, dir);
   try {
     const entry = (await readSessionFile(filePath))?.entry;
@@ -77,7 +100,7 @@ export async function readPersistedSession(sessionId: string): Promise<Persisted
     }
     // Older stores may use arbitrary filenames. Keep their migration and
     // duplicate handling off the common path for an existing hashed record.
-    return (await readAllPersistedSessions()).find((entry) => entry.sessionId === sessionId) ?? null;
+    return (await readSessions(dir)).find((entry) => entry.sessionId === sessionId) ?? null;
   }
 }
 
@@ -91,9 +114,10 @@ export async function readPersistedSession(sessionId: string): Promise<Persisted
  */
 export async function readAllPersistedSessions(): Promise<PersistedSession[]> {
   const dir = getPersistenceDir();
-  if (!dir) {
-    return [];
-  }
+  return dir ? inStore(dir, () => readSessions(dir)) : [];
+}
+
+async function readSessions(dir: string): Promise<PersistedSession[]> {
   if (!(await fs.hasAccess(dir))) {
     return [];
   }
@@ -143,15 +167,17 @@ export async function readAllPersistedSessions(): Promise<PersistedSession[]> {
  * Write a single persisted session atomically.
  *
  * Writes to a sibling `.tmp` file first and renames into place so a partial
- * write cannot leave the on-disk entry corrupt. Concurrent writes to the
- * same session id still race on the final rename, but each session lives in
- * its own file so writes to *different* sessions never collide.
+ * write cannot leave the on-disk entry corrupt. Separate MCP processes may
+ * still race on the final rename.
  */
 export async function writePersistedSession(entry: PersistedSession): Promise<void> {
   const dir = getPersistenceDir();
-  if (!dir) {
-    return;
+  if (dir) {
+    await inStore(dir, () => writeSession(entry, dir));
   }
+}
+
+async function writeSession(entry: PersistedSession, dir: string) {
   const target = sessionFilePath(entry.sessionId, dir);
   const tmp = `${target}.${process.pid}.${randomBytes(8).toString('hex')}.tmp`;
   try {
@@ -182,9 +208,12 @@ export async function writePersistedSession(entry: PersistedSession): Promise<vo
  */
 export async function removePersistedSession(sessionId: string): Promise<void> {
   const dir = getPersistenceDir();
-  if (!dir) {
-    return;
+  if (dir) {
+    await inStore(dir, () => removeSessionFile(sessionId, dir));
   }
+}
+
+async function removeSessionFile(sessionId: string, dir: string) {
   await migrateLegacySessionFile(sessionId, dir);
   try {
     await fs.unlink(sessionFilePath(sessionId, dir));

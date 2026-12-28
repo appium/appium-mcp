@@ -11,6 +11,7 @@ jest.unstable_mockModule('../../../persistence', () => ({
 jest.unstable_mockModule('../../../session-store', () => ({
   listPersistedSessions: jest.fn(() => []),
   removePersistedSession: jest.fn(),
+  restoreSessionOnce: jest.fn(async () => {}),
   setSession: jest.fn(),
   getDriver: jest.fn(),
   getPlatformName: jest.fn(),
@@ -60,6 +61,7 @@ describe('appium_mobile_file', () => {
 
   test('returns error with sessionId when no driver is active for that session', async () => {
     const tool = await registerTool();
+    mockGetDriver.mockReturnValue(null);
 
     const result = await tool.execute(
       {

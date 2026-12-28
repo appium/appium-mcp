@@ -7,6 +7,7 @@ export type {
 } from './session/types.js';
 export {
   getDriver,
+  restoreSessionOnce,
   getSessionId,
   getSessionInfo,
   getSessionOwnership,

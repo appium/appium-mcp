@@ -10,6 +10,7 @@ import type {
  * In-memory store for active Appium sessions and their associated drivers.
  */
 const sessions = new Map<string, SessionInfo>();
+const restoring = new Map<string, Promise<void>>();
 
 /**
  * The ID of the currently active session, or `null` if no session is active.
@@ -108,8 +109,32 @@ export function hasActiveSession(): boolean {
 }
 
 export function putSession(session: SessionInfo) {
+  // A pending probe must stay superseded even if this attachment is detached
+  // before the probe completes.
+  restoring.delete(session.sessionId);
   sessions.set(session.sessionId, session);
   activeSessionId = session.sessionId;
+}
+
+export async function restoreSessionOnce(
+  id: string,
+  restore: (isCurrent: () => boolean) => Promise<void>,
+): Promise<void> {
+  const existing = restoring.get(id);
+  if (existing) {
+    return existing;
+  }
+  let promise: Promise<void>;
+  const isCurrent = () => restoring.get(id) === promise;
+  promise = restore(isCurrent);
+  restoring.set(id, promise);
+  try {
+    await promise;
+  } finally {
+    if (isCurrent()) {
+      restoring.delete(id);
+    }
+  }
 }
 
 export function clearActiveSession() {
