@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.22.12](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.11...appium-mcp%403.22.12) (2026-12-28)
+
+### Bug Fixes
+
+* **appium-mcp:** filter web page source using the live DOM ([#783](https://github.com/appium/appium-mcp/issues/783)) ([502c599](https://github.com/appium/appium-mcp/commit/502c5990117ee56e63f7fcca574ba7fb992d2833))
+
+
 ## [3.22.11](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.10...appium-mcp%403.22.11) (2026-12-28)
 
 ### Bug Fixes
