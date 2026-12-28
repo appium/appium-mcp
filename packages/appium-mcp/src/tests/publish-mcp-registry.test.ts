@@ -6,22 +6,21 @@ import {fileURLToPath} from 'node:url';
 
 import {afterEach, beforeEach, describe, expect, test} from '@jest/globals';
 
-const scriptPath = fileURLToPath(new URL('../../scripts/publish-mcp-registry.sh', import.meta.url));
 // Windows may put the WSL launcher first on PATH. Git Bash accepts the native
 // paths for both the real script and the temporary publisher and sleep stubs.
 function findBash() {
-  if (process.platform === 'win32') {
-    const shell = spawnSync('git', ['var', 'GIT_SHELL_PATH'], {encoding: 'utf8'});
-    if (shell.status === 0) {
-      const bash = path.join(path.dirname(shell.stdout.trim()), 'bash.exe');
-      if (existsSync(bash)) {
-        return bash;
-      }
-    }
+  if (process.platform !== 'win32') {
+    return 'bash';
   }
-  return 'bash';
+  const shell = spawnSync('git', ['var', 'GIT_SHELL_PATH'], {encoding: 'utf8'});
+  if (shell.status !== 0) {
+    return 'bash';
+  }
+  const bash = path.join(path.dirname(shell.stdout.trim()), 'bash.exe');
+  return existsSync(bash) ? bash : 'bash';
 }
 
+const scriptPath = fileURLToPath(new URL('../../scripts/publish-mcp-registry.sh', import.meta.url));
 const bash = findBash();
 const propagationError =
   'Error: publish failed: server returned status 400: {"errors":[{"message":"registry validation failed for package 0 (appium-mcp): NPM package \'appium-mcp\' exists, but version \'1.95.8\' was not found (status: 404). A newly published release can take a moment to appear on the registry. Wait and retry, or publish version \'1.95.8\' before registering it"}]}';
@@ -38,7 +37,7 @@ describe('MCP Registry publication', () => {
       `#!/usr/bin/env bash
 set -eu
 [[ "$*" == "publish" ]]
-attempt=$(cat attempts)
+read -r attempt < attempts
 attempt=$((attempt + 1))
 echo "$attempt" > attempts
 if ((attempt <= FAILURES)); then
@@ -59,10 +58,11 @@ echo 'Successfully published'
   });
 
   function publish(failures: number, message = propagationError) {
-    return spawnSync(bash, [scriptPath], {
+    const result = spawnSync(bash, [scriptPath], {
       cwd,
       encoding: 'utf8',
-      timeout: 5000,
+      // The exhaustion case launches 21 publishers and 20 sleep stubs under Git Bash.
+      timeout: process.platform === 'win32' ? 15000 : 5000,
       env: {
         ...process.env,
         PATH: [cwd, ...(path.isAbsolute(bash) ? [path.dirname(bash)] : []), process.env.PATH].join(path.delimiter),
@@ -70,6 +70,10 @@ echo 'Successfully published'
         FAILURE_MESSAGE: message,
       },
     });
+    if (result.error) {
+      throw result.error;
+    }
+    return result;
   }
 
   test('publishes immediately when npm has propagated', () => {
