@@ -1,5 +1,3 @@
-import {access, readFile} from 'node:fs/promises';
-
 import {beforeEach, describe, expect, jest, test} from '@jest/globals';
 
 const mockRunSimctl = jest.fn<(...args: any[]) => Promise<{stdout: string} | undefined>>();
@@ -49,19 +47,14 @@ describe('listAppsFromDevice', () => {
     jest.clearAllMocks();
   });
 
-  test('converts the plist returned by simctl and removes the temporary file', async () => {
+  test('passes the plist returned by simctl to plutil on stdin', async () => {
     const plist = '<?xml version="1.0"?><plist><dict/></plist>';
-    let temporaryPlistPath: string | undefined;
 
     mockRunSimctl.mockResolvedValue({stdout: plist});
-    mockExec.mockImplementation(async (_command, args) => {
-      temporaryPlistPath = String(args.at(-1));
-      expect(await readFile(temporaryPlistPath, 'utf8')).toBe(plist);
-      return {
-        stdout: JSON.stringify({
-          'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
-        }),
-      };
+    mockExec.mockResolvedValue({
+      stdout: JSON.stringify({
+        'com.example.app': {ApplicationType: 'User', CFBundleDisplayName: 'Example'},
+      }),
     });
 
     await expect(listAppsFromDevice(driver as never)).resolves.toEqual([
@@ -69,16 +62,10 @@ describe('listAppsFromDevice', () => {
     ]);
 
     expect(mockRunSimctl).toHaveBeenCalledWith('listapps', [], 5000);
-    expect(mockExec).toHaveBeenCalledWith(
-      'plutil',
-      ['-convert', 'json', '-o', '-', '--', expect.stringMatching(/listapps\.plist$/)],
-      {timeout: 5000},
-    );
-    expect(temporaryPlistPath).toBeDefined();
-    if (!temporaryPlistPath) {
-      throw new Error('plutil was not called with a temporary plist path');
-    }
-    await expect(access(temporaryPlistPath)).rejects.toThrow();
+    expect(mockExec).toHaveBeenCalledWith('plutil', ['-convert', 'json', '-o', '-', '-'], {
+      input: plist,
+      timeout: 5000,
+    });
   });
 
   describe('with User and System apps installed', () => {
