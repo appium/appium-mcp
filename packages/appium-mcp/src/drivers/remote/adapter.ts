@@ -6,7 +6,11 @@ import {z} from 'zod';
 import {androidApps, iosApps, iosSimulatorApps} from '../apps.js';
 import {getPlatformName, PLATFORM} from '../identity.js';
 import type {DriverAdapter} from '../types.js';
-import {checked} from './errors.js';
+import {checked, retryRead} from './errors.js';
+
+function checkedRead<T>(operation: () => Promise<T>): Promise<T> {
+  return checked(retryRead(operation));
+}
 
 function contextId(context: string | {id: string}): string {
   return typeof context === 'string' ? context : context.id;
@@ -71,8 +75,8 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
   return {
     kind: 'remote',
-    getWindowHandle: () => checked(client.getWindowHandle()),
-    getAppiumExtensions: () => checked(client.getAppiumExtensions()),
+    getWindowHandle: () => checkedRead(() => client.getWindowHandle()),
+    getAppiumExtensions: () => checkedRead(() => client.getAppiumExtensions()),
     getCapabilities: () => client.capabilities,
     isSimulator,
     async installApp(path) {
@@ -125,13 +129,13 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
     execute,
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
-    getSessionDriverSettings: () => client.getSettings(),
+    getSessionDriverSettings: () => retryRead(() => client.getSettings()),
     updateSessionDriverSettings: async (settings) => {
       await checked(client.updateSettings(settings));
     },
     activateApp: (id) => checked(client.activateApp(id)),
-    getCurrentContext: async () => contextId(await checked(client.getAppiumContext())),
-    getContexts: async () => (await checked(client.getAppiumContexts())).map(contextId),
+    getCurrentContext: async () => contextId(await checkedRead(() => client.getAppiumContext())),
+    getContexts: async () => (await checkedRead(() => client.getAppiumContexts())).map(contextId),
     async setContext(name) {
       if (!name) {
         throw new Error('Context name is required');
@@ -147,17 +151,19 @@ export function remoteAdapter(client: Client): DriverAdapter {
     },
     findElement: (strategy, selector) => checked(client.findElement(strategy, selector)),
     findElements: (strategy, selector) => checked(client.findElements(strategy, selector)),
-    getElementRect: (id) => checked(client.getElementRect(id)),
-    getWindowRect: () => checked(client.getWindowRect()),
+    getElementRect: (id) => checkedRead(() => client.getElementRect(id)),
+    getWindowRect: () => checkedRead(() => client.getWindowRect()),
     performActions: async (actions) => {
       await checked(client.performActions(actions));
     },
-    getPageSource: () => checked(client.getPageSource()),
-    getScreenshot: (id) => checked(id ? client.takeElementScreenshot(id) : client.takeScreenshot()),
-    getElementText: (id) => checked(client.getElementText(id)),
-    getElementAttribute: (id, name) => checked(client.getElementAttribute(id, name)),
-    getActiveElement: async () => (await checked(client.getActiveElement())) as unknown as AppiumElement,
-    getOrientation: async () => (await checked(client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
+    getPageSource: () => checkedRead(() => client.getPageSource()),
+    // Taking an element screenshot can scroll the element into view.
+    getScreenshot: (id) =>
+      id ? checked(client.takeElementScreenshot(id)) : checkedRead(() => client.takeScreenshot()),
+    getElementText: (id) => checkedRead(() => client.getElementText(id)),
+    getElementAttribute: (id, name) => checkedRead(() => client.getElementAttribute(id, name)),
+    getActiveElement: async () => (await checkedRead(() => client.getActiveElement())) as unknown as AppiumElement,
+    getOrientation: async () => (await checkedRead(() => client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
     setOrientation: async (orientation) => {
       await checked(client.setOrientation(orientation));
     },

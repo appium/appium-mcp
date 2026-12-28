@@ -13,6 +13,58 @@ jest.unstable_mockModule('../drivers/identity', () => ({
 const {adapterFor} = await import('../drivers/adapter.js');
 const {setValue, getWindowSize} = await import('../command.js');
 
+describe('remote read retries', () => {
+  const disconnect = Object.assign(new Error('lost'), {code: 'ECONNRESET', opts: {method: 'GET'}});
+
+  test('stops after the second failure and reports the latest error', async () => {
+    const last = Object.assign(new Error('again'), {code: 'ETIMEDOUT', opts: {method: 'GET'}});
+    const getPageSource = jest.fn<() => Promise<string>>().mockRejectedValueOnce(disconnect).mockRejectedValue(last);
+    await expect(adapterFor({getPageSource} as never).getPageSource()).rejects.toBe(last);
+    expect(getPageSource).toHaveBeenCalledTimes(2);
+  });
+
+  test('checks the response of the second attempt for protocol errors', async () => {
+    const getElementText = jest
+      .fn<() => Promise<unknown>>()
+      .mockRejectedValueOnce(disconnect)
+      .mockResolvedValue({error: 'invalid session id', message: 'expired'});
+    await expect(adapterFor({getElementText} as never).getElementText('e')).rejects.toMatchObject({
+      name: 'invalid session id',
+    });
+    expect(getElementText).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    new Error('ECONNRESET'),
+    Object.assign(new Error(), {code: 'ECONNRESET'}),
+    Object.assign(new Error(), {code: 'ECONNRESET', opts: {method: 'POST'}}),
+    Object.assign(new Error(), {code: 'ABORT_ERR', opts: {method: 'GET'}}),
+    Object.assign(new Error(), {name: 'timeout', code: 'ETIMEDOUT', opts: {method: 'GET'}}),
+    Object.assign(new Error(), {error: 'invalid session id', code: 'ECONNRESET', opts: {method: 'GET'}}),
+  ])('does not retry ambiguous or protocol failures (%p)', async (failure) => {
+    const getWindowRect = jest.fn<() => Promise<never>>().mockRejectedValue(failure);
+    await expect(adapterFor({getWindowRect} as never).getWindowRect()).rejects.toBe(failure);
+    expect(getWindowRect).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not retry a slow read', async () => {
+    const clock = jest.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(1000);
+    try {
+      const getPageSource = jest.fn<() => Promise<never>>().mockRejectedValue(disconnect);
+      await expect(adapterFor({getPageSource} as never).getPageSource()).rejects.toBe(disconnect);
+      expect(getPageSource).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('never repeats an element screenshot even on GET because it may scroll', async () => {
+    const takeElementScreenshot = jest.fn<() => Promise<never>>().mockRejectedValue(disconnect);
+    await expect(adapterFor({takeElementScreenshot} as never).getScreenshot('e')).rejects.toBe(disconnect);
+    expect(takeElementScreenshot).toHaveBeenCalledTimes(1);
+  });
+});
+
 // What the remote client resolves with when it swallows a WebDriver error.
 const REMOTE_COMMAND_ERROR = {
   error: 'unknown command',
