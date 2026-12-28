@@ -12,7 +12,7 @@ export const htmlToDOM = (source: string): XMLDocument => domParser.parseFromStr
 // aren't part of the element tree used for locator generation.
 // Some pages override Array.from and ignore its mapper. Use the DOM getters
 // directly because form controls can shadow properties such as attributes.
-export const WEB_ELEMENT_TREE = `
+const collectElements = `
 const indices = new Map([[null, -1]]);
 const rows = [];
 for (const el of document.querySelectorAll('*')) {
@@ -24,10 +24,30 @@ for (const el of document.querySelectorAll('*')) {
   }
   indices.set(el, rows.length);
   rows.push(row);
-}
+}`;
+
+/** Browser script for locator generation, without text or inert template descendants. */
+export const WEB_ELEMENT_TREE = `${collectElements}
 return rows;`;
 
-export function webElementsToDOM(rows: unknown): XMLDocument {
+// Capture the saved HTML and searchable tree in one browser turn. Only XPath
+// can inspect text and comments. Pattern searches need just the elements.
+const collectContent = `
+const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_COMMENT);
+for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+  content.push([indices.get(node.parentElement), indices.get(node.nextElementSibling) ?? -1, node.nodeType, node.data]);
+}`;
+
+/** Build a fixed browser script for filtered saves, independent of the user's XPath and pattern. */
+export function webPageSourceScript(withContent: boolean): string {
+  return `${collectElements}
+const content = [];
+${withContent ? collectContent : ''}
+return [Reflect.get(Element.prototype, 'outerHTML', document.documentElement), rows, content];`;
+}
+
+/** Restore elements, then place each text or comment node before its next element sibling. */
+export function webElementsToDOM(rows: unknown, content: unknown = []): XMLDocument {
   if (!Array.isArray(rows) || !rows.length) {
     throw new Error('Expected a non-empty web element tree');
   }
@@ -51,6 +71,31 @@ export function webElementsToDOM(rows: unknown): XMLDocument {
     }
     parent.appendChild(element);
     elements.push(element);
+  }
+  if (!Array.isArray(content)) {
+    throw new Error('Invalid web content');
+  }
+  for (const item of content) {
+    if (!Array.isArray(item)) {
+      throw new Error('Invalid web content node');
+    }
+    const [index, next, type, data] = item;
+    const parent = elements[index];
+    const before = next === -1 ? null : elements[next];
+    if (
+      !Number.isInteger(index) ||
+      !parent ||
+      !Number.isInteger(next) ||
+      (next !== -1 && before?.parentNode !== parent) ||
+      (type !== document.TEXT_NODE && type !== document.COMMENT_NODE) ||
+      typeof data !== 'string'
+    ) {
+      throw new Error('Invalid web content node');
+    }
+    parent.insertBefore(
+      type === document.TEXT_NODE ? document.createTextNode(data) : document.createComment(data),
+      before,
+    );
   }
   return document;
 }

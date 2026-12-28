@@ -160,16 +160,18 @@ The returned UUID (`ai-element:x,y:bbox`) flows directly into `appium_gesture`:
 
 | Argument | Default | Behavior |
 | --- | --- | --- |
-| `saveToFile` | `false` | `false` returns full XML as before; `true` saves a fresh XML file and returns metadata. |
+| `saveToFile` | `false` | `false` returns the full source inline. `true` saves a fresh file and returns metadata. |
 | `selector` | Omitted | XPath selecting elements; requires `saveToFile: true`. |
 | `pattern` | Omitted | Case-sensitive literal substring of tag names or attribute values; requires `saveToFile: true`. Combines with `selector`. |
 | `sessionId` | Active session | Selects the Appium session. |
 
-By default, `appium_get_page_source` returns the full XML inline without writing a file. Use `saveToFile: true` when filtering. The returned summary is filtered, but the saved XML still contains the full tree.
+By default, `appium_get_page_source` returns the full source inline. Use `saveToFile: true` when filtering. Only the returned summary is filtered.
 
-To opt into file output, pass `saveToFile: true`. Each call retrieves a fresh page source and saves a new snapshot; it does not reuse previously saved XML. XML is saved on the **MCP server's filesystem** and the response is JSON `{filepath, bytes}`. Set `PAGE_SOURCES_DIR` to choose a directory (relative paths resolve from the server working directory); otherwise the OS temporary directory is used. Files have unique names and owner-only permissions. Remove saved files when no longer needed.
+For browsers and WebViews that support script execution, a filtered request saves the document element's HTML and searches its live DOM. The doctype and comments outside the root element are excluded from both. For example, `{"saveToFile": true, "selector": "//button"}` skips buttons inside inert `<template>` content even though the file includes that markup. The server evaluates XPath 3.1 locally. Native sessions use XML. If script execution is unavailable, the driver source must be parseable as XML for filtering.
 
-With `NO_UI=true`, the default response still contains full XML and omits the additional HTML UI, as before. File output requires `saveToFile: true` regardless of `NO_UI`; it does not embed XML or HTML. Use the default inline mode when the client cannot access server files.
+Each save creates a new file on the **MCP server's filesystem** and returns JSON `{filepath, bytes}`. Files retain the `.xml` suffix even for HTML. Set `PAGE_SOURCES_DIR` to choose a directory (relative paths resolve from the server working directory). The default is the OS temporary directory. Files have unique names and owner-only permissions. Remove saved files when no longer needed.
+
+With `NO_UI=true`, the default response still contains the full source and omits the additional HTML UI. File output requires `saveToFile: true` regardless of `NO_UI` and does not embed XML or HTML. Use the default inline mode when the client cannot access server files.
 
 Save the full XML without returning its contents:
 
@@ -186,7 +188,7 @@ Example response (the path and byte count vary):
 {"filepath": "/tmp/page-source-<uuid>.xml", "bytes": 41312}
 ```
 
-To inspect only part of the tree, pass `saveToFile: true` together with `selector` (an XPath selecting elements), `pattern` (a case-sensitive literal substring of tag names or attribute values), or both. Matching nodes include identifying attributes, visibility and bounds when present, plus explicitly visible siblings. Summaries are capped at 100 nodes including siblings and report `truncated`; the saved XML always contains the full tree. No matches returns `matches: []`. Filters cannot be combined with `saveToFile: false`.
+To inspect only part of the tree, pass `saveToFile: true` together with `selector` (an XPath selecting elements), `pattern` (a case-sensitive literal substring of tag names or attribute values), or both. Matching nodes include identifying attributes, visibility and bounds when present, plus explicitly visible siblings. Summaries are capped at 100 nodes including siblings and report `truncated`. No matches returns `matches: []`. Filters cannot be combined with `saveToFile: false`.
 
 ```json
 {
