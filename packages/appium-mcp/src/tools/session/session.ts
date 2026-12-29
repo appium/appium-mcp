@@ -16,7 +16,7 @@ const CREATE_SESSION_DESCRIPTION = [
   'DEFAULT MODE (no remoteServerUrl): use unless the user explicitly provides a server URL.',
   '- Drivers run embedded inside this MCP server; no separate Appium process is needed.',
   '- Use select_device tool FIRST if available. Otherwise provide explicit capabilities for a prepared device. Ask for platform/device if unknown.',
-  '- For iOS simulators, run prepare_ios_simulator if available before creating the session.',
+  '- For iOS/tvOS simulators, run prepare_ios_simulator if available unless using an external WDA.',
   '- Call appium_session_management action=create with the selected platform and any returned capabilitiesHint serialized as capabilities.',
   '- Do NOT pass remoteServerUrl for local/embedded mode. NEVER invent a localhost URL.',
   'REMOTE SERVER MODE (only when user explicitly provides a URL):',

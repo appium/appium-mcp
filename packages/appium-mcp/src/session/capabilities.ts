@@ -2,7 +2,11 @@ import {fs} from '@appium/support';
 
 import {IOSManager} from '../devicemanager/ios-manager.js';
 import {log} from '../logger.js';
-import {acceptsEmptyRemoteSetting, prepareRemoteDriverOptions} from '../utils/embedded-driver-options.js';
+import {
+  acceptsEmptySetting,
+  expandAppiumOptions,
+  prepareRemoteDriverOptions,
+} from '../utils/embedded-driver-options.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
 import {clearSelectedDevice, getSelectedLocalDevice, selectLocalDevice} from './device-selection.js';
 import type {Capabilities} from './types.js';
@@ -27,10 +31,10 @@ interface CapabilitiesConfig {
 /**
  * Remove empty string values from capabilities object
  */
-export function filterEmptyCapabilities(capabilities: Capabilities, remotePlatform?: 'android' | 'ios'): Capabilities {
+export function filterEmptyCapabilities(capabilities: Capabilities, platform?: 'android' | 'ios'): Capabilities {
   const filtered = {...capabilities};
   Object.keys(filtered).forEach((key) => {
-    if (filtered[key] === '' && !(remotePlatform && acceptsEmptyRemoteSetting(key, remotePlatform))) {
+    if (filtered[key] === '' && !(platform && acceptsEmptySetting(key, platform))) {
       delete filtered[key];
     }
   });
@@ -116,6 +120,18 @@ export async function buildIOSCapabilities(
   const selectedLocalDevice = getSelectedLocalDevice();
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
 
+  // Expand each source before merging so session options only override matching config keys.
+  const requestedCaps = isRemoteServer
+    ? {...configCaps, ...customCaps}
+    : {...expandAppiumOptions(configCaps), ...expandAppiumOptions(customCaps)};
+  const usePreinstalledWDA = requestedCaps['appium:usePreinstalledWDA'];
+  const webDriverAgentUrl = requestedCaps['appium:webDriverAgentUrl'];
+  if (!isRemoteServer && usePreinstalledWDA && webDriverAgentUrl) {
+    throw new Error(
+      'Choose either appium:webDriverAgentUrl for an external WDA or the preinstalled WDA capabilities. Check CAPABILITIES_CONFIG as well.',
+    );
+  }
+
   const deviceType = selectedIOSDevice?.type || null;
   if (selectedIOSDevice) {
     // Reserve the selection before discovery yields to another create/select call.
@@ -130,47 +146,27 @@ export async function buildIOSCapabilities(
     }
   }
 
-  const givenCaps = {...configCaps, ...customCaps};
-  const selectedDeviceUdid =
-    !isRemoteServer && !givenCaps['appium:udid'] && selectedIOSDevice?.platform === 'ios'
-      ? selectedIOSDevice.udid
-      : undefined;
   const selectedDeviceInfo = selectedIOSDevice?.info;
 
   log.debug('Selected device info:', selectedDeviceInfo);
 
-  const defaultCaps: Capabilities = {
+  const useSimulatorWdaDefaults = deviceType === 'simulator' && !usePreinstalledWDA && !webDriverAgentUrl;
+  const capabilities: Capabilities = {
     platformName: 'iOS',
     'appium:automationName': 'XCUITest',
     'appium:deviceName': selectedDeviceInfo?.name || 'iPhone Simulator',
+    'appium:newCommandTimeout': 300,
+    ...(useSimulatorWdaDefaults && {
+      'appium:usePrebuiltWDA': true,
+      'appium:wdaStartupRetries': 4,
+      'appium:wdaStartupRetryInterval': 20000,
+    }),
+    ...(selectedDeviceInfo?.platform?.trim() && {'appium:platformVersion': selectedDeviceInfo.platform}),
+    ...(selectedIOSDevice && {'appium:udid': selectedIOSDevice.udid}),
+    ...requestedCaps,
   };
 
-  const platformVersion =
-    selectedDeviceInfo?.platform && selectedDeviceInfo.platform.trim() !== '' ? selectedDeviceInfo.platform : undefined;
-
-  const additionalCaps: Record<string, any> =
-    deviceType === 'simulator'
-      ? {
-          'appium:usePrebuiltWDA': true,
-          'appium:wdaStartupRetries': 4,
-          'appium:wdaStartupRetryInterval': 20000,
-        }
-      : {};
-  additionalCaps['appium:newCommandTimeout'] = 300;
-  log.debug('Platform version:', platformVersion);
-
-  const capabilities = {
-    ...defaultCaps,
-    ...additionalCaps,
-    // Auto-detected platform version as fallback (before config)
-    ...(platformVersion && {'appium:platformVersion': platformVersion}),
-    ...configCaps,
-    ...(selectedDeviceUdid && {'appium:udid': selectedDeviceUdid}),
-    // customCaps should override additionalCaps.
-    ...customCaps,
-  };
-
-  const filtered = filterEmptyCapabilities(capabilities, isRemoteServer ? 'ios' : undefined);
+  const filtered = filterEmptyCapabilities(capabilities, 'ios');
   return isRemoteServer ? prepareRemoteDriverOptions(filtered, 'ios') : filtered;
 }
 

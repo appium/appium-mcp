@@ -26,7 +26,7 @@ device listing only confirms that ADB can see the device.
 
 ## iOS preparation fails
 
-- [Simulator](ios-simulator.md): check the selected UDID and installed runtime. Inspect `boot`, `wda_download` and `wda_install` for the first failed step.
+- For a [simulator](ios-simulator.md), check the selected UDID, installed runtime, `boot` and `wda_download`. A skipped `wda_install` is expected. For installation or launch failures, inspect the XCUITest logs from session creation. Verify that the driver can read `appium:prebuiltWDAPath` and that no external `appium:webDriverAgentUrl` is set in the capabilities or `CAPABILITIES_CONFIG`.
 - [Physical device](ios-device.md): check pairing, Developer Mode and the signing profile for the selected UDID.
 
 Wait for `ready: true`. Serialize the entire `capabilitiesHint` object once before passing it as `capabilities`.

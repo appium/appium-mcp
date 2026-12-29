@@ -8,6 +8,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** Embedded drivers skip the Appium server's promotion of grouped capabilities. */
+export function expandAppiumOptions(caps: Record<string, unknown> = {}) {
+  const {'appium:options': options, ...result} = caps;
+  if (options === undefined) {
+    return result;
+  }
+  if (!isRecord(options)) {
+    throw new Error('appium:options must be an object for embedded sessions.');
+  }
+  for (const [key, value] of Object.entries(options)) {
+    result[key.startsWith('appium:') ? key : `appium:${key}`] = value;
+  }
+  return result;
+}
+
 // These settings were accepted as no-ops by XCUITest 12.
 export function supportedXcuitestSettings(settings: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(settings).filter(([key]) => !retiredXcuitestSettings.has(key)));
@@ -44,7 +59,7 @@ function driverSettingDefaults(caps: Record<string, unknown>, platform: 'android
 
 // Empty strings can clear a list such as pageSourceExcludedAttributes.
 // Keep driver-specific settings intact, but let numeric defaults handle blanks.
-export function acceptsEmptyRemoteSetting(key: string, platform: 'android' | 'ios') {
+export function acceptsEmptySetting(key: string, platform: 'android' | 'ios') {
   const match = /^(?:appium:)?settings\[(\S+)\]$/.exec(key);
   const defaults: Record<string, unknown> = defaultDriverSettings[platform];
   return !!match && typeof defaults[match[1]] !== 'number';
@@ -61,7 +76,7 @@ export function prepareRemoteDriverOptions<T extends Record<string, unknown>>(ca
       const name = key.replace(/^appium:/, '');
       if (/^settings(?:\[\S+\])?$/.test(name)) {
         delete remaining[key];
-        if (isSupplied(value, acceptsEmptyRemoteSetting(name, platform))) {
+        if (isSupplied(value, acceptsEmptySetting(name, platform))) {
           promoted[`appium:${name}`] = value;
         }
       } else if (name === 'maxTypingFrequency' && !isSupplied(value)) {
