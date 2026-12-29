@@ -7,6 +7,7 @@ import {adapterFor} from '../../drivers/adapter.js';
 import {getSessionInfo, type DriverInstance} from '../../session-store.js';
 import type {Capabilities} from '../../session/capabilities.js';
 import {resolveCapabilities} from '../../session/create.js';
+import {expandAppiumOptions} from '../../utils/embedded-driver-options.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';
 import {attachSessionAction} from './attach-session.js';
 import {createSessionAction, DRIVER_MODE_PLATFORMS} from './create-session.js';
@@ -109,9 +110,15 @@ async function reuseSession(
     !entry.isDeletingSession &&
     entry.currentContext === 'NATIVE_APP';
   const {finalCapabilities} = await resolveCapabilities({platform: 'android', capabilities}, false);
+  // Policy may discard explicit inputs on both create and reuse. Matching the
+  // stored request alone would then accept a different device or application.
+  const effective = expandAppiumOptions(finalCapabilities);
   if (
     !current() ||
-    finalCapabilities['appium:automationName'] !== 'UiAutomator2' ||
+    effective['appium:udid'] !== udid ||
+    effective['appium:appPackage'] !== app ||
+    effective['appium:noReset'] !== true ||
+    effective['appium:automationName'] !== 'UiAutomator2' ||
     !isDeepStrictEqual(reusable.get(entry.driver), structuredClone(finalCapabilities))
   ) {
     return errorResult('Expected the same active native Android session and capabilities');

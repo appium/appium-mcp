@@ -195,6 +195,30 @@ describe('explicit local reuse', () => {
     return tool;
   }
 
+  test.each([
+    {'appium:noReset': false, $toolInput: {ignore: ['appium:noReset']}},
+    {'appium:udid': 'other', $toolInput: {ignore: ['appium:udid']}},
+    {'appium:appPackage': 'other', $toolInput: {ignore: ['appium:appPackage']}},
+    {'appium:options': {udid: 'other'}},
+  ])('rejects a resolved target that differs from the explicit request: %j', async (android) => {
+    const dir = await mkdtemp(join(tmpdir(), 'appium-mcp-reuse-'));
+    const previous = process.env.CAPABILITIES_CONFIG;
+    try {
+      process.env.CAPABILITIES_CONFIG = join(dir, 'caps.json');
+      await writeFile(process.env.CAPABILITIES_CONFIG, JSON.stringify({android}));
+      const tool = await start();
+      expect((await tool.execute(reuse)).isError).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.CAPABILITIES_CONFIG;
+      } else {
+        process.env.CAPABILITIES_CONFIG = previous;
+      }
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+
   test('checks the existing driver without creating or deleting a session', async () => {
     const tool = await start();
     expect(tool.parameters.safeParse(reuse).success).toBe(true);

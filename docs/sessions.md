@@ -26,7 +26,8 @@ Create an embedded UiAutomator2 session with an explicit device, app and
 ```
 
 Reuse checks the original resolved capabilities, native context and driver
-responsiveness. It preserves app data, permissions and driver settings. Reset
+responsiveness. If configuration overrides the requested device, package or
+reset policy, reuse fails before probing the driver. It preserves app data, permissions and driver settings. Reset
 the app separately if needed. Fetch a fresh snapshot and resolve elements again.
 Refs and Focused invalidate cached snapshots on a reuse attempt, even if a
 check fails. A failed check never creates or deletes a session. Inspect the
