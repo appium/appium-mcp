@@ -6,6 +6,37 @@ Start with [session creation and attachment](getting-started.md#start-a-session)
 
 [Capabilities](#capabilities) · [Multi-session and `sessionId`](#multi-session-and-sessionid) · [Session persistence](#session-persistence) · [Client disconnect](#client-disconnect) · [Remote Appium, CI, and device farms](#remote-appium-ci-and-device-farms)
 
+## Reuse a local Android session
+
+Start a **private stdio server** with `npx appium-mcp --local-tasks` (or set
+`localTasks: true` in `createAppiumMcpServer`). Keep the same connection for
+successive tasks from one trusted client. Run one task at a time.
+
+Create an embedded UiAutomator2 session with an explicit device, app and
+`appium:noReset` set to `true`. For the next task, call
+`appium_session_management` with the active session ID and the same capabilities.
+
+```json
+{
+  "action": "reuse",
+  "platform": "android",
+  "sessionId": "<id returned by create>",
+  "capabilities": "{\"appium:udid\":\"emulator-5554\",\"appium:appPackage\":\"com.example.app\",\"appium:noReset\":true}"
+}
+```
+
+Reuse checks the original resolved capabilities, native context and driver
+responsiveness. If configuration overrides the requested device, package or
+reset policy, reuse fails before probing the driver. It preserves app data, permissions and driver settings. Reset
+the app separately if needed. Fetch a fresh snapshot and resolve elements again.
+Refs and Focused invalidate cached snapshots on a reuse attempt, even if a
+check fails. A failed check never creates or deletes a session. Inspect the
+session before deciding whether to recreate it. Delete your session after the
+last task.
+
+This option is off by default. It excludes HTTP, remote and attached sessions.
+It does not isolate users or verify the foreground app.
+
 ## Capabilities
 
 To reuse capabilities across sessions, set `CAPABILITIES_CONFIG` to the path of a JSON file such as this one.

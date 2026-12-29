@@ -58,7 +58,10 @@ const mockEmbeddedSession = jest.fn(async (_caps: unknown) => ['android-id', {}]
 
 const mockInitialSettings = jest.fn(async (_settings: Record<string, unknown>) => {});
 const mockEmbeddedDelete = jest.fn(async (_id: string) => {});
+const probe = jest.fn(async () => ({x: 0, y: 0, width: 720, height: 1440}));
 class MockEmbeddedDriver {
+  getCurrentContext = async () => 'NATIVE_APP';
+  getWindowRect = probe;
   createSession = mockEmbeddedSession;
   updateSettings = mockInitialSettings;
   deleteSession = mockEmbeddedDelete;
@@ -162,13 +165,109 @@ beforeEach(() => {
   global.fetch = mockFetch;
 });
 
-async function getToolExecute() {
+async function getToolExecute(localTasks = false) {
   const {default: session} = await import('../../../tools/session/session.js');
-  session(mockServer);
+  session(mockServer, localTasks);
   return (mockServer.addTool as jest.MockedFunction<any>).mock.calls.at(-1)?.[0];
 }
 
 // ── appium_session_management tool tests ─────────────────────────────────────────────────
+
+describe('explicit local reuse', () => {
+  const caps = {'appium:udid': 'serial', 'appium:appPackage': 'example.app', 'appium:noReset': true};
+  const create = {action: 'create', platform: 'android', capabilities: JSON.stringify(caps)};
+  const reuse = {...create, action: 'reuse', sessionId: 'android-id'};
+
+  async function start() {
+    mockSelectedDevice = null;
+    mockListSessions.mockReturnValue([]);
+    const tool = await getToolExecute(true);
+    expect((await tool.execute(create)).isError).toBeFalsy();
+    const [driver] = mockSetSession.mock.calls[0];
+    jest.mocked(getSessionInfo).mockReturnValue({
+      driver,
+      sessionId: reuse.sessionId,
+      ownership: 'owned',
+      isDeletingSession: false,
+      currentContext: 'NATIVE_APP',
+      metadata: {platform: 'Android', automationName: 'UiAutomator2', deviceName: null, capabilities: caps},
+    });
+    return tool;
+  }
+
+  test.each([
+    {'appium:noReset': false, $toolInput: {ignore: ['appium:noReset']}},
+    {'appium:udid': 'other', $toolInput: {ignore: ['appium:udid']}},
+    {'appium:appPackage': 'other', $toolInput: {ignore: ['appium:appPackage']}},
+    {'appium:options': {udid: 'other'}},
+  ])('rejects a resolved target that differs from the explicit request: %j', async (android) => {
+    const dir = await mkdtemp(join(tmpdir(), 'appium-mcp-reuse-'));
+    const previous = process.env.CAPABILITIES_CONFIG;
+    try {
+      process.env.CAPABILITIES_CONFIG = join(dir, 'caps.json');
+      await writeFile(process.env.CAPABILITIES_CONFIG, JSON.stringify({android}));
+      const tool = await start();
+      expect((await tool.execute(reuse)).isError).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.CAPABILITIES_CONFIG;
+      } else {
+        process.env.CAPABILITIES_CONFIG = previous;
+      }
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+
+  test('checks the existing driver without creating or deleting a session', async () => {
+    const tool = await start();
+    expect(tool.parameters.safeParse(reuse).success).toBe(true);
+    const result = await tool.execute(reuse);
+    expect(result.content[0].text).toContain(reuse.sessionId);
+    expect(result.isError).toBeFalsy();
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(mockEmbeddedSession).toHaveBeenCalledTimes(1);
+    expect(mockEmbeddedDelete).not.toHaveBeenCalled();
+  });
+
+  test('does not offer reuse by default or share a registry with another server', async () => {
+    await start();
+    expect((await getToolExecute()).parameters.safeParse(reuse).success).toBe(false);
+    expect((await (await getToolExecute(true)).execute(reuse)).isError).toBe(true);
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  test('rejects missing or changed inputs before probing the device', async () => {
+    const tool = await start();
+    for (const change of [
+      {sessionId: ''},
+      {platform: 'ios'},
+      {remoteServerUrl: 'https://example.org'},
+      ...[
+        {'appium:udid': 'other'},
+        {'appium:appPackage': 'other'},
+        {'appium:noReset': false},
+        {'appium:udid': null},
+      ].map((c) => ({capabilities: JSON.stringify({...caps, ...c})})),
+    ]) {
+      expect((await tool.execute({...reuse, ...change})).isError).toBe(true);
+    }
+    expect(probe).not.toHaveBeenCalled();
+  });
+
+  test('fails closed on a dead driver or session replacement during a probe', async () => {
+    const tool = await start();
+    probe.mockRejectedValueOnce(new Error('disconnected'));
+    expect((await tool.execute(reuse)).isError).toBe(true);
+    probe.mockImplementationOnce(async () => {
+      jest.mocked(getSessionInfo).mockReturnValue(null);
+      return {x: 0, y: 0, width: 720, height: 1440};
+    });
+    expect((await tool.execute(reuse)).isError).toBe(true);
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(mockEmbeddedSession).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('embedded session initialization', () => {
   beforeEach(() => {

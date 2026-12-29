@@ -6,6 +6,7 @@ import {isDocumentationEnabled, loadDocumentationPlugin} from './documentation.j
 
 export default async function createDefaultServer(
   additionalPlugins: readonly AppiumMcpPlugin[] = [],
+  localTasks = false,
 ): Promise<FastMCP> {
   const plugins = [...additionalPlugins];
 
@@ -19,5 +20,5 @@ export default async function createDefaultServer(
     }
   }
 
-  return createAppiumMcpServer({plugins});
+  return createAppiumMcpServer(localTasks ? {plugins, localTasks} : {plugins});
 }

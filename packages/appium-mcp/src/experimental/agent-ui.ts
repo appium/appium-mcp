@@ -126,6 +126,8 @@ type NavigationEvent =
 // Invalidate before dispatch because even a failed command may have changed the UI.
 function changesScreen(tool: string, {action, settings}: ToolCallContext['args']) {
   switch (tool) {
+    case 'appium_session_management':
+      return action === 'reuse';
     case 'appium_driver_settings':
       // Changing the source hierarchy can make an unchanged label appear or disappear.
       // Check the keys before dispatch, even when switching compression off.
@@ -225,6 +227,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         this.snapshots.delete(entry);
         // Permission changes can restart the app without changing the session ID.
         if (
+          toolName === 'appium_session_management' ||
           toolName === 'appium_context' ||
           toolName === 'appium_app_lifecycle' ||
           toolName === 'appium_mobile_permissions'

@@ -19,6 +19,10 @@ jest.unstable_mockModule('../../tools/tool-response', () => ({
   toolErrorMessage: jest.fn(mockToolErrorMessage),
 }));
 
+jest.unstable_mockModule('../../session/create.js', () => ({
+  resolveCapabilities: jest.fn(),
+}));
+
 jest.unstable_mockModule('../../tools/session/attach-session', () => ({
   attachSessionAction: jest.fn(),
 }));

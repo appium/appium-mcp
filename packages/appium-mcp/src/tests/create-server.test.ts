@@ -235,6 +235,11 @@ describe('createAppiumMcpServer plugin lifecycle', () => {
     expect(log.info).toHaveBeenCalledWith('fastmcp log');
   });
 
+  test('local tasks reject HTTP transport', async () => {
+    const server = await createAppiumMcpServer({localTasks: true});
+    await expect(server.start({transportType: 'httpStream'})).rejects.toThrow(/stdio/);
+  });
+
   test('stdio start quiets logging; httpStream does not', async () => {
     const server = await createAppiumMcpServer();
 

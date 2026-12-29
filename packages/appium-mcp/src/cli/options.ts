@@ -6,6 +6,7 @@ export const CLI_OPTIONS = {
   help: '--help',
   shortHelp: '-h',
   httpStream: '--httpStream',
+  localTasks: '--local-tasks',
   port: '--port',
   plugin: '--plugin',
 } as const;

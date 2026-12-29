@@ -23,6 +23,7 @@ function printHelp(): void {
   log.info(`Usage: appium-mcp [command] [options]
 
 Options:
+  ${CLI_OPTIONS.localTasks}  Allow explicit Android session reuse for a private stdio client
   ${CLI_OPTIONS.httpStream}  Start with httpStream transport
   ${CLI_VALUE_PREFIXES.port}<port> Port for httpStream transport (default: ${DEFAULT_HTTP_STREAM_OPTIONS.port})
   ${CLI_VALUE_PREFIXES.plugin}<module> Load a plugin from a local path or installed package (repeatable)
@@ -39,7 +40,7 @@ async function startServer(args: readonly string[], useHttpStream: boolean): Pro
   try {
     const plugins = await loadCliPlugins(args);
     const {default: createDefaultServer} = await import('../server.js');
-    const server = await createDefaultServer(plugins);
+    const server = await createDefaultServer(plugins, args.includes(CLI_OPTIONS.localTasks) && !useHttpStream);
 
     const startOptions: ServerStartOptions = useHttpStream
       ? {

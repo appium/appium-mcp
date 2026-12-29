@@ -2415,6 +2415,7 @@ test('switching to a built-in mutation invalidates only the affected session, wh
   await before('appium_mobile_keyboard', 'is_shown');
   expect((await tap(a.snapshot)).isError).toBeFalsy();
   for (const [tool, action] of [
+    ['appium_session_management', 'reuse'],
     ['appium_gesture', 'back'],
     ['appium_alert', 'accept'],
     ['appium_mobile_keyboard', 'hide'],
