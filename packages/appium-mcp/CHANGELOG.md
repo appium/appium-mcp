@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.25.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.24.0...appium-mcp%403.25.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** opt in to explicit Android session reuse over stdio ([#789](https://github.com/appium/appium-mcp/issues/789)) ([fc30ae2](https://github.com/appium/appium-mcp/commit/fc30ae2d210986190214f073348a3aaeae3bdf66))
+
+
 ## [3.24.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.1...appium-mcp%403.24.0) (2026-12-29)
 
 ### Features
