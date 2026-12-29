@@ -1,6 +1,6 @@
 import {createDriver, type DriverOptions} from '../drivers/factory.js';
 import {log} from '../logger.js';
-import {setSession} from '../session-store.js';
+import {setSession, type DriverInstance} from '../session-store.js';
 import {resolveSessionCapabilities} from '../utils/embedded-capability-policy.js';
 import {redactForLogging, redactUrlCredentials, toolErrorMessage} from '../utils/sensitive.js';
 import {validateRemoteServerUrl} from '../utils/url.js';
@@ -13,7 +13,9 @@ import {
 } from './capabilities.js';
 import {getSelectedLocalDevice} from './device-selection.js';
 
+/** Session creation inputs and optional per-tool registry for explicit reuse. */
 export interface CreateSessionRequest {
+  reusable?: WeakMap<DriverInstance, Capabilities>;
   platform: (typeof DRIVER_MODE_PLATFORMS)[number];
   capabilities?: Record<string, any>;
   remoteServerUrl?: string;
@@ -35,7 +37,8 @@ export function resolveTarget(platform: CreateSessionRequest['platform'], remote
   return {mode: 'embedded', platform} as const;
 }
 
-export async function createSession(args: CreateSessionRequest) {
+/** Resolve the same policy and defaults on reuse without consuming a device selection. */
+export async function resolveCapabilities(args: CreateSessionRequest, consumeSelection = true) {
   const {platform, capabilities: customCapabilities, remoteServerUrl} = args;
   const target = resolveTarget(platform, remoteServerUrl);
   let resolved: ReturnType<typeof resolveSessionCapabilities>;
@@ -48,7 +51,7 @@ export async function createSession(args: CreateSessionRequest) {
   let finalCapabilities: Capabilities;
   const {defaults: configured, custom} = resolved;
   if (platform === 'android') {
-    finalCapabilities = buildAndroidCapabilities(configured, custom, target.mode === 'remote');
+    finalCapabilities = buildAndroidCapabilities(configured, custom, target.mode === 'remote', consumeSelection);
   } else if (platform === 'ios') {
     finalCapabilities = await buildIOSCapabilities(configured, custom, target.mode === 'remote');
   } else {
@@ -58,6 +61,13 @@ export async function createSession(args: CreateSessionRequest) {
     } as Capabilities;
   }
 
+  return {target, finalCapabilities};
+}
+
+/** Create and register an owned driver session. */
+export async function createSession(args: CreateSessionRequest) {
+  const {platform, remoteServerUrl} = args;
+  const {target, finalCapabilities} = await resolveCapabilities(args);
   log.info(
     `Creating new ${platform.toUpperCase()} session with capabilities:`,
     JSON.stringify(redactForLogging(finalCapabilities), null, 2),
@@ -74,6 +84,11 @@ export async function createSession(args: CreateSessionRequest) {
   }
   const options: DriverOptions = {...target, capabilities: finalCapabilities};
   try {
+    // Keep the resolved request before the embedded driver assigns ephemeral ports.
+    const original =
+      args.reusable && platform === 'android' && target.mode === 'embedded'
+        ? structuredClone(finalCapabilities)
+        : undefined;
     const created = await createDriver(options);
     await setSession(
       created.driver,
@@ -82,6 +97,9 @@ export async function createSession(args: CreateSessionRequest) {
       'owned',
       target.mode === 'remote' ? target.remoteServerUrl : undefined,
     );
+    if (original) {
+      args.reusable?.set(created.driver, original);
+    }
     return created;
   } catch (error) {
     throw new SessionCreationError(error, finalCapabilities);

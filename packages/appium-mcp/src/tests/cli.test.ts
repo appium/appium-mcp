@@ -25,11 +25,18 @@ describe('CLI server startup', () => {
     loadCliPlugins.mockResolvedValue(plugins);
     await runCli(['--plugin', './example.mjs']);
     expect(loadCliPlugins).toHaveBeenCalledWith(['--plugin', './example.mjs']);
-    expect(createDefaultServer).toHaveBeenCalledWith(plugins);
+    expect(createDefaultServer).toHaveBeenCalledWith(plugins, false);
     expect(start).toHaveBeenCalledWith({transportType: 'stdio'});
     expect(configureStdioTransportLogging.mock.invocationCallOrder[0]).toBeLessThan(
       loadCliPlugins.mock.invocationCallOrder[0],
     );
+  });
+
+  test('only enables local tasks on stdio', async () => {
+    await runCli(['--local-tasks']);
+    expect(createDefaultServer).toHaveBeenLastCalledWith([], true);
+    await runCli(['--local-tasks', '--httpStream']);
+    expect(createDefaultServer).toHaveBeenLastCalledWith([], false);
   });
 
   test('preserves HTTP transport options with plugin flags', async () => {

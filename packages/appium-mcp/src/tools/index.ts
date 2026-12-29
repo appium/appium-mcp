@@ -53,7 +53,7 @@ import generateLocators from './test-generation/locators.js';
 
 type RegisteredTool = Parameters<FastMCP['addTool']>[0];
 
-export default function registerTools(server: FastMCP): void {
+export default function registerTools(server: FastMCP, localTasks = false): void {
   // Wrap addTool to inject logging around tool execution
   const originalAddTool = server.addTool.bind(server);
   server.addTool = ((toolDef: RegisteredTool): void => {
@@ -99,7 +99,7 @@ export default function registerTools(server: FastMCP): void {
 
   // Session Management
   selectDevice(server);
-  session(server);
+  session(server, localTasks);
   mobileDeviceControl(server);
   geolocation(server);
   deviceInfo(server);
