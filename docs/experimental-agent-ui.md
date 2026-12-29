@@ -14,10 +14,10 @@ All three can manage sessions.
 
 | Startup choice | Default tools | When to use it |
 | --- | ---: | --- |
-| [`agent-refs`](#start-standalone-refs) | 4 | Run a user flow using snapshots, ref actions and scrolling. |
-| [`agent-auto`](#start-auto) | 4 → 14 | Start with Refs and expand to Focused when navigation stalls. |
-| [`agent-focused`](#start-focused-on-a-prepared-device) | 14 | Use all four Refs tools plus [ten additional tools](#focused-catalog). |
-| [`agent-trace`](agent-trace.md) | 38 | Combine standard tools, ref operations and runner diagnostics. |
+| [`agent-refs`](#start-standalone-refs) | 5 | Run a user flow using snapshots, ref actions and scrolling. |
+| [`agent-auto`](#start-auto) | 5 → 15 | Start with Refs and expand to Focused when navigation stalls. |
+| [`agent-focused`](#start-focused-on-a-prepared-device) | 15 | Use all five Refs tools plus [ten additional tools](#focused-catalog). |
+| [`agent-trace`](agent-trace.md) | 39 | Combine standard tools, ref operations and runner diagnostics. |
 | [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
 Choose one agent profile per server.
@@ -42,10 +42,36 @@ npx appium-mcp --plugin appium-mcp/experimental/agent-refs
 | `appium_agent_snapshot` | Read the screen and get short references to controls |
 | `appium_agent_actions` | Act on refs and read the resulting screen in the same call |
 | `appium_agent_scroll` | Scroll once or look for a label |
+| `appium_agent_tap_sequence` | [Follow a known Android path](#follow-a-known-android-path) across screens |
 
 Set the target app in the session capabilities or open it before attaching.
 For example, Refs can launch an iOS app at session creation with `appium:bundleId`.
 To terminate and reactivate it during the same session, use Focused.
+
+### Follow a known Android path
+
+Use `appium_agent_tap_sequence` in a native UiAutomator2 session with
+`appium:appPackage` set. For example, open a settings page and check its heading.
+
+```json
+{"labels":["Settings","Appearance"],"untilLabel":"Theme"}
+```
+
+Supply 1–8 labels (up to 160 characters each) and an optional final
+`untilLabel` (up to 96 characters). No starting snapshot is required.
+Before each tap, the tool reads fresh XML and matches a unique control
+by its exact label or the title before a newline or comma followed by a space.
+It retries missing controls with up to three extra reads.
+
+Inspect the final rows, text and any `matchedLabel` for evidence.
+`completed` counts taps. A `stopped` reason and current snapshot indicate a
+partial path, for example when a selector repeats, a label is ambiguous,
+or a different package or known dialog marker appears. Inspect the screen
+before continuing. Never replay a path after an uncertain tap.
+
+Custom dialogs may go undetected and the UI can change between lookup and
+tap. Use individual actions for sensitive steps or choices that depend on
+intermediate screens.
 
 ### Start Auto
 
@@ -57,7 +83,7 @@ For a client that launches a stdio server, set the command to `npx` and
 the arguments to `["appium-mcp", "--plugin", "appium-mcp/experimental/agent-auto"]`.
 Run it in the project where you installed `appium-mcp`.
 
-Use a dedicated server. Auto starts with the [four Refs tools](#start-standalone-refs).
+Use a dedicated server. Auto starts with the [five Refs tools](#start-standalone-refs).
 Use `appium_session_management` to [create or attach a session](#local-and-remote-sessions).
 When [a fallback condition](agent-host.md#when-auto-expands) occurs, the server keeps the
 session open and publishes the Focused tools for every connected client.
@@ -71,7 +97,7 @@ without restarting, use the [host API](agent-host.md#switch-the-server-catalog-a
 To check fallback on a fresh Auto server, open a screen with visible controls.
 Call `appium_agent_snapshot` with `{}` three times without changing the screen.
 After the third identical observation, refresh `tools/list`. With default settings,
-the list grows from 4 to 14 tools and includes `appium_screenshot`.
+the list grows from 5 to 15 tools and includes `appium_screenshot`.
 
 ### Start Focused on a prepared device
 

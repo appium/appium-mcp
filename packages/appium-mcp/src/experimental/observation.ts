@@ -28,6 +28,8 @@ export interface SnapshotFields {
   gestures?: Record<string, string>;
   targetReached?: boolean;
   completed?: number;
+  /** Reason a label path stopped before dispatching the next tap. */
+  stopped?: string;
   text?: string[];
 }
 

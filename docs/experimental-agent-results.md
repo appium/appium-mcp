@@ -154,7 +154,7 @@ running, fixed `refs` completed the same 16 Settings and Contacts tasks as `off`
 58.7% fewer tokens and 34.8% less total time.
 
 > **Catalog versions.** The tables preserve the tool sets measured in PR #652.
-> The [current focused catalog](experimental-agent-ui.md#focused-catalog) exposes 14 tools,
+> The [current focused catalog](experimental-agent-ui.md#focused-catalog) exposes 15 tools,
 > including `appium_perform_actions`. Use the [reproduction steps](#reproduce-the-benchmarks)
 > to measure a new build.
 
