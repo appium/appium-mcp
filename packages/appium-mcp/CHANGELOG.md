@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.23.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.13...appium-mcp%403.23.0) (2026-12-29)
+
+### Features
+
+* **ios:** delegate simulator WDA startup to XCUITest ([#785](https://github.com/appium/appium-mcp/issues/785)) ([a82d73c](https://github.com/appium/appium-mcp/commit/a82d73c575b3c85d028d4552fbcd078639700b2c))
+
+
 ## [3.22.13](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.12...appium-mcp%403.22.13) (2026-12-28)
 
 ### Performance Improvements
