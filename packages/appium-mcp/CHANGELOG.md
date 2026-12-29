@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.23.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.0...appium-mcp%403.23.1) (2026-12-29)
+
+### Bug Fixes
+
+* **appium-mcp:** match passive Android status descriptions in untilLabel ([#787](https://github.com/appium/appium-mcp/issues/787)) ([061626d](https://github.com/appium/appium-mcp/commit/061626d01c40270f36b81cccc300e0e44bbaa842))
+
+
 ## [3.23.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.22.13...appium-mcp%403.23.0) (2026-12-29)
 
 ### Features
