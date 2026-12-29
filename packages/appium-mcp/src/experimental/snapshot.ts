@@ -1013,7 +1013,7 @@ function collectControls(
     if (!control) {
       continue;
     }
-    evidence?.sequence?.candidates.push(control.row[1]);
+    evidence?.sequence?.candidates.push(control.origin?.value ?? control.row[1]);
     const {selector} = control;
     if (seen.has(selector)) {
       ambiguous.add(selector);

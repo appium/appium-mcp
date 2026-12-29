@@ -79,7 +79,7 @@ export function possibleNavigation(before: Snapshot, after: Screen) {
   return after.controls.every((c) => !labels.has(c.row[1]));
 }
 
-function mayBeTransitioning(before: Snapshot, after: Screen) {
+function mayBeTransitioning(before: Screen, after: Screen) {
   if (after.controls.length > before.controls.length || screenText(after, before).text) {
     return false;
   }
@@ -106,7 +106,7 @@ function hasActionLabel(screen: Screen, label: string) {
 async function readUntilSettled(
   readScreen: () => Promise<Screen>,
   checkScope: () => Promise<void>,
-  {baseline, untilLabel, lastAction}: ReadOptions,
+  {baseline, beforeTap = baseline, untilLabel, lastAction}: ReadOptions,
   uiautomator2: boolean,
 ) {
   let screen = await readScreen();
@@ -126,7 +126,7 @@ async function readUntilSettled(
     }
   }
   if (!untilLabel) {
-    if (uiautomator2 && lastAction === 'tap' && baseline && mayBeTransitioning(baseline, screen)) {
+    if (uiautomator2 && lastAction === 'tap' && beforeTap && mayBeTransitioning(beforeTap, screen)) {
       screen = await readAgain(180);
     }
     return {screen};
@@ -143,6 +143,8 @@ async function readUntilSettled(
 interface ReadOptions {
   watch?: LabelWatch;
   baseline?: Snapshot;
+  /** Screen immediately before the last tap, independent of the client diff base. */
+  beforeTap?: Screen;
   scroll?: ScrollRequest & {anchor?: Control};
   untilLabel?: string;
   lastAction?: AgentAction['action'];

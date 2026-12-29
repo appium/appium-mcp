@@ -57,12 +57,41 @@ describe('native Android tap sequence', () => {
   const buttonXml = (name: string) =>
     `<android.widget.Button class="android.widget.Button" package="sample" clickable="true" enabled="true" displayed="true" text="${name}"/>`;
   const tree = (...items: string[]) => '<hierarchy>' + items.join('') + '</hierarchy>';
-  function setup() {
-    const f = fixture();
+  function setup(plugin = new AgentUiPlugin()) {
+    const f = fixture('UiAutomator2', plugin);
     Object.assign(f.core.getSessionInfo()?.metadata ?? {}, {capabilities: {'appium:appPackage': 'sample'}});
     const run = (labels: string[]) => f.call('appium_agent_tap_sequence', {labels});
     return {...f, run};
   }
+  test('preserves saved trace evidence when the path stops', async () => {
+    const {full, call, run, driver} = setup(new AgentTracePlugin());
+    const since = (await full()).snapshot;
+    const {id} = JSON.parse((await call(traceTool, {...trace, since, save: true})).content[0].text);
+    driver.getPageSource.mockResolvedValue(tree(buttonXml('A'), buttonXml('A')));
+    expect(JSON.parse((await run(['A'])).content[0].text).completed).toBe(0);
+    expect((await call(traceTool, {id})).isError).toBeFalsy();
+  });
+  test.each(['selected', 'checked'])('matches the source label without the %s annotation', async (state) => {
+    const {driver, run} = setup();
+    driver.getPageSource
+      .mockResolvedValueOnce(tree(buttonXml('A').replace('/>', ' ' + state + '="true"/>')))
+      .mockResolvedValueOnce(tree(buttonXml('End')));
+    expect(JSON.parse((await run(['A'])).content[0].text).completed).toBe(1);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+  test('rechecks an unchanged final screen without replaying the last tap', async () => {
+    const {driver, run} = setup();
+    driver.getPageSource
+      .mockResolvedValueOnce(tree(buttonXml('A')))
+      .mockResolvedValueOnce(tree(buttonXml('B')))
+      .mockResolvedValueOnce(tree(buttonXml('B')))
+      .mockResolvedValueOnce(tree(buttonXml('Done')));
+    expect(JSON.parse((await run(['A', 'B'])).content[0].text)).toMatchObject({
+      completed: 2,
+      rows: [['Button', 'Done']],
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+  });
   test('reads again on each screen and expires the previous snapshot', async () => {
     const {full, tap, driver, run} = setup();
     const old = await full();
@@ -77,6 +106,7 @@ describe('native Android tap sequence', () => {
   });
   test.each([
     tree(buttonXml('A'), buttonXml('A')),
+    tree(buttonXml('A').replace('/>', ' selected="true" resource-id="first"/>'), buttonXml('A')),
     tree(buttonXml('A, one'), buttonXml('A, two')),
     tree(buttonXml('A'), '<android.app.Dialog/>'),
     tree(buttonXml('A'), '<node package="other"/>'),

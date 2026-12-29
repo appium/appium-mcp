@@ -360,7 +360,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
-    const progress = {completed: 0, stage: 'No action dispatched'};
+    const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
         throw new Error('Desktop observations support tap steps only');
@@ -369,7 +369,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const device = observationDevice(session, desktop);
       if (request.labels) {
         notify({type: 'reset'});
-        this.clearTimelines(session);
         const stopped = await runLabelPath(device, request.labels, checkScope, progress);
         if (stopped) {
           await checkScope();
@@ -396,6 +395,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         watch: request.watch,
         baseline,
         scroll: scroll && {...scroll, anchor},
+        beforeTap: progress.beforeTap,
         lastAction: request.labels ? 'tap' : steps.at(-1)?.action,
         untilLabel,
         inputRefs: this.inputRefs,
@@ -438,13 +438,19 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
   }
 }
 
+interface ActionProgress {
+  completed: number;
+  stage: string;
+  beforeTap?: Screen;
+}
+
 const labelReadDelays = [0, 120, 300, 600];
 
 async function runLabelPath(
   device: AgentDriver,
   labels: string[],
   checkScope: () => Promise<void>,
-  progress: {completed: number; stage: string},
+  progress: ActionProgress,
 ) {
   const pkg = device.capabilities?.['appium:appPackage'] ?? device.capabilities?.appPackage;
   if (!device.uiautomator2 || device.desktop || typeof pkg !== 'string' || !pkg) {
@@ -471,7 +477,7 @@ async function runLabelPath(
       if (count > 1) {
         return {screen, reason: 'Ambiguous label'};
       }
-      const ref = controls.findIndex((c) => matches(c.row[1]));
+      const ref = controls.findIndex((c) => matches(c.origin?.value ?? c.row[1]));
       if (ref < 0) {
         if (ms === labelReadDelays.at(-1)) {
           return {screen, reason: 'No unique enabled match'};
@@ -483,6 +489,7 @@ async function runLabelPath(
         return {screen, reason: 'Unsafe or repeated target'};
       }
       used.add(target.selector);
+      progress.beforeTap = screen;
       await performRefActions(device, [{action: 'tap', ref}], controls, checkScope, progress);
       break;
     }

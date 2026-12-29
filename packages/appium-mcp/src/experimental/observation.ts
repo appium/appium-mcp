@@ -50,7 +50,7 @@ export function snapshotResponse(
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }
 
-export function screenText(screen: Screen, previous?: Snapshot): {text?: string[]} {
+export function screenText(screen: Screen, previous?: Screen): {text?: string[]} {
   if (!screen.staticText) {
     return {};
   }
