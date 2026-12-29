@@ -53,13 +53,56 @@ export function shouldIncludeElement(
   return true;
 }
 
+const WEB_INTERACTABLE_TAGS = new Set(['input', 'button', 'select', 'textarea', 'option', 'summary']);
+const WEB_INTERACTABLE_ROLES = new Set([
+  'button',
+  'link',
+  'textbox',
+  'checkbox',
+  'radio',
+  'combobox',
+  'switch',
+  'slider',
+  'tab',
+]);
+const UIAUTOMATOR2_INTERACTABLE_TAGS = [
+  'EditText',
+  'Button',
+  'ImageButton',
+  'CheckBox',
+  'RadioButton',
+  'Switch',
+  'ToggleButton',
+  'TextView',
+];
+const XCUITEST_INTERACTABLE_TAGS = [
+  'XCUIElementTypeTextField',
+  'XCUIElementTypeSecureTextField',
+  'XCUIElementTypeButton',
+  'XCUIElementTypeImage',
+  'XCUIElementTypeSwitch',
+  'XCUIElementTypeStaticText',
+  'XCUIElementTypeTextView',
+  'XCUIElementTypeCell',
+  'XCUIElementTypeLink',
+];
+
 /** Literal substring matching applies only to this element, never its descendants. */
 function matchesSearchQuery(element: JSONElement, query?: string): boolean {
   const search = query?.trim().toLowerCase();
   if (!search) {
     return true;
   }
-  return [element.tagName, ...Object.values(element.attributes)].some((value) => value.toLowerCase().includes(search));
+  if (element.tagName.toLowerCase().includes(search)) {
+    return true;
+  }
+  const attrs = element.attributes;
+  for (const key in attrs) {
+    if (Object.hasOwn(attrs, key) && attrs[key].toLowerCase().includes(search)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -90,7 +133,13 @@ function matchesAttributeFilters(
     }
   }
 
-  if (element.attributes && Object.keys(element.attributes).length < minAttributeCount) {
+  if (element.attributes && minAttributeCount > 0) {
+    let count = 0;
+    for (const key in element.attributes) {
+      if (Object.hasOwn(element.attributes, key) && ++count >= minAttributeCount) {
+        return true;
+      }
+    }
     return false;
   }
 
@@ -108,9 +157,9 @@ function isInteractableElement(element: JSONElement, isNative: boolean, automati
       return false;
     }
     return (
-      ['input', 'button', 'select', 'textarea', 'option', 'summary'].includes(tag) ||
+      WEB_INTERACTABLE_TAGS.has(tag) ||
       (tag === 'a' && attrs.href !== undefined) ||
-      ['button', 'link', 'textbox', 'checkbox', 'radio', 'combobox', 'switch', 'slider', 'tab'].includes(attrs.role) ||
+      WEB_INTERACTABLE_ROLES.has(attrs.role) ||
       (attrs.contenteditable !== undefined && attrs.contenteditable !== 'false') ||
       (attrs.tabindex !== undefined && Number(attrs.tabindex) >= 0)
     );
@@ -118,29 +167,10 @@ function isInteractableElement(element: JSONElement, isNative: boolean, automati
   let interactableTags: string[];
   switch (automationName) {
     case 'uiautomator2':
-      interactableTags = [
-        'EditText',
-        'Button',
-        'ImageButton',
-        'CheckBox',
-        'RadioButton',
-        'Switch',
-        'ToggleButton',
-        'TextView',
-      ];
+      interactableTags = UIAUTOMATOR2_INTERACTABLE_TAGS;
       break;
     case 'xcuitest':
-      interactableTags = [
-        'XCUIElementTypeTextField',
-        'XCUIElementTypeSecureTextField',
-        'XCUIElementTypeButton',
-        'XCUIElementTypeImage',
-        'XCUIElementTypeSwitch',
-        'XCUIElementTypeStaticText',
-        'XCUIElementTypeTextView',
-        'XCUIElementTypeCell',
-        'XCUIElementTypeLink',
-      ];
+      interactableTags = XCUITEST_INTERACTABLE_TAGS;
       break;
     default:
       // Other native drivers use their own XML schemas. Do not require mobile
