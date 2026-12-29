@@ -53,6 +53,48 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
   return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call, before};
 }
 
+test('tvOS reports focus on the filtered rows even when only focus changes', async () => {
+  const {driver, full, snapshot, sessions} = fixture('XCUITest', new AgentFocusedPlugin());
+  const metadata = {automationName: 'XCUITest', capabilities: {platformName: 'tvOS'}};
+  sessions.set('a', {sessionId: 'a', driver, metadata});
+  const source = (focused: number) =>
+    wdaNode(
+      'Application',
+      '',
+      ['Duplicate', 'Duplicate', 'General', 'Profiles', 'Audio', 'Apps', 'System'].map((label, index) => ({
+        ...wdaNode('Cell', label),
+        isFocused: index === focused ? '1' : '0',
+      })),
+    );
+  driver.executeScript.mockResolvedValue(source(2));
+  const first = await full();
+  expect(first.focused).toBe(0);
+  expect(first.rows[0]).toEqual(['Cell', 'General']);
+  expect(driver.executeScript).toHaveBeenCalledWith('mobile: source', [
+    {format: 'json', excludedAttributes: expect.not.stringContaining('focused')},
+  ]);
+  driver.executeScript.mockResolvedValue(source(3));
+  const next = JSON.parse((await snapshot({since: first.snapshot})).content[0].text);
+  expect(next).toMatchObject({focused: 1, updates: [], base: first.snapshot});
+  driver.executeScript.mockResolvedValue(source(0));
+  expect(JSON.parse((await snapshot({since: next.snapshot})).content[0].text)).toMatchObject({focused: null});
+  expect(await full('b')).not.toHaveProperty('focused');
+});
+
+test('a tvOS tap rechecks transient focus loss without replaying the tap', async () => {
+  const {driver, full, sessions, tap} = fixture('XCUITest');
+  const metadata = {automationName: 'XCUITest', capabilities: {platformName: 'tvOS'}};
+  sessions.set('a', {sessionId: 'a', driver, metadata});
+  const cell = wdaNode('Cell', 'About');
+  driver.executeScript
+    .mockResolvedValueOnce({...wdaNode('Cell', 'General'), isFocused: true})
+    .mockResolvedValueOnce({...cell, isFocused: false})
+    .mockResolvedValue({...cell, isFocused: true});
+  const result = await tap((await full()).snapshot);
+  expect(JSON.parse(result.content[0].text)).toMatchObject({focused: 0, rows: [['Cell', 'About']]});
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+});
+
 const traceTool = 'appium_agent_failure';
 const record = 'appium_agent_record';
 const history = 'appium_agent_history';

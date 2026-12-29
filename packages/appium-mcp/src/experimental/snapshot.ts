@@ -5,6 +5,7 @@ import {xmlToDOM} from '../locators/source-parsing.js';
 import {visibleRect} from '../tools/gestures/handlers/geometry.js';
 
 export interface Control {
+  focused?: boolean;
   row: [role: string, label: string, checked?: boolean];
   origin?: LabelOrigin;
   selector: string;
@@ -182,6 +183,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
+  focused?: boolean;
   nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
   tag: string;
@@ -426,8 +428,13 @@ function* xmlNodes(
 }
 
 // WDA's JSON source uses unprefixed exclusion keys and is-prefixed boolean fields.
-export function wdaSourceExclusions(inputRefs: boolean): string {
-  const excluded = ['accessible', 'nativeAccessibilityElement', 'frame', 'nativeFrame', 'focused', 'customActions'];
+/** Include focus only for tvOS remote navigation. */
+export function wdaSourceExclusions(inputRefs: boolean, tvos = false): string {
+  const excluded = ['accessible', 'nativeAccessibilityElement', 'frame', 'nativeFrame'];
+  if (!tvos) {
+    excluded.push('focused');
+  }
+  excluded.push('customActions');
   if (!inputRefs) {
     excluded.push('placeholderValue');
   }
@@ -435,8 +442,12 @@ export function wdaSourceExclusions(inputRefs: boolean): string {
   return excluded.join(',');
 }
 
+function wdaTrue(value: unknown) {
+  return value === true || value === 1 || value === '1' || value === 'true';
+}
+
 function wdaFlag(value: unknown): boolean {
-  if ([true, 1, '1', 'true'].some((flag) => flag === value)) {
+  if (wdaTrue(value)) {
     return true;
   }
   if ([false, 0, '0', 'false'].some((flag) => flag === value)) {
@@ -749,7 +760,7 @@ function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): Sourc
   if (node.type === 'Switch' && ['0', '1', 'true', 'false'].includes(String(node.value))) {
     attrs.value = String(node.value);
   }
-  return {tag, wdaDepth: depth, attr: (key) => attrs[key] ?? null};
+  return {tag, wdaDepth: depth, focused: wdaTrue(node.isFocused), attr: (key) => attrs[key] ?? null};
 }
 
 function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
@@ -970,6 +981,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
     selector,
     afterEditSelector,
     iosClassChain,
+    ...(node.focused ? {focused: true} : {}),
     ...(safe ? {origin} : {}),
     ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),

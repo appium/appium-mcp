@@ -1,6 +1,8 @@
 import type {Control, LabelEvidence} from './snapshot.js';
 
 export interface Screen {
+  /** tvOS ref after filtering, or null when focus has no corresponding row. */
+  focused?: number | null;
   /** Android status evidence independent of the compact text budget. */
   matchedLabel?: {value: string; source: 'text' | 'content-desc'};
   controls: Control[];
@@ -19,6 +21,7 @@ export function sameRow(a: Control['row'] | undefined, b: Control['row'] | undef
 }
 
 export interface SnapshotFields {
+  focused?: number | null;
   matchedLabel?: Screen['matchedLabel'];
   scrolls?: number;
   gesture?: string;

@@ -17,8 +17,8 @@ with `createAgentServer`. The [Auto CLI plugin](experimental-agent-ui.md#start-a
 | Mode | Default tools | When to use it |
 | --- | ---: | --- |
 | `refs` | 4 | Manage a session and operate the UI using refs. |
-| `auto` | 4 → 13 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when navigation stalls. |
-| `focused` | 13 | Use the four Refs tools plus [nine more](experimental-agent-ui.md#focused-catalog) for app lifecycle, inspection and gestures. |
+| `auto` | 4 → 14 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when navigation stalls. |
+| `focused` | 14 | Use the four Refs tools plus [ten more](experimental-agent-ui.md#focused-catalog) for app lifecycle, inspection and gestures. |
 | `off` | 32 | Discover devices and use standard tools. |
 
 The client helper can only select tools it discovered. If the host enables
@@ -57,7 +57,7 @@ raises `Unknown agent mode`.
 ## Optional observations in an embedded host
 
 Hosts that construct the plugin directly can opt into three independent features.
-The Focused CLI profile exposes 13 tools by default.
+The Focused CLI profile exposes 14 tools by default.
 
 ```js
 import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
@@ -124,7 +124,7 @@ keeps the MCP connection and Appium session open.
 ### Automatic fallback for a dedicated server
 
 Auto starts with the four Refs tools. When navigation stalls, the server
-publishes the Focused catalog (13 tools by default). The client decides what
+publishes the Focused catalog (14 tools by default). The client decides what
 to do next. The server never retries an action.
 
 Use Auto on a dedicated server because a change affects **every connection**.
