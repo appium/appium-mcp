@@ -126,6 +126,9 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
 // The next watch may use an ordinary snapshot as its baseline. Keep label
 // states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
+  /** Exact status requested for this Android read only. */
+  requested?: string;
+  passive?: {value: string; source: 'content-desc'};
   watchedLabel?: string;
   filtered: Map<string, 'disabled' | 'ambiguous'>;
 }
@@ -295,6 +298,28 @@ function androidBounds(value: string | null) {
   return bounds({x, y, width: right - x, height: bottom - y});
 }
 
+// A focusable leaf can announce a status. Keep it out of the ref list and text budget.
+function matchPassiveDescription(attr: SourceNode['attr'], requested: string) {
+  const value = attr('content-desc');
+  if (
+    value !== requested ||
+    value.length > maxStaticTextLength ||
+    !labelVisibility(attr) ||
+    attr('enabled') !== 'true' ||
+    attr('clickable') !== 'false' ||
+    attr('a11y-important') !== 'true' ||
+    attr('text') ||
+    attr('hint') ||
+    attr('input-type')
+  ) {
+    return;
+  }
+  const area = androidBounds(attr('bounds'));
+  if (area && area.width > 0 && area.height > 0 && area.x + area.width > 0 && area.y + area.height > 0) {
+    return value;
+  }
+}
+
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
@@ -342,6 +367,19 @@ function* xmlNodes(
       continue;
     }
     const allowChildText = allowText && allowsAndroidText(className, attr);
+    if (
+      evidence?.requested &&
+      allowChildText &&
+      !inWebView &&
+      className === 'android.view.View' &&
+      !element.firstChild &&
+      !isScroller
+    ) {
+      const value = matchPassiveDescription(attr, evidence.requested);
+      if (value) {
+        evidence.passive = {value, source: 'content-desc'};
+      }
+    }
     if (
       staticText &&
       allowChildText &&

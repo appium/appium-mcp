@@ -2499,6 +2499,47 @@ test('untilLabel observes through intermediate feedback without repeating a gest
   expect(driver.getPageSource).toHaveBeenCalledTimes(4);
 });
 
+test('untilLabel reads a passive Android description without issuing a ref or repeating the tap', async () => {
+  const {driver, full, call} = fixture();
+  const {snapshot} = await full();
+  driver.getPageSource.mockResolvedValue(`<hierarchy>
+    <android.view.View text="" content-desc="Saved" focusable="true" clickable="false"
+      enabled="true" displayed="true" a11y-important="true" bounds="[10,20][80,100]" />
+    <android.widget.Button content-desc="Reset" clickable="true" />
+  </hierarchy>`);
+  const result = await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}], untilLabel: 'Saved'});
+  const body = JSON.parse(result.content[0].text);
+  expect(body).toMatchObject({
+    completed: 1,
+    targetReached: true,
+    matchedLabel: {value: 'Saved', source: 'content-desc'},
+    rows: [['Button', 'Reset']],
+  });
+  expect(body.text).toBeUndefined();
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+  expect(await full()).not.toHaveProperty('matchedLabel');
+});
+
+test('passive Android status matching excludes hidden, sensitive and unrelated descriptions', () => {
+  const evidence = {requested: 'Saved', filtered: new Map(), passive: undefined};
+  const leaf = (flags: string, label = 'Saved') =>
+    `<android.view.View content-desc="${label}" clickable="false" enabled="true" a11y-important="true" bounds="[10,20][80,100]" ${flags}/>`;
+  controlsFromXml(
+    `<hierarchy>
+      ${leaf('displayed="true" password="true"')}
+      ${leaf('displayed="false"')}
+      ${leaf('displayed="true"', 'Not Saved')}
+      <android.widget.EditText>${leaf('displayed="true"')}</android.widget.EditText>
+      <android.webkit.WebView>${leaf('displayed="true"')}</android.webkit.WebView>
+    </hierarchy>`,
+    new Set(),
+    undefined,
+    evidence,
+  );
+  expect(evidence.passive).toBeUndefined();
+});
+
 test('untilLabel stops on an immediate status even if compact text is truncated', async () => {
   const {driver, full, call} = fixture();
   const {snapshot} = await full();
@@ -2511,7 +2552,12 @@ test('untilLabel stops on an immediate status even if compact text is truncated'
     ],
     untilLabel: 'Saved',
   });
-  expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 2, targetReached: true, text: ['A', 'B', 'C']});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    completed: 2,
+    targetReached: true,
+    text: ['A', 'B', 'C'],
+    matchedLabel: {value: 'Saved', source: 'text'},
+  });
   expect(driver.elementClick).toHaveBeenCalledTimes(2);
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });

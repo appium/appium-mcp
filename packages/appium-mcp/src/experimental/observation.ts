@@ -1,6 +1,8 @@
 import type {Control, LabelEvidence} from './snapshot.js';
 
 export interface Screen {
+  /** Android status evidence independent of the compact text budget. */
+  matchedLabel?: {value: string; source: 'text' | 'content-desc'};
   controls: Control[];
   staticText?: ReadonlySet<string>;
   evidence?: LabelEvidence;
@@ -17,6 +19,7 @@ export function sameRow(a: Control['row'] | undefined, b: Control['row'] | undef
 }
 
 export interface SnapshotFields {
+  matchedLabel?: Screen['matchedLabel'];
   scrolls?: number;
   gesture?: string;
   gestures?: Record<string, string>;

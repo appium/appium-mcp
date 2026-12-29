@@ -96,7 +96,11 @@ function hasScrollTarget(screen: Screen, {direction, untilLabel}: ScrollRequest)
 }
 
 function hasActionLabel(screen: Screen, label: string) {
-  return screen.staticText?.has(label) || screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver);
+  return (
+    screen.matchedLabel?.value === label ||
+    screen.staticText?.has(label) ||
+    screen.controls.some((c) => c.row[1] === label && !c.webViewEdgeSliver)
+  );
 }
 
 async function readUntilSettled(
@@ -137,7 +141,7 @@ interface ReadOptions {
   projection?: AndroidSnapshotAttributes;
 }
 
-function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll}: ReadOptions) {
+function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, watch, scroll}: ReadOptions) {
   const {driver, xcuitest} = device;
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
@@ -156,11 +160,19 @@ function screenReader(device: AgentDriver, {inputRefs, projection, watch, scroll
       return lastRead.screen;
     }
     const staticText = new Set<string>();
-    const evidence: LabelEvidence = {watchedLabel: watch?.label, filtered: new Map()};
+    const requested = device.uiautomator2 && !scroll && !watch ? untilLabel : undefined;
+    const evidence: LabelEvidence = {requested, watchedLabel: watch?.label, filtered: new Map()};
     const controls = xcuitest
       ? controlsFromWda(source, staticText, inputRefs, evidence)
       : controlsFromXml(source, staticText, projection, evidence);
-    const screen = {controls, staticText, evidence: evidence.filtered.size ? evidence : undefined};
+    const matchedLabel =
+      requested && staticText.has(requested) ? {value: requested, source: 'text' as const} : evidence.passive;
+    const screen = {
+      controls,
+      staticText,
+      matchedLabel,
+      evidence: evidence.filtered.size ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel} : undefined,
+    };
     if (scroll?.untilLabel) {
       unchanged = 0;
       lastRead = {source, screen};

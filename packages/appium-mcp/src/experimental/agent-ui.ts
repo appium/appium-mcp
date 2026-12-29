@@ -417,6 +417,7 @@ function feedbackFields(
     scrolls,
     gesture,
     ...(observation ?? {targetReached}),
+    ...(targetReached && screen.matchedLabel ? {matchedLabel: screen.matchedLabel} : {}),
     ...status,
     ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label)),
     ...projection?.project(screen.controls, status.text),
