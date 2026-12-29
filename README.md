@@ -40,7 +40,7 @@ See [your first session](docs/getting-started.md#start-a-session) for iOS or a r
 ## Agent mode
 
 On a prepared device, [standalone Refs](docs/experimental-agent-ui.md#start-standalone-refs)
-gives an agent four tools to manage the session, read the screen, act on controls and scroll.
+gives an agent five tools to manage the session, read the screen, act on controls, scroll and follow known Android paths.
 Run this from a project with `appium-mcp` installed.
 
 ```sh

@@ -1,5 +1,5 @@
 // Keep this entry point independent of the server and its driver dependencies.
-const refs = /^appium_agent_(snapshot|actions|scroll)$/;
+const refs = /^appium_agent_(snapshot|actions|scroll|tap_sequence)$/;
 
 // CLI Refs, host refs and the initial Auto selection share this allowlist.
 export const refsWithSessionTools: readonly RegExp[] = [refs, /^appium_session_management$/];

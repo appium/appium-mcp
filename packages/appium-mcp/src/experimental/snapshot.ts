@@ -127,6 +127,8 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
 // The next watch may use an ordinary snapshot as its baseline. Keep label
 // states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
+  /** Check visible nodes and count label matches before selector deduplication. */
+  sequence?: {pkg: string; blocked?: boolean; candidates: string[]};
   /** Exact status requested for this Android read only. */
   requested?: string;
   passive?: {value: string; source: 'content-desc'};
@@ -344,6 +346,15 @@ function* xmlNodes(
     const attr = (key: string) => element.getAttribute(key);
     if (attr('visible') === 'false' || attr('displayed') === 'false') {
       continue;
+    }
+    const guard = evidence?.sequence;
+    if (
+      guard &&
+      ((attr('package') && attr('package') !== guard.pkg) ||
+        /Dialog|PopupWindow/i.test(attr('class') ?? element.tagName) ||
+        /(?:android:id\/(?:alertTitle|button[123]|parentPanel)|:id\/dialog)/i.test(attr('resource-id') ?? ''))
+    ) {
+      guard.blocked = true;
     }
     const className = attr('class') || element.tagName;
     // UiAutomator2 can report displayed WebView buttons beyond a scrollable
@@ -1002,6 +1013,7 @@ function collectControls(
     if (!control) {
       continue;
     }
+    evidence?.sequence?.candidates.push(control.origin?.value ?? control.row[1]);
     const {selector} = control;
     if (seen.has(selector)) {
       ambiguous.add(selector);

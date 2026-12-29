@@ -1,6 +1,6 @@
 import {runInNewContext} from 'node:vm';
 
-import {expect, jest, test} from '@jest/globals';
+import {describe, expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
@@ -52,6 +52,94 @@ function fixture(automationName = 'UiAutomator2', plugin = new AgentUiPlugin()) 
     plugin.beforeCall({toolName, args: {sessionId, action}, session: core as unknown as AppiumMcpCore});
   return {driver, snapshot, full, tap, batch, sessions, plugin, core, tools, call, before};
 }
+
+describe('native Android tap sequence', () => {
+  const buttonXml = (name: string) =>
+    `<android.widget.Button class="android.widget.Button" package="sample" clickable="true" enabled="true" displayed="true" text="${name}"/>`;
+  const tree = (...items: string[]) => '<hierarchy>' + items.join('') + '</hierarchy>';
+  function setup(plugin = new AgentUiPlugin()) {
+    const f = fixture('UiAutomator2', plugin);
+    Object.assign(f.core.getSessionInfo()?.metadata ?? {}, {capabilities: {'appium:appPackage': 'sample'}});
+    const run = (labels: string[]) => f.call('appium_agent_tap_sequence', {labels});
+    return {...f, run};
+  }
+  test('preserves saved trace evidence when the path stops', async () => {
+    const {full, call, run, driver} = setup(new AgentTracePlugin());
+    const since = (await full()).snapshot;
+    const {id} = JSON.parse((await call(traceTool, {...trace, since, save: true})).content[0].text);
+    driver.getPageSource.mockResolvedValue(tree(buttonXml('A'), buttonXml('A')));
+    expect(JSON.parse((await run(['A'])).content[0].text).completed).toBe(0);
+    expect((await call(traceTool, {id})).isError).toBeFalsy();
+  });
+  test.each(['selected', 'checked'])('matches the source label without the %s annotation', async (state) => {
+    const {driver, run} = setup();
+    driver.getPageSource
+      .mockResolvedValueOnce(tree(buttonXml('A').replace('/>', ' ' + state + '="true"/>')))
+      .mockResolvedValueOnce(tree(buttonXml('End')));
+    expect(JSON.parse((await run(['A'])).content[0].text).completed).toBe(1);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+  test('rechecks an unchanged final screen without replaying the last tap', async () => {
+    const {driver, run} = setup();
+    driver.getPageSource
+      .mockResolvedValueOnce(tree(buttonXml('A')))
+      .mockResolvedValueOnce(tree(buttonXml('B')))
+      .mockResolvedValueOnce(tree(buttonXml('B')))
+      .mockResolvedValueOnce(tree(buttonXml('Done')));
+    expect(JSON.parse((await run(['A', 'B'])).content[0].text)).toMatchObject({
+      completed: 2,
+      rows: [['Button', 'Done']],
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+  });
+  test('reads again on each screen and expires the previous snapshot', async () => {
+    const {full, tap, driver, run} = setup();
+    const old = await full();
+    driver.getPageSource
+      .mockResolvedValueOnce(tree(buttonXml('A, description')))
+      .mockResolvedValueOnce(tree(buttonXml('B&#10;details')))
+      .mockResolvedValueOnce(tree(buttonXml('End')));
+    const result = await run(['A', 'B']);
+    expect(JSON.parse(result.content[0].text)).toMatchObject({completed: 2, rows: [['Button', 'End']]});
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+    expect((await tap(old.snapshot)).isError).toBe(true);
+  });
+  test.each([
+    tree(buttonXml('A'), buttonXml('A')),
+    tree(buttonXml('A').replace('/>', ' selected="true" resource-id="first"/>'), buttonXml('A')),
+    tree(buttonXml('A, one'), buttonXml('A, two')),
+    tree(buttonXml('A'), '<android.app.Dialog/>'),
+    tree(buttonXml('A'), '<node package="other"/>'),
+  ])('stops before an ambiguous or blocked tap %s', async (source) => {
+    const {driver, run} = setup();
+    driver.getPageSource.mockResolvedValue(source);
+    expect(JSON.parse((await run(['A'])).content[0].text)).toMatchObject({completed: 0, stopped: expect.any(String)});
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('does not dispatch the same selector twice', async () => {
+    const {driver, run} = setup();
+    driver.getPageSource.mockResolvedValue(tree(buttonXml('A')));
+    expect(JSON.parse((await run(['A', 'A'])).content[0].text)).toMatchObject({
+      completed: 1,
+      stopped: expect.any(String),
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+  test.each(['UiAutomator2', 'XCUITest'])('requires a native Android package before reading with %s', async (name) => {
+    const {driver, call} = fixture(name);
+    expect((await call('appium_agent_tap_sequence', {labels: ['A']})).isError).toBe(true);
+    expect(driver.getPageSource).not.toHaveBeenCalled();
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('never retries a rejected click', async () => {
+    const {driver, run} = setup();
+    driver.getPageSource.mockResolvedValue(tree(buttonXml('A')));
+    driver.elementClick.mockRejectedValueOnce(new Error('lost response'));
+    expect((await run(['A'])).isError).toBe(true);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+});
 
 test('tvOS reports focus on the filtered rows even when only focus changes', async () => {
   const {driver, full, snapshot, sessions} = fixture('XCUITest', new AgentFocusedPlugin());
@@ -1694,9 +1782,14 @@ test('failed experimental scroll invalidates its snapshot and never retries the 
   expect((await tap(initial.snapshot)).isError).toBe(true);
 });
 
-test('compact exposes three tools and reconstructs replacements and sparse diffs', async () => {
+test('compact exposes four tools and reconstructs replacements and sparse diffs', async () => {
   const {driver, tools, full, call, snapshot} = fixture();
-  expect([...tools.keys()].sort()).toEqual(['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot']);
+  expect([...tools.keys()].sort()).toEqual([
+    'appium_agent_actions',
+    'appium_agent_scroll',
+    'appium_agent_snapshot',
+    'appium_agent_tap_sequence',
+  ]);
   const first = await full();
   driver.getPageSource.mockResolvedValueOnce(xml('New'));
   const replacement = JSON.parse(

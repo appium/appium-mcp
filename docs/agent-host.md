@@ -5,10 +5,11 @@ for a model. For CLI setup, see [Choose a mode](experimental-agent-ui.md#choose-
 
 ## Runtime modes
 
-On a prepared device, start with `refs`. It exposes the same four tools as
+On a prepared device, start with `refs`. It exposes the same five tools as
 [CLI Refs](experimental-agent-ui.md#start-standalone-refs). Use
 `appium_session_management` to create or attach a session, then navigate with
-`appium_agent_snapshot`, `appium_agent_actions` and `appium_agent_scroll`.
+`appium_agent_snapshot`, `appium_agent_actions`, `appium_agent_scroll` and, on Android,
+[`appium_agent_tap_sequence`](experimental-agent-ui.md#follow-a-known-android-path).
 
 Use the [client helper](#switch-tools-between-model-turns) with
 `agent-focused` or `agent-trace`, or [switch the server catalog](#switch-the-server-catalog-at-runtime)
@@ -16,9 +17,9 @@ with `createAgentServer`. The [Auto CLI plugin](experimental-agent-ui.md#start-a
 
 | Mode | Default tools | When to use it |
 | --- | ---: | --- |
-| `refs` | 4 | Manage a session and operate the UI using refs. |
-| `auto` | 4 → 14 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when navigation stalls. |
-| `focused` | 14 | Use the four Refs tools plus [ten more](experimental-agent-ui.md#focused-catalog) for app lifecycle, inspection and gestures. |
+| `refs` | 5 | Manage a session and operate the UI using refs. |
+| `auto` | 5 → 15 | [Expand from Refs to Focused](#automatic-fallback-for-a-dedicated-server) when navigation stalls. |
+| `focused` | 15 | Use the five Refs tools plus [ten more](experimental-agent-ui.md#focused-catalog) for app lifecycle, inspection and gestures. |
 | `off` | 32 | Discover devices and use standard tools. |
 
 The client helper can only select tools it discovered. If the host enables
@@ -57,7 +58,7 @@ raises `Unknown agent mode`.
 ## Optional observations in an embedded host
 
 Hosts that construct the plugin directly can opt into three independent features.
-The Focused CLI profile exposes 14 tools by default.
+The Focused CLI profile exposes 15 tools by default.
 
 ```js
 import AgentFocusedPlugin from 'appium-mcp/experimental/agent-focused';
@@ -123,8 +124,8 @@ keeps the MCP connection and Appium session open.
 
 ### Automatic fallback for a dedicated server
 
-Auto starts with the four Refs tools. When navigation stalls, the server
-publishes the Focused catalog (14 tools by default). The client decides what
+Auto starts with the five Refs tools. When navigation stalls, the server
+publishes the Focused catalog (15 tools by default). The client decides what
 to do next. The server never retries an action.
 
 Use Auto on a dedicated server because a change affects **every connection**.
@@ -150,7 +151,7 @@ the repeated-read counter. A form validation message alone does not trigger fall
 
 The driver session stays open. The CLI keeps Focused active for the rest of the
 server process. In a custom host, call `setMode('auto')`
-to reset retry history and return to four tools, or `setMode('off')` to
+to reset retry history and return to five tools, or `setMode('off')` to
 use standard tools. Fixed modes keep their existing behavior.
 
 Clients that cache discovery for a whole
@@ -167,7 +168,7 @@ when the task ends.
 
 Save this launcher as `agent.mjs` in a project with `appium-mcp` installed.
 Configure the client to run `node /absolute/path/to/agent.mjs`. For a fixed
-four-tool catalog, replace `'auto'` with `'refs'`.
+five-tool catalog, replace `'auto'` with `'refs'`.
 
 ```js
 import {configureStdioTransportLogging} from 'appium-mcp/core';

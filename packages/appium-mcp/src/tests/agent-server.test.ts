@@ -95,6 +95,7 @@ test('a late client sees the live catalog and an invalid mode cannot expand it',
       'appium_agent_actions',
       'appium_agent_scroll',
       'appium_agent_snapshot',
+      'appium_agent_tap_sequence',
       'appium_session_management',
     ]);
   } finally {

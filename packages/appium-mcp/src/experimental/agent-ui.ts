@@ -1,4 +1,5 @@
 import {randomBytes} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {z} from 'zod';
 
@@ -35,6 +36,7 @@ import {
   AndroidSnapshotAttributes,
   locatorFields,
   targetLocator,
+  controlsFromXml,
   type Control,
 } from './snapshot.js';
 import {WebviewTimeline} from './webview-timeline.js';
@@ -97,8 +99,14 @@ const actionsArgs = z.object({
     .describe('Include reusable gesture descriptions by action name for drag, long_press, double_tap and pinch_zoom.'),
 });
 const scrollArgs = z.object({...snapshotScope, ...scrollOptions.shape});
+const sequenceArgs = z.strictObject({
+  ...scope,
+  labels: z.array(z.string().trim().min(1).max(160)).min(1).max(8),
+  untilLabel: z.string().trim().min(1).max(96).optional(),
+});
 
 interface ObservationRequest {
+  labels?: string[];
   watch?: LabelWatch;
   webview?: 'start' | 'mark' | 'diff';
   entry?: TextEntry;
@@ -245,6 +253,17 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
 
   register(registry: McpRegistry, core: AppiumMcpCore) {
     registry.addTool({
+      name: 'appium_agent_tap_sequence',
+      description:
+        'Native UiAutomator2 with appPackage: use this single call for a known ordered path across screens. No initial snapshot needed. Pass labels in order (exact or title before newline or comma-space) and untilLabel for final evidence. Each tap uses fresh unique controls. On stop inspect rows, skip completed taps. Verify final rows and text or matchedLabel, not just the count.',
+      parameters: sequenceArgs,
+      annotations: {readOnlyHint: false, idempotentHint: false},
+      execute: async (args) => {
+        const {sessionId, ...options} = sequenceArgs.parse(args);
+        return this.observe(core, sessionId, {...options, includeText: true});
+      },
+    });
+    registry.addTool({
       name: 'appium_agent_snapshot',
       description:
         '[role,label,checked?] rows. Ref = zero-based index. tvOS focused = current ref or null. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
@@ -344,13 +363,27 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
-    const progress = {completed: 0, stage: 'No action dispatched'};
+    const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
         throw new Error('Desktop observations support tap steps only');
       }
       await checkScope();
       const device = observationDevice(session, desktop);
+      if (request.labels) {
+        notify({type: 'reset'});
+        const stopped = await runLabelPath(device, request.labels, checkScope, progress);
+        if (stopped) {
+          await checkScope();
+          return textResult(
+            publish(stopped.screen, undefined, {
+              completed: progress.completed,
+              stopped: stopped.reason,
+              ...screenText(stopped.screen),
+            }),
+          );
+        }
+      }
       const readback = entry ? await enterIosText(device, entry, checkScope, progress) : undefined;
       if (entry) {
         progress.stage = 'Text sent, observation failed';
@@ -365,7 +398,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         watch: request.watch,
         baseline,
         scroll: scroll && {...scroll, anchor},
-        lastAction: steps.at(-1)?.action,
+        beforeTap: progress.beforeTap,
+        lastAction: request.labels ? 'tap' : steps.at(-1)?.action,
         untilLabel,
         inputRefs: this.inputRefs,
         projection,
@@ -379,7 +413,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       const result = publish(screen, baseline, {
         ...(entry ? {readback} : {}),
-        ...(steps.length ? {completed: progress.completed} : {}),
+        ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...feedbackFields(request, reading, baseline, projection),
       });
@@ -388,7 +422,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     } catch (err) {
       const lookup = err instanceof UnresolvedRefError ? err : undefined;
       notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
-      const message = failureMessage(err, progress, steps.length);
+      const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () => errorResult(`${message} Request a full snapshot.`);
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
@@ -403,6 +437,64 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const hint =
         lookup.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
       return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
+    }
+  }
+}
+
+interface ActionProgress {
+  completed: number;
+  stage: string;
+  beforeTap?: Screen;
+}
+
+const labelReadDelays = [0, 120, 300, 600];
+
+async function runLabelPath(
+  device: AgentDriver,
+  labels: string[],
+  checkScope: () => Promise<void>,
+  progress: ActionProgress,
+) {
+  const pkg = device.capabilities?.['appium:appPackage'] ?? device.capabilities?.appPackage;
+  if (!device.uiautomator2 || device.desktop || typeof pkg !== 'string' || !pkg) {
+    throw new Error('Requires native UiAutomator2 with appPackage');
+  }
+  const used = new Set<string>();
+  for (const label of labels) {
+    const matches = (value: string) => value === label || value.split(/\r?\n|, /u, 1)[0] === label;
+    for (const ms of labelReadDelays) {
+      if (ms) {
+        await delay(ms);
+      }
+      await checkScope();
+      const xml = await adapterFor(device.driver).getPageSource();
+      await checkScope();
+      const sequence: {pkg: string; blocked?: boolean; candidates: string[]} = {pkg, candidates: []};
+      const staticText = new Set<string>();
+      const controls = controlsFromXml(xml, staticText, undefined, {sequence, filtered: new Map()});
+      const screen = {controls, staticText};
+      if (sequence.blocked) {
+        return {screen, reason: 'Unexpected package or dialog'};
+      }
+      const count = sequence.candidates.filter(matches).length;
+      if (count > 1) {
+        return {screen, reason: 'Ambiguous label'};
+      }
+      const ref = controls.findIndex((c) => matches(c.origin?.value ?? c.row[1]));
+      if (ref < 0) {
+        if (ms === labelReadDelays.at(-1)) {
+          return {screen, reason: 'No unique enabled match'};
+        }
+        continue;
+      }
+      const target = controls[ref];
+      if (!target.origin || target.webViewEdgeSliver || used.has(target.selector)) {
+        return {screen, reason: 'Unsafe or repeated target'};
+      }
+      used.add(target.selector);
+      progress.beforeTap = screen;
+      await performRefActions(device, [{action: 'tap', ref}], controls, checkScope, progress);
+      break;
     }
   }
 }

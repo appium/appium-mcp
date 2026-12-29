@@ -16,29 +16,32 @@ const {createAppiumMcpServer} = await import('../create-server.js');
 
 const {createAgentServer} = await import('../experimental/agent-server.js');
 const {default: AgentAutoPlugin} = await import('../experimental/agent-auto.js');
-const refsTools = ['appium_agent_actions', 'appium_agent_scroll', 'appium_agent_snapshot', 'appium_session_management'];
+const refsTools = [
+  'appium_agent_actions',
+  'appium_agent_scroll',
+  'appium_agent_snapshot',
+  'appium_agent_tap_sequence',
+  'appium_session_management',
+];
 
-test.each(['refs', 'auto'] as const)(
-  '%s starts with all four Refs tools and restores them after Focused',
-  async (mode) => {
-    const server = await createAgentServer({mode});
-    const client = new Client({name: 'agent-host', version: '1'});
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    await Promise.all([client.connect(ct), server.connect(st)]);
-    const names = async () => (await client.listTools()).tools.map(({name}) => name).sort();
-    try {
-      expect(await names()).toEqual(refsTools);
-      const sessions = await client.callTool({name: 'appium_session_management', arguments: {action: 'list'}});
-      expect(sessions.isError).not.toBe(true);
-      server.setMode('focused');
-      expect(await names()).toHaveLength(14);
-      server.setMode(mode);
-      expect(await names()).toEqual(refsTools);
-    } finally {
-      await client.close();
-    }
-  },
-);
+test.each(['refs', 'auto'] as const)('%s starts with the Refs tools and restores them after Focused', async (mode) => {
+  const server = await createAgentServer({mode});
+  const client = new Client({name: 'agent-host', version: '1'});
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  await Promise.all([client.connect(ct), server.connect(st)]);
+  const names = async () => (await client.listTools()).tools.map(({name}) => name).sort();
+  try {
+    expect(await names()).toEqual(refsTools);
+    const sessions = await client.callTool({name: 'appium_session_management', arguments: {action: 'list'}});
+    expect(sessions.isError).not.toBe(true);
+    server.setMode('focused');
+    expect(await names()).toHaveLength(15);
+    server.setMode(mode);
+    expect(await names()).toEqual(refsTools);
+  } finally {
+    await client.close();
+  }
+});
 
 test.each([false, true])('standalone Auto expands once and preserves policy (restricted: %s)', async (restricted) => {
   const {setSession, safeDeleteSession} = await import('../session-store.js');
@@ -73,7 +76,7 @@ test.each([false, true])('standalone Auto expands once and preserves policy (res
         expect(changed).not.toHaveBeenCalled();
       } else {
         expect(changed).toHaveBeenCalledTimes(1);
-        expect(visible).toHaveLength(restricted ? 2 : 14);
+        expect(visible).toHaveLength(restricted ? 2 : 15);
         expect(visible).toEqual(expect.arrayContaining([...initial, 'appium_alert']));
       }
     }
@@ -92,7 +95,7 @@ test('Auto rejects conflicting UI profiles in either order', async () => {
   }
 });
 
-test('standalone Refs exposes session management and three UI tools', async () => {
+test('standalone Refs exposes session management and four UI tools', async () => {
   const server = await createAppiumMcpServer({plugins: [new AgentRefsPlugin()]});
   const client = new Client({name: 'standalone-refs', version: '1'});
   const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -101,7 +104,7 @@ test('standalone Refs exposes session management and three UI tools', async () =
     const {tools} = await client.listTools();
     expect(tools.map(({name}) => name).sort()).toEqual(refsTools);
     expect(selectAgentTools(tools, 'refs')).toEqual(tools);
-    expect(client.getInstructions()).toContain('Use only appium_agent_snapshot');
+    expect(client.getInstructions()).toContain('appium_agent_tap_sequence');
     const sessions = await client.callTool({name: 'appium_session_management', arguments: {action: 'list'}});
     expect(sessions.isError).not.toBe(true);
     expect(sessions.content).toContainEqual({type: 'text', text: 'No active sessions found.'});
@@ -128,7 +131,7 @@ test('the host can select both UI profiles from the runner catalog without expos
   const focused = names(await discover(new AgentFocusedPlugin()));
   const standard = names(await discover());
   const trace = await discover(new AgentTracePlugin());
-  expect(focused).toHaveLength(14);
+  expect(focused).toHaveLength(15);
   expect(focused).toContain('appium_mobile_press_key');
   expect(refs).not.toContain('appium_mobile_press_key');
   expect(focused).toEqual(expect.arrayContaining(refs));
