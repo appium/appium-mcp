@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.24.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.1...appium-mcp%403.24.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** expose tvOS focus in agent snapshots and remote keys in Focused ([#788](https://github.com/appium/appium-mcp/issues/788)) ([b8c529e](https://github.com/appium/appium-mcp/commit/b8c529e188310909e41c03efc63a56864d71bd6d))
+
+
 ## [3.23.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.23.0...appium-mcp%403.23.1) (2026-12-29)
 
 ### Bug Fixes
