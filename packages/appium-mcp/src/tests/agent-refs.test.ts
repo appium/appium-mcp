@@ -31,7 +31,7 @@ test.each(['refs', 'auto'] as const)(
       const sessions = await client.callTool({name: 'appium_session_management', arguments: {action: 'list'}});
       expect(sessions.isError).not.toBe(true);
       server.setMode('focused');
-      expect(await names()).toHaveLength(13);
+      expect(await names()).toHaveLength(14);
       server.setMode(mode);
       expect(await names()).toEqual(refsTools);
     } finally {
@@ -73,7 +73,7 @@ test.each([false, true])('standalone Auto expands once and preserves policy (res
         expect(changed).not.toHaveBeenCalled();
       } else {
         expect(changed).toHaveBeenCalledTimes(1);
-        expect(visible).toHaveLength(restricted ? 2 : 13);
+        expect(visible).toHaveLength(restricted ? 2 : 14);
         expect(visible).toEqual(expect.arrayContaining([...initial, 'appium_alert']));
       }
     }
@@ -128,7 +128,9 @@ test('the host can select both UI profiles from the runner catalog without expos
   const focused = names(await discover(new AgentFocusedPlugin()));
   const standard = names(await discover());
   const trace = await discover(new AgentTracePlugin());
-  expect(focused).toHaveLength(13);
+  expect(focused).toHaveLength(14);
+  expect(focused).toContain('appium_mobile_press_key');
+  expect(refs).not.toContain('appium_mobile_press_key');
   expect(focused).toEqual(expect.arrayContaining(refs));
   const ui = refs.filter((name) => name !== 'appium_session_management');
   expect(names(trace)).toEqual(

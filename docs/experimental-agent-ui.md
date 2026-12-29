@@ -15,8 +15,8 @@ All three can manage sessions.
 | Startup choice | Default tools | When to use it |
 | --- | ---: | --- |
 | [`agent-refs`](#start-standalone-refs) | 4 | Run a user flow using snapshots, ref actions and scrolling. |
-| [`agent-auto`](#start-auto) | 4 → 13 | Start with Refs and expand to Focused when navigation stalls. |
-| [`agent-focused`](#start-focused-on-a-prepared-device) | 13 | Use all four Refs tools plus [nine additional tools](#focused-catalog). |
+| [`agent-auto`](#start-auto) | 4 → 14 | Start with Refs and expand to Focused when navigation stalls. |
+| [`agent-focused`](#start-focused-on-a-prepared-device) | 14 | Use all four Refs tools plus [ten additional tools](#focused-catalog). |
 | [`agent-trace`](agent-trace.md) | 38 | Combine standard tools, ref operations and runner diagnostics. |
 | [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
@@ -71,7 +71,7 @@ without restarting, use the [host API](agent-host.md#switch-the-server-catalog-a
 To check fallback on a fresh Auto server, open a screen with visible controls.
 Call `appium_agent_snapshot` with `{}` three times without changing the screen.
 After the third identical observation, refresh `tools/list`. With default settings,
-the list grows from 4 to 13 tools and includes `appium_screenshot`.
+the list grows from 4 to 14 tools and includes `appium_screenshot`.
 
 ### Start Focused on a prepared device
 
@@ -364,12 +364,18 @@ An unknown dispatch outcome still requires independent verification.
 
 ### Focused catalog
 
-Focused adds nine tools to Refs. All names below use the `appium_` prefix.
+On tvOS, full native snapshots and diffs include `focused`, the zero-based ref of the
+focused control or `null` if no row represents it. Replace this value even when
+`updates` is empty. In Focused, call `appium_mobile_press_key` with `{"key":"DOWN"}`,
+then take a fresh snapshot without `since` before sending `SELECT`. A key press
+invalidates earlier refs.
+
+Focused adds ten tools to Refs. All names below use the `appium_` prefix.
 
 | Task | Additional tools |
 | --- | --- |
 | Control the app or switch contexts | `app_lifecycle`, `context` |
-| Handle dialogs and keyboards | `alert`, `mobile_keyboard` |
+| Handle dialogs, keyboards and remote buttons | `alert`, `mobile_keyboard`, `mobile_press_key` |
 | Inspect the screen | `screenshot`, `get_page_source`, `find_element` |
 | Perform custom gestures | `gesture`, `perform_actions` |
 

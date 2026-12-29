@@ -116,6 +116,15 @@ async function readUntilSettled(
     await checkScope();
     return readScreen();
   };
+  // tvOS can expose destination rows before focus settles. Only repeat the read.
+  if (lastAction === 'tap' && !untilLabel) {
+    for (const wait of actionLabelWaits) {
+      if (screen.focused !== null) {
+        break;
+      }
+      screen = await readAgain(wait);
+    }
+  }
   if (!untilLabel) {
     if (uiautomator2 && lastAction === 'tap' && baseline && mayBeTransitioning(baseline, screen)) {
       screen = await readAgain(180);
@@ -143,7 +152,8 @@ interface ReadOptions {
 
 function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, watch, scroll}: ReadOptions) {
   const {driver, xcuitest} = device;
-  const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs) : undefined;
+  const tvos = xcuitest && String(device.capabilities?.platformName).toLowerCase() === 'tvos';
+  const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs, tvos) : undefined;
   // Keep source comparisons local to one targeted scroll. Identical rows alone
   // can hide movement through lists with repeated labels.
   let lastRead: {source: unknown; screen: Screen} | undefined;
@@ -167,12 +177,16 @@ function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, w
       : controlsFromXml(source, staticText, projection, evidence);
     const matchedLabel =
       requested && staticText.has(requested) ? {value: requested, source: 'text' as const} : evidence.passive;
-    const screen = {
+    const screen: Screen = {
       controls,
       staticText,
       matchedLabel,
       evidence: evidence.filtered.size ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel} : undefined,
     };
+    if (tvos) {
+      const ref = controls.findIndex((control) => control.focused);
+      screen.focused = ref < 0 ? null : ref;
+    }
     if (scroll?.untilLabel) {
       unchanged = 0;
       lastRead = {source, screen};

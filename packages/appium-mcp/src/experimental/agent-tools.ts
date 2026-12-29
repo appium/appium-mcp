@@ -5,7 +5,7 @@ const refs = /^appium_agent_(snapshot|actions|scroll)$/;
 export const refsWithSessionTools: readonly RegExp[] = [refs, /^appium_session_management$/];
 export const focusedTools: readonly RegExp[] = [
   ...refsWithSessionTools,
-  /^appium_(alert|mobile_keyboard|screenshot)$/,
+  /^appium_(alert|mobile_keyboard|mobile_press_key|screenshot)$/,
   /^appium_(app_lifecycle|context|get_page_source|find_element|gesture|perform_actions)$/,
 ];
 export const focusedToolsWithTyping: readonly RegExp[] = [...focusedTools, /^appium_agent_type$/];

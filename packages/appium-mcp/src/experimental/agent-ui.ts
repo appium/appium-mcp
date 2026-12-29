@@ -244,7 +244,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     registry.addTool({
       name: 'appium_agent_snapshot',
       description:
-        '[role,label,checked?] rows. Ref = zero-based index. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
+        '[role,label,checked?] rows. Ref = zero-based index. tvOS focused = current ref or null. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
         ' WebView diff: apply changes to initial rows. Replaced = new element ID.',
       parameters: snapshotArgs,
       annotations: {readOnlyHint: true},
@@ -337,7 +337,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     const {desktop, checkScope} = scope;
     const publish = (screen: Screen, diffBase: Snapshot | undefined, fields: SnapshotFields) => {
       const id = randomBytes(9).toString('base64url');
-      const result = snapshotResponse(id, screen.controls, diffBase, fields);
+      const result = snapshotResponse(id, screen.controls, diffBase, {...fields, focused: screen.focused});
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
