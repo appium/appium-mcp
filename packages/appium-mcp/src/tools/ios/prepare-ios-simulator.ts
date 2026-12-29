@@ -42,6 +42,16 @@ async function bootSimulator(udid: string): Promise<StepResult> {
   return {status: 'completed', detail: `${simulator.name} booted successfully`};
 }
 
+async function getSimulatorArchitecture(udid: string): Promise<string> {
+  const simulatorArchs = await new NativeSimctl().getEnv(udid, 'SIMULATOR_ARCHS');
+  const archs = simulatorArchs.trim().split(/\s+/).filter(Boolean);
+  if (!archs.length) {
+    throw new Error(`No architectures reported for simulator ${udid}`);
+  }
+  const nativeArch = process.arch === 'x64' ? 'x86_64' : process.arch;
+  return archs.includes(nativeArch) ? nativeArch : archs[0];
+}
+
 async function resolveWdaBundle(
   udid: string,
   platform: 'ios' | 'tvos',
@@ -65,17 +75,11 @@ async function resolveWdaBundle(
     };
   }
 
-  const value = await new NativeSimctl().getEnv(udid, 'SIMULATOR_ARCHS');
-  const archs = value.trim().split(/\s+/).filter(Boolean);
-  if (!archs.length) {
-    throw new Error(`No architectures reported for simulator ${udid}`);
-  }
-  const nativeArch = process.arch === 'x64' ? 'x86_64' : process.arch;
-  const archStr = archs.includes(nativeArch) ? nativeArch : archs[0];
-  const artifactPrefix = platform === 'tvos' ? 'WebDriverAgentRunner_tvOS' : 'WebDriverAgentRunner';
+  const arch = await getSimulatorArchitecture(udid);
+  const bundleName = platform === 'tvos' ? 'WebDriverAgentRunner_tvOS-Runner.app' : 'WebDriverAgentRunner-Runner.app';
+  const extractDir = resolveAppiumMcpCachePath('wda', wdaVersion, `extracted-${platform}-${arch}`);
+  const wdaAppPath = path.join(extractDir, bundleName);
 
-  const extractDir = resolveAppiumMcpCachePath('wda', wdaVersion, `extracted-${platform}-${archStr}`);
-  const wdaAppPath = path.join(extractDir, `${artifactPrefix}-Runner.app`);
   if (!forceRefreshWda && (await fs.hasAccess(path.join(wdaAppPath, 'Info.plist')))) {
     return {
       wdaAppPath,
@@ -83,7 +87,7 @@ async function resolveWdaBundle(
     };
   }
 
-  const downloaded = await downloadWda(extractDir, platform, 'sim', archStr);
+  const downloaded = await downloadWda(extractDir, platform, 'sim', arch);
   return {
     wdaAppPath: downloaded,
     download: {status: 'completed', detail: `WDA v${wdaVersion} downloaded and extracted to ${downloaded}`},

@@ -119,13 +119,14 @@ export async function buildIOSCapabilities(
 ): Promise<Capabilities> {
   const selectedLocalDevice = getSelectedLocalDevice();
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
-  // Use the same capabilities for WDA selection, port allocation and XCUITest.
-  const givenCaps = isRemoteServer
+
+  // Expand each source before merging so session options only override matching config keys.
+  const requestedCaps = isRemoteServer
     ? {...configCaps, ...customCaps}
     : {...expandAppiumOptions(configCaps), ...expandAppiumOptions(customCaps)};
-  const preinstalled = givenCaps['appium:usePreinstalledWDA'];
-  const externalUrl = givenCaps['appium:webDriverAgentUrl'];
-  if (!isRemoteServer && preinstalled && externalUrl) {
+  const usePreinstalledWDA = requestedCaps['appium:usePreinstalledWDA'];
+  const webDriverAgentUrl = requestedCaps['appium:webDriverAgentUrl'];
+  if (!isRemoteServer && usePreinstalledWDA && webDriverAgentUrl) {
     throw new Error(
       'Choose either appium:webDriverAgentUrl for an external WDA or the preinstalled WDA capabilities. Check CAPABILITIES_CONFIG as well.',
     );
@@ -149,21 +150,20 @@ export async function buildIOSCapabilities(
 
   log.debug('Selected device info:', selectedDeviceInfo);
 
+  const useSimulatorWdaDefaults = deviceType === 'simulator' && !usePreinstalledWDA && !webDriverAgentUrl;
   const capabilities: Capabilities = {
     platformName: 'iOS',
     'appium:automationName': 'XCUITest',
     'appium:deviceName': selectedDeviceInfo?.name || 'iPhone Simulator',
     'appium:newCommandTimeout': 300,
-    ...(deviceType === 'simulator' &&
-      !preinstalled &&
-      !externalUrl && {
-        'appium:usePrebuiltWDA': true,
-        'appium:wdaStartupRetries': 4,
-        'appium:wdaStartupRetryInterval': 20000,
-      }),
+    ...(useSimulatorWdaDefaults && {
+      'appium:usePrebuiltWDA': true,
+      'appium:wdaStartupRetries': 4,
+      'appium:wdaStartupRetryInterval': 20000,
+    }),
     ...(selectedDeviceInfo?.platform?.trim() && {'appium:platformVersion': selectedDeviceInfo.platform}),
     ...(selectedIOSDevice && {'appium:udid': selectedIOSDevice.udid}),
-    ...givenCaps,
+    ...requestedCaps,
   };
 
   const filtered = filterEmptyCapabilities(capabilities, 'ios');
