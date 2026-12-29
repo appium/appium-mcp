@@ -141,6 +141,14 @@ or status label. If absent, it reads again after 180 ms and, if needed, after an
 A match confirms presence only. If `targetReached` is false, inspect the latest state
 before deciding what to do. The app may still be processing the action.
 
+On Android, actions and snapshots with `untilLabel` can also return
+`"matchedLabel":{"value":"Saved","source":"content-desc"}` for an exact status
+match. The source is `text` for a compact static label, even if the three-label
+limit omits it. Some apps expose a status only as the accessibility description
+of a visible, noninteractive `android.view.View` leaf. In that case the source is
+`content-desc`. A description can differ from the text drawn on screen.
+This lookup creates no tap ref and does not change scroll or watch matching.
+
 If feedback can arrive late, pass the same `untilLabel` to `appium_agent_snapshot`.
 Pass the snapshot ID returned by the action as `since` to request a diff.
 The tool can still return full rows when they are smaller.
