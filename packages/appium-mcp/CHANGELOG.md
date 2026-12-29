@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.26.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.25.0...appium-mcp%403.26.0) (2026-12-29)
+
+### Features
+
+* **appium-mcp:** follow known Android tap paths across screens ([#790](https://github.com/appium/appium-mcp/issues/790)) ([4194d24](https://github.com/appium/appium-mcp/commit/4194d248294117b41cbb41f1e6082a039c7da961))
+
+
 ## [3.25.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.24.0...appium-mcp%403.25.0) (2026-12-29)
 
 ### Features
