@@ -1,6 +1,7 @@
 import {setValue} from '../command.js';
 import {adapterFor} from '../drivers/adapter.js';
 import {readWebElementId} from '../tools/tool-response.js';
+import {resolveSecret} from '../utils/secrets.js';
 import type {AgentDriver} from './agent-action.js';
 
 export interface TextEntry {
@@ -47,6 +48,8 @@ export async function enterIosText(
   if (!xcuitest) {
     throw new IosTextEntryError('UNSUPPORTED_PLATFORM');
   }
+  // Reject an unknown secret before clearing the field.
+  const expected = resolveSecret(text);
   const active = () =>
     attempt('FOCUS_CHECK_FAILED', async () => readWebElementId(await adapterFor(driver).getActiveElement()));
   const id = await active();
@@ -71,5 +74,5 @@ export async function enterIosText(
   progress.stage = 'Text entry attempted';
   await attempt('SEND_FAILED', () => setValue(driver, id, text));
   const value = await attempt('READBACK_FAILED', () => adapterFor(driver).getElementAttribute(id, 'value'));
-  return value == null ? 'unavailable' : value === text ? 'exact' : 'different';
+  return value == null ? 'unavailable' : value === expected ? 'exact' : 'different';
 }

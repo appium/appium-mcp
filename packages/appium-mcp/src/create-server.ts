@@ -22,12 +22,14 @@ import {PluginManager} from './plugin.js';
 import type {AppiumMcpPlugin} from './plugin.js';
 import {installPolicy, type AppiumMcpPolicy} from './policy.js';
 import registerResources from './resources/index.js';
+import {installSecretMasking, maskSecretsInLogs} from './secret-masking.js';
 import {safeDeleteAllSessions, listSessions} from './session-store.js';
 import {initializeOpenTelemetry} from './telemetry/init.js';
 import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
+import {loadSecretsFromEnv, secretNames} from './utils/secrets.js';
 import type {MaskText} from './utils/sensitive.js';
 
 const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
@@ -36,12 +38,15 @@ const DEFAULT_INTERACTION_INSTRUCTIONS =
   '- Use appium_gesture for taps and drags; when something is off-screen, use action=scroll_to_element instead of spamming appium_find_element alone.';
 
 function serverInstructions(interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
+  const secrets = secretNames();
   return [
     'Appium mobile automation through MCP. Defaults that avoid broken flows:',
     '- Use an active driver session. To create one locally, use select_device if available, then appium_session_management (action=create). Attach to a remote session when the user supplies a server URL.',
     '- Call only tools this server actually registers (appium_find_element, appium_gesture, appium_session_management, etc.); do not invent tool names or aliases.',
     '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
     interaction,
+    secrets.length > 0 &&
+      `- To type a secret, pass {{secret:NAME}} as the entire text. Available: ${secrets.join(', ')}.`,
     '- For local install, doctor, or smoke tests, use appium_skills if registered.',
     additional,
   ]
@@ -162,6 +167,8 @@ function captureCatalog(server: FastMCP, plugins: AppiumMcpPlugin[]) {
  */
 export async function createAppiumMcpServer(options: CreateAppiumMcpServerOptions = {}): Promise<FastMCP> {
   validateConnectionPolicyEnv();
+  await loadSecretsFromEnv();
+  await maskSecretsInLogs();
   const {
     plugins = [],
     serverName = 'MCP Appium',
@@ -192,6 +199,8 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   } catch (error) {
     log.error('Failed to initialize OpenTelemetry, telemetry will not be available:', error);
   }
+
+  installSecretMasking(server);
 
   // -------------------------------------------------------------------------
   // 1. Install plugin hooks BEFORE registering any tools so that every built-in

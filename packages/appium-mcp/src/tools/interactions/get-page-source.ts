@@ -7,6 +7,7 @@ import {webElementsToDOM, webPageSourceScript} from '../../locators/source-parsi
 import {PAGE_SOURCE_INSPECTOR_URI} from '../../resources/page-source-inspector.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createPageSourceInspectorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
+import {maskSecrets, maskSecretsDeep} from '../../utils/secrets.js';
 import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -19,7 +20,9 @@ async function filteredWebSource(commands: DriverAdapter, selector?: string) {
     if (!commands.executeWebScript || (await sourceContext(commands)).isNative) {
       return;
     }
-    result = await commands.executeWebScript(webPageSourceScript(simpleWebTag(selector) === undefined));
+    result = maskSecretsDeep(
+      await commands.executeWebScript(webPageSourceScript(simpleWebTag(selector) === undefined)),
+    );
   } catch (err) {
     rethrowUnlessUnsupported(err);
     return;
@@ -65,10 +68,12 @@ export default function getPageSource(server: FastMCP): void {
         }
         const commands = adapterFor(driver);
         const web = filtered ? await filteredWebSource(commands, args.selector) : undefined;
-        const pageSource = web?.html ?? (await commands.getPageSource());
-        if (!pageSource) {
+        const rawSource = web?.html ?? (await commands.getPageSource());
+        if (!rawSource) {
           return errorResult('Page source is empty or null');
         }
+        // Mask before saving the file or escaping the source again for the inspector.
+        const pageSource = maskSecrets(rawSource);
 
         if (args.saveToFile === true) {
           return textResult(JSON.stringify(await savePageSourceToFile(pageSource, args, web?.document)));

@@ -125,6 +125,10 @@ model {
       description 'Define shared tool input schemas.'
       metadata { paths 'src/schema.ts' }
     }
+    secret-masking = component 'secret-masking.ts' {
+      description 'Mask configured secrets in tool results and driver logs.'
+      metadata { paths 'src/secret-masking.ts' }
+    }
     server = component 'server.ts' {
       description 'Expose the default server.'
       metadata { paths 'src/server.ts' }
@@ -150,6 +154,7 @@ model {
   appium-mcp.cli -> appium-mcp.server
   appium-mcp.cli -> appium-mcp.transport
   appium-mcp.command -> appium-mcp.drivers
+  appium-mcp.command -> appium-mcp.utils
   appium-mcp.core -> appium-mcp.create-server
   appium-mcp.core -> appium-mcp.logger
   appium-mcp.core -> appium-mcp.plugin
@@ -160,6 +165,7 @@ model {
   appium-mcp.create-server -> appium-mcp.plugin
   appium-mcp.create-server -> appium-mcp.policy
   appium-mcp.create-server -> appium-mcp.resources
+  appium-mcp.create-server -> appium-mcp.secret-masking
   appium-mcp.create-server -> appium-mcp.session-store
   appium-mcp.create-server -> appium-mcp.telemetry
   appium-mcp.create-server -> appium-mcp.tools
@@ -207,6 +213,7 @@ model {
   appium-mcp.remote -> appium-mcp.utils
   appium-mcp.resources -> appium-mcp.logger
   appium-mcp.resources -> appium-mcp.ui
+  appium-mcp.secret-masking -> appium-mcp.utils
   appium-mcp.server -> appium-mcp.core
   appium-mcp.server -> appium-mcp.create-server
   appium-mcp.server -> appium-mcp.documentation
@@ -249,6 +256,7 @@ model {
   appium-mcp.tests -> appium-mcp.plugin
   appium-mcp.tests -> appium-mcp.policy
   appium-mcp.tests -> appium-mcp.resources
+  appium-mcp.tests -> appium-mcp.secret-masking
   appium-mcp.tests -> appium-mcp.server
   appium-mcp.tests -> appium-mcp.session
   appium-mcp.tests -> appium-mcp.session-store

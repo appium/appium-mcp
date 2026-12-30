@@ -1,10 +1,50 @@
-# HTTP and remote server security
+# Secrets, HTTP and remote server security
 
 [Documentation](README.md) · [Quick start](getting-started.md#installation)
 
 HTTP transport settings govern incoming MCP connections. The remote server policy governs outgoing WebDriver connections. Configure each independently.
 
-[HTTP transport security](#http-transport-security) · [Remote server security and trust model](#remote-server-security-and-trust-model)
+[Passwords and secrets](#type-passwords-without-showing-them-to-the-model) · [HTTP transport security](#http-transport-security) · [Remote server security and trust model](#remote-server-security-and-trust-model)
+
+## Type passwords without showing them to the model
+
+Text passed to a typing tool is part of the model's conversation. To keep a password out of it,
+put the value in a dotenv file and set `APPIUM_MCP_SECRETS_FILE` to its path.
+
+```dotenv
+QA_PASSWORD="correct horse battery"
+```
+
+Put the value in double quotes, single quotes or backticks, whichever it does not contain.
+Backslash escapes such as `\"` are not supported. An ambiguous value fails startup.
+
+The server instructions list the available names, never the values. The model types a placeholder
+as the entire text, for example with `appium_set_value`:
+
+```json
+{"elementUUID": "<element ID>", "text": "{{secret:QA_PASSWORD}}"}
+```
+
+The same placeholder works in `type` steps of `appium_agent_actions` and in `appium_agent_type`,
+which accepts only non-secure iOS fields. Other tools treat it as ordinary text.
+The server replaces it immediately before the driver command. If the value later appears in a tool
+result or error, for example in a page source, it is shown as `[secret:QA_PASSWORD]`. The Appium
+and WebdriverIO loggers in this process mask it too.
+
+An unknown name, or a placeholder mixed with other text, is rejected before anything is typed.
+Without `APPIUM_MCP_SECRETS_FILE`, a placeholder is ordinary text.
+
+Keep these limits in mind:
+
+* Screenshots and screen recordings are not masked.
+* A value that the app shortens, splits or reformats is not recognized.
+* Values need at least 6 characters. Masking a short PIN would also change unrelated numbers.
+* `w3cActions: true` rejects secrets, because driver logs show each key separately.
+* A remote Appium server receives the real value and has its own logs.
+* Restart the server after changing the file. Keep the file out of version control.
+
+This protects against accidental disclosure. A model that controls the app can still type a secret
+into the wrong field or read it from a screenshot. Use test accounts.
 
 ## HTTP transport security
 

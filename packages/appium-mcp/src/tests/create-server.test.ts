@@ -1,3 +1,7 @@
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
 import {afterEach, describe, expect, jest, test} from '@jest/globals';
 import {z} from 'zod';
 
@@ -174,6 +178,57 @@ afterEach(() => {
   jest.mocked(log.warn).mockReset();
   configureStdioTransportLogging.mockReset();
   delete process.env.APPIUM_MCP_ON_CLIENT_DISCONNECT;
+});
+
+describe('createAppiumMcpServer secrets', () => {
+  const plugin: AppiumMcpPlugin = {
+    name: 'secrets',
+    version: '1',
+    register(registry) {
+      registry.addTool({
+        name: 'failing_tool',
+        description: 'Fail',
+        execute: async () => {
+          throw new Error('rejected builtin');
+        },
+      });
+    },
+    async afterCall(_ctx, result) {
+      return {...result, content: [...result.content, {type: 'text', text: 'after builtin'}]};
+    },
+  };
+  const start = async () => (await createAppiumMcpServer({plugins: [plugin]})) as unknown as MockFastMCP;
+  const run = (server: MockFastMCP, name: string) => server.tools.find((tool) => tool.name === name)?.execute({}, {});
+
+  test('masks results, text added by plugins and thrown errors', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mcp-secrets-'));
+    try {
+      process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'secrets.env');
+      await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, 'PASSWORD=builtin');
+      const server = await start();
+      expect(await run(server, 'builtin_tool')).toMatchObject({
+        content: [{text: '[secret:PASSWORD] result'}, {text: 'after [secret:PASSWORD]'}],
+      });
+      const error = (await run(server, 'failing_tool')?.catch((err: unknown) => err)) as Error;
+      expect(error.message).toBe('rejected [secret:PASSWORD]');
+      expect(error.stack).not.toContain('rejected builtin');
+      expect(error.cause).toBeUndefined();
+      const {instructions} = server.options as {instructions: string};
+      expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
+      expect(instructions).not.toContain('builtin');
+    } finally {
+      delete process.env.APPIUM_MCP_SECRETS_FILE;
+      await rm(directory, {recursive: true, force: true});
+    }
+  });
+
+  test('changes nothing when no file is configured', async () => {
+    const server = await start();
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: 'builtin result'}, {text: 'after builtin'}],
+    });
+    expect((server.options as {instructions: string}).instructions).not.toContain('secret');
+  });
 });
 
 describe('createAppiumMcpServer plugin lifecycle', () => {

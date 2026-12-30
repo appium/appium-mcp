@@ -1,0 +1,285 @@
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+import {logger} from '@appium/support';
+import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
+import wdioLogger from '@wdio/logger';
+
+import {setValue} from '../command.js';
+import AgentFocusedPlugin from '../experimental/agent-focused.js';
+import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
+import {maskSecretsInLogs} from '../secret-masking.js';
+import {safeDeleteSession, setSession} from '../session-store.js';
+import getPageSource from '../tools/interactions/get-page-source.js';
+import generateLocators from '../tools/test-generation/locators.js';
+import {
+  loadSecretsFromEnv,
+  maskSecrets,
+  maskSecretsDeep,
+  resolveSecret,
+  secretNames,
+  secretProblem,
+} from '../utils/secrets.js';
+
+const PASSWORD = `p"a,s'<w&o\\ é1`;
+const PLACEHOLDER = '{{secret:PASSWORD}}';
+
+let directory: string;
+
+async function load(content: string) {
+  const file = join(directory, 'secrets.env');
+  await writeFile(file, content);
+  process.env.APPIUM_MCP_SECRETS_FILE = file;
+  await loadSecretsFromEnv();
+}
+
+beforeEach(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'mcp-secrets-'));
+});
+
+afterEach(async () => {
+  delete process.env.APPIUM_MCP_SECRETS_FILE;
+  await loadSecretsFromEnv();
+  await rm(directory, {recursive: true, force: true});
+  jest.restoreAllMocks();
+});
+
+describe('loading', () => {
+  test('treats placeholders as literal text when no file is configured', () => {
+    expect(resolveSecret(PLACEHOLDER)).toBe(PLACEHOLDER);
+    expect(maskSecrets(PASSWORD)).toBe(PASSWORD);
+    expect(secretNames()).toEqual([]);
+  });
+
+  test('reads dotenv syntax', async () => {
+    await load('# login\nB_TOKEN="abc def#1"\nexport PASSWORD=`' + PASSWORD + '`\n');
+    expect(secretNames()).toEqual(['B_TOKEN', 'PASSWORD']);
+    expect(resolveSecret(PLACEHOLDER)).toBe(PASSWORD);
+    expect(resolveSecret('{{secret:B_TOKEN}}')).toBe('abc def#1');
+  });
+
+  test.each([
+    ['', 'contains no NAME=value entries'],
+    ['PIN=1234', 'PIN must have at least 6 characters'],
+    ['EMPTY=', 'EMPTY must have at least 6 characters'],
+    ['BAD-NAME=hidden-value', 'names may contain only'],
+    ['A="x{{secret:B}}"', 'A must not contain a secret placeholder'],
+    [String.raw`A="hidden-value\"more"`, 'A is ambiguous'],
+    ['A=hidden-value#more', 'A is ambiguous'],
+    ['A="hidden-value"more', 'A is ambiguous'],
+    ['A="hidden-value', 'A is ambiguous'],
+  ])('rejects %j without revealing a value', async (content, message) => {
+    const error = await load(content).catch((err: Error) => err);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toContain(message);
+    expect((error as Error).message).not.toMatch(/1234|hidden-value/);
+  });
+
+  test('fails when the file is missing', async () => {
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'missing.env');
+    await expect(loadSecretsFromEnv()).rejects.toThrow('APPIUM_MCP_SECRETS_FILE cannot be read (ENOENT)');
+  });
+});
+
+describe('placeholders', () => {
+  test('rejects unknown names and partial text', async () => {
+    await load('PASSWORD=correct-horse');
+    expect(secretProblem('{{secret:OTHER}}')).toBe('Unknown secret. Available: PASSWORD. Nothing was typed.');
+    expect(secretProblem(`${PLACEHOLDER} `)).toContain('must be the entire text');
+    expect(secretProblem('{{name}}')).toBeUndefined();
+    expect(() => resolveSecret('{{secret:OTHER}}')).toThrow('Unknown secret');
+  });
+
+  test('are replaced immediately before the driver command', async () => {
+    await load('PASSWORD=correct-horse');
+    const driver = {
+      elementSendKeys: jest.fn(async (_id: string, _text: string) => null),
+      performActions: jest.fn(async () => null),
+    };
+    await setValue(driver as never, 'field', PLACEHOLDER);
+    expect(driver.elementSendKeys).toHaveBeenCalledWith('field', 'correct-horse');
+    await expect(setValue(driver as never, '', PLACEHOLDER, true)).rejects.toThrow('without w3cActions');
+    expect(driver.performActions).not.toHaveBeenCalled();
+    await setValue(driver as never, '', 'plain', true);
+    expect(driver.performActions).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('masking', () => {
+  const xml = PASSWORD.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  test.each([
+    ['plain', PASSWORD],
+    ['JSON', JSON.stringify(PASSWORD).slice(1, -1)],
+    ['nested JSON', JSON.stringify(JSON.stringify(PASSWORD)).slice(3, -3)],
+    ['XML attribute', xml],
+    ['XML with every quote escaped', xml.replace(/'/g, '&#39;')],
+    ['XML in JSON', JSON.stringify(xml).slice(1, -1)],
+    ['URL', encodeURIComponent(PASSWORD)],
+    ['script JSON', JSON.stringify(PASSWORD).slice(1, -1).replace(/</g, '\\u003C')],
+  ])('covers %s encoding', async (_name, encoded) => {
+    await load('PASSWORD=`' + PASSWORD + '`');
+    expect(maskSecrets(`<${encoded}|${encoded}>`)).toBe('<[secret:PASSWORD]|[secret:PASSWORD]>');
+  });
+
+  test('removes the whole entity at the end of a value', async () => {
+    await load('PASSWORD=abcdef&');
+    expect(maskSecrets('text="abcdef&amp;"')).toBe('text="[secret:PASSWORD]"');
+  });
+
+  test('prefers the longer of two overlapping values', async () => {
+    await load('SHORT=abcdef\nLONG=abcdef-ghi');
+    expect(maskSecrets('abcdef-ghi abcdef')).toBe('[secret:LONG] [secret:SHORT]');
+  });
+
+  test('covers nested results but keeps binary payloads', async () => {
+    await load('PASSWORD=abcdef');
+    const image = {type: 'image', data: 'abcdef', mimeType: 'image/png'};
+    expect(
+      maskSecretsDeep({
+        isError: false,
+        content: [{type: 'text', text: 'got abcdef'}, image],
+        structuredContent: {rows: [['EditText', 'abcdef']], count: 1, none: null},
+        resource: {blob: 'abcdef'},
+      }),
+    ).toEqual({
+      isError: false,
+      content: [{type: 'text', text: 'got [secret:PASSWORD]'}, image],
+      structuredContent: {rows: [['EditText', '[secret:PASSWORD]']], count: 1, none: null},
+      resource: {blob: 'abcdef'},
+    });
+  });
+});
+
+describe('source tools', () => {
+  // Every character here is escaped or split by the inspector views or locators.
+  const value = `S3cret"&<>'ZZZ`;
+  const attribute = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const source = `<hierarchy><android.widget.Button class="android.widget.Button" package="app" clickable="true" enabled="true" displayed="true" text="${attribute}" content-desc="${attribute}"/></hierarchy>`;
+  const driver = {
+    sessionId: 'source',
+    isAndroid: true,
+    capabilities: {platformName: 'Android', 'appium:automationName': 'UiAutomator2'},
+    getAppiumContext: async () => 'NATIVE_APP',
+    getPageSource: async () => source,
+    deleteSession: async () => null,
+  };
+
+  afterEach(async () => {
+    await safeDeleteSession('source');
+  });
+
+  test.each([
+    ['appium_get_page_source', getPageSource, {}],
+    ['appium_get_page_source to a file', getPageSource, {saveToFile: true}],
+    ['generate_locators', generateLocators, {}],
+  ])('%s masks the text, the inspector view and saved files', async (_name, register, args) => {
+    await load('PASSWORD=`' + value + '`');
+    process.env.PAGE_SOURCES_DIR = directory;
+    await setSession(driver as never, 'source', {platformName: 'Android', 'appium:automationName': 'UiAutomator2'});
+    type Tool = {execute: (args: object, context: object) => Promise<{isError?: boolean; content: object[]}>};
+    const tools: Tool[] = [];
+    register({addTool: (tool: Tool) => tools.push(tool), sessions: []} as never);
+    const result = await tools[0].execute(args, {log: {info: () => {}, error: () => {}}});
+    delete process.env.PAGE_SOURCES_DIR;
+    expect(result).not.toHaveProperty('isError', true);
+    let output = JSON.stringify(result);
+    if ('saveToFile' in args) {
+      const {filepath} = JSON.parse((result.content[0] as {text: string}).text) as {filepath: string};
+      output = await readFile(filepath, 'utf8');
+    } else {
+      expect(result.content).toHaveLength(2);
+    }
+    expect(output).toContain('[secret:PASSWORD]');
+    expect(output).not.toMatch(/S3cret|ZZZ/);
+  });
+});
+
+describe('logs', () => {
+  test('registers the values with the Appium and WebdriverIO log filters', async () => {
+    const setPatterns = jest.spyOn(wdioLogger, 'setMaskingPatterns').mockImplementation(() => {});
+    const loadRules = jest
+      .spyOn(logger.getLogger().unwrap(), 'loadSecureValuesPreprocessingRules')
+      .mockResolvedValue({issues: [], rules: []});
+    await load('PASSWORD=a,bcdef');
+    await maskSecretsInLogs();
+    const [{pattern}] = loadRules.mock.calls[0][0] as unknown as {pattern: string}[];
+    const mask = (line: string) => line.replace(new RegExp(pattern), 'X');
+    expect(mask('{"text":"a,bcdef"}')).toBe('{"text":"X"}');
+    // WebDriverAgent receives one array item per character.
+    expect(mask('["a",",","b","c","d","e","f"]')).toBe('[X]');
+    const {webdriver} = setPatterns.mock.calls[0][0] as Record<string, string>;
+    expect(webdriver.split(',')).toHaveLength(1);
+    expect(process.env.WDIO_LOG_MASKING_PATTERNS).toBeUndefined();
+  });
+
+  test('changes no log settings without secrets', async () => {
+    const setPatterns = jest.spyOn(wdioLogger, 'setMaskingPatterns').mockImplementation(() => {});
+    await maskSecretsInLogs();
+    expect(setPatterns).not.toHaveBeenCalled();
+  });
+});
+
+describe('agent text entry', () => {
+  function fixture(automationName: string) {
+    let value = '';
+    const driver = {
+      getAppiumContext: async () => 'NATIVE_APP',
+      getPageSource: async () =>
+        '<hierarchy><android.widget.EditText class="android.widget.EditText" clickable="true" enabled="true" displayed="true" text="hint"/></hierarchy>',
+      executeScript: async () => ({type: 'Application', isVisible: true, isEnabled: true, children: []}),
+      findElements: async () => [{ELEMENT: 'edit'}],
+      getActiveElement: async () => ({ELEMENT: 'edit'}),
+      getElementAttribute: async (_id: string, name: string) => (name === 'type' ? 'XCUIElementTypeTextField' : value),
+      elementClear: jest.fn(async () => null),
+      elementSendKeys: jest.fn(async (_id: string, text: string) => {
+        value = text;
+        return null;
+      }),
+    };
+    const session = {sessionId: 's', driver, metadata: {automationName}};
+    const tools = new Map<string, (args: object) => Promise<{isError?: boolean; content: {text: string}[]}>>();
+    new AgentFocusedPlugin({iosTextInput: true}).register(
+      {
+        addTool: ({name, execute}: {name: string; execute: never}) => tools.set(name, execute),
+      } as unknown as McpRegistry,
+      {getSessionInfo: () => session} as unknown as AppiumMcpCore,
+    );
+    const call = async (name: string, args: object) => {
+      const result = await tools.get(name)?.(args);
+      return {isError: result?.isError, text: result?.content[0].text ?? ''};
+    };
+    return {driver, call};
+  }
+
+  test('compares the iOS readback with the value, not the placeholder', async () => {
+    await load('PASSWORD=correct-horse');
+    const {driver, call} = fixture('XCUITest');
+    expect((await call('appium_agent_type', {text: PLACEHOLDER})).text).toContain('"readback":"exact"');
+    expect(driver.elementSendKeys).toHaveBeenCalledWith('edit', 'correct-horse');
+  });
+
+  test('rejects an unknown secret before clearing an iOS field', async () => {
+    await load('PASSWORD=correct-horse');
+    const {driver, call} = fixture('XCUITest');
+    const result = await call('appium_agent_type', {text: '{{secret:OTHER}}', replace: true});
+    expect(result).toMatchObject({isError: true, text: expect.stringContaining('Unknown secret')});
+    expect(driver.elementClear).not.toHaveBeenCalled();
+  });
+
+  test('rejects an unknown secret before running any step of a batch', async () => {
+    await load('PASSWORD=correct-horse');
+    const {driver, call} = fixture('UiAutomator2');
+    const {snapshot} = JSON.parse((await call('appium_agent_snapshot', {})).text);
+    const steps = (text: string) => [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text},
+    ];
+    const result = await call('appium_agent_actions', {snapshot, steps: steps('{{secret:OTHER}}')});
+    expect(result).toMatchObject({isError: true, text: expect.stringContaining('Unknown secret')});
+    expect(driver.elementClear).not.toHaveBeenCalled();
+    // The rejected batch keeps the snapshot usable.
+    expect((await call('appium_agent_actions', {snapshot, steps: steps(PLACEHOLDER)})).isError).toBeFalsy();
+    expect(driver.elementSendKeys).toHaveBeenCalledWith('edit', 'correct-horse');
+  });
+});
