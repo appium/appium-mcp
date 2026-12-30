@@ -7,8 +7,9 @@ import {getPlatformName, PLATFORM} from '../../../session-store.js';
 import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
-import {aiDisabledResult, isAiElementUUID, resolveTargetRect} from './ai-element.js';
+import {aiDisabledResult, isAiElementUUID, parseAiElement} from './ai-element.js';
 import {visibleRect, clampPointToWindow} from './geometry.js';
+import {type ElementOrigin, getGestureRect} from './web-element.js';
 
 const DEFAULT_VELOCITY = 2.2;
 const DEFAULT_PINCH_SPREAD_RATIO = 0.3;
@@ -19,6 +20,8 @@ type PinchTarget = {
   cy: number;
   spread: number;
   spreadY?: number;
+  /** Measure the fingers from the center of this element instead of from (cx, cy). */
+  origin?: ElementOrigin;
 };
 
 export function resolveElementPinchTarget(elementRect: Rect, windowRect: Rect): PinchTarget {
@@ -48,7 +51,7 @@ export function pinchDurationMs(velocity = DEFAULT_VELOCITY) {
 }
 
 export function buildPinchActions(
-  {cx, cy, spread, spreadY = 0}: PinchTarget,
+  {cx, cy, spread, spreadY = 0, origin}: PinchTarget,
   scale: number,
   velocity = DEFAULT_VELOCITY,
 ) {
@@ -59,14 +62,15 @@ export function buildPinchActions(
   const [start, end] = radii(spread);
   const [startY, endY] = radii(spreadY);
   const duration = pinchDurationMs(velocity);
+  const [x, y, from] = origin ? [0, 0, {origin}] : [cx, cy, {}];
   return [-1, 1].map((side, index) => ({
     type: 'pointer',
     id: `finger${index + 1}`,
     parameters: {pointerType: 'touch'},
     actions: [
-      {type: 'pointerMove', duration: 0, x: cx + side * start, y: cy + side * startY},
+      {type: 'pointerMove', duration: 0, x: x + side * start, y: y + side * startY, ...from},
       {type: 'pointerDown', button: 0},
-      {type: 'pointerMove', duration, x: cx + side * end, y: cy + side * endY},
+      {type: 'pointerMove', duration, x: x + side * end, y: y + side * endY, ...from},
       {type: 'pointerUp', button: 0},
     ],
   }));
@@ -99,14 +103,21 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
     let cx: number;
     let cy: number;
     let spread: number;
+    let origin: ElementOrigin | undefined;
     const windowRect = await commands.getWindowRect();
 
-    if (args.elementUUID) {
-      const rect = await resolveTargetRect(driver, args.elementUUID);
-      if ('error' in rect) {
-        return errorResult(rect.error);
+    if (args.elementUUID && !isAiUUID) {
+      const target = await getGestureRect(driver, args.elementUUID);
+      origin = target.origin;
+      // The rect of a web element is measured from the top left of the page viewport.
+      const bounds = origin ? {...windowRect, x: 0, y: 0} : windowRect;
+      ({cx, cy, spread} = resolveElementPinchTarget(target.rect, bounds));
+    } else if (args.elementUUID) {
+      const parsed = parseAiElement(args.elementUUID);
+      if ('error' in parsed) {
+        return errorResult(parsed.error);
       }
-      ({cx, cy, spread} = resolveElementPinchTarget(rect, windowRect));
+      ({cx, cy, spread} = resolveElementPinchTarget(parsed.rect, windowRect));
     } else if (args.x !== undefined && args.y !== undefined) {
       const target = resolveCoordinatePinchTarget(args.x, args.y, windowRect);
       if (typeof target === 'string') {
@@ -117,8 +128,9 @@ export async function handlePinchZoom(driver: DriverInstance, args: GestureArgs)
       ({cx, cy, spread} = resolveWindowPinchTarget(windowRect));
     }
 
-    if (scale < 1) {
-      await commands.performActions(buildPinchActions({cx, cy, spread}, scale, velocity));
+    if (scale < 1 || origin) {
+      // WebDriverAgent does not know the ids of web elements, so `mobile: pinch` cannot take one.
+      await commands.performActions(buildPinchActions({cx, cy, spread, origin}, scale, velocity));
     } else if (useCoordPath && platform === PLATFORM.android) {
       // Zoom in at a coordinate-driven center on Android: use the native
       // pinchOpenGesture with a region centered at (cx, cy). spread is

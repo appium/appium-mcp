@@ -10,11 +10,13 @@ import {rethrowUnlessUnsupported} from '../../../utils/webdriver-errors.js';
 import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
-import {aiDisabledResult, isAiElementUUID, resolveTargetRect} from './ai-element.js';
+import {aiDisabledResult, isAiElementUUID, parseAiElement} from './ai-element.js';
 import {visibleRect, clampPointToWindow} from './geometry.js';
+import {type ElementOrigin, getGestureRect, measureFromOrigin} from './web-element.js';
 
 type Direction = 'up' | 'down' | 'left' | 'right';
-type Coords = {startX: number; startY: number; endX: number; endY: number};
+/** With an origin, the coordinates are offsets from the center of that element. */
+type Coords = {startX: number; startY: number; endX: number; endY: number; origin?: ElementOrigin};
 
 const SCROLL_DURATION_MS = 800;
 const SCROLL_INITIAL_PAUSE_MS = 250;
@@ -230,22 +232,31 @@ async function resolveCoords(driver: DriverInstance, args: GestureArgs): Promise
   const commands = adapterFor(driver);
   if (args.direction) {
     if (args.elementUUID) {
+      if (!isAiElementUUID(args.elementUUID)) {
+        try {
+          const {rect, origin} = await getGestureRect(driver, args.elementUUID);
+          const coords = coordsForDirection(args.direction, rect);
+          const start = measureFromOrigin(coords.startX, coords.startY, rect, origin);
+          const end = measureFromOrigin(coords.endX, coords.endY, rect, origin);
+          return {startX: start.x, startY: start.y, endX: end.x, endY: end.y, origin};
+        } catch (err: unknown) {
+          return {error: err instanceof Error ? err.message : String(err)};
+        }
+      }
       // ai-element UUIDs are coordinate UUIDs, not real element ids; their
       // rect is synthesised from the bbox in the UUID itself rather than
       // fetched from the driver.
-      const rect = await resolveTargetRect(driver, args.elementUUID);
-      if ('error' in rect) {
-        return rect;
+      const parsed = parseAiElement(args.elementUUID);
+      if ('error' in parsed) {
+        return parsed;
       }
+      const {rect} = parsed;
       const targetRect: Rect = {
         x: rect.x,
         y: rect.y,
         width: rect.width,
         height: rect.height,
       };
-      if (!isAiElementUUID(args.elementUUID)) {
-        return coordsForDirection(args.direction, targetRect);
-      }
       const window = await commands.getWindowRect();
       const clippedRect = rectVisibleWithinWindow(targetRect, {
         x: 0,
@@ -284,11 +295,12 @@ export async function performW3CDrag(
   duration: number,
   initialPause: number,
 ): Promise<void> {
+  const origin = coords.origin ? {origin: coords.origin} : {};
   const actions = [
-    {type: 'pointerMove', duration: 0, x: coords.startX, y: coords.startY},
+    {type: 'pointerMove', duration: 0, x: coords.startX, y: coords.startY, ...origin},
     {type: 'pointerDown', button: 0},
     ...(initialPause > 0 ? [{type: 'pause', duration: initialPause}] : []),
-    {type: 'pointerMove', duration, x: coords.endX, y: coords.endY},
+    {type: 'pointerMove', duration, x: coords.endX, y: coords.endY, ...origin},
     {type: 'pointerUp', button: 0},
   ];
   await adapterFor(driver).performActions([

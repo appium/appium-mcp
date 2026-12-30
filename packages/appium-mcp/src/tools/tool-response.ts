@@ -3,7 +3,7 @@ import type {ContentResult} from 'fastmcp';
 import type {DriverInstance} from '../drivers/types.js';
 import {resolveSessionDriver} from '../session/resolve.js';
 import {toolErrorMessage} from '../utils/sensitive.js';
-const W3C_ELEMENT_ID = 'element-6066-11e4-a52e-4f735466cecf';
+export const W3C_ELEMENT_ID = 'element-6066-11e4-a52e-4f735466cecf';
 
 export type DriverOrError = {ok: true; driver: DriverInstance} | {ok: false; result: ContentResult};
 

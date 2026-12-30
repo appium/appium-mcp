@@ -8,6 +8,7 @@ import {isAIEnabled} from '../../ai/config.js';
 import {errorResult, textResult, textResultWithPrimaryElementId, toolErrorMessage} from '../../tool-response.js';
 import type {GestureArgs} from '../schema.js';
 import {aiDisabledResult, isAiElementUUID, parseAiElement} from './ai-element.js';
+import {type GesturePoint, getElementCenter, isIosWebContext} from './web-element.js';
 
 // AI tokens contain screen coordinates and cannot be passed to WebDriver element commands.
 function aiTapCenter(token: string): {x: number; y: number} | ContentResult {
@@ -53,8 +54,7 @@ export async function handleTap(driver: DriverInstance, args: GestureArgs): Prom
 
 export async function handleDoubleTap(driver: DriverInstance, args: GestureArgs): Promise<ContentResult> {
   try {
-    let x: number;
-    let y: number;
+    let point: GesturePoint;
 
     // The XCUITest native `mobile: doubleTap` recognizer doesn't reliably
     // surface as two distinct touch sequences to React Native (and likely
@@ -66,47 +66,52 @@ export async function handleDoubleTap(driver: DriverInstance, args: GestureArgs)
         if ('content' in center) {
           return center;
         }
-        ({x, y} = center);
+        point = center;
       } else {
-        const coords = await resolveCoordsFromElement(driver, args.elementUUID);
-        x = coords.x;
-        y = coords.y;
+        point = await getElementCenter(driver, args.elementUUID);
       }
     } else if (args.x !== undefined && args.y !== undefined) {
-      x = args.x;
-      y = args.y;
+      point = {x: args.x, y: args.y};
     } else {
       return errorResult('double_tap requires either elementUUID, or both x and y coordinates.');
     }
 
-    await doubleTapAt(driver, x, y);
-    return textResult(`Successfully double tapped at (${x}, ${y}).`);
+    const holdMs = getPlatformName(driver) === PLATFORM.ios ? IOS_DOUBLE_TAP_HOLD_MS : 0;
+    await doubleTapAt(driver, point, holdMs);
+    return textResult(`Successfully double tapped ${describePoint(point, args.elementUUID)}.`);
   } catch (err: unknown) {
     return errorResult(`Failed to perform double_tap. ${toolErrorMessage(err)}`);
   }
 }
 
+/** For native elements outside XCUITest only: `checkScope` rejects a web context, and no press is held. */
 export async function doubleTapElement(driver: DriverInstance, id: string, checkScope: () => Promise<void>) {
-  const {x, y} = await resolveCoordsFromElement(driver, id);
+  const rect = await adapterFor(driver).getElementRect(id);
   await checkScope();
-  await doubleTapAt(driver, x, y);
+  await doubleTapAt(driver, {x: Math.floor(rect.x + rect.width / 2), y: Math.floor(rect.y + rect.height / 2)});
 }
 
 export const DOUBLE_TAP_MOVE_MS = 10;
 export const DOUBLE_TAP_GAP_MS = 100;
+// Without a hold, a double tap from WebDriverAgent gave no double click in Safari.
+// The hold applies to every iOS double tap of this handler, native ones included.
+const IOS_DOUBLE_TAP_HOLD_MS = 50;
 
-async function doubleTapAt(driver: DriverInstance, x: number, y: number) {
+async function doubleTapAt(driver: DriverInstance, point: GesturePoint, holdMs = 0) {
+  const hold = holdMs > 0 ? [{type: 'pause', duration: holdMs}] : [];
   await adapterFor(driver).performActions([
     {
       type: 'pointer',
       id: 'finger1',
       parameters: {pointerType: 'touch'},
       actions: [
-        {type: 'pointerMove', duration: DOUBLE_TAP_MOVE_MS, x, y},
+        {type: 'pointerMove', duration: DOUBLE_TAP_MOVE_MS, ...point},
         {type: 'pointerDown', button: 0},
+        ...hold,
         {type: 'pointerUp', button: 0},
         {type: 'pause', duration: DOUBLE_TAP_GAP_MS},
         {type: 'pointerDown', button: 0},
+        ...hold,
         {type: 'pointerUp', button: 0},
       ],
     },
@@ -123,8 +128,7 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
       return errorResult('long_press duration must be between 500 and 10000 ms.');
     }
 
-    let x: number;
-    let y: number;
+    let point: GesturePoint;
 
     if (args.elementUUID) {
       if (isAiElementUUID(args.elementUUID)) {
@@ -132,10 +136,10 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
         if ('content' in center) {
           return center;
         }
-        ({x, y} = center);
+        point = center;
       } else {
-        const platform = getPlatformName(driver);
-        if (platform === PLATFORM.ios) {
+        // WebDriverAgent does not know the ids of web elements.
+        if (getPlatformName(driver) === PLATFORM.ios && !(await isIosWebContext(driver))) {
           try {
             await commands.execute('mobile: touchAndHold', {
               elementId: args.elementUUID,
@@ -149,13 +153,10 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
             rethrowUnlessUnsupported(err);
           }
         }
-        const coords = await resolveCoordsFromElement(driver, args.elementUUID);
-        x = coords.x;
-        y = coords.y;
+        point = await getElementCenter(driver, args.elementUUID);
       }
     } else if (args.x !== undefined && args.y !== undefined) {
-      x = args.x;
-      y = args.y;
+      point = {x: args.x, y: args.y};
     } else {
       return errorResult('long_press requires either elementUUID, or both x and y coordinates.');
     }
@@ -166,14 +167,14 @@ export async function handleLongPress(driver: DriverInstance, args: GestureArgs)
         id: 'finger1',
         parameters: {pointerType: 'touch'},
         actions: [
-          {type: 'pointerMove', duration: 0, x, y},
+          {type: 'pointerMove', duration: 0, ...point},
           {type: 'pointerDown', button: 0},
           {type: 'pause', duration},
           {type: 'pointerUp', button: 0},
         ],
       },
     ]);
-    return textResult(`Successfully long pressed at (${x}, ${y}) for ${duration}ms.`);
+    return textResult(`Successfully long pressed ${describePoint(point, args.elementUUID)} for ${duration}ms.`);
   } catch (err: unknown) {
     return errorResult(`Failed to perform long_press. ${toolErrorMessage(err)}`);
   }
@@ -195,10 +196,6 @@ function w3cTapAt(x: number, y: number) {
   ];
 }
 
-async function resolveCoordsFromElement(driver: DriverInstance, elementUUID: string): Promise<{x: number; y: number}> {
-  const rect = await adapterFor(driver).getElementRect(elementUUID);
-  return {
-    x: Math.floor(rect.x + rect.width / 2),
-    y: Math.floor(rect.y + rect.height / 2),
-  };
+function describePoint(point: GesturePoint, elementUUID: string | undefined): string {
+  return point.origin ? `element ${elementUUID}` : `at (${point.x}, ${point.y})`;
 }

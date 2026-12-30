@@ -1,7 +1,4 @@
-import {describe, test, expect, jest, beforeEach} from '@jest/globals';
-
-import type {DriverAdapter} from '../../../drivers/types.js';
-import type {DriverInstance} from '../../../session-store.js';
+import {describe, test, expect, jest} from '@jest/globals';
 
 jest.unstable_mockModule('../../../persistence', () => ({
   isSessionPersistenceEnabled: jest.fn(() => false),
@@ -18,21 +15,13 @@ jest.unstable_mockModule('../../../session-store', () => ({
   PLATFORM: {ios: 'iOS', android: 'Android'},
 }));
 
-const commands = {
-  getElementRect: jest.fn<DriverAdapter['getElementRect']>(),
-};
-jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
-
 const {
   AI_ELEMENT_PREFIX,
   AI_WEBDRIVER_REJECTION,
   isAiElementUUID,
   parseAiElement,
-  resolveTargetRect,
   aiElementWebDriverRejectionIfNeeded,
 } = await import('../../../tools/gestures/handlers/ai-element.js');
-
-const fakeDriver = {} as DriverInstance;
 
 describe('isAiElementUUID', () => {
   test('returns true for ai-element UUIDs', () => {
@@ -110,29 +99,5 @@ describe('parseAiElement', () => {
     if ('error' in result) {
       expect(result.error).toMatch(/centre coordinates are not numbers/);
     }
-  });
-});
-
-describe('resolveTargetRect', () => {
-  beforeEach(async () => {
-    jest.mocked(commands.getElementRect).mockReset();
-  });
-
-  test('delegates traditional UUIDs to getElementRect', async () => {
-    const rect = {x: 3, y: 4, width: 30, height: 40};
-    jest.mocked(commands.getElementRect).mockResolvedValueOnce(rect);
-
-    await expect(resolveTargetRect(fakeDriver, 'aaaaaaaa-bbbb')).resolves.toBe(rect);
-    const getElMock = jest.mocked(commands.getElementRect);
-    expect(getElMock.mock.calls).toHaveLength(1);
-    expect(getElMock.mock.calls[0]?.[0]).toBe('aaaaaaaa-bbbb');
-  });
-
-  test('returns { error } when getElementRect rejects', async () => {
-    jest.mocked(commands.getElementRect).mockRejectedValueOnce(new Error('stale element reference'));
-
-    await expect(resolveTargetRect(fakeDriver, 'aaaaaaaa-bbbb')).resolves.toEqual({
-      error: 'stale element reference',
-    });
   });
 });
