@@ -67,7 +67,7 @@ export class ADBManager {
       ...options,
     };
 
-    log.info(`Creating ADB instance with options: ${JSON.stringify(defaultOptions)}`);
+    log.info('Creating ADB instance with options:', defaultOptions);
 
     try {
       const {ADB} = await import('appium-adb');

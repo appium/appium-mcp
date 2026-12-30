@@ -14,6 +14,7 @@ export const logger = {
     error: noop,
     trace: noop,
     level: 'info' as string,
+    levels: ['debug', 'info', 'warn', 'error'],
     unwrap: () => npmlog,
   }),
 };

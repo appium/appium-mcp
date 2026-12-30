@@ -117,3 +117,42 @@ test('masks invocation logs before the original tool error is rethrown', async (
     error.mockRestore();
   }
 });
+
+test('filters internal logger arguments for each concurrent tool call', async () => {
+  const {log} = await import('../../logger.js');
+  const sink = jest.spyOn(log.unwrap(), 'info').mockImplementation(() => {});
+  try {
+    const run = async (label: string) => {
+      type Probe = {name: string; execute: () => Promise<unknown>};
+      const tools = new Map<string, Probe>();
+      const server = {
+        addTool(tool: Probe) {
+          tools.set(tool.name, tool);
+        },
+      };
+      registerTools(server as any, false, (text) => text.replaceAll('pass"word', label).replaceAll('private', label));
+      server.addTool({
+        name: 'probe',
+        async execute() {
+          await Promise.resolve();
+          log.info('internal private', {note: 'pass"word'}, new Error('private'));
+          return 'ok';
+        },
+      });
+      return tools.get('probe')?.execute();
+    };
+    await Promise.all([run('A'), run('B')]);
+    for (const label of ['A', 'B']) {
+      expect(sink).toHaveBeenCalledWith(
+        'appium-mcp',
+        'internal ' + label,
+        {note: label},
+        expect.stringContaining('Error: ' + label),
+      );
+    }
+    log.info('outside private');
+    expect(sink).toHaveBeenCalledWith('appium-mcp', 'outside private');
+  } finally {
+    sink.mockRestore();
+  }
+});

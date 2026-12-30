@@ -14,7 +14,7 @@
  */
 import type {ContentResult, FastMCP} from 'fastmcp';
 
-import {log} from '../logger.js';
+import {log, withToolLogMask} from '../logger.js';
 import {redactForLogging, redactString, type MaskText} from '../utils/sensitive.js';
 import ai from './ai/ai.js';
 import {isAIEnabled, assertAIConfig} from './ai/config.js';
@@ -68,7 +68,7 @@ export default function registerTools(server: FastMCP, localTasks = false, maskT
         const start = Date.now();
         log.info(`[TOOL START] ${toolName}`, redactForLogging(args, maskText));
         try {
-          const result = await originalExecute(args, context);
+          const result = await withToolLogMask(maskText, () => originalExecute(args, context));
           const durationMs = Date.now() - start;
           log.info(
             JSON.stringify({

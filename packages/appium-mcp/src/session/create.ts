@@ -68,10 +68,7 @@ export async function resolveCapabilities(args: CreateSessionRequest, consumeSel
 export async function createSession(args: CreateSessionRequest) {
   const {platform, remoteServerUrl} = args;
   const {target, finalCapabilities} = await resolveCapabilities(args);
-  log.info(
-    `Creating new ${platform.toUpperCase()} session with capabilities:`,
-    JSON.stringify(redactForLogging(finalCapabilities), null, 2),
-  );
+  log.info(`Creating new ${platform.toUpperCase()} session with capabilities:`, redactForLogging(finalCapabilities));
 
   if (remoteServerUrl) {
     try {

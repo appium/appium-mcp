@@ -107,10 +107,11 @@ function maskJson<T>(value: T, maskText: MaskText): T {
 }
 
 /** Only the binary fields of actual MCP content blocks are exempt from text masking. */
-export function maskToolResult(result: ContentResult, maskText: MaskText): ContentResult {
+export function maskToolResult(result: ContentResult, maskText: MaskText, generatedText?: string): ContentResult {
   const {content, ...fields} = result;
+  const maskedFields = maskJson(fields, maskText);
   return {
-    ...maskJson(fields, maskText),
+    ...maskedFields,
     content: content.map((block) => {
       if (block.type === 'image' || block.type === 'audio') {
         const {type, data, ...metadata} = block;
@@ -124,7 +125,13 @@ export function maskToolResult(result: ContentResult, maskText: MaskText): Conte
       }
       if (block.type === 'text') {
         const {type, text, ...metadata} = block;
-        return {...maskJson(metadata, maskText), type, text: maskText(text)};
+        // JSON escapes can hide matches from a literal text filter. Rebuild only
+        // our own generated copy, leaving plugin-authored text under its own policy.
+        const maskedText =
+          generatedText !== undefined && text === generatedText
+            ? JSON.stringify(maskedFields.structuredContent ?? maskJson(JSON.parse(generatedText), maskText))
+            : maskText(text);
+        return {...maskJson(metadata, maskText), type, text: maskedText};
       }
       const {type, ...attributes} = block;
       return {...maskJson(attributes, maskText), type};

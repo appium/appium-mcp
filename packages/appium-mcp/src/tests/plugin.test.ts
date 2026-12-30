@@ -584,6 +584,29 @@ describe('PluginManager normalizes FastMCP tool results', () => {
     });
   });
 
+  test.each(['pass"word', 'pass\\word', 'pass\nword'])(
+    'masks structured output before JSON escaping %j',
+    async (value) => {
+      const server = makeMockServer();
+      const mask = (text: string) => text.replaceAll(value, 'hidden');
+      new PluginManager(server, mask).register([
+        {
+          name: 'observer',
+          version: '1.0.0',
+          afterCall: async (_, result) => ({
+            ...result,
+            content: [{type: 'text', text: value}, ...result.content],
+          }),
+        },
+      ]);
+      server.addTool({name: 'test', outputSchema: {}, execute: async () => ({key: value})});
+      const result = await server._tools[0].execute({}, {});
+      expect(result.structuredContent).toEqual({key: 'hidden'});
+      expect(result.content[0].text).toBe('hidden');
+      expect(JSON.parse(result.content[1].text)).toEqual(result.structuredContent);
+    },
+  );
+
   test('wraps raw output-schema data as structuredContent', async () => {
     const server = makeMockServer();
     new PluginManager(server).register([{name: 'observer', version: '1.0.0'}]);

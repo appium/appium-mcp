@@ -147,7 +147,8 @@ await server.start({ transportType: 'stdio' });
 ### Filtering tool text
 
 Pass a synchronous `maskToolText` function to filter string values in tool invocation
-logs, results and thrown messages for one server. For example, a test server can use
+logs, internal MCP logs emitted by tool handlers, results and thrown messages for
+one server. For example, a test server can use
 `createAppiumMcpServer({maskToolText: text => text.replaceAll('demo-value', '[hidden]')})`.
 The callback runs on tool results after plugin hooks, including early returns from
 `beforeCall`. Tools and plugins still receive the original inputs. If result filtering
@@ -159,6 +160,12 @@ The filter also applies to structured values and metadata, including identifiers
 URIs. Use narrow matches to preserve output schemas. Object keys, image and audio
 payloads, resource blobs, saved files, and independent plugin and driver logs are
 outside its scope. Configure those outputs separately.
+
+For raw structured output, the server rebuilds its JSON text copy from the masked
+values. Plugins that encode or stream their own text must handle any escaping or
+splitting of sensitive values. FastMCP runs output schema validation after the
+filter, so schema defaults and transforms must not add secrets. Telemetry has
+separate settings.
 
 ## Stdio logging
 
