@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.27.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.1...appium-mcp%403.27.0) (2026-12-30)
+
+### Features
+
+* **appium-mcp:** add per-server tool text masking and summarize Buffers in logs ([#793](https://github.com/appium/appium-mcp/issues/793)) ([20aa796](https://github.com/appium/appium-mcp/commit/20aa796d1e4dddaf176ba1980a598d76ecb33e43))
+
+
 ## [3.26.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.0...appium-mcp%403.26.1) (2026-12-30)
 
 **Note:** Version bump only for package appium-mcp
