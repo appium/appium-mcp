@@ -19,7 +19,8 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
+const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]+@/gi;
+const JSON_STRING_TOKEN_PATTERN = /"(?:\\.|[^"\\])*"/g;
 
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
@@ -33,8 +34,28 @@ export function isSensitiveKey(key: string): boolean {
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
+function isJsonText(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed || (trimmed[0] !== '{' && trimmed[0] !== '[' && trimmed[0] !== '"')) {
+    return false;
+  }
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
+  if (isJsonText(value)) {
+    return value.replace(JSON_STRING_TOKEN_PATTERN, (token) => {
+      const parsed = JSON.parse(token) as string;
+      const redacted = parsed.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+      return redacted === parsed ? token : JSON.stringify(redacted);
+    });
+  }
   return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 

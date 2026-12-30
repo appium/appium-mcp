@@ -6,6 +6,7 @@ import {
   redactForLogging,
   redactString,
   redactUrlCredentials,
+  toolErrorMessage,
 } from '../utils/sensitive.js';
 
 describe('sensitive key matching', () => {
@@ -47,6 +48,102 @@ describe('sensitive key matching', () => {
   test('redacts credentials embedded in arbitrary error text', () => {
     expect(redactUrlCredentials('request to https://alice:password@example.test failed')).toBe(
       'request to https://[REDACTED]@example.test failed',
+    );
+  });
+
+  test.each([
+    {
+      name: 'username containing @',
+      input: 'https://alice@corp.test:mySecret@hub.example.test/wd/hub',
+      expected: 'https://[REDACTED]@hub.example.test/wd/hub',
+    },
+    {
+      name: 'password containing @',
+      input: 'https://alice:p@ss@word@hub.example.test/wd/hub',
+      expected: 'https://[REDACTED]@hub.example.test/wd/hub',
+    },
+    {
+      name: 'password containing apostrophe',
+      input: "https://alice:it'sSecret@hub.example.test/",
+      expected: 'https://[REDACTED]@hub.example.test/',
+    },
+    {
+      name: 'password containing <',
+      input: 'https://alice:p<ass@hub.example.test/',
+      expected: 'https://[REDACTED]@hub.example.test/',
+    },
+    {
+      name: 'password containing >',
+      input: 'https://alice:p>ass@hub.example.test/',
+      expected: 'https://[REDACTED]@hub.example.test/',
+    },
+    {
+      name: 'password containing double quote',
+      input: 'https://alice:p"ass@hub.example.test/',
+      expected: 'https://[REDACTED]@hub.example.test/',
+    },
+    {
+      name: 'password containing double quote followed by comma',
+      input: 'https://alice:p",ass@hub.example.test/',
+      expected: 'https://[REDACTED]@hub.example.test/',
+    },
+    {
+      name: 'quoted URL in plain error text with double quote in password',
+      input: 'request to "https://alice:p"ass@hub.test/" failed',
+      expected: 'request to "https://[REDACTED]@hub.test/" failed',
+    },
+    {
+      name: 'JSON-encoded URL with escaped quote and comma in password',
+      input: JSON.stringify({url: 'https://alice:p",ass@hub.example.test/', owner: 'alice@corp.test'}),
+      expected: '{"url":"https://[REDACTED]@hub.example.test/","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'URL inside longer JSON message string without credentials preserved',
+      input: '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
+      expected: '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'URL inside longer JSON message string with credentials redacted without bleeding',
+      input: JSON.stringify({
+        message: 'failed https://alice:p",ass@hub.test',
+        owner: 'alice@corp.test',
+      }),
+      expected: '{"message":"failed https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'query email preserved',
+      input: 'https://example.test?email=alice@corp.test',
+      expected: 'https://example.test?email=alice@corp.test',
+    },
+    {
+      name: 'fragment email preserved',
+      input: 'https://example.test#owner=alice@corp.test',
+      expected: 'https://example.test#owner=alice@corp.test',
+    },
+    {
+      name: 'JSON boundary without credentials preserved',
+      input: '{"url":"https://example.test","owner":"alice@corp.test"}',
+      expected: '{"url":"https://example.test","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'JSON boundary with credentials redacted without bleeding',
+      input: '{"url":"https://alice:p@ss@hub.example.test","owner":"alice@corp.test"}',
+      expected: '{"url":"https://[REDACTED]@hub.example.test","owner":"alice@corp.test"}',
+    },
+  ])('redacts URL credentials cleanly: $name', ({input, expected}) => {
+    expect(redactUrlCredentials(input)).toBe(expected);
+  });
+
+  test('redacts JSON-encoded and quoted plain-text URL credentials in toolErrorMessage without bleeding', () => {
+    const url = 'https://alice:p",ass@hub.example.test/';
+    expect(toolErrorMessage(new Error(JSON.stringify({url, owner: 'alice@corp.test'})))).toBe(
+      '{"url":"https://[REDACTED]@hub.example.test/","owner":"alice@corp.test"}',
+    );
+    expect(toolErrorMessage(new Error('request to "https://alice:p"ass@hub.test/" failed'))).toBe(
+      'request to "https://[REDACTED]@hub.test/" failed',
+    );
+    expect(toolErrorMessage(new Error('{"message":"failed https://hub.test","owner":"alice@corp.test"}'))).toBe(
+      '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
     );
   });
 });
