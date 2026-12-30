@@ -13,6 +13,7 @@ import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
 import type {DriverInstance, SessionInfo} from './session-store.js';
 import registerTools from './tools/index.js';
+import {maskToolResult, redactString, type MaskText} from './utils/sensitive.js';
 
 const CORE_SOURCE = 'appium-mcp core';
 
@@ -286,7 +287,10 @@ export class PluginManager {
   private readonly capabilityPluginNames = new Set<string>();
   private addToolInterceptorInstalled = false;
 
-  constructor(server: FastMCP) {
+  constructor(
+    server: FastMCP,
+    private readonly maskToolText?: MaskText,
+  ) {
     this.server = server;
     this.core = new AppiumMcpCore();
   }
@@ -396,7 +400,28 @@ export class PluginManager {
         return hookResult as ContentResult;
       };
 
-      return originalAddTool({...toolDef, execute: wrappedExecute});
+      const mask = this.maskToolText;
+      if (!mask) {
+        return originalAddTool({...toolDef, execute: wrappedExecute});
+      }
+      // Cover beforeCall overrides and afterCall additions before returning to FastMCP.
+      return originalAddTool({
+        ...toolDef,
+        execute: async (args, ctx) => {
+          let result: ContentResult;
+          try {
+            result = (await wrappedExecute(args, ctx)) as ContentResult;
+          } catch (err) {
+            // oxlint-disable-next-line preserve-caught-error -- the original stack and cause may contain secrets
+            throw new Error(redactString(err instanceof Error ? err.message : String(err), mask));
+          }
+          try {
+            return maskToolResult(result, mask);
+          } catch {
+            throw new Error('Could not mask tool result.');
+          }
+        },
+      });
     }) as FastMCP['addTool'];
 
     // Keep batch tool registration on the same hook-wrapped path as addTool.

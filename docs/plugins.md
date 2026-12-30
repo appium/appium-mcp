@@ -144,6 +144,22 @@ const server = await createAppiumMcpServer({
 await server.start({ transportType: 'stdio' });
 ```
 
+### Filtering tool text
+
+Pass a synchronous `maskToolText` function to filter string values in tool invocation
+logs, results and thrown messages for one server. For example, a test server can use
+`createAppiumMcpServer({maskToolText: text => text.replaceAll('demo-value', '[hidden]')})`.
+The callback runs on tool results after plugin hooks, including early returns from
+`beforeCall`. Tools and plugins still receive the original inputs. If result filtering
+throws, the call fails with a generic error. With filtering enabled, thrown errors
+become plain errors with filtered messages. This drops the original stack, cause,
+and any framework-specific error details or behavior.
+
+The filter also applies to structured values and metadata, including identifiers and
+URIs. Use narrow matches to preserve output schemas. Object keys, image and audio
+payloads, resource blobs, saved files, and independent plugin and driver logs are
+outside its scope. Configure those outputs separately.
+
 ## Stdio logging
 
 `start({ transportType: 'stdio' })` automatically configures Appium and WebDriver logging before the stdio transport starts, keeping stdout reserved for JSON-RPC. You normally do not need to configure logging separately.

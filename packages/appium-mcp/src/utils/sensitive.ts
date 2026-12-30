@@ -1,3 +1,8 @@
+import type {ContentResult} from 'fastmcp';
+
+/** Synchronous string filter scoped to one server. */
+export type MaskText = (text: string) => string;
+
 const SENSITIVE_KEY_PARTS = [
   'accesskey',
   'apikey',
@@ -31,11 +36,21 @@ export function redactUrlCredentials(value: string): string {
   return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 
+/** Strip credentials before a custom replacement can introduce URL delimiters. */
+export function redactString(text: string, maskText?: MaskText): string {
+  try {
+    const redacted = redactUrlCredentials(text);
+    return maskText ? maskText(redacted) : redacted;
+  } catch {
+    return '[REDACTED]';
+  }
+}
+
 /**
  * Produces a JSON-safe copy for logs, redacting sensitive keys, URL userinfo,
  * and values large enough to make logs unsafe or impractical.
  */
-export function redactForLogging(value: unknown): unknown {
+export function redactForLogging(value: unknown, maskText?: MaskText): unknown {
   if (value === undefined || value === null) {
     return value;
   }
@@ -50,10 +65,22 @@ export function redactForLogging(value: unknown): unknown {
           if (nestedValue.length > 2000) {
             return `[string:${nestedValue.length}]`;
           }
-          return redactUrlCredentials(nestedValue);
+          return redactString(nestedValue, maskText);
         }
         if (typeof Buffer !== 'undefined' && Buffer.isBuffer(nestedValue)) {
           return `[buffer:${(nestedValue as Buffer).length}]`;
+        }
+        // JSON.stringify invokes Buffer.toJSON before the replacer, including for
+        // getters. Accept the wire shape for logs without reading the holder again.
+        if (
+          nestedValue &&
+          typeof nestedValue === 'object' &&
+          Object.getOwnPropertyDescriptor(nestedValue, 'type')?.value === 'Buffer'
+        ) {
+          const data = Object.getOwnPropertyDescriptor(nestedValue, 'data')?.value;
+          if (Array.isArray(data)) {
+            return `[buffer:${data.length}]`;
+          }
         }
         return nestedValue;
       }),
@@ -71,5 +98,36 @@ function normalizeKey(key: string): string {
  * Normalizes unknown errors into a message string for tool responses.
  */
 export function toolErrorMessage(err: unknown): string {
-  return redactUrlCredentials(err instanceof Error ? err.message : String(err));
+  return redactString(err instanceof Error ? err.message : String(err));
+}
+
+/** Mask JSON metadata without applying log-only key redaction or length limits. */
+function maskJson<T>(value: T, maskText: MaskText): T {
+  return JSON.parse(JSON.stringify(value, (_, item) => (typeof item === 'string' ? maskText(item) : item)));
+}
+
+/** Only the binary fields of actual MCP content blocks are exempt from text masking. */
+export function maskToolResult(result: ContentResult, maskText: MaskText): ContentResult {
+  const {content, ...fields} = result;
+  return {
+    ...maskJson(fields, maskText),
+    content: content.map((block) => {
+      if (block.type === 'image' || block.type === 'audio') {
+        const {type, data, ...metadata} = block;
+        return {...maskJson(metadata, maskText), type, data};
+      }
+      if (block.type === 'resource') {
+        const {type, resource, ...metadata} = block;
+        const {blob, ...attributes} = resource;
+        const masked = maskJson(attributes, maskText);
+        return {...maskJson(metadata, maskText), type, resource: blob === undefined ? masked : {...masked, blob}};
+      }
+      if (block.type === 'text') {
+        const {type, text, ...metadata} = block;
+        return {...maskJson(metadata, maskText), type, text: maskText(text)};
+      }
+      const {type, ...attributes} = block;
+      return {...maskJson(attributes, maskText), type};
+    }),
+  };
 }

@@ -87,3 +87,33 @@ describe('registered MCP tool names', () => {
     expect(names.sort()).toEqual([...EXPECTED_TOOL_NAMES].sort());
   });
 });
+
+test('masks invocation logs before the original tool error is rethrown', async () => {
+  const {log} = await import('../../logger.js');
+  const info = jest.spyOn(log, 'info').mockImplementation(() => {});
+  const error = jest.spyOn(log, 'error').mockImplementation(() => {});
+  try {
+    type Probe = {name: string; execute: (args: {sessionId: string}) => Promise<unknown>};
+    const tools = new Map<string, Probe>();
+    const server = {
+      addTool(tool: Probe) {
+        tools.set(tool.name, tool);
+      },
+    };
+    registerTools(server as any, false, (text) => text.replaceAll('private', '[hidden]'));
+    server.addTool({
+      name: 'probe',
+      async execute({sessionId}) {
+        throw new Error(sessionId);
+      },
+    });
+    await expect(tools.get('probe')?.execute({sessionId: 'private'})).rejects.toThrow('private');
+    expect(info).toHaveBeenCalledWith('[TOOL START] probe', {sessionId: '[hidden]'});
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('"sessionId":"[hidden]"'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Error: [hidden]'));
+    expect(JSON.stringify([info.mock.calls, error.mock.calls])).not.toContain('private');
+  } finally {
+    info.mockRestore();
+    error.mockRestore();
+  }
+});

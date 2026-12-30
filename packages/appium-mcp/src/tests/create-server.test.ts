@@ -813,3 +813,64 @@ describe('createAppiumMcpServer plugin lifecycle', () => {
     expect(destroyCount).toBe(1);
   });
 });
+
+describe('per-server tool masking', () => {
+  test('keeps concurrent servers independent, including one with no mask', async () => {
+    const servers = await Promise.all(
+      [undefined, 'A', 'B'].map((label) =>
+        createAppiumMcpServer({maskToolText: label ? (text) => text.replace('builtin', label) : undefined}),
+      ),
+    );
+    const results = await Promise.all(
+      servers.map(async (server) => {
+        const result = (await (server as unknown as MockFastMCP).tools[0].execute({}, {})) as ToolCallResult;
+        return result.content[0];
+      }),
+    );
+    expect(results).toEqual(['builtin', 'A', 'B'].map((name) => ({type: 'text', text: name + ' result'})));
+  });
+
+  test.each(['beforeCall', 'afterCall'] as const)('masks %s output', async (hook) => {
+    const server = (await createAppiumMcpServer({
+      maskToolText: (text) => text.replaceAll('private', 'hidden'),
+      plugins: [
+        {
+          name: 'probe',
+          version: '1',
+          [hook]: async () => ({
+            isError: false,
+            content: [{type: 'text', text: 'private'}],
+          }),
+        },
+      ],
+    })) as unknown as MockFastMCP;
+    expect(await server.tools[0].execute({}, {})).toMatchObject({content: [{type: 'text', text: 'hidden'}]});
+  });
+
+  test('drops error causes and stacks when masking a plugin error', async () => {
+    const server = (await createAppiumMcpServer({
+      maskToolText: (text) => text.replaceAll('private', 'hidden'),
+      plugins: [
+        {
+          name: 'probe',
+          version: '1',
+          async beforeCall() {
+            throw new Error('private', {cause: 'private'});
+          },
+        },
+      ],
+    })) as unknown as MockFastMCP;
+    const failure = server.tools[0].execute({}, {});
+    await expect(failure).rejects.toThrow('hidden');
+    await expect(failure).rejects.not.toHaveProperty('cause');
+  });
+
+  test('never falls back to unmasked data if filtering fails', async () => {
+    const server = (await createAppiumMcpServer({
+      maskToolText() {
+        throw new Error('private');
+      },
+    })) as unknown as MockFastMCP;
+    await expect(server.tools[0].execute({}, {})).rejects.toThrow('Could not mask tool result.');
+  });
+});
