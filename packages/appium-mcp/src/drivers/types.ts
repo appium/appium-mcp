@@ -77,7 +77,8 @@ export interface CommonCommands {
   activateApp(appId: string): Promise<void>;
   getCurrentContext(): Promise<string>;
   getContexts(): Promise<string[]>;
-  setValue(elementUUID: string, text: string): Promise<unknown>;
+  /** A remote client hides sensitive text in its own logs and asks the server to do the same. */
+  setValue(elementUUID: string, text: string, sensitive?: boolean): Promise<unknown>;
   clearElement(elementId: string): Promise<void>;
   elementClick(elementUUID: string): Promise<void>;
   findElement(strategy: string, selector: string): Promise<unknown>;

@@ -1,64 +1,96 @@
 /** Keep configured secret values out of tool results and logs. */
-// oxlint-disable-next-line no-restricted-imports -- configure the filters of the shared Appium logger
+// oxlint-disable-next-line no-restricted-imports -- mask messages of the shared Appium logger
 import {logger} from '@appium/support';
-// oxlint-disable-next-line no-restricted-imports -- configure the filters of the WebdriverIO loggers
+// oxlint-disable-next-line no-restricted-imports -- mask messages of the WebdriverIO client
 import wdioLogger from '@wdio/logger';
+import type {FastMCP} from 'fastmcp';
 
-import {configuredSecrets, type Secret} from './secrets.js';
+import {currentSecrets, withSecrets, type Secret, type Secrets} from './secrets.js';
 import type {MaskText} from './sensitive.js';
 
-const patterns = new WeakMap<Secret, RegExp>();
+type ToolDef = Parameters<FastMCP['addTool']>[0];
+
+const patterns = new Map<string, RegExp>();
+
+// Loggers are shared by all servers in the process, so they mask the secrets of every server.
+let loggedSecrets: Secrets = [];
 
 /** Replace every secret value in text with its name, in any encoding used by logs and tool results. */
-export function maskSecrets(text: string): string {
+export function maskSecrets(text: string, secrets = currentSecrets()): string {
   let masked = text;
-  for (const secret of configuredSecrets()) {
+  for (const secret of secrets) {
     masked = masked.replace(patternFor(secret), `[secret:${secret.name}]`);
   }
   return masked;
 }
 
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
-export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
-  if (!configuredSecrets().length) {
+export function withSecretMasking(secrets: Secrets, maskText?: MaskText): MaskText | undefined {
+  if (!secrets.length) {
     return maskText;
   }
+  const mask = (text: string) => maskSecrets(text, secrets);
   // Secrets first: a host replacement could split a value and hide it from the pattern.
-  return maskText ? (text) => maskText(maskSecrets(text)) : maskSecrets;
+  return maskText ? (text) => maskText(mask(text)) : mask;
 }
 
-/** Drivers log the commands they send, including typed text. */
-export async function maskSecretsInLogs(): Promise<void> {
-  const rules = configuredSecrets().map((secret) => ({
-    pattern: patternFor(secret).source,
-    replacer: `[secret:${secret.name}]`,
-  }));
-  if (!rules.length) {
+/** Give every tool registered from now on access to the secrets of this server. */
+export function installSecrets(server: FastMCP, secrets: Secrets): void {
+  if (!secrets.length) {
     return;
   }
-  const {issues} = await logger
-    .getLogger()
-    // oxlint-disable-next-line no-restricted-properties -- the filter belongs to the underlying logger
-    .unwrap()
-    .loadSecureValuesPreprocessingRules(rules);
-  if (issues.length) {
-    throw new Error('Secret values cannot be masked in the Appium logs.');
-  }
-  // Pass an object: a string would be copied to the process environment.
-  const configured = process.env.WDIO_LOG_MASKING_PATTERNS;
-  const filters = [...(configured ? [configured] : []), ...rules.map(({pattern}) => `/${pattern}/g`)];
-  wdioLogger.setMaskingPatterns({webdriver: filters.join(',')});
+  maskSecretsInLogs(secrets);
+  const addTool = server.addTool.bind(server);
+  server.addTool = ((tool: ToolDef) =>
+    addTool({
+      ...tool,
+      execute: (args, context) => {
+        maskSecretsInLogs(secrets);
+        return withSecrets(secrets, () => tool.execute(args, context));
+      },
+    })) as FastMCP['addTool'];
 }
 
-function patternFor(secret: Secret): RegExp {
-  let pattern = patterns.get(secret);
+/** Drivers log typed text and page sources. Mask them in addition to the filters set by the host. */
+export function maskSecretsInLogs(secrets: Secrets): void {
+  const added = secrets.filter(({name, value}) => !loggedSecrets.some((s) => s.name === name && s.value === value));
+  if (added.length) {
+    loggedSecrets = [...loggedSecrets, ...added].sort((a, b) => b.value.length - a.value.length);
+  }
+  if (!loggedSecrets.length) {
+    return;
+  }
+  // The host may have removed the listener or replaced the WebdriverIO patterns since the last call.
+  // The Appium logger emits a message after applying the host rules and before storing or writing it.
+  // oxlint-disable-next-line no-restricted-properties -- only the underlying logger emits messages
+  const appiumLogger = logger.getLogger().unwrap();
+  // With _TESTING=1 the logger is a silent stub without events.
+  if (typeof appiumLogger.prependListener === 'function' && appiumLogger.listeners('log')[0] !== maskMessage) {
+    appiumLogger.off('log', maskMessage);
+    appiumLogger.prependListener('log', maskMessage);
+  }
+
+  const webdriverLogger = wdioLogger('webdriver');
+  const active = webdriverLogger.maskingPatterns ?? [];
+  const own = loggedSecrets.map(patternFor);
+  if (!own.every((pattern, i) => active[i] === pattern)) {
+    webdriverLogger.maskingPatterns = [...own, ...active.filter((pattern) => !own.includes(pattern))];
+  }
+}
+
+function maskMessage(entry: {message: string}): void {
+  entry.message = maskSecrets(entry.message, loggedSecrets);
+}
+
+function patternFor({value}: Secret): RegExp {
+  let pattern = patterns.get(value);
   if (!pattern) {
-    const chars = Array.from(secret.value);
+    const chars = Array.from(value);
     const text = chars.map(encodedCharacter).join('');
     // WebDriverAgent receives, and the driver logs, one array item per character.
     const keys = chars.map((char) => escapeUnits(JSON.stringify(char))).join(escapeUnits(','));
     pattern = new RegExp(`${text}|${keys}`, 'g');
-    patterns.set(secret, pattern);
+    patterns.set(value, pattern);
   }
   return pattern;
 }
@@ -99,7 +131,6 @@ const EXTRA_FORMS: Record<string, string[]> = {
   ' ': ['+'],
 };
 
-// Escape every UTF-16 unit. WebdriverIO splits its masking patterns at commas.
 function escapeUnits(text: string): string {
   return text.replace(/[^A-Za-z0-9]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }

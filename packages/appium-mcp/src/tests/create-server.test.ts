@@ -169,6 +169,9 @@ const {createAppiumMcpServer} = await import('../create-server.js');
 const {log} = await import('../logger.js');
 const {getDriver} = await import('../session-store.js');
 const {default: findElements} = await import('../tools/interactions/find-elements.js');
+const {default: wdioLogger} = await import('@wdio/logger');
+const {default: getText} = await import('../tools/interactions/get-text.js');
+const {default: setValue} = await import('../tools/interactions/set-value.js');
 
 afterEach(() => {
   registeredServers.length = 0;
@@ -231,6 +234,13 @@ describe('createAppiumMcpServer secrets', () => {
     const {instructions} = server.options as {instructions: string};
     expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
     expect(instructions).not.toContain('builtin result');
+    // A tool call restores the log masking after the host replaced its patterns.
+    const logsMasked = () => wdioLogger('webdriver').maskingPatterns?.some((p) => !'builtin result'.replace(p, ''));
+    expect(logsMasked()).toBe(true);
+    wdioLogger.setMaskingPatterns({webdriver: '/host/g'});
+    expect(logsMasked()).toBe(false);
+    await run(server, 'builtin_tool');
+    expect(logsMasked()).toBe(true);
   });
 
   test('masks the decoded attributes of appium_find_elements', async () => {
@@ -246,6 +256,60 @@ describe('createAppiumMcpServer secrets', () => {
     expect(JSON.parse(result.content[0].text)).toEqual({
       elements: [{elementId: 'field', attributes: {text: '[secret:QA_PASSWORD]', 'content-desc': 'Login'}}],
     });
+  });
+
+  test.each([
+    ['before', false],
+    ['after', true],
+  ])('keeps the secrets of a server that starts %s one without secrets', async (_name, plainFirst) => {
+    let typed = '';
+    const driver = {
+      elementSendKeys: async (_id: string, text: string) => {
+        typed = text;
+      },
+      getElementText: async () => typed,
+    };
+    const create = async (file: string) => {
+      delete process.env.APPIUM_MCP_SECRETS_FILE;
+      if (file) {
+        await configure(file);
+      }
+      const server = (await createAppiumMcpServer()) as unknown as MockFastMCP;
+      setValue(server as never);
+      getText(server as never);
+      return async (name: string, args: object) => {
+        jest.mocked(getDriver).mockReturnValueOnce(driver as never);
+        return JSON.stringify(await server.tools.find((tool) => tool.name === name)?.execute(args as never, {}));
+      };
+    };
+    const first = await create(plainFirst ? '' : 'QA_PASSWORD=NewDummy791');
+    const second = await create(plainFirst ? 'QA_PASSWORD=NewDummy791' : '');
+    const [plain, secret] = plainFirst ? [first, second] : [second, first];
+    const placeholder = {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'};
+
+    await plain('appium_set_value', placeholder);
+    expect(typed).toBe('{{secret:QA_PASSWORD}}');
+    await secret('appium_set_value', placeholder);
+    expect(typed).toBe('NewDummy791');
+    const read = await secret('appium_get_text', {elementUUID: 'field'});
+    expect(read).toContain('[secret:QA_PASSWORD]');
+    expect(read).not.toContain('NewDummy791');
+  });
+
+  test('uses the values of the server that runs the tool', async () => {
+    const elementSendKeys = jest.fn(async (_id: string, _text: string) => null);
+    const servers: MockFastMCP[] = [];
+    for (const value of ['first-value1', 'second-value2']) {
+      await configure(`QA_PASSWORD=${value}`);
+      servers.push((await createAppiumMcpServer()) as unknown as MockFastMCP);
+      setValue(servers.at(-1) as never);
+    }
+    for (const server of servers) {
+      jest.mocked(getDriver).mockReturnValueOnce({elementSendKeys} as never);
+      const args = {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'};
+      await server.tools.find(({name}) => name === 'appium_set_value')?.execute(args as never, {});
+    }
+    expect(elementSendKeys.mock.calls.map(([, text]) => text)).toEqual(['first-value1', 'second-value2']);
   });
 
   test('changes nothing when no file is configured', async () => {

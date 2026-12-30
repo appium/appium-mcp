@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {readFile} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
 
@@ -15,15 +16,17 @@ export interface Secret {
   readonly value: string;
 }
 
-// Driver commands have no server reference, so the process shares one set of secrets.
-let secrets: ReadonlyMap<string, Secret> = new Map();
+/** The secrets of one server, longest value first. */
+export type Secrets = readonly Secret[];
+
+// Driver commands have no server reference, so each tool call carries the secrets of its server.
+const callSecrets = new AsyncLocalStorage<Secrets>();
 
 /** Load the operator's secrets. Fails startup rather than running with some of them unmasked. */
-export async function loadSecretsFromEnv(): Promise<void> {
+export async function loadSecretsFromEnv(): Promise<Secrets> {
   const path = process.env[SECRETS_FILE_ENV];
   if (path === undefined) {
-    secrets = new Map();
-    return;
+    return [];
   }
   let content: string;
   try {
@@ -39,30 +42,35 @@ export async function loadSecretsFromEnv(): Promise<void> {
   rejectAmbiguousValues(content);
   const loaded = entries.map(([name, value]) => createSecret(name, value ?? ''));
   // A longer value may contain a shorter one.
-  loaded.sort((a, b) => b.value.length - a.value.length);
-  secrets = new Map(loaded.map((secret) => [secret.name, secret]));
+  return Object.freeze(loaded.sort((a, b) => b.value.length - a.value.length));
 }
 
-/** The secrets to mask, longest value first. */
-export function configuredSecrets(): Secret[] {
-  return [...secrets.values()];
+/** Run a tool with the secrets of its server only. */
+export function withSecrets<T>(secrets: Secrets, run: () => T): T {
+  return callSecrets.run(secrets, run);
+}
+
+/** The secrets of the server that runs the current tool. */
+export function currentSecrets(): Secrets {
+  return callSecrets.getStore() ?? [];
 }
 
 /** Names the model may type as placeholders. */
-export function secretNames(): string[] {
-  return [...secrets.keys()].sort();
+export function secretNames(secrets = currentSecrets()): string[] {
+  return secrets.map(({name}) => name).sort();
 }
 
 /** Explain why text cannot be typed, or return undefined. Without secrets, all text is literal. */
 export function secretProblem(text: string): string | undefined {
-  if (!secrets.size || !text.includes(PLACEHOLDER_START)) {
+  const secrets = currentSecrets();
+  if (!secrets.length || !text.includes(PLACEHOLDER_START)) {
     return;
   }
   const name = PLACEHOLDER.exec(text)?.[1];
   if (name === undefined) {
     return 'A secret placeholder must be the entire text. Nothing was typed.';
   }
-  return secrets.has(name) ? undefined : `Unknown secret. Available: ${secretNames().join(', ')}. Nothing was typed.`;
+  return findSecret(name) ? undefined : `Unknown secret. Available: ${secretNames().join(', ')}. Nothing was typed.`;
 }
 
 /** Replace a placeholder with its value. Never put the result in a message. */
@@ -71,8 +79,11 @@ export function resolveSecret(text: string): string {
   if (problem) {
     throw new Error(problem);
   }
-  const name = PLACEHOLDER.exec(text)?.[1] ?? '';
-  return secrets.get(name)?.value ?? text;
+  return findSecret(PLACEHOLDER.exec(text)?.[1])?.value ?? text;
+}
+
+function findSecret(name?: string): Secret | undefined {
+  return currentSecrets().find((secret) => secret.name === name);
 }
 
 // parseEnv silently shortens these values, which would type the wrong password.
@@ -103,5 +114,5 @@ function createSecret(name: string, value: string): Secret {
   if (value.includes(PLACEHOLDER_START)) {
     throw new Error(`${SECRETS_FILE_ENV}: ${name} must not contain a secret placeholder.`);
   }
-  return {name, value};
+  return Object.freeze({name, value});
 }

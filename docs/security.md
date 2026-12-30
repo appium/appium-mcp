@@ -30,10 +30,14 @@ The same placeholder works in `type` steps of `appium_agent_actions` and in `app
 which accepts only non-secure iOS fields. Other tools treat it as ordinary text.
 The server replaces it immediately before the driver command. If the value later appears in a tool
 result or error, for example in a page source, it is shown as `[secret:QA_PASSWORD]`. The Appium
-and WebdriverIO loggers in this process mask it too.
+and WebdriverIO loggers in this process mask it too, in addition to any filters set by the host.
 
 An unknown name, or a placeholder mixed with other text, is rejected before anything is typed.
 Without `APPIUM_MCP_SECRETS_FILE`, a placeholder is ordinary text.
+
+Each server reads the file when it is created and keeps its own secrets. Another server in the same
+process cannot type them. Sessions are shared by all servers in a process, so such a server can still
+read a typed value from the app.
 
 Keep these limits in mind:
 
@@ -41,9 +45,10 @@ Keep these limits in mind:
 * A value that the app, a tool or a driver log shortens, splits or reformats is not recognized.
 * Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
   would also change unrelated numbers and element names.
-* Appium log filters that a host application set earlier are replaced.
+* A host log filter that matches a part of a value hides only that part in the logs.
 * `w3cActions: true` rejects secrets, because driver logs show each key separately.
-* A remote Appium server receives the real value and has its own logs.
+* A remote Appium server receives the real value. It is asked to hide typed values in its own logs,
+  but later page sources may still show them there.
 * Restart the server after changing the file. Keep the file out of version control.
 
 This protects against accidental disclosure. A model that controls the app can still type a secret

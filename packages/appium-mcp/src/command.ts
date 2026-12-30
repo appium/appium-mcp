@@ -13,7 +13,7 @@ export async function setValue(driver: DriverInstance, elementUUID: string, text
     }
     return await adapterFor(driver).performActions([buildW3cKeyActions(value)]);
   }
-  return adapterFor(driver).setValue(elementUUID, value);
+  return adapterFor(driver).setValue(elementUUID, value, value !== text);
 }
 
 export function buildW3cKeyActions(text: string): StringRecord<any> {
