@@ -182,6 +182,16 @@ describe('masking', () => {
     expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
   });
 
+  test('gives up quickly on a near match with many backslashes', async () => {
+    const value = 'abcde' + '\\'.repeat(20);
+    await load('PASSWORD=`' + value + '1`');
+    const started = performance.now();
+    expect(maskSecrets(JSON.stringify(value + '2'))).toBe(JSON.stringify(value + '2'));
+    expect(performance.now() - started).toBeLessThan(100);
+    const encoded = JSON.stringify(JSON.stringify(value + '1')).slice(1, -1);
+    expect(maskSecrets(`${value}1 ${encoded}`)).toBe('[secret:PASSWORD] \\"[secret:PASSWORD]\\"');
+  });
+
   test('prefers the longer of two overlapping values', async () => {
     await load('SHORT=abcde1\nLONG=abcde1-ghi');
     expect(maskSecrets('abcde1-ghi abcde1')).toBe('[secret:LONG] [secret:SHORT]');

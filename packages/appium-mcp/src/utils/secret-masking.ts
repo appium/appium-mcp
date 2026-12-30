@@ -57,7 +57,10 @@ function patternFor({value}: Secret): RegExp {
   let pattern = patterns.get(value);
   if (!pattern) {
     const chars = Array.from(value);
-    const text = chars.map(encodedCharacter).join('');
+    // One group per run of backslashes: their forms overlap, so a near match would backtrack for long.
+    const text = (value.match(/\\+|[^\\]/gu) ?? [])
+      .map((run) => (run[0] === '\\' ? encodedCharacter('\\', run.length) : encodedCharacter(run)))
+      .join('');
     // WebDriverAgent receives, and the driver logs, one array item per character.
     const keys = chars.map((char) => escapeUnits(JSON.stringify(char))).join(escapeUnits(','));
     pattern = new RegExp(`${text}|${keys}`, 'g');
@@ -67,7 +70,7 @@ function patternFor({value}: Secret): RegExp {
 }
 
 // Serializers disagree on which characters to escape, so accept each form of each character.
-function encodedCharacter(char: string): string {
+function encodedCharacter(char: string, count = 1): string {
   if (/^[A-Za-z0-9]$/.test(char)) {
     return char;
   }
@@ -90,7 +93,8 @@ function encodedCharacter(char: string): string {
   ];
   // Longest first, or a value ending in & would leave part of its entity behind.
   const ordered = [...new Set(forms)].sort((a, b) => b.length - a.length);
-  return `(?:${ordered.map(escapeUnits).join('|')})`;
+  const repeat = count > 1 ? `{${count}}` : '';
+  return `(?:${ordered.map((form) => (repeat ? `(?:${escapeUnits(form)})${repeat}` : escapeUnits(form))).join('|')})`;
 }
 
 const EXTRA_FORMS: Record<string, string[]> = {

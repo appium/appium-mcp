@@ -46,6 +46,8 @@ Keep these limits in mind:
 
 * Screenshots and screen recordings are not masked.
 * A value that the app, a tool or a driver log shortens, splits or reformats is not recognized.
+* Masking applies to string values in structured results. Object keys remain visible, so avoid
+  using secrets as keys.
 * Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
   would also change unrelated numbers and element names.
 * A filter of the Appium logger that matches a part of a value hides only that part in the logs.
