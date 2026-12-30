@@ -7,7 +7,8 @@ import {webElementsToDOM, webPageSourceScript} from '../../locators/source-parsi
 import {PAGE_SOURCE_INSPECTOR_URI} from '../../resources/page-source-inspector.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createPageSourceInspectorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
-import {maskSecrets, maskSecretsDeep} from '../../utils/secrets.js';
+import {maskSecrets} from '../../utils/secret-masking.js';
+import {maskJson} from '../../utils/sensitive.js';
 import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
@@ -20,8 +21,9 @@ async function filteredWebSource(commands: DriverAdapter, selector?: string) {
     if (!commands.executeWebScript || (await sourceContext(commands)).isNative) {
       return;
     }
-    result = maskSecretsDeep(
+    result = maskJson(
       await commands.executeWebScript(webPageSourceScript(simpleWebTag(selector) === undefined)),
+      maskSecrets,
     );
   } catch (err) {
     rethrowUnlessUnsupported(err);

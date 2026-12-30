@@ -22,13 +22,13 @@ import {PluginManager} from './plugin.js';
 import type {AppiumMcpPlugin} from './plugin.js';
 import {installPolicy, type AppiumMcpPolicy} from './policy.js';
 import registerResources from './resources/index.js';
-import {installSecretMasking, maskSecretsInLogs} from './secret-masking.js';
 import {safeDeleteAllSessions, listSessions} from './session-store.js';
 import {initializeOpenTelemetry} from './telemetry/init.js';
 import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
+import {maskSecretsInLogs, withSecretMasking} from './utils/secret-masking.js';
 import {loadSecretsFromEnv, secretNames} from './utils/secrets.js';
 import type {MaskText} from './utils/sensitive.js';
 
@@ -169,6 +169,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   validateConnectionPolicyEnv();
   await loadSecretsFromEnv();
   await maskSecretsInLogs();
+  const maskToolText = withSecretMasking(options.maskToolText);
   const {
     plugins = [],
     serverName = 'MCP Appium',
@@ -200,14 +201,12 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
     log.error('Failed to initialize OpenTelemetry, telemetry will not be available:', error);
   }
 
-  installSecretMasking(server);
-
   // -------------------------------------------------------------------------
   // 1. Install plugin hooks BEFORE registering any tools so that every built-in
   //    and plugin tool is wrapped with beforeCall / afterCall.
   // -------------------------------------------------------------------------
-  const manager = new PluginManager(server, options.maskToolText);
-  if (plugins.length > 0 || options.maskToolText) {
+  const manager = new PluginManager(server, maskToolText);
+  if (plugins.length > 0 || maskToolText) {
     manager.register(plugins);
     server.options.instructions = serverInstructions(manager.interactionInstructions, additionalInstructions);
   }
@@ -216,7 +215,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   // 2. Register built-in Appium MCP resources and tools.
   // -------------------------------------------------------------------------
   registerResources(server);
-  registerTools(server, options.localTasks, options.maskToolText);
+  registerTools(server, options.localTasks, maskToolText);
 
   // -------------------------------------------------------------------------
   // 3. Register plugin capabilities after built-ins. FastMCP replaces tools by

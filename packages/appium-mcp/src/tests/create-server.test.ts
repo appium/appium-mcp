@@ -2,7 +2,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 
-import {afterEach, describe, expect, jest, test} from '@jest/globals';
+import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 import {z} from 'zod';
 
 import type {AppiumMcpPlugin, ToolCallContext, ToolCallResult} from '../plugin.js';
@@ -167,6 +167,8 @@ await jest.unstable_mockModule('../logger', () => ({
 
 const {createAppiumMcpServer} = await import('../create-server.js');
 const {log} = await import('../logger.js');
+const {getDriver} = await import('../session-store.js');
+const {default: findElements} = await import('../tools/interactions/find-elements.js');
 
 afterEach(() => {
   registeredServers.length = 0;
@@ -200,26 +202,50 @@ describe('createAppiumMcpServer secrets', () => {
   const start = async () => (await createAppiumMcpServer({plugins: [plugin]})) as unknown as MockFastMCP;
   const run = (server: MockFastMCP, name: string) => server.tools.find((tool) => tool.name === name)?.execute({}, {});
 
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mcp-secrets-'));
+  });
+
+  afterEach(async () => {
+    delete process.env.APPIUM_MCP_SECRETS_FILE;
+    await rm(directory, {recursive: true, force: true});
+  });
+
+  async function configure(content: string) {
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'secrets.env');
+    await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, content);
+  }
+
   test('masks results, text added by plugins and thrown errors', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'mcp-secrets-'));
-    try {
-      process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'secrets.env');
-      await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, 'PASSWORD=builtin');
-      const server = await start();
-      expect(await run(server, 'builtin_tool')).toMatchObject({
-        content: [{text: '[secret:PASSWORD] result'}, {text: 'after [secret:PASSWORD]'}],
-      });
-      const error = (await run(server, 'failing_tool')?.catch((err: unknown) => err)) as Error;
-      expect(error.message).toBe('rejected [secret:PASSWORD]');
-      expect(error.stack).not.toContain('rejected builtin');
-      expect(error.cause).toBeUndefined();
-      const {instructions} = server.options as {instructions: string};
-      expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
-      expect(instructions).not.toContain('builtin');
-    } finally {
-      delete process.env.APPIUM_MCP_SECRETS_FILE;
-      await rm(directory, {recursive: true, force: true});
-    }
+    await configure('PASSWORD=builtin');
+    const server = await start();
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD] result'}, {text: 'after [secret:PASSWORD]'}],
+    });
+    const error = (await run(server, 'failing_tool')?.catch((err: unknown) => err)) as Error;
+    expect(error.message).toBe('rejected [secret:PASSWORD]');
+    expect(error.stack).not.toContain('rejected builtin');
+    expect(error.cause).toBeUndefined();
+    const {instructions} = server.options as {instructions: string};
+    expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
+    expect(instructions).not.toContain('builtin');
+  });
+
+  test('masks the decoded attributes of appium_find_elements', async () => {
+    const value = `pass"word\\'&<1`;
+    await configure('QA_PASSWORD=`' + value + '`');
+    const field = {'element-6066-11e4-a52e-4f735466cecf': 'field', text: value, 'content-desc': 'Login'};
+    jest.mocked(getDriver).mockReturnValueOnce({findElements: async () => [field]} as never);
+    const server = (await createAppiumMcpServer()) as unknown as MockFastMCP;
+    findElements(server as never);
+    const tool = server.tools.find(({name}) => name === 'appium_find_elements');
+    const result = (await tool?.execute({strategy: 'id', selector: 'password'}, {})) as {content: {text: string}[]};
+    // Parse the text first: searching the raw text misses an escaped password.
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      elements: [{elementId: 'field', attributes: {text: '[secret:QA_PASSWORD]', 'content-desc': 'Login'}}],
+    });
   });
 
   test('changes nothing when no file is configured', async () => {

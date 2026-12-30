@@ -8,10 +8,9 @@ const PLACEHOLDER = /^\{\{secret:([^{}]*)\}\}$/;
 // Masking a shorter value would also rewrite unrelated prices, counts and IDs.
 const MIN_SECRET_LENGTH = 6;
 
-interface Secret {
-  name: string;
-  value: string;
-  pattern: RegExp;
+export interface Secret {
+  readonly name: string;
+  readonly value: string;
 }
 
 // Driver commands have no server reference, so the process shares one set of secrets.
@@ -42,14 +41,14 @@ export async function loadSecretsFromEnv(): Promise<void> {
   secrets = new Map(loaded.map((secret) => [secret.name, secret]));
 }
 
+/** The secrets to mask, longest value first. */
+export function configuredSecrets(): Secret[] {
+  return [...secrets.values()];
+}
+
 /** Names the model may type as placeholders. */
 export function secretNames(): string[] {
   return [...secrets.keys()].sort();
-}
-
-/** Regular expression sources matching every secret in the encodings used by logs and tool results. */
-export function secretPatternSources(): string[] {
-  return [...secrets.values()].map(({pattern}) => pattern.source);
 }
 
 /** Explain why text cannot be typed, or return undefined. Without secrets, all text is literal. */
@@ -72,38 +71,6 @@ export function resolveSecret(text: string): string {
   }
   const name = PLACEHOLDER.exec(text)?.[1];
   return (name === undefined ? undefined : secrets.get(name)?.value) ?? text;
-}
-
-/** Replace every secret value in text with its name. */
-export function maskSecrets(text: string): string {
-  let masked = text;
-  for (const {name, pattern} of secrets.values()) {
-    masked = masked.replace(pattern, `[secret:${name}]`);
-  }
-  return masked;
-}
-
-/** Mask the text of a tool result. Image, audio and blob payloads are returned unchanged. */
-export function maskSecretsDeep<T>(value: T): T {
-  return maskValue(value) as T;
-}
-
-function maskValue(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return maskSecrets(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map(maskValue);
-  }
-  if (typeof value !== 'object' || value === null) {
-    return value;
-  }
-  if ('type' in value && (value.type === 'image' || value.type === 'audio')) {
-    return value;
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, nested]) => [key, key === 'blob' ? nested : maskValue(nested)]),
-  );
 }
 
 // parseEnv silently shortens these values, which would type the wrong password.
@@ -131,52 +98,5 @@ function createSecret(name: string, value: string): Secret {
   if (value.includes(PLACEHOLDER_START)) {
     throw new Error(`${SECRETS_FILE_ENV}: ${name} must not contain a secret placeholder.`);
   }
-  const chars = Array.from(value);
-  const text = chars.map(encodedCharacter).join('');
-  // WebDriverAgent receives, and the driver logs, one array item per character.
-  const keys = chars.map((char) => escapeUnits(JSON.stringify(char))).join(escapeUnits(','));
-  return {name, value, pattern: new RegExp(`${text}|${keys}`, 'g')};
-}
-
-// Serializers disagree on which characters to escape, so accept each form of each character.
-function encodedCharacter(char: string): string {
-  if (/^[A-Za-z0-9]$/.test(char)) {
-    return char;
-  }
-  const json = JSON.stringify(char).slice(1, -1);
-  const code = char.codePointAt(0) ?? 0;
-  const forms = [
-    JSON.stringify(json).slice(1, -1),
-    json,
-    ...(char === "'" ? ["\\'", '&#039;'] : []),
-    ...(XML_ENTITIES[char] ? [XML_ENTITIES[char]] : []),
-    `&#${code};`,
-    `&#x${code.toString(16)};`,
-    `&#x${code.toString(16).toUpperCase()};`,
-    // The inspector views embed JSON in scripts, where < becomes a Unicode escape.
-    ...['toLowerCase' as const, 'toUpperCase' as const].map((letterCase) => unicodeEscape(char, letterCase)),
-    percentEncode(char),
-    char,
-  ];
-  // Longest first, or a value ending in & would leave part of its entity behind.
-  const ordered = [...new Set(forms)].sort((a, b) => b.length - a.length);
-  return `(?:${ordered.map(escapeUnits).join('|')})`;
-}
-
-const XML_ENTITIES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'};
-
-function percentEncode(char: string): string {
-  return Array.from(Buffer.from(char), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('');
-}
-
-function unicodeEscape(char: string, letterCase: 'toLowerCase' | 'toUpperCase'): string {
-  return char
-    .split('')
-    .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')[letterCase]()}`)
-    .join('');
-}
-
-// Escape every UTF-16 unit. WebdriverIO splits its masking patterns at commas.
-function escapeUnits(text: string): string {
-  return text.replace(/[^A-Za-z0-9]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return {name, value};
 }

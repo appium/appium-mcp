@@ -9,18 +9,11 @@ import wdioLogger from '@wdio/logger';
 import {setValue} from '../command.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
-import {maskSecretsInLogs} from '../secret-masking.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
 import generateLocators from '../tools/test-generation/locators.js';
-import {
-  loadSecretsFromEnv,
-  maskSecrets,
-  maskSecretsDeep,
-  resolveSecret,
-  secretNames,
-  secretProblem,
-} from '../utils/secrets.js';
+import {maskSecrets, maskSecretsInLogs, withSecretMasking} from '../utils/secret-masking.js';
+import {loadSecretsFromEnv, resolveSecret, secretNames, secretProblem} from '../utils/secrets.js';
 
 const PASSWORD = `p"a,s'<w&o\\ é1`;
 const PLACEHOLDER = '{{secret:PASSWORD}}';
@@ -132,22 +125,12 @@ describe('masking', () => {
     expect(maskSecrets('abcdef-ghi abcdef')).toBe('[secret:LONG] [secret:SHORT]');
   });
 
-  test('covers nested results but keeps binary payloads', async () => {
+  test('runs before a filter supplied by the host', async () => {
+    const host = (text: string) => text.replaceAll('b', '*');
+    expect(withSecretMasking(host)).toBe(host);
+    expect(withSecretMasking()).toBeUndefined();
     await load('PASSWORD=abcdef');
-    const image = {type: 'image', data: 'abcdef', mimeType: 'image/png'};
-    expect(
-      maskSecretsDeep({
-        isError: false,
-        content: [{type: 'text', text: 'got abcdef'}, image],
-        structuredContent: {rows: [['EditText', 'abcdef']], count: 1, none: null},
-        resource: {blob: 'abcdef'},
-      }),
-    ).toEqual({
-      isError: false,
-      content: [{type: 'text', text: 'got [secret:PASSWORD]'}, image],
-      structuredContent: {rows: [['EditText', '[secret:PASSWORD]']], count: 1, none: null},
-      resource: {blob: 'abcdef'},
-    });
+    expect(withSecretMasking(host)?.('b abcdef')).toBe('* [secret:PASSWORD]');
   });
 });
 
