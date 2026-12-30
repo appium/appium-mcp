@@ -1,3 +1,5 @@
+import {isStringObject} from 'node:util/types';
+
 import type {ContentResult} from 'fastmcp';
 
 /** Synchronous string filter scoped to one server. */
@@ -61,11 +63,12 @@ export function redactForLogging(value: unknown, maskText?: MaskText): unknown {
         if (key && isSensitiveKey(key)) {
           return '[REDACTED]';
         }
-        if (typeof nestedValue === 'string') {
-          if (nestedValue.length > 2000) {
-            return `[string:${nestedValue.length}]`;
+        if (typeof nestedValue === 'string' || isStringObject(nestedValue)) {
+          const text = String(nestedValue);
+          if (text.length > 2000) {
+            return `[string:${text.length}]`;
           }
-          return redactString(nestedValue, maskText);
+          return redactString(text, maskText);
         }
         if (typeof Buffer !== 'undefined' && Buffer.isBuffer(nestedValue)) {
           return `[buffer:${(nestedValue as Buffer).length}]`;
@@ -97,13 +100,18 @@ function normalizeKey(key: string): string {
 /**
  * Normalizes unknown errors into a message string for tool responses.
  */
-export function toolErrorMessage(err: unknown): string {
-  return redactString(err instanceof Error ? err.message : String(err));
+export function toolErrorMessage(err: unknown, maskText?: MaskText): string {
+  try {
+    return redactString(err instanceof Error ? err.message : String(err), maskText);
+  } catch {
+    // A custom message getter or toString can itself throw sensitive information.
+    return '[Unserializable error]';
+  }
 }
 
 /** Mask JSON metadata without applying log-only key redaction or length limits. */
 function maskJson<T>(value: T, maskText: MaskText): T {
-  return JSON.parse(JSON.stringify(value, (_, item) => (typeof item === 'string' ? maskText(item) : item)));
+  return JSON.parse(JSON.stringify(value), (_, item) => (typeof item === 'string' ? maskText(item) : item));
 }
 
 /** Only the binary fields of actual MCP content blocks are exempt from text masking. */
@@ -112,7 +120,7 @@ export function maskToolResult(result: ContentResult, maskText: MaskText, genera
   const maskedFields = maskJson(fields, maskText);
   return {
     ...maskedFields,
-    content: content.map((block) => {
+    content: Array.from(content, (block) => {
       if (block.type === 'image' || block.type === 'audio') {
         const {type, data, ...metadata} = block;
         return {...maskJson(metadata, maskText), type, data};

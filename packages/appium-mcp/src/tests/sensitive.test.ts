@@ -124,6 +124,24 @@ describe('server-local text masking', () => {
     expect(input.label).toContain('private');
   });
 
+  test('filters strings that JSON unboxes after running the replacer', () => {
+    const data = {label: Object('private')};
+    expect(redactForLogging(data, mask)).toEqual({label: '[masked]'});
+    expect(maskToolResult({content: [], structuredContent: data}, mask).structuredContent).toEqual({label: '[masked]'});
+  });
+
+  test('does not retain a custom array serializer on filtered content', () => {
+    class Blocks extends Array<{type: 'text'; text: string}> {
+      toJSON() {
+        return [{type: 'text', text: 'private'}];
+      }
+    }
+    const content = new Blocks({type: 'text', text: 'private'});
+    expect(JSON.parse(JSON.stringify(maskToolResult({content}, mask))).content).toEqual([
+      {type: 'text', text: '[masked]'},
+    ]);
+  });
+
   test('keeps long text and binary content while masking metadata and structured data', () => {
     const long = 'x'.repeat(2001);
     const result = {

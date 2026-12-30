@@ -865,6 +865,28 @@ describe('per-server tool masking', () => {
     await expect(failure).rejects.not.toHaveProperty('cause');
   });
 
+  test('does not expose errors thrown while formatting a plugin failure', async () => {
+    const server = (await createAppiumMcpServer({
+      maskToolText: (text) => text.replaceAll('private', 'hidden'),
+      plugins: [
+        {
+          name: 'probe',
+          version: '1',
+          async beforeCall() {
+            throw Object.defineProperty(new Error(), 'message', {
+              get() {
+                throw new Error('private');
+              },
+            });
+          },
+        },
+      ],
+    })) as unknown as MockFastMCP;
+    const failure = server.tools[0].execute({}, {});
+    await expect(failure).rejects.toBeInstanceOf(Error);
+    await expect(failure).rejects.not.toThrow('private');
+  });
+
   test('never falls back to unmasked data if filtering fails', async () => {
     const server = (await createAppiumMcpServer({
       maskToolText() {

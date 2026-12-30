@@ -6,14 +6,22 @@
  * tool call interception.
  */
 
+import {
+  AudioContentSchema,
+  EmbeddedResourceSchema,
+  ImageContentSchema,
+  ResourceLinkSchema,
+  TextContentSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import type {ContentResult, FastMCP, FastMCPSessionAuth, Tool, ToolParameters} from 'fastmcp';
+import {z} from 'zod';
 
 import {log} from './logger.js';
 import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
 import type {DriverInstance, SessionInfo} from './session-store.js';
 import registerTools from './tools/index.js';
-import {maskToolResult, redactString, type MaskText} from './utils/sensitive.js';
+import {maskToolResult, toolErrorMessage, type MaskText} from './utils/sensitive.js';
 
 const CORE_SOURCE = 'appium-mcp core';
 
@@ -413,7 +421,7 @@ export class PluginManager {
               throw err;
             }
             // oxlint-disable-next-line preserve-caught-error -- the original stack and cause may contain secrets
-            throw new Error(redactString(err instanceof Error ? err.message : String(err), mask));
+            throw new Error(toolErrorMessage(err, mask));
           }
           if (!mask) {
             return output.result;
@@ -441,6 +449,41 @@ interface HookOutput {
   generatedText?: string;
 }
 
+// FastMCP 4 accepts raw output-schema objects with a field named content.
+// Only actual MCP envelopes can exempt binary payloads from text masking.
+const toolEnvelope = z.strictObject({
+  _meta: z.record(z.string(), z.unknown()).optional(),
+  isError: z.boolean().optional(),
+  structuredContent: z.record(z.string(), z.unknown()).optional(),
+  content: z.array(
+    z.discriminatedUnion('type', [
+      TextContentSchema.strict(),
+      ImageContentSchema.extend({data: z.base64()}).strict(),
+      AudioContentSchema.extend({data: z.base64()}).strict(),
+      EmbeddedResourceSchema.strict(),
+      ResourceLinkSchema,
+    ]),
+  ),
+});
+
+function isToolEnvelope(value: unknown, hasOutputSchema: boolean): value is ContentResult {
+  if (!value || typeof value !== 'object' || !('content' in value) || !Array.isArray(value.content)) {
+    return false;
+  }
+  if (!hasOutputSchema) {
+    return true;
+  }
+  // With an output schema a successful result must supply structuredContent.
+  // A bare {content: [...]} may itself be the value the schema describes.
+  if (
+    !('structuredContent' in value && value.structuredContent !== undefined) &&
+    !('isError' in value && value.isError === true)
+  ) {
+    return false;
+  }
+  return toolEnvelope.safeParse(value).success;
+}
+
 /** Track the generated JSON separately so hooks can reorder or replace text blocks. */
 function normalizeToolResult(rawResult: unknown, hasOutputSchema: boolean): HookOutput {
   if (rawResult == null) {
@@ -449,9 +492,8 @@ function normalizeToolResult(rawResult: unknown, hasOutputSchema: boolean): Hook
   if (typeof rawResult === 'string') {
     return {result: {content: [{type: 'text', text: rawResult}], isError: false}};
   }
-  if (typeof rawResult === 'object' && 'content' in rawResult && Array.isArray(rawResult.content)) {
-    const result = rawResult as ContentResult;
-    return {result: {...result, isError: result.isError ?? false}};
+  if (isToolEnvelope(rawResult, hasOutputSchema)) {
+    return {result: {...rawResult, isError: rawResult.isError ?? false}};
   }
   // FastMCP interprets raw output-schema data before considering a single block.
   if (hasOutputSchema) {
