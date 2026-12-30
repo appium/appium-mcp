@@ -16,6 +16,16 @@ Update paths, descriptions and edges in the same change as an intentional
 architecture change. Explain new dependencies in the PR. Fix accidental imports
 in code instead of adding exceptions or baselining violations.
 
+## Server logging
+
+In `packages/appium-mcp/src`, import `log` from the local `logger.ts` module
+using a relative `.js` path. Pass objects as separate arguments. Keep secrets,
+prompts, screenshots and page source out of logs. Do not use `console`, access
+stdout or stderr directly, unwrap the logger or create another logger.
+Only `logger.ts` manages the output streams. The WDIO logging helper may configure
+existing loggers. Tests and fixtures may inspect streams directly.
+See [server logging](docs/CONTRIBUTING.md#server-logging) and run `npm run lint`.
+
 ## Before opening or updating a pull request
 
 Review your diff against the code review checklist at

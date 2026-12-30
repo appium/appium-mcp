@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- configure existing WDIO loggers for stdio transport
 import wdioLogger from '@wdio/logger';
 
 import {QUIET_WEBDRIVER_LOG_LEVEL} from './webdriver-client-options.js';

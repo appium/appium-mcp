@@ -54,6 +54,7 @@ GitHub Pages independently of npm releases.
 
 ## Table of Contents
 
+- [Server logging](#server-logging)
 - [MCP Tool Design Principles](#mcp-tool-design-principles)
 - [Tool Response Contract](#tool-response-contract)
 - [When to Create a New Tool vs. Consolidate](#when-to-create-a-new-tool-vs-consolidate)
@@ -75,6 +76,32 @@ page source, prompts and credentials out of logs and examples.
 
 
 ---
+
+## Server logging
+
+Use the shared [server logger](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/logger.ts) for diagnostics.
+It keeps stdout available for stdio JSON-RPC and applies the server's
+[tool text filter](plugins.md#filtering-tool-text) during tool execution.
+For example, from a file in `packages/appium-mcp/src/tools/`:
+
+```typescript
+import {log} from '../logger.js';
+
+log.info('Search completed', {matchCount, durationMs});
+```
+
+Pass objects and errors as separate arguments so filtering runs before formatting.
+Pre-serializing with `JSON.stringify` can hide matches behind escape sequences.
+Log only the fields needed for diagnosis. The text filter is optional, so omit
+credentials, prompts, page source and screenshots even when filtering is enabled.
+
+Run `npm run lint` from the repository root. Oxlint checks server source for
+`console`, direct stdout or stderr access, `log.unwrap()` and direct logger imports.
+Use named imports for other helpers such as `fs` from `@appium/support` or
+`env` from `node:process`. Keep stream setup in `src/logger.ts`.
+The WDIO helper imports its logger only to
+configure log levels. The restrictions exclude `src/tests/`, including fixtures
+that verify stdio behavior.
 
 ## MCP Tool Design Principles
 
@@ -383,11 +410,12 @@ export default function myResource(server: any): void {
 Add your resource to `src/resources/index.ts`:
 
 ```typescript
+import {log} from '../logger.js';
 import myResource from './my-resource.js';
 
 export default function registerResources(server: any) {
   myResource(server); // Add this line
-  console.log('All resources registered');
+  log.info('All resources registered');
 }
 ```
 
