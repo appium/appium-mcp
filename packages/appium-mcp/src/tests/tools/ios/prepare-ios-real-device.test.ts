@@ -1,6 +1,8 @@
+import type {cp as copyDirectory} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
+import type {zip} from '@appium/support';
 import {afterEach, beforeEach, expect, jest, test} from '@jest/globals';
 
 const applesignCtor = jest.fn<(opts: Record<string, unknown>) => void>();
@@ -22,9 +24,15 @@ jest.unstable_mockModule('../../../devicemanager/ios-manager.js', () => ({
 }));
 
 jest.unstable_mockModule('../../../logger.js', () => ({
-  default: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
+  log: {info: jest.fn(), warn: jest.fn(), error: jest.fn()},
 }));
 
+jest.unstable_mockModule('../../../session/resolve.js', () => ({resolveSessionDriver: jest.fn()}));
+
+const cp = jest.fn<typeof copyDirectory>();
+jest.unstable_mockModule('node:fs/promises', () => ({cp}));
+
+const toArchive = jest.fn<typeof zip.toArchive>();
 const downloadWda = jest.fn<(...args: unknown[]) => Promise<string>>();
 jest.unstable_mockModule('../../../tools/ios/download-wda.js', () => ({
   downloadWda,
@@ -60,7 +68,7 @@ jest.unstable_mockModule('@appium/support', () => ({
     copyFile,
   },
   zip: {
-    toArchive: jest.fn(async () => {}),
+    toArchive,
     readEntries,
   },
   plist: {
@@ -270,7 +278,7 @@ test('fails wda_download when the requested provisioningProfileUuid is not found
 
 test('fails wda_download when downloading an uncached WDA release fails', async () => {
   hasAccess.mockImplementation(async (filePath: string) => filePath !== downloadedAppPath);
-  downloadWda.mockRejectedValue(new Error('GitHub API rate limit exceeded'));
+  downloadWda.mockRejectedValueOnce(new Error('GitHub API rate limit exceeded'));
 
   const result = await runBuild();
 
@@ -282,6 +290,33 @@ test('fails wda_download when downloading an uncached WDA release fails', async 
   expect(result.wda_package.status).toBe('skipped');
   expect(result.wda_sign.status).toBe('skipped');
   expect(applesignCtor).not.toHaveBeenCalled();
+});
+
+test('forceRebuild downloads, strips, packages and signs WDA even when both caches exist', async () => {
+  const frameworksDir = path.join(downloadedAppPath, 'Frameworks');
+  const stagingDir = path.join(versionRoot, 'staging-Payload');
+  downloadWda.mockResolvedValueOnce(downloadedAppPath);
+  readdir.mockImplementation(async (dir) =>
+    dir === frameworksDir ? ['XCTest.framework'] : [path.basename(profileFile)],
+  );
+
+  const result = await runBuild({forceRebuild: true});
+
+  expect(result.ready).toBe(true);
+  expect(result.wda_download.status).toBe('completed');
+  expect(result.wda_package.status).toBe('completed');
+  expect(result.wda_sign.status).toBe('completed');
+  expect(downloadWda).toHaveBeenCalledWith(path.dirname(downloadedAppPath), 'ios', 'real');
+  expect(rimraf).toHaveBeenCalledWith(path.join(frameworksDir, 'XCTest.framework'));
+  expect(cp).toHaveBeenCalledWith(
+    downloadedAppPath,
+    path.join(stagingDir, 'Payload', path.basename(downloadedAppPath)),
+    {recursive: true},
+  );
+  expect(toArchive).toHaveBeenCalledWith(unsignedIpaPath, {cwd: stagingDir, pattern: 'Payload/**'}, expect.anything());
+  expect(copyFile).toHaveBeenCalledWith(unsignedIpaPath, stagedIpaPath);
+  expect(signIPA).toHaveBeenCalledWith(stagedIpaPath);
+  expect(result.signedIpaPath).toBe(resignedIpaPath);
 });
 
 test('matches provisioningProfileUuid case-insensitively and signs the staged IPA with the concrete bundle ID', async () => {
