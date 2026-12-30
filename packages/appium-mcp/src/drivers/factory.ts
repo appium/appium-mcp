@@ -1,6 +1,7 @@
 import type {Capabilities} from '../session/types.js';
 import {createEmbeddedSession} from './embedded/create-session.js';
 import {createRemoteSession} from './remote/create-session.js';
+export {startChromium} from './embedded/chromium.js';
 
 export type DriverOptions =
   | {mode: 'embedded'; platform: 'android' | 'ios'; capabilities: Capabilities}

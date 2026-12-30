@@ -40,6 +40,11 @@
       "import": "./dist/core.js"
     },
     "./package.json": "./package.json",
+    "./experimental/cdp": {
+      "types": "./dist/experimental/cdp.d.ts",
+      "import": "./dist/experimental/cdp.js",
+      "default": "./dist/experimental/cdp.js"
+    },
     "./experimental/agent-trace": {
       "types": "./dist/experimental/agent-trace.d.ts",
       "import": "./dist/experimental/agent-trace.js",
@@ -96,6 +101,7 @@
     "@wdio/logger": "^10.2.0",
     "@xmldom/xmldom": "^0.9.8",
     "appium-adb": "^18.0.0",
+    "appium-chromium-driver": "^5.1.10",
     "appium-ios-device": "^3.1.24",
     "appium-uiautomator2-driver": "^10.8.7",
     "appium-xcuitest-driver": "^13.11.1",

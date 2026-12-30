@@ -78,6 +78,11 @@ export function remoteAdapter(client: Client): DriverAdapter {
     executeWebScript:
       typeof client.executeScript === 'function' ? (script) => checked(client.executeScript(script, [])) : undefined,
     getWindowHandle: () => checkedRead(() => client.getWindowHandle()),
+    navigateBrowser: (url) => checked(client.navigateTo(url)),
+    getChromeCapabilities: () =>
+      getPlatformName(client) === PLATFORM.android
+        ? checked(client.executeScript('mobile: getChromeCapabilities', []))
+        : Promise.resolve(client.capabilities),
     getAppiumExtensions: () => checkedRead(() => client.getAppiumExtensions()),
     getCapabilities: () => client.capabilities,
     isSimulator,

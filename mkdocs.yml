@@ -41,6 +41,7 @@ nav:
       - Tools: tools.md
       - Environment variables: configuration.md
       - Plugin directory: plugin-directory.md
+      - Experimental CDP and script generation: experimental-cdp.md
       - Appium 4 migration: migration.md
   - Developers:
       - Agent host integration: agent-host.md
