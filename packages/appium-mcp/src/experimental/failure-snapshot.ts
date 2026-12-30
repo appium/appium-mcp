@@ -1,7 +1,10 @@
+import {maskSecrets} from '../utils/secret-masking.js';
 import {screenText, type Screen} from './observation.js';
 import {AndroidSnapshotAttributes, controlTarget, disabledButton, type Control} from './snapshot.js';
 
-export function clip(value: string) {
+export function clip(text: string) {
+  // A secret cut in half would no longer be recognized.
+  const value = maskSecrets(text);
   if (value.length <= 96) {
     return value;
   }

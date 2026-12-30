@@ -8,6 +8,7 @@ import wdioLogger from '@wdio/logger';
 
 import {setValue} from '../command.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
+import {clip} from '../experimental/failure-snapshot.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
@@ -52,10 +53,17 @@ describe('loading', () => {
     expect(resolveSecret('{{secret:B_TOKEN}}')).toBe('abc def#1');
   });
 
+  test('accepts comments that contain #', async () => {
+    await load('A=first-value # see bug#12\nB="second-value" # see bug#13\n');
+    expect(resolveSecret('{{secret:A}}')).toBe('first-value');
+    expect(resolveSecret('{{secret:B}}')).toBe('second-value');
+  });
+
   test.each([
     ['', 'contains no NAME=value entries'],
     ['PIN=1234', 'PIN must have at least 6 characters'],
     ['EMPTY=', 'EMPTY must have at least 6 characters'],
+    ['WORD=password', 'WORD must not be a plain word'],
     ['BAD-NAME=hidden-value', 'names may contain only'],
     ['A="x{{secret:B}}"', 'A must not contain a secret placeholder'],
     [String.raw`A="hidden-value\"more"`, 'A is ambiguous'],
@@ -109,6 +117,8 @@ describe('masking', () => {
     ['XML with every quote escaped', xml.replace(/'/g, '&#39;')],
     ['XML in JSON', JSON.stringify(xml).slice(1, -1)],
     ['URL', encodeURIComponent(PASSWORD)],
+    ['form data', new URLSearchParams({v: PASSWORD}).toString().slice(2)],
+    ['lowercase URL', encodeURIComponent(PASSWORD).replace(/%../g, (hex) => hex.toLowerCase())],
     ['script JSON', JSON.stringify(PASSWORD).slice(1, -1).replace(/</g, '\\u003C')],
   ])('covers %s encoding', async (_name, encoded) => {
     await load('PASSWORD=`' + PASSWORD + '`');
@@ -116,21 +126,30 @@ describe('masking', () => {
   });
 
   test('removes the whole entity at the end of a value', async () => {
-    await load('PASSWORD=abcdef&');
-    expect(maskSecrets('text="abcdef&amp;"')).toBe('text="[secret:PASSWORD]"');
+    await load('PASSWORD=abcde1&');
+    expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
   });
 
   test('prefers the longer of two overlapping values', async () => {
-    await load('SHORT=abcdef\nLONG=abcdef-ghi');
-    expect(maskSecrets('abcdef-ghi abcdef')).toBe('[secret:LONG] [secret:SHORT]');
+    await load('SHORT=abcde1\nLONG=abcde1-ghi');
+    expect(maskSecrets('abcde1-ghi abcde1')).toBe('[secret:LONG] [secret:SHORT]');
   });
 
   test('runs before a filter supplied by the host', async () => {
     const host = (text: string) => text.replaceAll('b', '*');
     expect(withSecretMasking(host)).toBe(host);
     expect(withSecretMasking()).toBeUndefined();
-    await load('PASSWORD=abcdef');
-    expect(withSecretMasking(host)?.('b abcdef')).toBe('* [secret:PASSWORD]');
+    await load('PASSWORD=abcde1');
+    expect(withSecretMasking(host)?.('b abcde1')).toBe('* [secret:PASSWORD]');
+  });
+});
+
+describe('clipped labels', () => {
+  test('mask a secret before cutting the label', async () => {
+    await load('PASSWORD=S3cret-value');
+    const label = clip('x'.repeat(90) + 'S3cret-value');
+    expect(label).toHaveLength(96);
+    expect(label).not.toContain('S3');
   });
 });
 
@@ -186,7 +205,8 @@ describe('logs', () => {
       .mockResolvedValue({issues: [], rules: []});
     await load('PASSWORD=a,bcdef');
     await maskSecretsInLogs();
-    const [{pattern}] = loadRules.mock.calls[0][0] as unknown as {pattern: string}[];
+    const [{pattern, replacer}] = loadRules.mock.calls[0][0] as unknown as {pattern: string; replacer: string}[];
+    expect(replacer).toBe('[secret:PASSWORD]');
     const mask = (line: string) => line.replace(new RegExp(pattern), 'X');
     expect(mask('{"text":"a,bcdef"}')).toBe('{"text":"X"}');
     // WebDriverAgent receives one array item per character.

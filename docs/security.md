@@ -16,7 +16,8 @@ QA_PASSWORD="correct horse battery"
 ```
 
 Put the value in double quotes, single quotes or backticks, whichever it does not contain.
-Backslash escapes such as `\"` are not supported. An ambiguous value fails startup.
+A quote cannot be escaped with a backslash, and `\n` in double quotes becomes a line break.
+An ambiguous value fails startup.
 
 The server instructions list the available names, never the values. The model types a placeholder
 as the entire text, for example with `appium_set_value`:
@@ -37,8 +38,10 @@ Without `APPIUM_MCP_SECRETS_FILE`, a placeholder is ordinary text.
 Keep these limits in mind:
 
 * Screenshots and screen recordings are not masked.
-* A value that the app shortens, splits or reformats is not recognized.
-* Values need at least 6 characters. Masking a short PIN would also change unrelated numbers.
+* A value that the app, a tool or a driver log shortens, splits or reformats is not recognized.
+* Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
+  would also change unrelated numbers and element names.
+* Appium log filters that a host application set earlier are replaced.
 * `w3cActions: true` rejects secrets, because driver logs show each key separately.
 * A remote Appium server receives the real value and has its own logs.
 * Restart the server after changing the file. Keep the file out of version control.

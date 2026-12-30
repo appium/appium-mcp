@@ -7,6 +7,8 @@ const PLACEHOLDER_START = '{{secret:';
 const PLACEHOLDER = /^\{\{secret:([^{}]*)\}\}$/;
 // Masking a shorter value would also rewrite unrelated prices, counts and IDs.
 const MIN_SECRET_LENGTH = 6;
+// Page sources and element IDs use words such as password, so masking one would break them.
+const PLAIN_WORD = /^[A-Za-z]?[a-z]*$/;
 
 export interface Secret {
   readonly name: string;
@@ -69,19 +71,19 @@ export function resolveSecret(text: string): string {
   if (problem) {
     throw new Error(problem);
   }
-  const name = PLACEHOLDER.exec(text)?.[1];
-  return (name === undefined ? undefined : secrets.get(name)?.value) ?? text;
+  const name = PLACEHOLDER.exec(text)?.[1] ?? '';
+  return secrets.get(name)?.value ?? text;
 }
 
 // parseEnv silently shortens these values, which would type the wrong password.
 function rejectAmbiguousValues(content: string): void {
   const assignments = /^[ \t]*(?:export[ \t]+)?([^\s=#]+)[ \t]*=[ \t]*(?:(["'`])[\s\S]*?\2)?([^\n]*)/gm;
   for (const [, name, quote, rest] of content.matchAll(assignments)) {
-    const trailing = rest.trim();
-    if (quote ? trailing && !trailing.startsWith('#') : /^["'`]|\S#/.test(trailing)) {
+    const [trailing] = rest.trim().split(/(?:^|\s)#/);
+    if (quote ? trailing : /^["'`]|#/.test(trailing)) {
       throw new Error(
         `${SECRETS_FILE_ENV}: ${NAME.test(name) ? name : 'an entry'} is ambiguous. ` +
-          'Put the value in quotes of a kind it does not contain. Backslash escapes are not supported.',
+          'Put the value in quotes of a kind it does not contain.',
       );
     }
   }
@@ -94,6 +96,9 @@ function createSecret(name: string, value: string): Secret {
   }
   if (value.length < MIN_SECRET_LENGTH) {
     throw new Error(`${SECRETS_FILE_ENV}: ${name} must have at least ${MIN_SECRET_LENGTH} characters.`);
+  }
+  if (PLAIN_WORD.test(value)) {
+    throw new Error(`${SECRETS_FILE_ENV}: ${name} must not be a plain word such as password.`);
   }
   if (value.includes(PLACEHOLDER_START)) {
     throw new Error(`${SECRETS_FILE_ENV}: ${name} must not contain a secret placeholder.`);

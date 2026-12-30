@@ -29,21 +29,24 @@ export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
 
 /** Drivers log the commands they send, including typed text. */
 export async function maskSecretsInLogs(): Promise<void> {
-  const sources = configuredSecrets().map((secret) => patternFor(secret).source);
-  if (!sources.length) {
+  const rules = configuredSecrets().map((secret) => ({
+    pattern: patternFor(secret).source,
+    replacer: `[secret:${secret.name}]`,
+  }));
+  if (!rules.length) {
     return;
   }
   const {issues} = await logger
     .getLogger()
     // oxlint-disable-next-line no-restricted-properties -- the filter belongs to the underlying logger
     .unwrap()
-    .loadSecureValuesPreprocessingRules(sources.map((pattern) => ({pattern})));
+    .loadSecureValuesPreprocessingRules(rules);
   if (issues.length) {
     throw new Error('Secret values cannot be masked in the Appium logs.');
   }
   // Pass an object: a string would be copied to the process environment.
   const configured = process.env.WDIO_LOG_MASKING_PATTERNS;
-  const filters = [...(configured ? [configured] : []), ...sources.map((source) => `/${source}/g`)];
+  const filters = [...(configured ? [configured] : []), ...rules.map(({pattern}) => `/${pattern}/g`)];
   wdioLogger.setMaskingPatterns({webdriver: filters.join(',')});
 }
 
@@ -67,36 +70,34 @@ function encodedCharacter(char: string): string {
   }
   const json = JSON.stringify(char).slice(1, -1);
   const code = char.codePointAt(0) ?? 0;
+  const units = char.split('').map((unit) => unit.charCodeAt(0).toString(16).padStart(4, '0'));
+  const bytes = Array.from(Buffer.from(char), (byte) => byte.toString(16).padStart(2, '0'));
   const forms = [
-    JSON.stringify(json).slice(1, -1),
-    json,
-    ...(char === "'" ? ["\\'", '&#039;'] : []),
-    ...(XML_ENTITIES[char] ? [XML_ENTITIES[char]] : []),
-    `&#${code};`,
-    `&#x${code.toString(16)};`,
-    `&#x${code.toString(16).toUpperCase()};`,
-    // The inspector views embed JSON in scripts, where < becomes a Unicode escape.
-    ...['toLowerCase' as const, 'toUpperCase' as const].map((letterCase) => unicodeEscape(char, letterCase)),
-    percentEncode(char),
     char,
+    json,
+    JSON.stringify(json).slice(1, -1),
+    `&#${code};`,
+    ...(EXTRA_FORMS[char] ?? []),
+    // Hex digits may be lowercase or uppercase.
+    ...[(hex: string) => hex, (hex: string) => hex.toUpperCase()].flatMap((digits) => [
+      `&#x${digits(code.toString(16))};`,
+      units.map((unit) => `\\u${digits(unit)}`).join(''),
+      bytes.map((byte) => `%${digits(byte)}`).join(''),
+    ]),
   ];
   // Longest first, or a value ending in & would leave part of its entity behind.
   const ordered = [...new Set(forms)].sort((a, b) => b.length - a.length);
   return `(?:${ordered.map(escapeUnits).join('|')})`;
 }
 
-const XML_ENTITIES: Record<string, string> = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'};
-
-function percentEncode(char: string): string {
-  return Array.from(Buffer.from(char), (byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('');
-}
-
-function unicodeEscape(char: string, letterCase: 'toLowerCase' | 'toUpperCase'): string {
-  return char
-    .split('')
-    .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')[letterCase]()}`)
-    .join('');
-}
+const EXTRA_FORMS: Record<string, string[]> = {
+  '&': ['&amp;'],
+  '<': ['&lt;'],
+  '>': ['&gt;'],
+  '"': ['&quot;'],
+  "'": ['&apos;', '&#039;', "\\'"],
+  ' ': ['+'],
+};
 
 // Escape every UTF-16 unit. WebdriverIO splits its masking patterns at commas.
 function escapeUnits(text: string): string {

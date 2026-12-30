@@ -191,12 +191,12 @@ describe('createAppiumMcpServer secrets', () => {
         name: 'failing_tool',
         description: 'Fail',
         execute: async () => {
-          throw new Error('rejected builtin');
+          throw new Error('rejected builtin result');
         },
       });
     },
     async afterCall(_ctx, result) {
-      return {...result, content: [...result.content, {type: 'text', text: 'after builtin'}]};
+      return {...result, content: [...result.content, {type: 'text', text: 'after builtin result'}]};
     },
   };
   const start = async () => (await createAppiumMcpServer({plugins: [plugin]})) as unknown as MockFastMCP;
@@ -219,18 +219,18 @@ describe('createAppiumMcpServer secrets', () => {
   }
 
   test('masks results, text added by plugins and thrown errors', async () => {
-    await configure('PASSWORD=builtin');
+    await configure('PASSWORD=builtin result');
     const server = await start();
     expect(await run(server, 'builtin_tool')).toMatchObject({
-      content: [{text: '[secret:PASSWORD] result'}, {text: 'after [secret:PASSWORD]'}],
+      content: [{text: '[secret:PASSWORD]'}, {text: 'after [secret:PASSWORD]'}],
     });
     const error = (await run(server, 'failing_tool')?.catch((err: unknown) => err)) as Error;
     expect(error.message).toBe('rejected [secret:PASSWORD]');
-    expect(error.stack).not.toContain('rejected builtin');
+    expect(error.stack).not.toContain('rejected builtin result');
     expect(error.cause).toBeUndefined();
     const {instructions} = server.options as {instructions: string};
     expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
-    expect(instructions).not.toContain('builtin');
+    expect(instructions).not.toContain('builtin result');
   });
 
   test('masks the decoded attributes of appium_find_elements', async () => {
@@ -251,7 +251,7 @@ describe('createAppiumMcpServer secrets', () => {
   test('changes nothing when no file is configured', async () => {
     const server = await start();
     expect(await run(server, 'builtin_tool')).toMatchObject({
-      content: [{text: 'builtin result'}, {text: 'after builtin'}],
+      content: [{text: 'builtin result'}, {text: 'after builtin result'}],
     });
     expect((server.options as {instructions: string}).instructions).not.toContain('secret');
   });
