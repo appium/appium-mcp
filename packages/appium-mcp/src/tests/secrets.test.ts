@@ -17,31 +17,19 @@ import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
 import generateLocators from '../tools/test-generation/locators.js';
-import {installSecrets, maskSecrets, maskSecretsInLogs, withSecretMasking} from '../utils/secret-masking.js';
-import {
-  loadSecretsFromEnv,
-  resolveSecret as resolve,
-  secretNames,
-  secretProblem as problem,
-  withSecrets,
-  type Secrets,
-} from '../utils/secrets.js';
+import {maskSecrets, maskSecretsInLogs, withSecretMasking} from '../utils/secret-masking.js';
+import {loadSecretsFromEnv, resetSecrets, resolveSecret, secretNames, secretProblem} from '../utils/secrets.js';
 
 const PASSWORD = `p"a,s'<w&o\\ é1`;
 const PLACEHOLDER = '{{secret:PASSWORD}}';
 
 let directory: string;
-let secrets: Secrets = [];
-
-const inTool = <T>(run: () => T) => withSecrets(secrets, run);
-const resolveSecret = (text: string) => inTool(() => resolve(text));
-const secretProblem = (text: string) => inTool(() => problem(text));
 
 async function load(content: string) {
   const file = join(directory, 'secrets.env');
   await writeFile(file, content);
   process.env.APPIUM_MCP_SECRETS_FILE = file;
-  secrets = await loadSecretsFromEnv();
+  await loadSecretsFromEnv();
 }
 
 beforeEach(async () => {
@@ -50,22 +38,69 @@ beforeEach(async () => {
 
 afterEach(async () => {
   delete process.env.APPIUM_MCP_SECRETS_FILE;
-  secrets = [];
+  resetSecrets();
   await rm(directory, {recursive: true, force: true});
   jest.restoreAllMocks();
 });
 
 describe('loading', () => {
-  test('treats placeholders as literal text when no file is configured', async () => {
-    secrets = await loadSecretsFromEnv();
+  test.each([
+    ['another file', 'other.env'],
+    ['no file', undefined],
+  ])('keeps the secrets of the first server when a later one asks for %s', async (_name, file) => {
+    await load('PASSWORD=correct-horse');
+    if (file) {
+      await writeFile(join(directory, file), 'PASSWORD=other-value1');
+      process.env.APPIUM_MCP_SECRETS_FILE = join(directory, file);
+    } else {
+      delete process.env.APPIUM_MCP_SECRETS_FILE;
+    }
+    await expect(loadSecretsFromEnv()).rejects.toThrow('cannot change while the process runs');
+    expect(resolveSecret(PLACEHOLDER)).toBe('correct-horse');
+    expect(maskSecrets('correct-horse other-value1')).toBe('[secret:PASSWORD] other-value1');
+  });
+
+  test('does not enable secrets after a server started without them', async () => {
+    await loadSecretsFromEnv();
+    await expect(load('PASSWORD=correct-horse')).rejects.toThrow('cannot change while the process runs');
     expect(resolveSecret(PLACEHOLDER)).toBe(PLACEHOLDER);
-    expect(maskSecrets(PASSWORD, secrets)).toBe(PASSWORD);
-    expect(secretNames(secrets)).toEqual([]);
+  });
+
+  test('rejects another file while the first one is still loading', async () => {
+    await writeFile(join(directory, 'other.env'), 'PASSWORD=other-value1');
+    await writeFile(join(directory, 'secrets.env'), 'PASSWORD=correct-horse');
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'secrets.env');
+    const first = loadSecretsFromEnv();
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'other.env');
+    await expect(loadSecretsFromEnv()).rejects.toThrow('cannot change while the process runs');
+    await first;
+    expect(resolveSecret(PLACEHOLDER)).toBe('correct-horse');
+  });
+
+  test('can load again after the first file failed to load', async () => {
+    await expect(load('PASSWORD=short')).rejects.toThrow('at least 6 characters');
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'other.env');
+    await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, 'PASSWORD=correct-horse');
+    await loadSecretsFromEnv();
+    expect(resolveSecret(PLACEHOLDER)).toBe('correct-horse');
+  });
+
+  test('keeps the loaded values when the file changes', async () => {
+    await load('PASSWORD=correct-horse');
+    await load('PASSWORD=other-value1');
+    expect(resolveSecret(PLACEHOLDER)).toBe('correct-horse');
+  });
+
+  test('treats placeholders as literal text when no file is configured', async () => {
+    await loadSecretsFromEnv();
+    expect(resolveSecret(PLACEHOLDER)).toBe(PLACEHOLDER);
+    expect(maskSecrets(PASSWORD)).toBe(PASSWORD);
+    expect(secretNames()).toEqual([]);
   });
 
   test('reads dotenv syntax', async () => {
     await load('# login\nB_TOKEN="abc def#1"\nexport PASSWORD=`' + PASSWORD + '`\n');
-    expect(secretNames(secrets)).toEqual(['B_TOKEN', 'PASSWORD']);
+    expect(secretNames()).toEqual(['B_TOKEN', 'PASSWORD']);
     expect(resolveSecret(PLACEHOLDER)).toBe(PASSWORD);
     expect(resolveSecret('{{secret:B_TOKEN}}')).toBe('abc def#1');
   });
@@ -115,11 +150,11 @@ describe('placeholders', () => {
       elementSendKeys: jest.fn(async (_id: string, _text: string) => null),
       performActions: jest.fn(async () => null),
     };
-    await inTool(() => setValue(driver as never, 'field', PLACEHOLDER));
+    await setValue(driver as never, 'field', PLACEHOLDER);
     expect(driver.elementSendKeys.mock.calls[0].slice(0, 2)).toEqual(['field', 'correct-horse']);
-    await expect(inTool(() => setValue(driver as never, '', PLACEHOLDER, true))).rejects.toThrow('without w3cActions');
+    await expect(setValue(driver as never, '', PLACEHOLDER, true)).rejects.toThrow('without w3cActions');
     expect(driver.performActions).not.toHaveBeenCalled();
-    await inTool(() => setValue(driver as never, '', 'plain', true));
+    await setValue(driver as never, '', 'plain', true);
     expect(driver.performActions).toHaveBeenCalledTimes(1);
   });
 });
@@ -139,32 +174,32 @@ describe('masking', () => {
     ['script JSON', JSON.stringify(PASSWORD).slice(1, -1).replace(/</g, '\\u003C')],
   ])('covers %s encoding', async (_name, encoded) => {
     await load('PASSWORD=`' + PASSWORD + '`');
-    expect(maskSecrets(`<${encoded}|${encoded}>`, secrets)).toBe('<[secret:PASSWORD]|[secret:PASSWORD]>');
+    expect(maskSecrets(`<${encoded}|${encoded}>`)).toBe('<[secret:PASSWORD]|[secret:PASSWORD]>');
   });
 
   test('removes the whole entity at the end of a value', async () => {
     await load('PASSWORD=abcde1&');
-    expect(maskSecrets('text="abcde1&amp;"', secrets)).toBe('text="[secret:PASSWORD]"');
+    expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
   });
 
   test('prefers the longer of two overlapping values', async () => {
     await load('SHORT=abcde1\nLONG=abcde1-ghi');
-    expect(maskSecrets('abcde1-ghi abcde1', secrets)).toBe('[secret:LONG] [secret:SHORT]');
+    expect(maskSecrets('abcde1-ghi abcde1')).toBe('[secret:LONG] [secret:SHORT]');
   });
 
   test('runs before a filter supplied by the host', async () => {
     const host = (text: string) => text.replaceAll('b', '*');
-    expect(withSecretMasking(secrets, host)).toBe(host);
-    expect(withSecretMasking(secrets)).toBeUndefined();
+    expect(withSecretMasking(host)).toBe(host);
+    expect(withSecretMasking()).toBeUndefined();
     await load('PASSWORD=abcde1');
-    expect(withSecretMasking(secrets, host)?.('b abcde1')).toBe('* [secret:PASSWORD]');
+    expect(withSecretMasking(host)?.('b abcde1')).toBe('* [secret:PASSWORD]');
   });
 });
 
 describe('clipped labels', () => {
   test('mask a secret before cutting the label', async () => {
     await load('PASSWORD=S3cret-value');
-    const label = inTool(() => clip('x'.repeat(90) + 'S3cret-value'));
+    const label = clip('x'.repeat(90) + 'S3cret-value');
     expect(label).toHaveLength(96);
     expect(label).not.toContain('S3');
   });
@@ -199,7 +234,7 @@ describe('source tools', () => {
     type Tool = {execute: (args: object, context: object) => Promise<{isError?: boolean; content: object[]}>};
     const tools: Tool[] = [];
     register({addTool: (tool: Tool) => tools.push(tool), sessions: []} as never);
-    const result = await inTool(() => tools[0].execute(args, {log: {info: () => {}, error: () => {}}}));
+    const result = await tools[0].execute(args, {log: {info: () => {}, error: () => {}}});
     delete process.env.PAGE_SOURCES_DIR;
     expect(result).not.toHaveProperty('isError', true);
     let output = JSON.stringify(result);
@@ -236,7 +271,7 @@ describe('logs', () => {
 
   test('hide the secrets and the values filtered by the host', async () => {
     await load('PASSWORD=NewDummy,791');
-    maskSecretsInLogs(secrets);
+    maskSecretsInLogs();
     const line = `${HOST_VALUE} {"text":"NewDummy,791"}`;
     logger.getLogger('driver').info(line);
     wdioLogger('webdriver').info(line);
@@ -246,32 +281,27 @@ describe('logs', () => {
     expect(output.join('')).not.toMatch(/Dummy/);
   });
 
-  test('keep hiding the secrets of every server after the host resets its filters', async () => {
-    await load('PASSWORD=abcde1-ghiJKL');
-    maskSecretsInLogs(secrets);
-    await load('PASSWORD=abcde1');
-    maskSecretsInLogs(secrets);
+  test('hide the secrets again when a server starts after the host reset its filters', async () => {
+    await load('LONG=abcde1-ghiJKL\nSHORT=abcde1');
+    maskSecretsInLogs();
     await appium.loadSecureValuesPreprocessingRules(['other']);
     // Starting an Appium server in the same process does this.
     appium.removeAllListeners('log');
     wdioLogger.setMaskingPatterns({webdriver: '/other/g'});
-    // Every tool call does this.
-    maskSecretsInLogs(secrets);
+    maskSecretsInLogs();
     // WebDriverAgent receives one array item per character.
     logger.getLogger('driver').info('abcde1-ghiJKL abcde1', JSON.stringify('abcde1'.split('')));
-    expect(appium.record.at(-1)?.message).toBe('[secret:PASSWORD] [secret:PASSWORD] [[secret:PASSWORD]]');
+    expect(appium.record.at(-1)?.message).toBe('[secret:LONG] [secret:SHORT] [[secret:SHORT]]');
     wdioLogger('webdriver').info('other abcde1-ghiJKL abcde1');
     expect(output.at(-1)).toMatch(/: \*\*MASKED\*\* \*\*MASKED\*\* \*\*MASKED\*\*$/);
   });
 
   test('do not change without secrets', () => {
-    const addTool = () => {};
-    const server = {addTool};
-    wdioLogger.setMaskingPatterns({webdriver: '/host/g'});
     const {maskingPatterns} = wdioLogger('webdriver');
-    installSecrets(server as never, []);
-    expect(server.addTool).toBe(addTool);
+    appium.removeAllListeners('log');
+    maskSecretsInLogs();
     expect(wdioLogger('webdriver').maskingPatterns).toBe(maskingPatterns);
+    expect(appium.listenerCount('log')).toBe(0);
   });
 
   test('a remote server receives the value and is asked to hide only the secret', async () => {
@@ -298,8 +328,8 @@ describe('logs', () => {
       });
       // Not registered with the logger, so only the command itself can hide it.
       await load('PASSWORD=per-command-1');
-      await inTool(() => setValue(driver, 'field', PLACEHOLDER));
-      await inTool(() => setValue(driver, 'field', 'ordinary text'));
+      await setValue(driver, 'field', PLACEHOLDER);
+      await setValue(driver, 'field', 'ordinary text');
     } finally {
       server.closeAllConnections();
       server.close();
@@ -339,7 +369,7 @@ describe('agent text entry', () => {
       {getSessionInfo: () => session} as unknown as AppiumMcpCore,
     );
     const call = async (name: string, args: object) => {
-      const result = await inTool(() => tools.get(name)?.(args));
+      const result = await tools.get(name)?.(args);
       return {isError: result?.isError, text: result?.content[0].text ?? ''};
     };
     return {driver, call};

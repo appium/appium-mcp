@@ -1,5 +1,5 @@
-import {AsyncLocalStorage} from 'node:async_hooks';
 import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {parseEnv} from 'node:util';
 
 const SECRETS_FILE_ENV = 'APPIUM_MCP_SECRETS_FILE';
@@ -16,15 +16,71 @@ export interface Secret {
   readonly value: string;
 }
 
-/** The secrets of one server, longest value first. */
-export type Secrets = readonly Secret[];
+/** Longest value first. */
+type Secrets = readonly Secret[];
 
-// Driver commands have no server reference, so each tool call carries the secrets of its server.
-const callSecrets = new AsyncLocalStorage<Secrets>();
+// One store for the process: its servers share the sessions and the loggers anyway.
+let loaded: {path: string | undefined; secrets: Promise<Secrets>} | undefined;
+let secrets: Secrets = [];
 
-/** Load the operator's secrets. Fails startup rather than running with some of them unmasked. */
-export async function loadSecretsFromEnv(): Promise<Secrets> {
-  const path = process.env[SECRETS_FILE_ENV];
+/**
+ * Load the operator's secrets when the first server starts. Later servers use the same ones.
+ * Fails startup rather than running with some of them unmasked.
+ */
+export async function loadSecretsFromEnv(): Promise<void> {
+  const file = process.env[SECRETS_FILE_ENV];
+  const path = file === undefined ? undefined : resolve(file);
+  if (loaded && loaded.path !== path) {
+    throw new Error(`${SECRETS_FILE_ENV} cannot change while the process runs. Restart it to use other secrets.`);
+  }
+  const current = (loaded ??= {path, secrets: readSecrets(path)});
+  try {
+    secrets = await current.secrets;
+  } catch (err) {
+    if (loaded === current) {
+      loaded = undefined;
+    }
+    throw err;
+  }
+}
+
+/** Tests start like a new process. */
+export function resetSecrets(): void {
+  loaded = undefined;
+  secrets = [];
+}
+
+export function loadedSecrets(): Secrets {
+  return secrets;
+}
+
+/** Names the model may type as placeholders. */
+export function secretNames(): string[] {
+  return secrets.map(({name}) => name).sort();
+}
+
+/** Explain why text cannot be typed, or return undefined. Without secrets, all text is literal. */
+export function secretProblem(text: string): string | undefined {
+  if (!secrets.length || !text.includes(PLACEHOLDER_START)) {
+    return;
+  }
+  const name = PLACEHOLDER.exec(text)?.[1];
+  if (name === undefined) {
+    return 'A secret placeholder must be the entire text. Nothing was typed.';
+  }
+  return findSecret(name) ? undefined : `Unknown secret. Available: ${secretNames().join(', ')}. Nothing was typed.`;
+}
+
+/** Replace a placeholder with its value. Never put the result in a message. */
+export function resolveSecret(text: string): string {
+  const problem = secretProblem(text);
+  if (problem) {
+    throw new Error(problem);
+  }
+  return findSecret(PLACEHOLDER.exec(text)?.[1])?.value ?? text;
+}
+
+async function readSecrets(path?: string): Promise<Secrets> {
   if (path === undefined) {
     return [];
   }
@@ -45,45 +101,8 @@ export async function loadSecretsFromEnv(): Promise<Secrets> {
   return Object.freeze(loaded.sort((a, b) => b.value.length - a.value.length));
 }
 
-/** Run a tool with the secrets of its server only. */
-export function withSecrets<T>(secrets: Secrets, run: () => T): T {
-  return callSecrets.run(secrets, run);
-}
-
-/** The secrets of the server that runs the current tool. */
-export function currentSecrets(): Secrets {
-  return callSecrets.getStore() ?? [];
-}
-
-/** Names the model may type as placeholders. */
-export function secretNames(secrets = currentSecrets()): string[] {
-  return secrets.map(({name}) => name).sort();
-}
-
-/** Explain why text cannot be typed, or return undefined. Without secrets, all text is literal. */
-export function secretProblem(text: string): string | undefined {
-  const secrets = currentSecrets();
-  if (!secrets.length || !text.includes(PLACEHOLDER_START)) {
-    return;
-  }
-  const name = PLACEHOLDER.exec(text)?.[1];
-  if (name === undefined) {
-    return 'A secret placeholder must be the entire text. Nothing was typed.';
-  }
-  return findSecret(name) ? undefined : `Unknown secret. Available: ${secretNames().join(', ')}. Nothing was typed.`;
-}
-
-/** Replace a placeholder with its value. Never put the result in a message. */
-export function resolveSecret(text: string): string {
-  const problem = secretProblem(text);
-  if (problem) {
-    throw new Error(problem);
-  }
-  return findSecret(PLACEHOLDER.exec(text)?.[1])?.value ?? text;
-}
-
 function findSecret(name?: string): Secret | undefined {
-  return currentSecrets().find((secret) => secret.name === name);
+  return secrets.find((secret) => secret.name === name);
 }
 
 // parseEnv silently shortens these values, which would type the wrong password.

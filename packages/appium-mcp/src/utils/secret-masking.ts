@@ -3,64 +3,36 @@
 import {logger} from '@appium/support';
 // oxlint-disable-next-line no-restricted-imports -- mask messages of the WebdriverIO client
 import wdioLogger from '@wdio/logger';
-import type {FastMCP} from 'fastmcp';
 
-import {currentSecrets, withSecrets, type Secret, type Secrets} from './secrets.js';
+import {loadedSecrets, type Secret} from './secrets.js';
 import type {MaskText} from './sensitive.js';
-
-type ToolDef = Parameters<FastMCP['addTool']>[0];
 
 const patterns = new Map<string, RegExp>();
 
-// Loggers are shared by all servers in the process, so they mask the secrets of every server.
-let loggedSecrets: Secrets = [];
-
 /** Replace every secret value in text with its name, in any encoding used by logs and tool results. */
-export function maskSecrets(text: string, secrets = currentSecrets()): string {
+export function maskSecrets(text: string): string {
   let masked = text;
-  for (const secret of secrets) {
+  for (const secret of loadedSecrets()) {
     masked = masked.replace(patternFor(secret), `[secret:${secret.name}]`);
   }
   return masked;
 }
 
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
-export function withSecretMasking(secrets: Secrets, maskText?: MaskText): MaskText | undefined {
-  if (!secrets.length) {
+export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
+  if (!loadedSecrets().length) {
     return maskText;
   }
-  const mask = (text: string) => maskSecrets(text, secrets);
   // Secrets first: a host replacement could split a value and hide it from the pattern.
-  return maskText ? (text) => maskText(mask(text)) : mask;
-}
-
-/** Give every tool registered from now on access to the secrets of this server. */
-export function installSecrets(server: FastMCP, secrets: Secrets): void {
-  if (!secrets.length) {
-    return;
-  }
-  maskSecretsInLogs(secrets);
-  const addTool = server.addTool.bind(server);
-  server.addTool = ((tool: ToolDef) =>
-    addTool({
-      ...tool,
-      execute: (args, context) => {
-        maskSecretsInLogs(secrets);
-        return withSecrets(secrets, () => tool.execute(args, context));
-      },
-    })) as FastMCP['addTool'];
+  return maskText ? (text) => maskText(maskSecrets(text)) : maskSecrets;
 }
 
 /** Drivers log typed text and page sources. Mask them in addition to the filters set by the host. */
-export function maskSecretsInLogs(secrets: Secrets): void {
-  const added = secrets.filter(({name, value}) => !loggedSecrets.some((s) => s.name === name && s.value === value));
-  if (added.length) {
-    loggedSecrets = [...loggedSecrets, ...added].sort((a, b) => b.value.length - a.value.length);
-  }
-  if (!loggedSecrets.length) {
+export function maskSecretsInLogs(): void {
+  const own = loadedSecrets().map(patternFor);
+  if (!own.length) {
     return;
   }
-  // The host may have removed the listener or replaced the WebdriverIO patterns since the last call.
   // The Appium logger emits a message after applying the host rules and before storing or writing it.
   // oxlint-disable-next-line no-restricted-properties -- only the underlying logger emits messages
   const appiumLogger = logger.getLogger().unwrap();
@@ -72,14 +44,13 @@ export function maskSecretsInLogs(secrets: Secrets): void {
 
   const webdriverLogger = wdioLogger('webdriver');
   const active = webdriverLogger.maskingPatterns ?? [];
-  const own = loggedSecrets.map(patternFor);
   if (!own.every((pattern, i) => active[i] === pattern)) {
     webdriverLogger.maskingPatterns = [...own, ...active.filter((pattern) => !own.includes(pattern))];
   }
 }
 
 function maskMessage(entry: {message: string}): void {
-  entry.message = maskSecrets(entry.message, loggedSecrets);
+  entry.message = maskSecrets(entry.message);
 }
 
 function patternFor({value}: Secret): RegExp {

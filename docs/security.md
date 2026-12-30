@@ -35,9 +35,12 @@ and WebdriverIO loggers in this process mask it too, in addition to any filters 
 An unknown name, or a placeholder mixed with other text, is rejected before anything is typed.
 Without `APPIUM_MCP_SECRETS_FILE`, a placeholder is ordinary text.
 
-Each server reads the file when it is created and keeps its own secrets. Another server in the same
-process cannot type them. Sessions are shared by all servers in a process, so such a server can still
-read a typed value from the app.
+The file is read once, when the first server in the process is created. Later changes to it are
+ignored until the process restarts. All servers in that process share its sessions and its logs, so
+they also share the secrets: each of them can type the same placeholders and masks the same values.
+Every client of that process must be trusted to use these credentials. Creating another server with
+a different file, or with a different choice of using a file at all, fails. Use separate processes
+and separate driver sessions for clients that need different credentials or permissions.
 
 Keep these limits in mind:
 
@@ -45,11 +48,13 @@ Keep these limits in mind:
 * A value that the app, a tool or a driver log shortens, splits or reformats is not recognized.
 * Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
   would also change unrelated numbers and element names.
-* A host log filter that matches a part of a value hides only that part in the logs.
+* A filter of the Appium logger that matches a part of a value hides only that part in the logs.
+* If the host later replaces the WebdriverIO masking patterns or removes the listeners of the
+  Appium logger, secrets are no longer masked in logs until another server is created.
 * `w3cActions: true` rejects secrets, because driver logs show each key separately.
 * A remote Appium server receives the real value. It is asked to hide typed values in its own logs,
   but later page sources may still show them there.
-* Restart the server after changing the file. Keep the file out of version control.
+* Restart the process after changing the file. Keep the file out of version control.
 
 This protects against accidental disclosure. A model that controls the app can still type a secret
 into the wrong field or read it from a screenshot. Use test accounts.

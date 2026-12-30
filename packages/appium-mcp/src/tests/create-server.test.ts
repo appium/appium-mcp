@@ -172,6 +172,7 @@ const {default: findElements} = await import('../tools/interactions/find-element
 const {default: wdioLogger} = await import('@wdio/logger');
 const {default: getText} = await import('../tools/interactions/get-text.js');
 const {default: setValue} = await import('../tools/interactions/set-value.js');
+const {resetSecrets} = await import('../utils/secrets.js');
 
 afterEach(() => {
   registeredServers.length = 0;
@@ -213,6 +214,7 @@ describe('createAppiumMcpServer secrets', () => {
 
   afterEach(async () => {
     delete process.env.APPIUM_MCP_SECRETS_FILE;
+    resetSecrets();
     await rm(directory, {recursive: true, force: true});
   });
 
@@ -234,13 +236,22 @@ describe('createAppiumMcpServer secrets', () => {
     const {instructions} = server.options as {instructions: string};
     expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
     expect(instructions).not.toContain('builtin result');
-    // A tool call restores the log masking after the host replaced its patterns.
+    // The next server restores the log masking after the host replaced its patterns.
     const logsMasked = () => wdioLogger('webdriver').maskingPatterns?.some((p) => !'builtin result'.replace(p, ''));
     expect(logsMasked()).toBe(true);
     wdioLogger.setMaskingPatterns({webdriver: '/host/g'});
     expect(logsMasked()).toBe(false);
-    await run(server, 'builtin_tool');
+    await start();
     expect(logsMasked()).toBe(true);
+  });
+
+  test('runs the filter of the host after the secrets', async () => {
+    await configure('PASSWORD=builtin result');
+    const maskToolText = (text: string) => text.replaceAll('after', 'host');
+    const server = (await createAppiumMcpServer({plugins: [plugin], maskToolText})) as unknown as MockFastMCP;
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD]'}, {text: 'host [secret:PASSWORD]'}],
+    });
   });
 
   test('masks the decoded attributes of appium_find_elements', async () => {
@@ -258,10 +269,7 @@ describe('createAppiumMcpServer secrets', () => {
     });
   });
 
-  test.each([
-    ['before', false],
-    ['after', true],
-  ])('keeps the secrets of a server that starts %s one without secrets', async (_name, plainFirst) => {
+  test('both servers type and mask the secrets of the process', async () => {
     let typed = '';
     const driver = {
       elementSendKeys: async (_id: string, text: string) => {
@@ -269,47 +277,47 @@ describe('createAppiumMcpServer secrets', () => {
       },
       getElementText: async () => typed,
     };
-    const create = async (file: string) => {
-      delete process.env.APPIUM_MCP_SECRETS_FILE;
-      if (file) {
-        await configure(file);
-      }
-      const server = (await createAppiumMcpServer()) as unknown as MockFastMCP;
+    await configure('QA_PASSWORD=NewDummy791');
+    const servers = [await createAppiumMcpServer(), await createAppiumMcpServer()] as unknown as MockFastMCP[];
+    const call = async (server: MockFastMCP, name: string, args: object) => {
+      jest.mocked(getDriver).mockReturnValueOnce(driver as never);
+      return JSON.stringify(await server.tools.find((tool) => tool.name === name)?.execute(args as never, {}));
+    };
+    for (const server of servers) {
       setValue(server as never);
       getText(server as never);
-      return async (name: string, args: object) => {
-        jest.mocked(getDriver).mockReturnValueOnce(driver as never);
-        return JSON.stringify(await server.tools.find((tool) => tool.name === name)?.execute(args as never, {}));
-      };
-    };
-    const first = await create(plainFirst ? '' : 'QA_PASSWORD=NewDummy791');
-    const second = await create(plainFirst ? 'QA_PASSWORD=NewDummy791' : '');
-    const [plain, secret] = plainFirst ? [first, second] : [second, first];
-    const placeholder = {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'};
-
-    await plain('appium_set_value', placeholder);
-    expect(typed).toBe('{{secret:QA_PASSWORD}}');
-    await secret('appium_set_value', placeholder);
-    expect(typed).toBe('NewDummy791');
-    const read = await secret('appium_get_text', {elementUUID: 'field'});
-    expect(read).toContain('[secret:QA_PASSWORD]');
-    expect(read).not.toContain('NewDummy791');
+    }
+    for (const typing of servers) {
+      typed = '';
+      await call(typing, 'appium_set_value', {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'});
+      expect(typed).toBe('NewDummy791');
+      for (const reading of servers) {
+        const text = await call(reading, 'appium_get_text', {elementUUID: 'field'});
+        expect(text).toContain('[secret:QA_PASSWORD]');
+        expect(text).not.toContain('NewDummy791');
+      }
+    }
   });
 
-  test('uses the values of the server that runs the tool', async () => {
-    const elementSendKeys = jest.fn(async (_id: string, _text: string) => null);
-    const servers: MockFastMCP[] = [];
-    for (const value of ['first-value1', 'second-value2']) {
-      await configure(`QA_PASSWORD=${value}`);
-      servers.push((await createAppiumMcpServer()) as unknown as MockFastMCP);
-      setValue(servers.at(-1) as never);
+  test.each([
+    ['other secrets', 'QA_PASSWORD=other-value1'],
+    ['no secrets', ''],
+  ])('does not start a second server with %s', async (_name, file) => {
+    await configure('PASSWORD=builtin result');
+    const first = await start();
+    delete process.env.APPIUM_MCP_SECRETS_FILE;
+    if (file) {
+      process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'other.env');
+      await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, file);
     }
-    for (const server of servers) {
-      jest.mocked(getDriver).mockReturnValueOnce({elementSendKeys} as never);
-      const args = {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'};
-      await server.tools.find(({name}) => name === 'appium_set_value')?.execute(args as never, {});
-    }
-    expect(elementSendKeys.mock.calls.map(([, text]) => text)).toEqual(['first-value1', 'second-value2']);
+    await expect(start()).rejects.toThrow('cannot change while the process runs');
+    expect(registeredServers).toHaveLength(1);
+    expect(await run(first, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD]'}, {text: 'after [secret:PASSWORD]'}],
+    });
+    // The first configuration still starts servers.
+    await configure('PASSWORD=builtin result');
+    await start();
   });
 
   test('changes nothing when no file is configured', async () => {

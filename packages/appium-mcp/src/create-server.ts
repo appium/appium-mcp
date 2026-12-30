@@ -28,8 +28,8 @@ import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
-import {installSecrets, withSecretMasking} from './utils/secret-masking.js';
-import {loadSecretsFromEnv, secretNames, type Secrets} from './utils/secrets.js';
+import {maskSecretsInLogs, withSecretMasking} from './utils/secret-masking.js';
+import {loadSecretsFromEnv, secretNames} from './utils/secrets.js';
 import type {MaskText} from './utils/sensitive.js';
 
 const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
@@ -37,7 +37,8 @@ const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
 const DEFAULT_INTERACTION_INSTRUCTIONS =
   '- Use appium_gesture for taps and drags; when something is off-screen, use action=scroll_to_element instead of spamming appium_find_element alone.';
 
-function serverInstructions(secrets: Secrets, interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
+function serverInstructions(interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
+  const secrets = secretNames();
   return [
     'Appium mobile automation through MCP. Defaults that avoid broken flows:',
     '- Use an active driver session. To create one locally, use select_device if available, then appium_session_management (action=create). Attach to a remote session when the user supplies a server URL.',
@@ -45,7 +46,7 @@ function serverInstructions(secrets: Secrets, interaction = DEFAULT_INTERACTION_
     '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
     interaction,
     secrets.length > 0 &&
-      `- To type a secret, pass {{secret:NAME}} as the entire text. Available: ${secretNames(secrets).join(', ')}.`,
+      `- To type a secret, pass {{secret:NAME}} as the entire text. Available: ${secrets.join(', ')}.`,
     '- For local install, doctor, or smoke tests, use appium_skills if registered.',
     additional,
   ]
@@ -166,8 +167,9 @@ function captureCatalog(server: FastMCP, plugins: AppiumMcpPlugin[]) {
  */
 export async function createAppiumMcpServer(options: CreateAppiumMcpServerOptions = {}): Promise<FastMCP> {
   validateConnectionPolicyEnv();
-  const secrets = await loadSecretsFromEnv();
-  const maskToolText = withSecretMasking(secrets, options.maskToolText);
+  await loadSecretsFromEnv();
+  maskSecretsInLogs();
+  const maskToolText = withSecretMasking(options.maskToolText);
   const {
     plugins = [],
     serverName = 'MCP Appium',
@@ -180,7 +182,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   const server = new FastMCP({
     name: serverName,
     version: serverVersion,
-    instructions: serverInstructions(secrets, undefined, additionalInstructions),
+    instructions: serverInstructions(undefined, additionalInstructions),
     logger: FAST_MCP_LOGGER,
     authenticate: httpOriginPolicy.authenticate,
     // Appium MCP will not allow client to ask the local workspace/project folders.
@@ -199,8 +201,6 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
     log.error('Failed to initialize OpenTelemetry, telemetry will not be available:', error);
   }
 
-  installSecrets(server, secrets);
-
   // -------------------------------------------------------------------------
   // 1. Install plugin hooks BEFORE registering any tools so that every built-in
   //    and plugin tool is wrapped with beforeCall / afterCall.
@@ -208,7 +208,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   const manager = new PluginManager(server, maskToolText);
   if (plugins.length > 0 || maskToolText) {
     manager.register(plugins);
-    server.options.instructions = serverInstructions(secrets, manager.interactionInstructions, additionalInstructions);
+    server.options.instructions = serverInstructions(manager.interactionInstructions, additionalInstructions);
   }
 
   // -------------------------------------------------------------------------
