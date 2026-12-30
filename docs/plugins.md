@@ -144,6 +144,38 @@ const server = await createAppiumMcpServer({
 await server.start({ transportType: 'stdio' });
 ```
 
+### Filtering tool text
+
+Pass a synchronous `maskToolText` function to filter string values in tool invocation
+logs, internal MCP logs emitted by tool handlers, results and thrown messages for
+one server. For example, a test server can use
+`createAppiumMcpServer({maskToolText: text => text.replaceAll('demo-value', '[hidden]')})`.
+The callback runs on tool results after plugin hooks, including early returns from
+`beforeCall`. Tools and plugins still receive the original inputs. If result filtering
+throws, the call fails with a generic error. With filtering enabled, thrown errors
+become plain errors with filtered messages. This drops the original stack, cause,
+and any framework-specific error details or behavior.
+
+The filter also applies to structured values and metadata, including identifiers and
+URIs. Use narrow matches to preserve output schemas. Object keys, image and audio
+payloads, resource blobs, saved files, and independent plugin and driver logs are
+outside its scope. Configure those outputs separately.
+
+For raw structured output, the server rebuilds its JSON text copy from the masked
+values. **Text that a tool has already serialized is filtered as a string.**
+This also applies to built-in tools. For example, `appium_find_elements` calls
+`JSON.stringify` before returning its text block. An attribute containing
+`pass"word` appears as `pass\"word` in that block. A literal replacement of
+`pass"word` misses it, and a client parsing the JSON recovers the original value.
+
+When you control the tool, mask sensitive fields before serialization. For existing
+JSON text results, make `maskToolText` handle the escaped form as well. Test by
+parsing the returned text and checking the decoded values. Plugins that stream
+text must also handle values split across chunks.
+
+FastMCP runs output schema validation after the filter, so schema defaults and
+transforms must not add secrets. Telemetry has separate settings.
+
 ## Stdio logging
 
 `start({ transportType: 'stdio' })` automatically configures Appium and WebDriver logging before the stdio transport starts, keeping stdout reserved for JSON-RPC. You normally do not need to configure logging separately.

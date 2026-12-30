@@ -20,7 +20,7 @@ export async function handleFindElement(driver: DriverInstance, args: AIArgs): P
   const instruction = args.instruction as string;
 
   try {
-    log.info(`Finding element using AI with instruction: "${instruction}"`);
+    log.info('Finding element using AI');
 
     const screenshotBase64 = await adapterFor(driver).getScreenshot();
 

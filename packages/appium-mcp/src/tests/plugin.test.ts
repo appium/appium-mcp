@@ -584,6 +584,63 @@ describe('PluginManager normalizes FastMCP tool results', () => {
     });
   });
 
+  test.each(['pass"word', 'pass\\word', 'pass\nword'])(
+    'masks structured output before JSON escaping %j',
+    async (value) => {
+      const server = makeMockServer();
+      const mask = (text: string) => text.replaceAll(value, 'hidden');
+      new PluginManager(server, mask).register([
+        {
+          name: 'observer',
+          version: '1.0.0',
+          afterCall: async (_, result) => ({
+            ...result,
+            content: [{type: 'text', text: value}, ...result.content],
+          }),
+        },
+      ]);
+      server.addTool({name: 'test', outputSchema: {}, execute: async () => ({key: value})});
+      const result = await server._tools[0].execute({}, {});
+      expect(result.structuredContent).toEqual({key: 'hidden'});
+      expect(result.content[0].text).toBe('hidden');
+      expect(JSON.parse(result.content[1].text)).toEqual(result.structuredContent);
+    },
+  );
+
+  test.each([
+    {content: []},
+    {content: ['private']},
+    {content: [{type: 'text', text: 'private'}]},
+    {content: ['private'], isError: true},
+    {content: [{type: 'image', data: 'private'}]},
+    {content: [{type: 'audio', data: 'private', mimeType: 'audio/wav'}]},
+    {content: [{type: 'text', text: 'private'}], label: 'private'},
+  ])('keeps domain data with a content field under structuredContent: %j', async (data) => {
+    const server = makeMockServer();
+    new PluginManager(server, (text) => text.replaceAll('private', 'hidden')).register([]);
+    server.addTool({name: 'test', outputSchema: {}, execute: async () => data});
+    const result = await server._tools[0].execute({}, {});
+    const expected = JSON.stringify(data).replaceAll('private', 'hidden');
+    expect(result.structuredContent).toEqual(JSON.parse(expected));
+    expect(result.content).toEqual([{type: 'text', text: expected}]);
+  });
+
+  test('preserves a valid MCP envelope for tools with an output schema', async () => {
+    const server = makeMockServer();
+    new PluginManager(server, (text) => text.replaceAll('YWJj', 'hidden')).register([]);
+    const content = [{type: 'image', mimeType: 'image/png', data: 'YWJj'}];
+    server.addTool({
+      name: 'test',
+      outputSchema: {},
+      execute: async () => ({content, structuredContent: {label: 'YWJj'}}),
+    });
+    expect(await server._tools[0].execute({}, {})).toEqual({
+      content,
+      structuredContent: {label: 'hidden'},
+      isError: false,
+    });
+  });
+
   test('wraps raw output-schema data as structuredContent', async () => {
     const server = makeMockServer();
     new PluginManager(server).register([{name: 'observer', version: '1.0.0'}]);

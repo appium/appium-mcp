@@ -6,13 +6,22 @@
  * tool call interception.
  */
 
+import {
+  AudioContentSchema,
+  EmbeddedResourceSchema,
+  ImageContentSchema,
+  ResourceLinkSchema,
+  TextContentSchema,
+} from '@modelcontextprotocol/sdk/types.js';
 import type {ContentResult, FastMCP, FastMCPSessionAuth, Tool, ToolParameters} from 'fastmcp';
+import {z} from 'zod';
 
 import {log} from './logger.js';
 import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
 import type {DriverInstance, SessionInfo} from './session-store.js';
 import registerTools from './tools/index.js';
+import {maskToolResult, toolErrorMessage, type MaskText} from './utils/sensitive.js';
 
 const CORE_SOURCE = 'appium-mcp core';
 
@@ -286,7 +295,10 @@ export class PluginManager {
   private readonly capabilityPluginNames = new Set<string>();
   private addToolInterceptorInstalled = false;
 
-  constructor(server: FastMCP) {
+  constructor(
+    server: FastMCP,
+    private readonly maskToolText?: MaskText,
+  ) {
     this.server = server;
     this.core = new AppiumMcpCore();
   }
@@ -356,7 +368,8 @@ export class PluginManager {
     const originalAddTool = this.server.addTool.bind(this.server) as FastMCP['addTool'];
 
     this.server.addTool = (<Params extends ToolParameters>(toolDef: Tool<FastMCPSessionAuth, Params>): void => {
-      const wrappedExecute: Tool<FastMCPSessionAuth, Params>['execute'] = async (args, mcpCtx) => {
+      type Execute = Tool<FastMCPSessionAuth, Params>['execute'];
+      const runHooks = async (args: Parameters<Execute>[0], mcpCtx: Parameters<Execute>[1]): Promise<HookOutput> => {
         const sessionCtx: PluginSessionContext = {
           getSessionId: () => getSessionId(),
           getSessionInfo: (sessionId?: string) => getSessionInfo(sessionId),
@@ -376,27 +389,50 @@ export class PluginManager {
           }
           const override = await plugin.beforeCall(toolCtx);
           if (override != null) {
-            return override as ContentResult;
+            return {result: override};
           }
         }
 
         const rawResult = await toolDef.execute(args, mcpCtx);
-        let hookResult = normalizeToolResult(rawResult, toolDef.outputSchema !== undefined);
+        const output = normalizeToolResult(rawResult, toolDef.outputSchema !== undefined);
 
         for (const plugin of this.pluginMap.values()) {
           if (typeof plugin.afterCall !== 'function') {
             continue;
           }
-          const modified = await plugin.afterCall(toolCtx, hookResult);
+          const modified = await plugin.afterCall(toolCtx, output.result);
           if (modified != null) {
-            hookResult = modified;
+            output.result = modified;
           }
         }
 
-        return hookResult as ContentResult;
+        return output;
       };
 
-      return originalAddTool({...toolDef, execute: wrappedExecute});
+      const mask = this.maskToolText;
+      return originalAddTool({
+        ...toolDef,
+        execute: async (args, ctx) => {
+          let output: HookOutput;
+          try {
+            output = await runHooks(args, ctx);
+          } catch (err) {
+            if (!mask) {
+              throw err;
+            }
+            // oxlint-disable-next-line preserve-caught-error -- the original stack and cause may contain secrets
+            throw new Error(toolErrorMessage(err, mask));
+          }
+          if (!mask) {
+            return output.result;
+          }
+          try {
+            return maskToolResult(output.result, mask, output.generatedText);
+          } catch {
+            throw new Error('Could not mask tool result.');
+          }
+        },
+      });
     }) as FastMCP['addTool'];
 
     // Keep batch tool registration on the same hook-wrapped path as addTool.
@@ -408,33 +444,75 @@ export class PluginManager {
   }
 }
 
-/** Normalize FastMCP's shorthand return forms before exposing them to hooks. */
-function normalizeToolResult(rawResult: unknown, hasOutputSchema: boolean): ToolCallResult {
+interface HookOutput {
+  result: ToolCallResult;
+  generatedText?: string;
+}
+
+// FastMCP 4 accepts raw output-schema objects with a field named content.
+// Only actual MCP envelopes can exempt binary payloads from text masking.
+const toolEnvelope = z.strictObject({
+  _meta: z.record(z.string(), z.unknown()).optional(),
+  isError: z.boolean().optional(),
+  structuredContent: z.record(z.string(), z.unknown()).optional(),
+  content: z.array(
+    z.discriminatedUnion('type', [
+      TextContentSchema.strict(),
+      ImageContentSchema.extend({data: z.base64()}).strict(),
+      AudioContentSchema.extend({data: z.base64()}).strict(),
+      EmbeddedResourceSchema.strict(),
+      ResourceLinkSchema,
+    ]),
+  ),
+});
+
+function isToolEnvelope(value: unknown, hasOutputSchema: boolean): value is ContentResult {
+  if (!value || typeof value !== 'object' || !('content' in value) || !Array.isArray(value.content)) {
+    return false;
+  }
+  if (!hasOutputSchema) {
+    return true;
+  }
+  // With an output schema a successful result must supply structuredContent.
+  // A bare {content: [...]} may itself be the value the schema describes.
+  if (
+    !('structuredContent' in value && value.structuredContent !== undefined) &&
+    !('isError' in value && value.isError === true)
+  ) {
+    return false;
+  }
+  return toolEnvelope.safeParse(value).success;
+}
+
+/** Track the generated JSON separately so hooks can reorder or replace text blocks. */
+function normalizeToolResult(rawResult: unknown, hasOutputSchema: boolean): HookOutput {
   if (rawResult == null) {
-    return {content: [], isError: false};
+    return {result: {content: [], isError: false}};
   }
   if (typeof rawResult === 'string') {
-    return {content: [{type: 'text', text: rawResult}], isError: false};
+    return {result: {content: [{type: 'text', text: rawResult}], isError: false}};
   }
-  if (typeof rawResult === 'object' && 'content' in rawResult && Array.isArray(rawResult.content)) {
-    const result = rawResult as ContentResult;
-    return {...result, isError: result.isError ?? false};
+  if (isToolEnvelope(rawResult, hasOutputSchema)) {
+    return {result: {...rawResult, isError: rawResult.isError ?? false}};
   }
   // FastMCP interprets raw output-schema data before considering a single block.
-  // Returning structuredContent keeps its normal schema validation in place.
   if (hasOutputSchema) {
+    const generatedText = JSON.stringify(rawResult);
     return {
-      content: [{type: 'text', text: JSON.stringify(rawResult)}],
-      structuredContent: rawResult as Record<string, unknown>,
-      isError: false,
+      generatedText,
+      result: {
+        content: [{type: 'text', text: generatedText}],
+        structuredContent: rawResult as Record<string, unknown>,
+        isError: false,
+      },
     };
   }
   if (typeof rawResult === 'object' && 'type' in rawResult) {
-    return {content: [rawResult as ContentResult['content'][number]], isError: false};
+    return {result: {content: [rawResult as ContentResult['content'][number]], isError: false}};
   }
   // Leave invalid results for FastMCP to reject rather than inventing content.
   const result = rawResult as ContentResult;
-  return {...result, isError: result.isError ?? false};
+  return {result: {...result, isError: result.isError ?? false}};
 }
 
 /**

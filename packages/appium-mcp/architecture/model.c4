@@ -199,6 +199,7 @@ model {
   appium-mcp.plugin -> appium-mcp.policy
   appium-mcp.plugin -> appium-mcp.session-store
   appium-mcp.plugin -> appium-mcp.tools
+  appium-mcp.plugin -> appium-mcp.utils
   appium-mcp.policy -> appium-mcp.logger
   appium-mcp.remote -> appium-mcp.drivers
   appium-mcp.remote -> appium-mcp.logger

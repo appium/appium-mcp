@@ -14,8 +14,8 @@
  */
 import type {ContentResult, FastMCP} from 'fastmcp';
 
-import {log} from '../logger.js';
-import {redactForLogging, redactUrlCredentials} from '../utils/sensitive.js';
+import {log, withToolLogMask} from '../logger.js';
+import {redactForLogging, redactString, type MaskText} from '../utils/sensitive.js';
 import ai from './ai/ai.js';
 import {isAIEnabled, assertAIConfig} from './ai/config.js';
 import app from './app-management/app.js';
@@ -53,7 +53,7 @@ import generateLocators from './test-generation/locators.js';
 
 type RegisteredTool = Parameters<FastMCP['addTool']>[0];
 
-export default function registerTools(server: FastMCP, localTasks = false): void {
+export default function registerTools(server: FastMCP, localTasks = false, maskText?: MaskText): void {
   // Wrap addTool to inject logging around tool execution
   const originalAddTool = server.addTool.bind(server);
   server.addTool = ((toolDef: RegisteredTool): void => {
@@ -66,15 +66,15 @@ export default function registerTools(server: FastMCP, localTasks = false): void
       ...toolDef,
       execute: async (args, context) => {
         const start = Date.now();
-        log.info(`[TOOL START] ${toolName}`, redactForLogging(args));
+        log.info(`[TOOL START] ${toolName}`, redactForLogging(args, maskText));
         try {
-          const result = await originalExecute(args, context);
+          const result = await withToolLogMask(maskText, () => originalExecute(args, context));
           const durationMs = Date.now() - start;
           log.info(
             JSON.stringify({
               tool: toolName,
               durationMs,
-              sessionId: sessionIdFromToolArgs(args),
+              sessionId: sessionIdFromToolArgs(args, maskText),
               isError: isErrorFromToolResult(result),
             }),
           );
@@ -85,12 +85,12 @@ export default function registerTools(server: FastMCP, localTasks = false): void
             JSON.stringify({
               tool: toolName,
               durationMs,
-              sessionId: sessionIdFromToolArgs(args),
+              sessionId: sessionIdFromToolArgs(args, maskText),
               isError: true,
             }),
           );
           const msg = err instanceof Error ? err.stack || err.message : String(err);
-          log.error(`[TOOL ERROR] ${toolName} (${durationMs}ms): ${redactUrlCredentials(msg)}`);
+          log.error(`[TOOL ERROR] ${toolName} (${durationMs}ms): ${redactString(msg, maskText)}`);
           throw err;
         }
       },
@@ -159,14 +159,15 @@ export default function registerTools(server: FastMCP, localTasks = false): void
   log.info('All tools registered');
 }
 
-function sessionIdFromToolArgs(args: unknown): string | undefined {
+function sessionIdFromToolArgs(args: unknown, maskText?: MaskText): string | undefined {
   if (
     args &&
     typeof args === 'object' &&
     'sessionId' in args &&
     typeof (args as {sessionId?: unknown}).sessionId === 'string'
   ) {
-    return (args as {sessionId: string}).sessionId;
+    const id = (args as {sessionId: string}).sessionId;
+    return maskText ? redactString(id, maskText) : id;
   }
   return undefined;
 }

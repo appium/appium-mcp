@@ -28,6 +28,7 @@ import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
+import type {MaskText} from './utils/sensitive.js';
 
 const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
 
@@ -59,6 +60,9 @@ const FAST_MCP_LOGGER = {
 export interface CreateAppiumMcpServerOptions {
   /** Allow serial reuse of owned Android sessions on a private stdio transport. */
   localTasks?: boolean;
+  /** Synchronous, server-local text filter for tool results, thrown messages and tool invocation logs.
+   * Does not configure driver logs or modify tool inputs. */
+  maskToolText?: MaskText;
   /**
    * List of plugins to register with the server.
    * Plugin names should be unique; duplicate names are skipped with a warning.
@@ -193,8 +197,8 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   // 1. Install plugin hooks BEFORE registering any tools so that every built-in
   //    and plugin tool is wrapped with beforeCall / afterCall.
   // -------------------------------------------------------------------------
-  const manager = new PluginManager(server);
-  if (plugins.length > 0) {
+  const manager = new PluginManager(server, options.maskToolText);
+  if (plugins.length > 0 || options.maskToolText) {
     manager.register(plugins);
     server.options.instructions = serverInstructions(manager.interactionInstructions, additionalInstructions);
   }
@@ -203,7 +207,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   // 2. Register built-in Appium MCP resources and tools.
   // -------------------------------------------------------------------------
   registerResources(server);
-  registerTools(server, options.localTasks);
+  registerTools(server, options.localTasks, options.maskToolText);
 
   // -------------------------------------------------------------------------
   // 3. Register plugin capabilities after built-ins. FastMCP replaces tools by

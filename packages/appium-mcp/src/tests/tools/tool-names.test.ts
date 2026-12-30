@@ -87,3 +87,72 @@ describe('registered MCP tool names', () => {
     expect(names.sort()).toEqual([...EXPECTED_TOOL_NAMES].sort());
   });
 });
+
+test('masks invocation logs before the original tool error is rethrown', async () => {
+  const {log} = await import('../../logger.js');
+  const info = jest.spyOn(log, 'info').mockImplementation(() => {});
+  const error = jest.spyOn(log, 'error').mockImplementation(() => {});
+  try {
+    type Probe = {name: string; execute: (args: {sessionId: string}) => Promise<unknown>};
+    const tools = new Map<string, Probe>();
+    const server = {
+      addTool(tool: Probe) {
+        tools.set(tool.name, tool);
+      },
+    };
+    registerTools(server as any, false, (text) => text.replaceAll('private', '[hidden]'));
+    server.addTool({
+      name: 'probe',
+      async execute({sessionId}) {
+        throw new Error(sessionId);
+      },
+    });
+    await expect(tools.get('probe')?.execute({sessionId: 'private'})).rejects.toThrow('private');
+    expect(info).toHaveBeenCalledWith('[TOOL START] probe', {sessionId: '[hidden]'});
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('"sessionId":"[hidden]"'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Error: [hidden]'));
+    expect(JSON.stringify([info.mock.calls, error.mock.calls])).not.toContain('private');
+  } finally {
+    info.mockRestore();
+    error.mockRestore();
+  }
+});
+
+test('filters internal logger arguments for each concurrent tool call', async () => {
+  const {log} = await import('../../logger.js');
+  const sink = jest.spyOn(log.unwrap(), 'info').mockImplementation(() => {});
+  try {
+    const run = async (label: string) => {
+      type Probe = {name: string; execute: () => Promise<unknown>};
+      const tools = new Map<string, Probe>();
+      const server = {
+        addTool(tool: Probe) {
+          tools.set(tool.name, tool);
+        },
+      };
+      registerTools(server as any, false, (text) => text.replaceAll('pass"word', label).replaceAll('private', label));
+      server.addTool({
+        name: 'probe',
+        async execute() {
+          await Promise.resolve();
+          log.info('internal private', {note: 'pass"word'}, new Error('private'));
+          return 'ok';
+        },
+      });
+      return tools.get('probe')?.execute();
+    };
+    await Promise.all([run('A'), run('B')]);
+    for (const label of ['A', 'B']) {
+      expect(sink).toHaveBeenCalledWith(
+        'appium-mcp',
+        'internal ' + label,
+        {note: label},
+        expect.stringContaining('Error: ' + label),
+      );
+    }
+    log.info('outside private');
+    expect(sink).toHaveBeenCalledWith('appium-mcp', 'outside private');
+  } finally {
+    sink.mockRestore();
+  }
+});

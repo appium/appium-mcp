@@ -1,3 +1,10 @@
+import {isStringObject} from 'node:util/types';
+
+import type {ContentResult} from 'fastmcp';
+
+/** Synchronous string filter scoped to one server. */
+export type MaskText = (text: string) => string;
+
 const SENSITIVE_KEY_PARTS = [
   'accesskey',
   'apikey',
@@ -31,11 +38,21 @@ export function redactUrlCredentials(value: string): string {
   return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 
+/** Strip credentials before a custom replacement can introduce URL delimiters. */
+export function redactString(text: string, maskText?: MaskText): string {
+  try {
+    const redacted = redactUrlCredentials(text);
+    return maskText ? maskText(redacted) : redacted;
+  } catch {
+    return '[REDACTED]';
+  }
+}
+
 /**
  * Produces a JSON-safe copy for logs, redacting sensitive keys, URL userinfo,
  * and values large enough to make logs unsafe or impractical.
  */
-export function redactForLogging(value: unknown): unknown {
+export function redactForLogging(value: unknown, maskText?: MaskText): unknown {
   if (value === undefined || value === null) {
     return value;
   }
@@ -46,14 +63,27 @@ export function redactForLogging(value: unknown): unknown {
         if (key && isSensitiveKey(key)) {
           return '[REDACTED]';
         }
-        if (typeof nestedValue === 'string') {
-          if (nestedValue.length > 2000) {
-            return `[string:${nestedValue.length}]`;
+        if (typeof nestedValue === 'string' || isStringObject(nestedValue)) {
+          const text = String(nestedValue);
+          if (text.length > 2000) {
+            return `[string:${text.length}]`;
           }
-          return redactUrlCredentials(nestedValue);
+          return redactString(text, maskText);
         }
         if (typeof Buffer !== 'undefined' && Buffer.isBuffer(nestedValue)) {
           return `[buffer:${(nestedValue as Buffer).length}]`;
+        }
+        // JSON.stringify invokes Buffer.toJSON before the replacer, including for
+        // getters. Accept the wire shape for logs without reading the holder again.
+        if (
+          nestedValue &&
+          typeof nestedValue === 'object' &&
+          Object.getOwnPropertyDescriptor(nestedValue, 'type')?.value === 'Buffer'
+        ) {
+          const data = Object.getOwnPropertyDescriptor(nestedValue, 'data')?.value;
+          if (Array.isArray(data)) {
+            return `[buffer:${data.length}]`;
+          }
         }
         return nestedValue;
       }),
@@ -70,6 +100,49 @@ function normalizeKey(key: string): string {
 /**
  * Normalizes unknown errors into a message string for tool responses.
  */
-export function toolErrorMessage(err: unknown): string {
-  return redactUrlCredentials(err instanceof Error ? err.message : String(err));
+export function toolErrorMessage(err: unknown, maskText?: MaskText): string {
+  try {
+    return redactString(err instanceof Error ? err.message : String(err), maskText);
+  } catch {
+    // A custom message getter or toString can itself throw sensitive information.
+    return '[Unserializable error]';
+  }
+}
+
+/** Mask JSON metadata without applying log-only key redaction or length limits. */
+function maskJson<T>(value: T, maskText: MaskText): T {
+  return JSON.parse(JSON.stringify(value), (_, item) => (typeof item === 'string' ? maskText(item) : item));
+}
+
+/** Only the binary fields of actual MCP content blocks are exempt from text masking. */
+export function maskToolResult(result: ContentResult, maskText: MaskText, generatedText?: string): ContentResult {
+  const {content, ...fields} = result;
+  const maskedFields = maskJson(fields, maskText);
+  return {
+    ...maskedFields,
+    content: Array.from(content, (block) => {
+      if (block.type === 'image' || block.type === 'audio') {
+        const {type, data, ...metadata} = block;
+        return {...maskJson(metadata, maskText), type, data};
+      }
+      if (block.type === 'resource') {
+        const {type, resource, ...metadata} = block;
+        const {blob, ...attributes} = resource;
+        const masked = maskJson(attributes, maskText);
+        return {...maskJson(metadata, maskText), type, resource: blob === undefined ? masked : {...masked, blob}};
+      }
+      if (block.type === 'text') {
+        const {type, text, ...metadata} = block;
+        // JSON escapes can hide matches from a literal text filter. Rebuild only
+        // our own generated copy, leaving plugin-authored text under its own policy.
+        const maskedText =
+          generatedText !== undefined && text === generatedText
+            ? JSON.stringify(maskedFields.structuredContent ?? maskJson(JSON.parse(generatedText), maskText))
+            : maskText(text);
+        return {...maskJson(metadata, maskText), type, text: maskedText};
+      }
+      const {type, ...attributes} = block;
+      return {...maskJson(attributes, maskText), type};
+    }),
+  };
 }
