@@ -6,7 +6,8 @@ import {elementUUIDScheme} from '../../schema.js';
 import type {DriverInstance} from '../../session-store.js';
 import {isAIEnabled} from '../ai/config.js';
 import {errorResult, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
-import {aiDisabledResult, isAiElementUUID, resolveTargetRect} from './handlers/ai-element.js';
+import {aiDisabledResult, isAiElementUUID, parseAiElement} from './handlers/ai-element.js';
+import {type GesturePoint, getElementCenter} from './handlers/web-element.js';
 
 const DROP_PAUSE_DURATION_MS = 150;
 
@@ -108,12 +109,12 @@ export default function dragAndDrop(server: FastMCP): void {
         }
 
         const {width, height} = await commands.getWindowRect();
-        if (source.x < 0 || source.x >= width || source.y < 0 || source.y >= height) {
+        if (!source.origin && (source.x < 0 || source.x >= width || source.y < 0 || source.y >= height)) {
           return errorResult(
             `Source coordinates (${source.x}, ${source.y}) are out of screen bounds (${width}x${height}).`,
           );
         }
-        if (target.x < 0 || target.x >= width || target.y < 0 || target.y >= height) {
+        if (!target.origin && (target.x < 0 || target.x >= width || target.y < 0 || target.y >= height)) {
           return errorResult(
             `Target coordinates (${target.x}, ${target.y}) are out of screen bounds (${width}x${height}).`,
           );
@@ -128,10 +129,10 @@ export default function dragAndDrop(server: FastMCP): void {
             id: 'finger1',
             parameters: {pointerType: 'touch'},
             actions: [
-              {type: 'pointerMove', duration: 0, x: source.x, y: source.y},
+              {type: 'pointerMove', duration: 0, ...source},
               {type: 'pointerDown', button: 0},
               {type: 'pause', duration: longPressDuration},
-              {type: 'pointerMove', duration, x: target.x, y: target.y},
+              {type: 'pointerMove', duration, ...target},
               {type: 'pause', duration: DROP_PAUSE_DURATION_MS},
               {type: 'pointerUp', button: 0},
             ],
@@ -154,14 +155,17 @@ async function resolvePoint(
   x: number | undefined,
   y: number | undefined,
   role: 'source' | 'target',
-): Promise<{x: number; y: number} | {error: string}> {
+): Promise<GesturePoint | {error: string}> {
   if (uuid) {
-    // ai-element UUIDs are coordinates, not real element ids — resolve via
-    // the shared helper (bbox centre for AI, getElementRect for real elements).
-    const rect = await resolveTargetRect(driver, uuid);
-    if ('error' in rect) {
-      return rect;
+    // ai-element UUIDs are coordinates, not real element ids.
+    if (!isAiElementUUID(uuid)) {
+      return await getElementCenter(driver, uuid);
     }
+    const parsed = parseAiElement(uuid);
+    if ('error' in parsed) {
+      return parsed;
+    }
+    const {rect} = parsed;
     return {
       x: Math.floor(rect.x + rect.width / 2),
       y: Math.floor(rect.y + rect.height / 2),

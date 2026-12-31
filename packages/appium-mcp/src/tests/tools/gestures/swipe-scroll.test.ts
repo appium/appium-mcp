@@ -21,6 +21,8 @@ jest.unstable_mockModule('../../../session-store', () => ({
 
 const commands = {
   execute: jest.fn<DriverAdapter['execute']>(),
+  getCapabilities: () => ({'appium:automationName': 'XCUITest'}),
+  getCurrentContext: async () => 'NATIVE_APP',
   getElementRect: jest.fn<DriverAdapter['getElementRect']>(),
   getWindowRect: jest.fn<DriverAdapter['getWindowRect']>(),
   performActions: jest.fn<DriverAdapter['performActions']>(),

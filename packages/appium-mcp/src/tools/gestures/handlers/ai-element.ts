@@ -15,15 +15,12 @@ import type {Rect} from '@appium/types';
  * to platform-native commands like `mobile: doubleTap`, `mobile: pinch`,
  * etc., which require a real element id.
  *
- * Centralising the prefix, the parser, and the rect-resolution helper
- * here keeps every gesture handler honest: if it ever needs a rect for
- * a UUID, it goes through `resolveTargetRect` and gets the right thing
- * for both AI and traditional UUIDs.
+ * The prefix and the parser live here. A gesture handler reads the rect of
+ * an ai-element UUID with `parseAiElement`, and the rect of a real element
+ * with `getGestureRect` in `web-element.ts`.
  */
 import type {ContentResult} from 'fastmcp';
 
-import {adapterFor} from '../../../drivers/adapter.js';
-import type {DriverInstance} from '../../../session-store.js';
 import {errorResult} from '../../tool-response.js';
 
 export const AI_ELEMENT_PREFIX = 'ai-element:';
@@ -94,31 +91,6 @@ export function parseAiElement(uuid: string): ParsedAiElement | {error: string} 
   }
 
   return {center: {x: cx, y: cy}, rect};
-}
-
-/**
- * Single dispatcher for "give me a rect for this UUID":
- *   - ai-element UUID → rect synthesised from the bbox / centre fallback, no driver call
- *   - traditional UUID → `getElementRect` on the driver
- *
- * Returns `{ error }` for malformed AI UUIDs or for driver lookup failures (`getElementRect`
- * rejects). Call sites avoid try/catch and handle both cases the same way.
- */
-export async function resolveTargetRect(driver: DriverInstance, elementUUID: string): Promise<Rect | {error: string}> {
-  if (isAiElementUUID(elementUUID)) {
-    const parsed = parseAiElement(elementUUID);
-    if ('error' in parsed) {
-      return parsed;
-    }
-    return parsed.rect;
-  }
-  try {
-    return await adapterFor(driver).getElementRect(elementUUID);
-  } catch (err: unknown) {
-    return {
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
 }
 
 export function aiDisabledResult(): ContentResult {
