@@ -184,6 +184,31 @@ describe('tool JSON serialization', () => {
     expect(maskSecrets(result)).toBe(result);
   });
 
+  test('masks driver keys before a host filter can split the sequence', async () => {
+    await load('PASSWORD=abc123');
+    const host = (text: string) => (text === 'b' ? '#' : text);
+    const toJSON = jest.fn(() => ({keys: Array.from('abc123'), other: ['b']}));
+    const result = withToolLogMask(withSecretMasking(host), () => stringifyToolJson({toJSON}, 2));
+    expect(JSON.parse(result)).toEqual({keys: ['[secret:PASSWORD]'], other: ['#']});
+    expect(toJSON).toHaveBeenCalledTimes(1);
+  });
+
+  test('preserves raw numeric IDs when both filters are active', async () => {
+    await load('PASSWORD=abc123');
+    const id = (JSON as JSON & {rawJSON(source: string): unknown}).rawJSON('9007199254740993');
+    const mask = withSecretMasking((text) => text.replace('private', 'hidden'));
+    const result = withToolLogMask(mask, () => stringifyToolJson({id, label: 'private', keys: Array.from('abc123')}));
+    expect(result).toBe('{"id":9007199254740993,"label":"hidden","keys":["[secret:PASSWORD]"]}');
+  });
+
+  test('does not start matching driver keys at a quote inside an array item', async () => {
+    await load('PASSWORD=abc123');
+    const input = ['prefix"a', 'b', 'c', '1', '2', '3'];
+    const json = JSON.stringify(input);
+    expect(maskSecrets(json)).toBe(json);
+    expect(stringifyToolJson(input)).toBe(json);
+  });
+
   test('filters boxed strings before JSON.stringify unboxes them', () => {
     const input = {label: Object('pass"word')};
     const host = (text: string) => text.replaceAll('pass"word', 'safe');
