@@ -1,6 +1,5 @@
 import {describe, expect, test} from '@jest/globals';
 
-import {createSession} from '../session/create.js';
 import {
   isSensitiveKey,
   maskToolResult,
@@ -53,7 +52,7 @@ describe('sensitive key matching', () => {
     );
   });
 
-  test('sanitizes standalone URLs including passwords with spaces, brackets, and unparseable inputs', async () => {
+  test('sanitizes standalone URLs including passwords with spaces, brackets, and unparseable inputs', () => {
     const spacedCredentialUrl = 'https://alice:demo pass@hub.test/wd/hub?debug=1';
     expect(sanitizeUrlForDisplay(spacedCredentialUrl)).toBe('https://[REDACTED]@hub.test/wd/hub?debug=1');
     expect(sanitizeUrlForDisplay('https://alice:demo[]pass@hub.test/wd/hub')).toBe(
@@ -74,20 +73,6 @@ describe('sensitive key matching', () => {
     expect(() => validateRemoteServerUrl('not-a-url https://alice:secret@hub.test')).toThrow(
       'Invalid remoteServerUrl: [REDACTED_URL].',
     );
-
-    await expect(
-      createSession({
-        platform: 'general',
-        remoteServerUrl: spacedCredentialUrl,
-      }),
-    ).rejects.toThrow('Invalid remoteServerUrl: https://[REDACTED]@hub.test/wd/hub?debug=1.');
-
-    await expect(
-      createSession({
-        platform: 'general',
-        remoteServerUrl: 'not-a-url https://alice:secret@hub.test',
-      }),
-    ).rejects.toThrow('Invalid remoteServerUrl: [REDACTED_URL].');
   });
 });
 

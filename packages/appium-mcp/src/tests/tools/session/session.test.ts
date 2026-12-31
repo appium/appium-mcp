@@ -1307,7 +1307,7 @@ describe('getPortFromUrl', () => {
   });
 });
 
-const {resolveTarget} = await import('../../../session/create.js');
+const {createSession, resolveTarget} = await import('../../../session/create.js');
 describe('resolveTarget', () => {
   test('returns error when local create platform mismatches select_device', () => {
     mockSelectedDevicePlatform = 'ios';
@@ -1337,6 +1337,17 @@ describe('resolveTarget', () => {
     mockSelectedDevicePlatform = null;
 
     expect(resolveTarget('android').mode).toBe('embedded');
+  });
+});
+
+describe('createSession URL validation', () => {
+  test.each([
+    ['https://alice:demo pass@hub.test/wd/hub?debug=1', 'https://[REDACTED]@hub.test/wd/hub?debug=1'],
+    ['not-a-url https://alice:secret@hub.test', '[REDACTED_URL]'],
+  ])('omits credentials from the entire error for %s', async (remoteServerUrl, display) => {
+    const result = createSession({platform: 'general', remoteServerUrl});
+    await expect(result).rejects.toThrow(`Invalid remoteServerUrl: ${display}.`);
+    await expect(result).rejects.not.toThrow(/alice|demo|secret/);
   });
 });
 
