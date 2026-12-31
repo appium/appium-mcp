@@ -209,6 +209,16 @@ describe('masking', () => {
     expect(maskSecrets(text)).toBe('[secret:PASSWORD]');
   });
 
+  test.each([
+    ['abc123&', 'abc123&amp;', ''],
+    ['abc123&', 'abc123&#x26;', ''],
+    ['/abc123', '/abc%3123', '\\'],
+  ])('masks both literal %s and encoded %s in the same JSON result', async (value, encoded, prefix) => {
+    await load(`PASSWORD=${value}`);
+    const input = JSON.stringify({path: '\\' + value, other: prefix + encoded});
+    expect(JSON.parse(maskSecrets(input))).toEqual({path: '\\[secret:PASSWORD]', other: prefix + '[secret:PASSWORD]'});
+  });
+
   test('keeps longer encoded matches ahead of shorter literals in JSON', async () => {
     await load('SHORT=abc123\nLONG=abc123/end');
     const input = JSON.stringify({path: '\\abc123%2Fend', other: 'abc123'});

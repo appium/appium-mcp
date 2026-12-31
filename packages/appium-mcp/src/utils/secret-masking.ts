@@ -5,21 +5,14 @@ const patterns = new WeakMap<Secret, RegExp>();
 
 /** Mask known representations of configured secrets, longest value first. */
 export function maskSecrets(text: string): string {
-  let masked = text;
-  for (const secret of loadedSecrets()) {
-    const pattern = getPattern(secret);
-    const marker = `[secret:${secret.name}]`;
-    const next = masked.replace(pattern, marker);
-    if (next === masked || !masked.includes('\\\\')) {
-      masked = next;
-      continue;
-    }
-    // A neighboring backslash can look like part of the encoded secret.
-    // Resolve this ambiguity before moving on to shorter secrets.
-    const literal = maskJsonLiteral(masked, secret.value, marker);
-    masked = literal === masked ? next : literal.replace(pattern, marker);
+  const secrets = loadedSecrets();
+  const masked = maskText(text, secrets);
+  if (masked === text || !text.includes('\\\\') || !(text.startsWith('{') || text.startsWith('['))) {
+    return masked;
   }
-  return masked;
+  // A neighboring backslash can look like part of an encoded secret.
+  // Decode at most once, regardless of how many secrets were found.
+  return maskJsonValues(text, secrets) ?? masked;
 }
 
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
@@ -36,27 +29,46 @@ export function getSecretPatterns(): RegExp[] {
   return loadedSecrets().map(getPattern);
 }
 
+function maskText(text: string, secrets: readonly Secret[], decoded = false): string {
+  let masked = text;
+  for (const secret of secrets) {
+    const pattern = getPattern(secret);
+    const marker = `[secret:${secret.name}]`;
+    masked = decoded
+      ? masked.replace(pattern, (match) => maskDecodedMatch(match, secret.value, marker))
+      : masked.replace(pattern, marker);
+  }
+  return masked;
+}
+
 // Only rewrite JSON that round-trips exactly. Reformatting plugin output could
 // lose duplicate keys, significant digits or whitespace.
-function maskJsonLiteral(text: string, secret: string, marker: string): string {
-  if (!text.startsWith('{') && !text.startsWith('[')) {
-    return text;
-  }
-  const encoded = JSON.stringify(secret).slice(1, -1);
-  if (!text.includes('\\\\' + encoded) && !text.includes(encoded + '\\\\')) {
-    return text;
-  }
+function maskJsonValues(text: string, secrets: readonly Secret[]): string | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    if (JSON.stringify(parsed) === text) {
-      return JSON.stringify(parsed, (_, value: unknown) =>
-        typeof value === 'string' ? value.replaceAll(secret, marker) : value,
-      );
+    if (JSON.stringify(parsed) !== text) {
+      return;
     }
+    const result = JSON.stringify(parsed, (_, value: unknown) =>
+      typeof value === 'string' ? maskText(value, secrets, true) : value,
+    );
+    // Also cover representations spanning multiple values, e.g. driver key arrays.
+    return maskText(result, secrets);
   } catch {
     // Diagnostics may start with a bracket without being JSON.
+    return;
   }
-  return text;
+}
+
+function maskDecodedMatch(match: string, secret: string, marker: string): string {
+  // A longer match may include literal backslashes on either side of the value.
+  if (match.includes(secret) && /^\\+$/.test(match.replace(secret, ''))) {
+    return match.replace(secret, marker);
+  }
+  // After JSON.parse, a backslash before a slash or quote belongs to the
+  // surrounding text even when the rest of the match is percent-encoded.
+  const prefix = match.match(/^\\+(?=["'/])/)?.[0];
+  return prefix && !secret.startsWith('\\') ? prefix + marker : marker;
 }
 
 function getPattern(secret: Secret): RegExp {

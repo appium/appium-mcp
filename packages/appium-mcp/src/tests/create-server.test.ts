@@ -259,6 +259,7 @@ describe('createAppiumMcpServer secrets', () => {
   test.each([
     [`pass"word\\'&<1`, '', ''],
     ['/abc123', '\\', ''],
+    ['\\abc123', '\\', ''],
     ['"abc123', '\\', ''],
     ['abc123\\\\', '', '\\\\next'],
   ])('masks %s in appium_find_elements without changing adjacent text', async (value, prefix, suffix) => {
