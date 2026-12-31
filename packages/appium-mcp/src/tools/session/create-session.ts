@@ -11,7 +11,7 @@ import {
 } from '../../session/create.js';
 import {getSelectedLocalDevice} from '../../session/device-selection.js';
 import {createUIResource, createSessionDashboardUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
-import {redactUrlCredentials} from '../../utils/sensitive.js';
+import {sanitizeUrlForDisplay} from '../../utils/sensitive.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';
 
 export {DRIVER_MODE_PLATFORMS} from '../../session/capabilities.js';
@@ -72,7 +72,7 @@ function buildCreateSessionFailureMessage(
   const base = `Failed to create session. ${detail}`;
 
   if (ctx.remoteServerUrl) {
-    return `${base} remoteServerUrl="${redactUrlCredentials(ctx.remoteServerUrl)}".`;
+    return `${base} remoteServerUrl="${sanitizeUrlForDisplay(ctx.remoteServerUrl)}".`;
   }
 
   if (/select_device/i.test(detail)) {

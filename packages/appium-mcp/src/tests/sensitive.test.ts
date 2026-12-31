@@ -6,7 +6,9 @@ import {
   redactForLogging,
   redactString,
   redactUrlCredentials,
+  sanitizeUrlForDisplay,
 } from '../utils/sensitive.js';
+import {validateRemoteServerUrl} from '../utils/url.js';
 
 describe('sensitive key matching', () => {
   test('matches common secret key variants', () => {
@@ -47,6 +49,29 @@ describe('sensitive key matching', () => {
   test('redacts credentials embedded in arbitrary error text', () => {
     expect(redactUrlCredentials('request to https://alice:password@example.test failed')).toBe(
       'request to https://[REDACTED]@example.test failed',
+    );
+  });
+
+  test('sanitizes standalone URLs including passwords with spaces, brackets, and unparseable inputs', () => {
+    const spacedCredentialUrl = 'https://alice:demo pass@hub.test/wd/hub?debug=1';
+    expect(sanitizeUrlForDisplay(spacedCredentialUrl)).toBe('https://[REDACTED]@hub.test/wd/hub?debug=1');
+    expect(sanitizeUrlForDisplay('https://alice:demo[]pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
+    expect(sanitizeUrlForDisplay('https://alice:demo[1]pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
+    expect(sanitizeUrlForDisplay('https://alice:demo{}pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
+    expect(sanitizeUrlForDisplay('https://hub.test/wd/hub')).toBe('https://hub.test/wd/hub');
+    expect(sanitizeUrlForDisplay('not-a-url https://alice:secret@hub.test')).toBe('[REDACTED_URL]');
+
+    expect(() => validateRemoteServerUrl(spacedCredentialUrl)).toThrow(
+      'Invalid remoteServerUrl: https://[REDACTED]@hub.test/wd/hub?debug=1.',
+    );
+    expect(() => validateRemoteServerUrl('not-a-url https://alice:secret@hub.test')).toThrow(
+      'Invalid remoteServerUrl: [REDACTED_URL].',
     );
   });
 });

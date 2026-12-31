@@ -33,6 +33,25 @@ export function isSensitiveKey(key: string): boolean {
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
+/**
+ * Sanitizes a standalone URL for logs or error messages using the WHATWG URL
+ * parser so passwords containing spaces or punctuation cannot leak. If parsing
+ * fails, omits the raw input and returns `[REDACTED_URL]`.
+ */
+export function sanitizeUrlForDisplay(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) {
+      parsed.username = '';
+      parsed.password = '';
+      return parsed.href.replace(/^([a-z][a-z0-9+.-]*:\/\/)/i, '$1[REDACTED]@');
+    }
+    return parsed.href;
+  } catch {
+    return '[REDACTED_URL]';
+  }
+}
+
 /** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
   return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
