@@ -195,6 +195,20 @@ describe('masking', () => {
     expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
   });
 
+  test.each([String.raw`"abc12\u005C\\end"`, String.raw`"abc12\\\u005cend"`])(
+    'masks consecutive backslashes with mixed JSON escapes in %s',
+    async (encoded) => {
+      await load(String.raw`PASSWORD=abc12\\end`);
+      expect(JSON.parse(encoded)).toBe(resolveSecret(PLACEHOLDER));
+      expect(JSON.parse(maskSecrets(encoded))).toBe('[secret:PASSWORD]');
+    },
+  );
+
+  test.each(['abc12&#92;&#x005C;end', String.raw`abc12\%5Cend`])('masks mixed backslash forms in %s', async (text) => {
+    await load(String.raw`PASSWORD=abc12\\end`);
+    expect(maskSecrets(text)).toBe('[secret:PASSWORD]');
+  });
+
   test('gives up quickly on a near match with many backslashes', async () => {
     const value = 'abcde' + '\\'.repeat(20);
     await load('PASSWORD=`' + value + '1`');

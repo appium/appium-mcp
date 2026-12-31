@@ -49,25 +49,30 @@ function getPattern(secret: Secret): RegExp {
 function matchCharacter(char: string, count = 1): string {
   const json = JSON.stringify(char).slice(1, -1);
   const code = char.codePointAt(0) ?? 0;
-  const literals = [char, json, JSON.stringify(json).slice(1, -1), ...(EXTRA_FORMS[char] ?? [])];
+  const decimalEntity = `&#0*${code};`;
+  const hexEntity = `&#x0*${matchHexDigits(code)};`;
+  // JSON escapes UTF-16 code units. URLs encode UTF-8 bytes.
+  const unicode = char
+    .split('')
+    .map((unit) => String.raw`\\u${matchHexDigits(unit.charCodeAt(0), 4)}`)
+    .join('');
+  const percent = Array.from(Buffer.from(char), (byte) => `%${matchHexDigits(byte, 2)}`).join('');
+  const nestedJson = JSON.stringify(json).slice(1, -1);
+
+  if (count > 1) {
+    // Only backslashes are grouped. Keep the one-, two- and four-backslash
+    // forms in separate runs so a near miss cannot repartition them exponentially.
+    const nestedRun = `(?:${escapeUnits(nestedJson)}){${count}}`;
+    const jsonRun = `(?:${escapeUnits(json)}|${unicode}){${count}}`;
+    const textRun = `(?:${escapeUnits(char)}|${decimalEntity}|${hexEntity}|${percent}){${count}}`;
+    return `(?:${nestedRun}|${jsonRun}|${textRun})`;
+  }
+
+  const literals = [char, json, nestedJson, ...(EXTRA_FORMS[char] ?? [])];
   // Prefer a complete entity to its literal prefix, e.g. &amp; before &.
   const ordered = [...new Set(literals)].sort((a, b) => b.length - a.length);
-  const forms = [
-    `&#0*${code};`,
-    `&#x0*${matchHexDigits(code)};`,
-    // JSON escapes UTF-16 code units. URLs encode UTF-8 bytes.
-    char
-      .split('')
-      .map((unit) => String.raw`\\u${matchHexDigits(unit.charCodeAt(0), 4)}`)
-      .join(''),
-    Array.from(Buffer.from(char), (byte) => `%${matchHexDigits(byte, 2)}`).join(''),
-    ...ordered.map(escapeUnits),
-  ];
-  if (count === 1) {
-    return `(?:${forms.join('|')})`;
-  }
-  // Repeat each representation as a unit to avoid backtracking across a run.
-  return `(?:${forms.map((form) => `(?:${form}){${count}}`).join('|')})`;
+  const forms = [decimalEntity, hexEntity, unicode, percent, ...ordered.map(escapeUnits)];
+  return `(?:${forms.join('|')})`;
 }
 
 // Only the encoded digits are case-insensitive. The secret itself is case-sensitive.
