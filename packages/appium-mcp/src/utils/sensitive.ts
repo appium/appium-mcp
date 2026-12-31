@@ -50,20 +50,19 @@ export function isSensitiveKey(key: string): boolean {
 }
 
 /** Keep both URL credentials and configured secrets out of diagnostics. */
-export function redactString(text: string, maskText?: MaskText): string {
+export function redactString(text: string, mask = getToolMask()): string {
   try {
     const redacted = redactUrlCredentials(text);
-    if (redacted === text) {
-      return maskText ? maskText(text) : text;
-    }
-
-    // A caught error may be formatted before the tool result filter runs.
-    // Give the filter the original string while the secret is still intact.
-    const mask = maskText ?? getToolMask();
     if (!mask) {
       return redacted;
     }
+
+    // Give the filter the original text before URL redaction or JSON escaping
+    // can split a value. Reuse the result when URL redaction did nothing.
     const masked = mask(text);
+    if (redacted === text) {
+      return masked;
+    }
     // Keep the existing host policy even if it only matches sanitized URLs.
     const urlFirst = mask(redacted);
     if (masked === text) {

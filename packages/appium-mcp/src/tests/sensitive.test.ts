@@ -166,6 +166,20 @@ describe('server-local text masking', () => {
     expect(redactString('https://alice:pw@internal.test/private', filter)).toBe('[REDACTED]');
   });
 
+  test.each([
+    ['failed: ', 'failed: '],
+    ['https://user:pw@host failed: ', 'https://[REDACTED]@host failed: '],
+  ])('filters caught errors before a tool serializes them (%s)', (prefix, expected) => {
+    const filter = (text: string) => text.replaceAll('test"pwd', '[masked]');
+    const detail = withToolLogMask(filter, () => toolErrorMessage(new Error(prefix + 'test"pwd')));
+    const result = maskToolResult({content: [{type: 'text', text: JSON.stringify({detail})}]}, filter);
+    const [block] = result.content;
+    expect(block.type).toBe('text');
+    if (block.type === 'text') {
+      expect(JSON.parse(block.text)).toEqual({detail: expected + '[masked]'});
+    }
+  });
+
   test('keeps concurrent error filters isolated and restores the enclosing scope', async () => {
     const format = async () => {
       await Promise.resolve();

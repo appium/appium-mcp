@@ -161,9 +161,10 @@ credentials, before URL redaction. Keep it deterministic and never log its
 input. The server still applies the filter to the URL-redacted text, even
 when the original text did not match. When both filters change the original
 text, the server compares the results of both orders. If they disagree, it
-replaces the entire diagnostic string with `[REDACTED]`. The filter can run
-more than once, including when a tool formats an error before returning a
-result. Make replacements idempotent.
+replaces the entire diagnostic string with `[REDACTED]`. Tools that call
+`toolErrorMessage()` apply the filter before serializing the error, even
+when it contains no URL. Make replacements idempotent because the result
+filter can run again on the returned text.
 
 The filter also applies to structured values and metadata, including identifiers and
 URIs. Use narrow matches to preserve output schemas. Object keys, image and audio
