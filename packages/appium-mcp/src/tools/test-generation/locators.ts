@@ -19,19 +19,23 @@ import {WEB_ELEMENT_TREE, webElementsToDOM} from '../../locators/source-parsing.
 import {LOCATOR_GENERATOR_URI} from '../../resources/locator-generator.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createLocatorGeneratorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
+import {maskSecrets} from '../../utils/secret-masking.js';
+import {maskJson} from '../../utils/sensitive.js';
 import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
+// Mask first: locators quote and split values in forms that masking cannot recognize later.
 async function locatorSource(commands: DriverAdapter, isNative: boolean) {
   if (!isNative && commands.executeWebScript) {
     try {
-      return webElementsToDOM(await commands.executeWebScript(WEB_ELEMENT_TREE));
+      return webElementsToDOM(maskJson(await commands.executeWebScript(WEB_ELEMENT_TREE), maskSecrets));
     } catch (err) {
       rethrowUnlessUnsupported(err);
     }
   }
-  return commands.getPageSource();
+  const source = await commands.getPageSource();
+  return source && maskSecrets(source);
 }
 
 export default function generateLocators(server: FastMCP): void {

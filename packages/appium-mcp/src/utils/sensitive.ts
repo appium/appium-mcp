@@ -140,7 +140,7 @@ export function toolErrorMessage(err: unknown, maskText?: MaskText): string {
 }
 
 /** Mask JSON metadata without applying log-only key redaction or length limits. */
-function maskJson<T>(value: T, maskText: MaskText): T {
+export function maskJson<T>(value: T, maskText: MaskText): T {
   return JSON.parse(JSON.stringify(value), (_, item) => (typeof item === 'string' ? maskText(item) : item));
 }
 

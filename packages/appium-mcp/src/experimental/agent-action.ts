@@ -14,6 +14,7 @@ import {
   doubleTapElement,
 } from '../tools/gestures/handlers/tap.js';
 import {readWebElementId} from '../tools/tool-response.js';
+import {secretProblem} from '../utils/secrets.js';
 import type {DesktopObservation} from './desktop.js';
 import {editableRoles, type Control} from './snapshot.js';
 
@@ -50,6 +51,10 @@ export function validateActionRefs(steps: AgentAction[], controls: Control[]) {
     }
     if (editsText(step) && !editableRoles.has(target.row[0])) {
       return 'Text entry and clear require an editable field ref.';
+    }
+    const problem = step.action === 'type' ? secretProblem(step.text) : undefined;
+    if (problem) {
+      return problem;
     }
     if (step.action === 'drag' && step.ref === step.toRef) {
       return 'Drag requires two distinct refs.';

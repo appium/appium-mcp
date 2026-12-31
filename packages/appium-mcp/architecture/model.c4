@@ -150,6 +150,7 @@ model {
   appium-mcp.cli -> appium-mcp.server
   appium-mcp.cli -> appium-mcp.transport
   appium-mcp.command -> appium-mcp.drivers
+  appium-mcp.command -> appium-mcp.utils
   appium-mcp.core -> appium-mcp.create-server
   appium-mcp.core -> appium-mcp.logger
   appium-mcp.core -> appium-mcp.plugin

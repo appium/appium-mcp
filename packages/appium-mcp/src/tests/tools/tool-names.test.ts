@@ -11,6 +11,7 @@ jest.unstable_mockModule('appium-xcuitest-driver', () => ({
 }));
 
 jest.unstable_mockModule('webdriver', () => ({
+  CommandRuntimeOptions: class {},
   default: {newSession: jest.fn(), attachToSession: jest.fn()},
 }));
 
