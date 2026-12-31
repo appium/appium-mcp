@@ -4104,6 +4104,63 @@ describe('native tap recording', () => {
     expect(driver.findElements).toHaveBeenCalledTimes(2);
     expect(await finish()).toEqual({...incomplete, steps: []});
   });
+  test.each([
+    ['checked', 'checkable="true" checked="false"', 'checkable="true" checked="true"'],
+    ['selected', 'selected="false"', 'selected="true"'],
+    ['resource ID', 'resource-id="demo:id/first"', 'resource-id="demo:id/second"'],
+  ])('rejects a same-label target with changed %s before dispatch', async (_field, before, after) => {
+    const {start, driver, full, tap, finish, manage} = setup();
+    await start();
+    const screen = (attrs: string) => home.replace('clickable=', attrs + ' clickable=');
+    driver.getPageSource.mockResolvedValueOnce(screen(before)).mockResolvedValueOnce(done);
+    await tap((await full()).snapshot);
+    const record = await finish();
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    driver.getPageSource.mockResolvedValueOnce(screen(after)).mockResolvedValue(done);
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test.each(['text-entry-key="true"', 'text="７"'])(
+    'excludes Android keys with a separate description and %s',
+    async (attrs) => {
+      const {start, driver, full, tap, finish} = setup();
+      await start();
+      driver.getPageSource
+        .mockResolvedValueOnce(home.replace('clickable=', attrs + ' clickable='))
+        .mockResolvedValueOnce(done);
+      await tap((await full()).snapshot);
+      expect(await finish()).toEqual({...incomplete, steps: []});
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each([{value: '1'}, {name: 'another.toggle'}])(
+    'rejects a changed iOS switch before tapping: %j',
+    async (change) => {
+      const {full, driver, tap, call} = fixture('XCUITest', new AgentRecordingPlugin());
+      const manage = (action: string, args = {}) => call('appium_agent_recording', {action, ...args});
+      const toggle = {...wdaNode('Switch', 'Notifications'), value: '0', name: 'first.toggle'};
+      const app = (node: unknown) => wdaNode('Application', '', [node]);
+      driver.executeScript
+        .mockResolvedValueOnce(app(toggle))
+        .mockResolvedValueOnce(app(wdaNode('StaticText', 'Done')))
+        .mockResolvedValueOnce(app({...toggle, ...change}));
+      await manage('start');
+      await tap((await full()).snapshot);
+      await manage('stop', {visibleText: 'Done'});
+      const record = JSON.parse((await manage('export')).content[0].text);
+      expect(record.complete).toBe(true);
+      expect(JSON.stringify(record)).not.toContain('first.toggle');
+      expect((await manage('replay', {record})).isError).toBe(true);
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+  test('rejects a control that became an input key after recording', async () => {
+    const {driver, manage, record} = await recorded();
+    driver.getPageSource.mockResolvedValue(home.replace('clickable=', 'text-entry-key="true" clickable='));
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
   test('does not tag an Android password control', async () => {
     const {start, full, driver, tap, finish} = setup();
     await start();
@@ -4274,6 +4331,26 @@ describe('native tap recording', () => {
     await before('appium_gesture', 'swipe', 'a');
     await full();
     expect(await finish()).toEqual(incomplete);
+  });
+  test('waits for an unchanged Android screen after a confirmed tap without resending the tap', async () => {
+    const {driver, start, full, tap, finish, manage} = setup();
+    const next = home.replace('Next', 'Confirm');
+    await start();
+    const page = await full();
+    driver.getPageSource.mockResolvedValueOnce(next).mockResolvedValueOnce(done);
+    const first = await tap(page.snapshot);
+    await tap(JSON.parse(first.content[0].text).snapshot);
+    const record = await finish();
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    driver.getPageSource
+      .mockResolvedValueOnce(home)
+      .mockResolvedValueOnce(home)
+      .mockResolvedValueOnce(next)
+      .mockResolvedValueOnce(done);
+    const result = await manage('replay', {record});
+    expect(result.isError).toBeFalsy();
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
   });
   test('does not repeat a tap when the assertion fails', async () => {
     const {manage, driver, record} = await recorded();

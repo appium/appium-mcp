@@ -320,20 +320,26 @@ from exports, tool arguments and logs. Losing the key requires re-recording.
 The server never writes the key to disk.
 
 Version 2 uses HMAC-SHA-256 tags over the recording nonce, step index,
-role, attribute and exact value. The completion text has its own tag.
+role, attribute, exact value, secondary native identifier (Android resource
+ID or iOS name), displayed row and checked state when available. A changed
+selection or toggle state stops replay before that tap. The completion
+text has its own tag.
 A seal covers the full ordered sequence, platform and completion tag.
 The server rejects legacy plaintext v1 exports, incomplete records,
 wrong keys and changes to this payload before dispatching any tap.
+Re-record exports made by earlier experimental builds without state checks.
 Replay computes tags from live controls and requires one matching control
 and a unique locator matching the resolved ref. It never executes supplied
-selectors. The final assertion may repeat reads. No model, repair or tap
-retry is involved. Inspect the screen on error.
+selectors. Android can re-read a transitioning screen before the next tap.
+The final assertion may repeat reads. Replay never retries a tap or uses
+a model to repair a path. Inspect the screen on error.
 
 One recording per live session holds up to 32 taps. Editable and password
-fields have no reusable locator. Digit-only controls are excluded to avoid
-replaying numeric keypad input. Typing, unsupported actions, stale refs,
-unverified or uncertain taps, overflow and failed assertions invalidate
-the recording. Export may include a confirmed prefix. The recording stores
+fields have no reusable locator. Recording and replay exclude digit-only
+labels, Android text entry keys and Android controls with digit-only text
+even when their spoken description differs. Typing, unsupported actions,
+stale refs, unverified or uncertain taps, overflow and failed assertions
+invalidate the recording. Export may include a confirmed prefix. The recording stores
 no plaintext labels, assertions, typed values, driver IDs, source, errors
 or snapshots. Ordinary screen responses, driver logs, telemetry and client
 history are separate and can contain text. Use public assertion arguments.

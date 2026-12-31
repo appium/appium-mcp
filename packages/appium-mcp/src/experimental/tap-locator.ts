@@ -17,7 +17,7 @@ export function nativePlatform(device: AgentDriver) {
 }
 
 /** Build a reusable candidate from the original non-editable control. */
-export function tapTarget(device: AgentDriver, control: Control, ref: number) {
+export function tapTarget(device: AgentDriver, control: Control, ref: number, recording = false) {
   const platform = nativePlatform(device);
   const target = controlTarget(control, ref);
   const origin = control.origin;
@@ -25,19 +25,23 @@ export function tapTarget(device: AgentDriver, control: Control, ref: number) {
     return;
   }
   const {source, value} = origin;
-  const role = control.row[0];
+  if (recording && (control.inputKey || /^\p{Nd}+$/u.test(value.trim()))) {
+    return;
+  }
+  const [role, display, checked] = control.row;
+  const identity = {role, source, value, identifier: control.nativeIdentifier, display, checked};
   if (platform === 'ios') {
     if (!/^[A-Za-z]+$/u.test(role) || (source !== 'label' && source !== 'name')) {
       return;
     }
     // A SwiftUI Button and its StaticText can share a label.
     const selector = `type == "XCUIElementType${role}" AND ${source} == ${JSON.stringify(value)}`;
-    return {role, source, value, locator: {strategy: '-ios predicate string', selector}};
+    return {...identity, locator: {strategy: '-ios predicate string', selector}};
   }
   if (!['text', 'content-desc', 'resource-id', 'hint'].includes(source)) {
     return;
   }
-  return {role, source, value, locator: target.locator};
+  return {...identity, locator: target.locator};
 }
 
 /** A live locator candidate before verification. */
@@ -93,9 +97,7 @@ export class TapCapture {
     private readonly recorder?: TapRecorder,
   ) {}
   inspect = async (control: Control, ref: number, id: string, step: number) => {
-    // Replaying a series of digit buttons can reproduce a PIN even with opaque tags.
-    const digits = /^\p{Nd}+$/u.test(control.origin?.value.trim() ?? '');
-    const target = this.recorder && (this.recorder.failed || digits) ? undefined : tapTarget(this.device, control, ref);
+    const target = this.recorder?.failed ? undefined : tapTarget(this.device, control, ref, !!this.recorder);
     const evidence = await verifyTap(this.device, step, target, id);
     this.pending.push({evidence, target});
   };

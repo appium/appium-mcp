@@ -9,6 +9,7 @@ import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/too
 import {performRefActions, type AgentDriver} from './agent-action.js';
 import AgentFocusedPlugin from './agent-focused.js';
 import {observationDevice, observationScope} from './agent-ui.js';
+import type {Screen} from './observation.js';
 import {readObservation} from './screen-reader.js';
 import {nativePlatform, tapTarget, verifyTap, type TapRecorder, type TapTarget} from './tap-locator.js';
 
@@ -46,19 +47,21 @@ function recordingKey() {
 }
 
 // Bind tags to a single recording and position. No label dictionary is retained.
-function tag(key: Buffer, nonce: string, ...parts: (string | number)[]) {
+function tag(key: Buffer, nonce: string, ...parts: (string | number | boolean | null)[]) {
   return createHmac('sha256', key)
     .update(JSON.stringify(['appium-mcp-v2', nonce, ...parts]))
     .digest('base64url');
 }
-function targetTag(key: Buffer, nonce: string, index: number, {role, source, value}: TapTarget) {
-  return tag(key, nonce, 'tap', index, role, source, value);
+function targetTag(key: Buffer, nonce: string, index: number, target: TapTarget) {
+  const {role, source, value, identifier, display, checked} = target;
+  // A unique label can now point at a different control or the opposite toggle state.
+  return tag(key, nonce, 'tap', index, role, source, value, identifier ?? null, display, checked ?? null);
 }
 function seal(key: Buffer, record: Payload) {
   return tag(
     key,
     record.nonce,
-    'complete',
+    'complete-with-state',
     record.platform,
     ...record.steps.map((step) => step.target),
     record.visibleTextTag,
@@ -208,14 +211,20 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
 
 async function replay(record: Recipe, device: AgentDriver, checkScope: () => Promise<void>, key: Buffer) {
   const progress = {completed: 0, stage: 'No action dispatched'};
+  let beforeTap: Screen | undefined;
   try {
     for (const step of record.steps) {
       progress.stage = 'Next tap not dispatched';
       await checkScope();
-      const {screen} = await readObservation(device, checkScope, progress, {inputRefs: false});
+      // Use the same bounded transition read as ordinary Android ref taps.
+      const {screen} = await readObservation(device, checkScope, progress, {
+        inputRefs: false,
+        beforeTap,
+        lastAction: beforeTap ? 'tap' : undefined,
+      });
       await checkScope();
       const matches = screen.controls.flatMap((control, ref) => {
-        const target = tapTarget(device, control, ref);
+        const target = tapTarget(device, control, ref, true);
         return target && targetTag(key, record.nonce, progress.completed, target) === step.target
           ? [{target, ref}]
           : [];
@@ -238,6 +247,7 @@ async function replay(record: Recipe, device: AgentDriver, checkScope: () => Pro
           }
         },
       );
+      beforeTap = screen;
     }
     progress.stage = 'Final visible text unconfirmed';
     for (const wait of [0, 180, 360]) {
