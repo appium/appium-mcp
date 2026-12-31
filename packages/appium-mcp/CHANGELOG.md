@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.27.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.2...appium-mcp%403.27.3) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** protect secrets split by URL redaction in tool diagnostics ([#797](https://github.com/appium/appium-mcp/issues/797)) ([766d386](https://github.com/appium/appium-mcp/commit/766d386ac42e98b7c00e60331a8a35e7050abaaf))
+
+
 ## [3.27.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.1...appium-mcp%403.27.2) (2026-12-31)
 
 ### Bug Fixes
