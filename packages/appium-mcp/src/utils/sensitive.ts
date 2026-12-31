@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {isStringObject} from 'node:util/types';
 
 import type {ContentResult} from 'fastmcp';
@@ -8,6 +9,19 @@ export {redactUrlCredentials, sanitizeUrlForDisplay} from './url-redaction.js';
 
 /** Synchronous string filter scoped to one server. */
 export type MaskText = (text: string) => string;
+
+// A handler may format a driver error before the result reaches the tool wrapper.
+const toolMask = new AsyncLocalStorage<MaskText | undefined>();
+
+/** Return the current tool filter without exposing its async context. */
+export function getToolMask(): MaskText | undefined {
+  return toolMask.getStore();
+}
+
+/** Scope logging and error formatting to the invoking server. */
+export function withToolLogMask<T>(mask: MaskText | undefined, run: () => T): T {
+  return toolMask.run(mask, run);
+}
 
 const SENSITIVE_KEY_PARTS = [
   'accesskey',
@@ -35,11 +49,29 @@ export function isSensitiveKey(key: string): boolean {
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
-/** Strip credentials before a custom replacement can introduce URL delimiters. */
+/** Keep both URL credentials and configured secrets out of diagnostics. */
 export function redactString(text: string, maskText?: MaskText): string {
   try {
     const redacted = redactUrlCredentials(text);
-    return maskText ? maskText(redacted) : redacted;
+    if (redacted === text) {
+      return maskText ? maskText(text) : text;
+    }
+
+    // A caught error may be formatted before the tool result filter runs.
+    // Give the filter the original string while the secret is still intact.
+    const mask = maskText ?? getToolMask();
+    if (!mask) {
+      return redacted;
+    }
+    const masked = mask(text);
+    if (masked === text) {
+      return redacted;
+    }
+
+    // URL redaction can split a secret. Conversely, a replacement can insert
+    // URL delimiters. If the two orders disagree, neither is safe to expose.
+    const filtered = redactUrlCredentials(masked);
+    return filtered === mask(redacted) ? filtered : '[REDACTED]';
   } catch {
     return '[REDACTED]';
   }
