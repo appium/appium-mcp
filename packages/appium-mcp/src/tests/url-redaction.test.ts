@@ -51,6 +51,7 @@ describe('redactUrlCredentials', () => {
     'alice:123;role=admin',
     'alice:123 pass word',
     'alice:123 three word password',
+    'alice:123 pass for work',
     'alice@corp.test:demo pass',
     'alice:demo pass',
     ':demo pass',
@@ -85,6 +86,22 @@ describe('redactUrlCredentials', () => {
     );
   });
 
+  test.each(['?debug=1', '#status', ':4723?debug=1', ':4723#status'])(
+    'masks a spaced password before a query or fragment (%s)',
+    (suffix) => {
+      const message = (user: string) => `request to https://${user}@hub.test${suffix} failed`;
+      expect(redactUrlCredentials(message('alice:p@ss word'))).toBe(message('[REDACTED]'));
+      expect(redactUrlCredentials(message('alice.smith:123 pass word'))).toBe(message('[REDACTED]'));
+    },
+  );
+
+  test.each(['\n', '\r\n', '\t'])('preserves a separate contact across JSON whitespace (%j)', (separator) => {
+    const json = (authority: string) =>
+      JSON.stringify({message: `https://${authority}${separator}owner=bob@example.test`});
+    expect(redactUrlCredentials(json('grid:4444'))).toBe(json('grid:4444'));
+    expect(redactUrlCredentials(json('alice:p@ss@grid'))).toBe(json('[REDACTED]@grid'));
+  });
+
   test.each([
     'https://hub.test?email=alice@corp.test',
     'https://hub.test#owner=alice@corp.test',
@@ -99,6 +116,8 @@ describe('redactUrlCredentials', () => {
     'http://grid:4723 email=bob@example.test',
     'http://grid:4444 owner=bob@example.test',
     'http://grid:4444 failed for bob@example.test',
+    'http://grid:4444 failed for bob@example.test/path',
+    'http://grid:4444 failed for bob@example.test?debug=1',
     'https://grid:4723, contact bob@example.test',
     'https://localhost:4444 failed for bob@example.test',
     'https://hub.test:443, bob@example.test',
@@ -114,6 +133,18 @@ describe('redactUrlCredentials', () => {
     expect(redactUrlCredentials(message)).toBe(message);
     const nested = JSON.stringify({error: message});
     expect(redactUrlCredentials(nested)).toBe(nested);
+  });
+
+  test.each(['owner=bob@example.test/path', 'email=bob@example.test?debug=1'])(
+    'keeps a labeled contact after a credentialed URL (%s)',
+    (contact) => {
+      expect(redactUrlCredentials(`https://alice:pw@grid ${contact}`)).toBe(`https://[REDACTED]@grid ${contact}`);
+    },
+  );
+
+  test('keeps a literal backslash distinct from JSON whitespace', () => {
+    const input = JSON.stringify({url: 'https://alice:p\\nword@grid'});
+    expect(redactUrlCredentials(input)).toBe(JSON.stringify({url: 'https://[REDACTED]@grid'}));
   });
 
   test('does not join a URL to an email across whitespace', () => {

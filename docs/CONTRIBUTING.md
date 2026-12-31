@@ -102,9 +102,9 @@ raw spaces. Omit sensitive paths, query parameters and fragments separately.
 The fallback for log and error text masks through the last `@` in a URL
 authority and recognizes common JSON separators. It also handles spaces in
 `user:password` before the first `@`, such as `alice:123 pass word@hub.test`.
-A destination with a path, such as `@hub.test/wd/hub`, also helps identify
-credentials containing both `@` and spaces. Without a path, numeric prefixes
-can resemble ports and a password suffix after an `@` can remain visible.
+A path, query or fragment after the host helps identify credentials containing
+both `@` and spaces. In ambiguous text, numeric prefixes can resemble ports
+and a password suffix after an `@` can remain visible.
 Percent-encode credentials and separate log fields with whitespace.
 
 Run `npm run lint` from the repository root. Oxlint checks server source for

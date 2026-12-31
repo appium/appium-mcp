@@ -1,6 +1,6 @@
 // Limit raw spaces to a user:password prefix within one field and line.
 const SPACED_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^[:\s/?#"\\]*):([^\s/?#"\\]*) ([^@/?#"\\\r\n]*)@/gi;
-const HOST_WITH_PATH = /^(?:\[[\da-f:.]+\]|[\w.-]+)(?::\d+)?\//i;
+const HOST_WITH_SUFFIX = /^(?:\[[\da-f:.]+\]|[\w.-]+)(?::\d+)?[/?#]/i;
 
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#]+@)/gi;
 
@@ -52,6 +52,14 @@ export function redactUrlCredentials(text: string): string {
     if (boundary && JSON_VALUE_START.test(token.slice(boundary.index + boundary[0].length))) {
       end = boundary.index;
     }
+    // JSON.stringify escapes line breaks and tabs. Keep the same boundary as
+    // in plain text, but leave literal backslashes in credentials alone.
+    if (separator) {
+      const whitespace = token.search(/(?<!\\)\\[nrt]/);
+      if (whitespace >= 0) {
+        end = Math.min(end, whitespace);
+      }
+    }
     const at = token.lastIndexOf('@', end);
     return at < 0 ? match : scheme + '[REDACTED]' + token.slice(at);
   });
@@ -66,20 +74,24 @@ function maskSpacedUserInfo(
   offset: number,
   text: string,
 ): string {
-  // A destination like @hub.test/wd/hub disambiguates a numeric password
-  // prefix or an earlier @ from a server address followed by a contact.
-  if (HOST_WITH_PATH.test(text.slice(offset + match.length))) {
-    return scheme + '[REDACTED]@';
-  }
-  // Keep already complete URLs within the regular token redactor.
-  if (firstWord.includes('@')) {
+  const hasPort = /^\d+[.,;]?$/.test(firstWord);
+  const hasUserInfo = firstWord.includes('@');
+  // An email in a diagnostic can itself be followed by a path or query.
+  const introducesContact = /^(?:failed for\s+|contact\s+|(?:owner|email)=)\S+$/i.test(rest);
+  if ((hasPort || hasUserInfo) && introducesContact) {
     return match;
   }
-  if (/^\d+[.,;]?$/.test(firstWord)) {
+  // A path, query or fragment marks the end of the destination host.
+  if (HOST_WITH_SUFFIX.test(text.slice(offset + match.length))) {
+    return scheme + '[REDACTED]@';
+  }
+  if (hasUserInfo) {
+    return match;
+  }
+  if (hasPort) {
     const looksLikeHost = user.includes('@') || user.includes('.') || user.toLowerCase() === 'localhost';
     const startsLogField = /^\s*[\w.-]+=/.test(rest);
-    const introducesContact = /\b(?:for|to|contact)\s+\S+$/i.test(rest);
-    if (looksLikeHost || firstWord === '4723' || /[.,;]$/.test(firstWord) || startsLogField || introducesContact) {
+    if (looksLikeHost || firstWord === '4723' || /[.,;]$/.test(firstWord) || startsLogField) {
       return match;
     }
   }
