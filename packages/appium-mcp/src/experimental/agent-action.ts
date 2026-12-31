@@ -391,6 +391,7 @@ async function dragCoordinates(driver: DriverInstance, id: string, destination: 
   return {startX: from.x, startY: from.y, endX: to.x, endY: to.y};
 }
 
+/** Resolve each bound ref and optionally inspect its target before the final scope check. */
 export async function performRefActions(
   device: AgentDriver,
   steps: AgentAction[],
@@ -398,6 +399,7 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
+  beforeTap?: (target: Control, ref: number, id: string, step: number) => Promise<void>,
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
   if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
@@ -414,6 +416,9 @@ export async function performRefActions(
       await checkScope();
     }
     const id = await resolveBound(target);
+    if (step.action === 'tap' && beforeTap) {
+      await beforeTap(target, step.ref, id, progress.completed);
+    }
     await checkScope();
     if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
       progress.stage = `${name} outcome unknown`;
