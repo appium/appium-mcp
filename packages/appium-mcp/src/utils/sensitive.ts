@@ -47,16 +47,91 @@ function isJsonText(value: string): boolean {
   }
 }
 
+/**
+ * Finds the end index (exclusive) of a balanced JSON object or array starting at `start`,
+ * or -1 if no balanced JSON container starts there.
+ */
+function findBalancedJsonEnd(text: string, start: number): number {
+  const open = text[start];
+  const close = open === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === open) {
+      depth++;
+    } else if (ch === close) {
+      depth--;
+      if (depth === 0) {
+        return i + 1;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Sanitizes a standalone URL for logs or error messages using the WHATWG URL
+ * parser so passwords containing spaces or punctuation cannot leak. If parsing
+ * fails, omits the raw input and returns `[REDACTED_URL]`.
+ */
+export function sanitizeUrlForDisplay(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.username || parsed.password) {
+      parsed.username = '';
+      parsed.password = '';
+      return parsed.href.replace(/^([a-z][a-z0-9+.-]*:\/\/)/i, '$1[REDACTED]@');
+    }
+    return parsed.href;
+  } catch {
+    return '[REDACTED_URL]';
+  }
+}
+
 /** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
   if (isJsonText(value)) {
     return value.replace(JSON_STRING_TOKEN_PATTERN, (token) => {
       const parsed = JSON.parse(token) as string;
-      const redacted = parsed.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+      const redacted = redactUrlCredentials(parsed);
       return redacted === parsed ? token : JSON.stringify(redacted);
     });
   }
-  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+  let result = '';
+  let cursor = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] !== '{' && value[i] !== '[') {
+      continue;
+    }
+    const end = findBalancedJsonEnd(value, i);
+    if (end === -1) {
+      continue;
+    }
+    const candidate = value.slice(i, end);
+    if (!isJsonText(candidate)) {
+      continue;
+    }
+    result += value.slice(cursor, i).replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+    result += redactUrlCredentials(candidate);
+    cursor = end;
+    i = end - 1;
+  }
+  result += value.slice(cursor).replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+  return result;
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */

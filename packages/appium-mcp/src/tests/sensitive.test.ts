@@ -1,13 +1,16 @@
 import {describe, expect, test} from '@jest/globals';
 
+import {createSession} from '../session/create.js';
 import {
   isSensitiveKey,
   maskToolResult,
   redactForLogging,
   redactString,
   redactUrlCredentials,
+  sanitizeUrlForDisplay,
   toolErrorMessage,
 } from '../utils/sensitive.js';
+import {validateRemoteServerUrl} from '../utils/url.js';
 
 describe('sensitive key matching', () => {
   test('matches common secret key variants', () => {
@@ -130,6 +133,30 @@ describe('sensitive key matching', () => {
       input: '{"url":"https://alice:p@ss@hub.example.test","owner":"alice@corp.test"}',
       expected: '{"url":"https://[REDACTED]@hub.example.test","owner":"alice@corp.test"}',
     },
+    {
+      name: 'embedded JSON fragment in error text without credentials preserved',
+      input: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+      expected: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'embedded JSON fragment in error text with credentials redacted without bleeding',
+      input: 'request failed: {"url":"https://alice:p\\",ass@hub.test","owner":"alice@corp.test"}',
+      expected: 'request failed: {"url":"https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
+    },
+    {
+      name: 'JSON-encoded error containing embedded JSON fragment without credentials preserved',
+      input: JSON.stringify({error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'}),
+      expected: JSON.stringify({error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'}),
+    },
+    {
+      name: 'JSON-encoded error containing embedded JSON fragment with credentials redacted without bleeding',
+      input: JSON.stringify({
+        error: 'request failed: {"url":"https://alice:secret@hub.test","owner":"alice@corp.test"}',
+      }),
+      expected: JSON.stringify({
+        error: 'request failed: {"url":"https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
+      }),
+    },
   ])('redacts URL credentials cleanly: $name', ({input, expected}) => {
     expect(redactUrlCredentials(input)).toBe(expected);
   });
@@ -145,6 +172,44 @@ describe('sensitive key matching', () => {
     expect(toolErrorMessage(new Error('{"message":"failed https://hub.test","owner":"alice@corp.test"}'))).toBe(
       '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
     );
+    expect(toolErrorMessage(new Error('request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'))).toBe(
+      'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+    );
+    expect(
+      redactForLogging({
+        error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+      }),
+    ).toEqual({
+      error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+    });
+  });
+
+  test('sanitizes standalone URLs including passwords with spaces and unparseable inputs', async () => {
+    const spacedCredentialUrl = 'https://alice:demo pass@hub.test/wd/hub?debug=1';
+    expect(sanitizeUrlForDisplay(spacedCredentialUrl)).toBe('https://[REDACTED]@hub.test/wd/hub?debug=1');
+    expect(sanitizeUrlForDisplay('https://hub.test/wd/hub')).toBe('https://hub.test/wd/hub');
+    expect(sanitizeUrlForDisplay('not-a-url https://alice:secret@hub.test')).toBe('[REDACTED_URL]');
+
+    expect(() => validateRemoteServerUrl(spacedCredentialUrl)).toThrow(
+      'Invalid remoteServerUrl: https://[REDACTED]@hub.test/wd/hub?debug=1.',
+    );
+    expect(() => validateRemoteServerUrl('not-a-url https://alice:secret@hub.test')).toThrow(
+      'Invalid remoteServerUrl: [REDACTED_URL].',
+    );
+
+    await expect(
+      createSession({
+        platform: 'general',
+        remoteServerUrl: spacedCredentialUrl,
+      }),
+    ).rejects.toThrow('Invalid remoteServerUrl: https://[REDACTED]@hub.test/wd/hub?debug=1.');
+
+    await expect(
+      createSession({
+        platform: 'general',
+        remoteServerUrl: 'not-a-url https://alice:secret@hub.test',
+      }),
+    ).rejects.toThrow('Invalid remoteServerUrl: [REDACTED_URL].');
   });
 });
 
