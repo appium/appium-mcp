@@ -33,6 +33,11 @@ describe('redactUrlCredentials', () => {
     'alice:p@ss word',
     'alice:123 456',
     'alice:123 pass',
+    'alice:123;key=value',
+    'alice:123,rest=1',
+    'alice:123.45',
+    'user;role=admin',
+    'user,team=qa',
     ':demo pass',
     'alice:p%40ss',
   ])('removes %s from text and serialized fields', (credentials) => {
@@ -54,6 +59,9 @@ describe('redactUrlCredentials', () => {
     '[{"url":"https://hub.test"},{"owner":"alice@corp.test"}]',
     'https://hub.test:4723 failed for alice@corp.test',
     'http://grid:4723 failed for alice@corp.test',
+    'https://hub.test:4723 owner=bob@example.test',
+    'https://hub.test:4723 (bob@example.test)',
+    'http://grid:4723 email=bob@example.test',
     '{"url":"http://grid:4723","owner":"alice@corp.test"}',
     'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
     '["https://hub.test","alice@corp.test"]',
@@ -66,7 +74,17 @@ describe('redactUrlCredentials', () => {
     expect(redactUrlCredentials(nested)).toBe(nested);
   });
 
-  test.each([',owner=', ';email=', ' failed for '])('keeps the contact after a URL (%s)', (separator) => {
+  test('keeps JSON array elements when whitespace precedes the comma', () => {
+    const input = '["https://alice:pw@grid" ,"alice@corp.test"]';
+    expect(redactUrlCredentials(input)).toBe('["https://[REDACTED]@grid" ,"alice@corp.test"]');
+  });
+
+  test.each([',owner=', ';email='])('masks ambiguous compact userinfo containing %s', (separator) => {
+    const url = `https://user:p@ss${separator}alice@corp.test`;
+    expect(redactUrlCredentials(url)).toBe('https://[REDACTED]@corp.test');
+  });
+
+  test.each([', owner=', '; email=', ' owner=', ' failed for '])('keeps the contact after a URL (%s)', (separator) => {
     const contact = separator + 'alice@corp.test';
     expect(redactUrlCredentials('http://user:pw@grid' + contact)).toBe('http://[REDACTED]@grid' + contact);
     expect(redactUrlCredentials('https://user:p@ss@hub.test' + contact)).toBe('https://[REDACTED]@hub.test' + contact);

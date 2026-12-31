@@ -40,6 +40,14 @@ describe('log serialization', () => {
     expect(step.text).toBe('private');
   });
 
+  test.each([
+    ['https://alice:123;key=value@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
+    ['https://hub.test:4723 owner=bob@example.test', 'https://hub.test:4723 owner=bob@example.test'],
+  ])('uses the same URL boundaries in logs and tool errors for %s', (message, expected) => {
+    expect(redactForLogging({endpoint: message})).toEqual({endpoint: expected});
+    expect(toolErrorMessage(new Error(message))).toBe(expected);
+  });
+
   test('removes all userinfo before passing the message to a tool text filter', () => {
     const mask = (text: string) => text.replaceAll('p@ssword123', '[secret:QA_PASSWORD]');
     const message = 'request failed https://alice:p@ssword123@hub.test/wd/hub';
