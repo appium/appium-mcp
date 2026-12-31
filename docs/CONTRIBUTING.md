@@ -95,14 +95,15 @@ Pre-serializing with `JSON.stringify` can hide matches behind escape sequences.
 Log only the fields needed for diagnosis. The text filter is optional, so omit
 credentials, prompts, page source and screenshots even when filtering is enabled.
 
-Use `sanitizeUrlForDisplay()` for a standalone remote server URL in a diagnostic.
-It removes URL userinfo. Omit sensitive paths, query parameters and fragments separately.
-The fallback for URLs embedded in log and error text handles common JSON boundaries
-without parsing the message. It can mistake raw spaces in credentials for prose,
-so sanitize known URLs before interpolating them. Separate log fields with
-whitespace (for example, `https://hub.test:4723 owner=alice@example.test`).
-Compact text such as `;key=value` or `,owner=alice` can be part of a password
-and may be masked along with it.
+Call `sanitizeUrlForDisplay()` **before** interpolating a known URL into a
+diagnostic. It uses the URL parser to remove userinfo, including passwords with
+raw spaces. Omit sensitive paths, query parameters and fragments separately.
+
+The fallback for log and error text masks through the last `@` in a URL
+authority. Whitespace, `/`, `?` and `#` end the match. It recognizes common
+JSON separators without parsing the message. It cannot protect raw spaces in
+credentials or reliably distinguish compact log fields from userinfo.
+Separate log fields with whitespace and percent-encode spaces in URLs.
 
 Run `npm run lint` from the repository root. Oxlint checks server source for
 `console`, direct stdout or stderr access, `log.unwrap()` and direct logger imports.

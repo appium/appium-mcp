@@ -23,9 +23,12 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const MAX_LOG_STRING_LENGTH = 2000;
-
-/** Match sensitive key variants regardless of case or separators. */
+/**
+ * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
+ * The check is case-insensitive and ignores non-alphanumeric characters, so keys like "API-Key", "client secret", or "remote_server_url" would all be correctly identified as sensitive.
+ * @param key The key to check for sensitivity.
+ * @returns True if the key is considered sensitive, false otherwise.
+ */
 export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
   // Text entry can target secure fields. Match the whole key so "context" stays useful.
@@ -59,13 +62,27 @@ export function redactForLogging(value: unknown, maskText?: MaskText): unknown {
         }
         if (typeof nestedValue === 'string' || isStringObject(nestedValue)) {
           const text = String(nestedValue);
-          if (text.length > MAX_LOG_STRING_LENGTH) {
+          if (text.length > 2000) {
             return `[string:${text.length}]`;
           }
           return redactString(text, maskText);
         }
-        const length = getBufferLength(nestedValue);
-        return length === undefined ? nestedValue : `[buffer:${length}]`;
+        if (typeof Buffer !== 'undefined' && Buffer.isBuffer(nestedValue)) {
+          return `[buffer:${(nestedValue as Buffer).length}]`;
+        }
+        // JSON.stringify invokes Buffer.toJSON before the replacer, including for
+        // getters. Accept the wire shape for logs without reading the holder again.
+        if (
+          nestedValue &&
+          typeof nestedValue === 'object' &&
+          Object.getOwnPropertyDescriptor(nestedValue, 'type')?.value === 'Buffer'
+        ) {
+          const data = Object.getOwnPropertyDescriptor(nestedValue, 'data')?.value;
+          if (Array.isArray(data)) {
+            return `[buffer:${data.length}]`;
+          }
+        }
+        return nestedValue;
       }),
     );
   } catch {
@@ -125,17 +142,4 @@ export function maskToolResult(result: ContentResult, maskText: MaskText, genera
       return {...maskJson(attributes, maskText), type};
     }),
   };
-}
-
-function getBufferLength(value: unknown): number | undefined {
-  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
-    return value.length;
-  }
-  // JSON.stringify calls Buffer.toJSON before the replacer. Inspect only data
-  // properties of the serialized shape so we never invoke getters twice.
-  if (!value || typeof value !== 'object' || Object.getOwnPropertyDescriptor(value, 'type')?.value !== 'Buffer') {
-    return undefined;
-  }
-  const data = Object.getOwnPropertyDescriptor(value, 'data')?.value;
-  return Array.isArray(data) ? data.length : undefined;
 }

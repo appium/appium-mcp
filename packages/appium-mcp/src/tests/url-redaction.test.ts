@@ -3,10 +3,24 @@ import {describe, expect, test} from '@jest/globals';
 import {redactUrlCredentials, sanitizeUrlForDisplay} from '../utils/sensitive.js';
 
 describe('sanitizeUrlForDisplay', () => {
-  test.each(['demo pass', 'demo[]pass', 'demo[1]pass', 'demo{}pass'])('removes the password %s', (password) => {
+  test.each([
+    'demo pass',
+    '123 blue moon',
+    'p@ss word',
+    '123 456',
+    '123 pass',
+    'p@ss key=value',
+    'demo[]pass',
+    'demo[1]pass',
+    'demo{}pass',
+  ])('removes the password %s', (password) => {
     expect(sanitizeUrlForDisplay(`https://alice:${password}@hub.test/wd/hub?debug=1`)).toBe(
       'https://[REDACTED]@hub.test/wd/hub?debug=1',
     );
+  });
+
+  test.each(['alice@corp.test:demo pass', ':demo pass'])('removes standalone userinfo %s', (userinfo) => {
+    expect(sanitizeUrlForDisplay(`https://${userinfo}@hub.test/wd/hub`)).toBe('https://[REDACTED]@hub.test/wd/hub');
   });
 
   test('keeps URLs without credentials', () => {
@@ -21,7 +35,7 @@ describe('sanitizeUrlForDisplay', () => {
 describe('redactUrlCredentials', () => {
   test.each([
     'alice@corp.test:p@ss@word',
-    'alice@corp.test:demo pass',
+    'alice@corp.test:demo%20pass',
     "alice:it'sSecret",
     'alice:p<ass>',
     'alice:p",ass',
@@ -29,16 +43,17 @@ describe('redactUrlCredentials', () => {
     'alice:demo[]pass',
     'alice:demo[1]pass',
     'alice:demo{}pass',
-    'alice:demo pass',
-    'alice:p@ss word',
-    'alice:123 456',
-    'alice:123 pass',
+    'alice:demo%20pass',
+    'alice:p@ss%20word',
+    'alice:123%20456',
+    'alice:123%20pass',
     'alice:123;key=value',
     'alice:123,rest=1',
     'alice:123.45',
+    'alice:123",pass',
     'user;role=admin',
     'user,team=qa',
-    ':demo pass',
+    ':demo%20pass',
     'alice:p%40ss',
   ])('removes %s from text and serialized fields', (credentials) => {
     const url = `https://${credentials}@hub.test`;
@@ -66,12 +81,18 @@ describe('redactUrlCredentials', () => {
     'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
     '["https://hub.test","alice@corp.test"]',
     '["https://hub.test",null,"alice@corp.test"]',
+    '[null,"https://hub.test","alice@corp.test"]',
     'https://hub.test:443, owner=alice@corp.test',
     'https://hub.test:443. Contact alice@corp.test',
   ])('leaves unrelated email addresses intact in %s', (message) => {
     expect(redactUrlCredentials(message)).toBe(message);
     const nested = JSON.stringify({error: message});
     expect(redactUrlCredentials(nested)).toBe(nested);
+  });
+
+  test('does not join a URL to an email across whitespace', () => {
+    const message = 'request to https://grid:4723 bob@example.test';
+    expect(redactUrlCredentials(message)).toBe(message);
   });
 
   test('keeps JSON array elements when whitespace precedes the comma', () => {

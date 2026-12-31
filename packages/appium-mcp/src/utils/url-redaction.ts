@@ -1,12 +1,11 @@
-// Only consider text up to the last @ before a path, query, fragment or line break.
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\r\n]+@)/gi;
-// A closing JSON string can be followed by whitespace and nested containers.
-const JSON_BOUNDARY = /"[\s}\]]*[,:]/;
-// Require whitespace before a log field. A compact ";key=value" can be userinfo.
-const LOG_FIELD = /\s[\w.-]+=/;
+// Match a single authority token. Raw whitespace always ends the token.
+const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#]+@)/gi;
 
-// Passwords can contain spaces. Stop at a separate word or after a recognizable host.
-const SEPARATE_WORD = /\s[^@\s]+\s/;
+// A literal quote in a JSON string is escaped. Also recognize a URL inside
+// one level of stringified JSON, where the delimiters themselves are escaped.
+const JSON_SEPARATOR = /(?<!\\)"[}\]]*[,:]/;
+const ESCAPED_JSON_SEPARATOR = /(?<!\\)\\"[}\]]*[,:]/;
+const JSON_VALUE_START = /^(?:\\?"|[[{0-9-]|true|false|null)/;
 
 /**
  * Sanitizes a standalone URL for logs or error messages using the WHATWG URL
@@ -28,66 +27,28 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
 }
 
 /**
- * Best-effort fallback for URLs embedded in prose or serialized data.
- * Use sanitizeUrlForDisplay when the entire input is a URL.
+ * Mask userinfo in whitespace-delimited text without reserializing the message.
+ * Sanitize known URLs before interpolation, especially if they contain raw spaces.
  */
 export function redactUrlCredentials(text: string): string {
-  return text.replace(URL_USERINFO_PATTERN, (match, scheme: string, candidate: string) => {
-    const at = findUserInfoEnd(candidate);
-    return at < 0 ? match : scheme + '[REDACTED]' + candidate.slice(at);
+  const jsonStart = text.search(/[[{,]\s*"/);
+  const escapedStart = text.search(/[[{,]\s*\\"/);
+  return text.replace(URL_USERINFO_PATTERN, (match, scheme: string, token: string, offset: number) => {
+    // A neighboring email in compact JSON can put another @ in the token.
+    // In plain text, quotes and commas may be part of the password.
+    let separator: RegExp | undefined;
+    if (escapedStart >= 0 && escapedStart < offset && text.endsWith('\\"', offset)) {
+      separator = ESCAPED_JSON_SEPARATOR;
+    } else if (jsonStart >= 0 && jsonStart < offset) {
+      separator = JSON_SEPARATOR;
+    }
+    // A quote and comma alone can be password characters, e.g. 123",pass.
+    const boundary = separator?.exec(token);
+    let end = token.length;
+    if (boundary && JSON_VALUE_START.test(token.slice(boundary.index + boundary[0].length))) {
+      end = boundary.index;
+    }
+    const at = token.lastIndexOf('@', end);
+    return at < 0 ? match : scheme + '[REDACTED]' + token.slice(at);
   });
-}
-
-function findUserInfoEnd(candidate: string): number {
-  // Quotes and commas can occur inside a password. Only look for the next
-  // field after an @, then ignore any @ in that field (e.g. an owner's email).
-  const firstAt = candidate.indexOf('@');
-  const [tail] = candidate.slice(firstAt).split(JSON_BOUNDARY, 1);
-  const field = candidate.slice(0, firstAt + tail.length);
-
-  const passwordStart = findPasswordStart(field);
-  if (passwordStart < 0) {
-    const username = field.slice(0, firstAt);
-    if (/\s/.test(username) || JSON_BOUNDARY.test(username)) {
-      return -1;
-    }
-    return field.split(/\s/, 1)[0].lastIndexOf('@');
-  }
-
-  // Skip any @ in the username, e.g. alice@corp.test:demo pass@hub.
-  const firstPasswordAt = field.indexOf('@', passwordStart);
-  const [beforeLogField] = field.slice(firstPasswordAt).split(LOG_FIELD, 1);
-  const [remainder] = beforeLogField.split(SEPARATE_WORD, 1);
-  for (const match of remainder.matchAll(/@([^@\s]+)\s/g)) {
-    const host = match[1];
-    if (host.toLowerCase() === 'localhost' || /[.:\]]/.test(host)) {
-      return firstPasswordAt + match.index;
-    }
-  }
-  return firstPasswordAt + remainder.lastIndexOf('@');
-}
-
-function findPasswordStart(field: string): number {
-  const colon = field.indexOf(':');
-  // Ignore colons in a host (alice@[::1]:4723) or in surrounding prose.
-  if (colon < 0 || colon > field.lastIndexOf('@')) {
-    return -1;
-  }
-  const username = field.slice(0, colon);
-  if (username.includes('[') || /[\s"]/.test(username)) {
-    return -1;
-  }
-  const beforeAt = field.slice(colon + 1, field.indexOf('@', colon));
-  return looksLikePortInText(beforeAt) ? -1 : colon + 1;
-}
-
-// Keep "alice:123 pass@hub" intact for masking. Digits alone do not imply a port.
-function looksLikePortInText(text: string): boolean {
-  if (/^\d+\\*"/.test(text)) {
-    return JSON_BOUNDARY.test(text);
-  }
-  if (!/^\d+[.,;]?\s/.test(text)) {
-    return false;
-  }
-  return LOG_FIELD.test(text) || SEPARATE_WORD.test(text) || /\s\(/.test(text);
 }

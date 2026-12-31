@@ -41,11 +41,24 @@ describe('log serialization', () => {
   });
 
   test.each([
+    ['https://alice:123",pass@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
+    [
+      '[error] request: "https://alice:123",pass@hub.test/wd/hub"',
+      '[error] request: "https://[REDACTED]@hub.test/wd/hub"',
+    ],
+    ['{"level":"info"} https://alice:123",pass@hub.test', '{"level":"info"} https://[REDACTED]@hub.test'],
     ['https://alice:123;key=value@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
     ['https://hub.test:4723 owner=bob@example.test', 'https://hub.test:4723 owner=bob@example.test'],
+    [
+      'request to "https://hub.test:4723" failed for bob@example.test',
+      'request to "https://hub.test:4723" failed for bob@example.test',
+    ],
   ])('uses the same URL boundaries in logs and tool errors for %s', (message, expected) => {
     expect(redactForLogging({endpoint: message})).toEqual({endpoint: expected});
     expect(toolErrorMessage(new Error(message))).toBe(expected);
+    expect(redactForLogging({detail: JSON.stringify({url: message})})).toEqual({
+      detail: JSON.stringify({url: expected}),
+    });
   });
 
   test('removes all userinfo before passing the message to a tool text filter', () => {
