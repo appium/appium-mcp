@@ -209,6 +209,21 @@ describe('masking', () => {
     expect(maskSecrets(text)).toBe('[secret:PASSWORD]');
   });
 
+  test('keeps longer encoded matches ahead of shorter literals in JSON', async () => {
+    await load('SHORT=abc123\nLONG=abc123/end');
+    const input = JSON.stringify({path: '\\abc123%2Fend', other: 'abc123'});
+    expect(JSON.parse(maskSecrets(input))).toEqual({path: '\\[secret:LONG]', other: '[secret:SHORT]'});
+  });
+
+  test.each([
+    String.raw`{"n":9007199254740993,"path":"\\abc123"}`,
+    String.raw`{"n":1,"n":2,"path":"\\abc123"}`,
+    String.raw`[driver] \\abc123`,
+  ])('preserves surrounding text when JSON cannot round-trip: %s', async (text) => {
+    await load('PASSWORD=abc123');
+    expect(maskSecrets(text)).toBe(text.replace('abc123', '[secret:PASSWORD]'));
+  });
+
   test('gives up quickly on a near match with many backslashes', async () => {
     const value = 'abcde' + '\\'.repeat(20);
     await load('PASSWORD=`' + value + '1`');

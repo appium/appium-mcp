@@ -256,10 +256,18 @@ describe('createAppiumMcpServer secrets', () => {
     });
   });
 
-  test('masks the decoded attributes of appium_find_elements', async () => {
-    const value = `pass"word\\'&<1`;
+  test.each([
+    [`pass"word\\'&<1`, '', ''],
+    ['/abc123', '\\', ''],
+    ['"abc123', '\\', ''],
+    ['abc123\\\\', '', '\\\\next'],
+  ])('masks %s in appium_find_elements without changing adjacent text', async (value, prefix, suffix) => {
     await configure('QA_PASSWORD=`' + value + '`');
-    const field = {'element-6066-11e4-a52e-4f735466cecf': 'field', text: value, 'content-desc': 'Login'};
+    const field = {
+      'element-6066-11e4-a52e-4f735466cecf': 'field',
+      text: prefix + value + suffix,
+      'content-desc': 'Login',
+    };
     jest.mocked(getDriver).mockReturnValueOnce({findElements: async () => [field]} as never);
     const server = (await createAppiumMcpServer()) as unknown as MockFastMCP;
     findElements(server as never);
@@ -267,7 +275,9 @@ describe('createAppiumMcpServer secrets', () => {
     const result = (await tool?.execute({strategy: 'id', selector: 'password'}, {})) as {content: {text: string}[]};
     // Parse the text first: searching the raw text misses an escaped password.
     expect(JSON.parse(result.content[0].text)).toEqual({
-      elements: [{elementId: 'field', attributes: {text: '[secret:QA_PASSWORD]', 'content-desc': 'Login'}}],
+      elements: [
+        {elementId: 'field', attributes: {text: prefix + '[secret:QA_PASSWORD]' + suffix, 'content-desc': 'Login'}},
+      ],
     });
   });
 

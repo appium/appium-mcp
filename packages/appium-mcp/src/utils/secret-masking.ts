@@ -7,7 +7,17 @@ const patterns = new WeakMap<Secret, RegExp>();
 export function maskSecrets(text: string): string {
   let masked = text;
   for (const secret of loadedSecrets()) {
-    masked = masked.replace(getPattern(secret), `[secret:${secret.name}]`);
+    const pattern = getPattern(secret);
+    const marker = `[secret:${secret.name}]`;
+    const next = masked.replace(pattern, marker);
+    if (next === masked || !masked.includes('\\\\')) {
+      masked = next;
+      continue;
+    }
+    // A neighboring backslash can look like part of the encoded secret.
+    // Resolve this ambiguity before moving on to shorter secrets.
+    const literal = maskJsonLiteral(masked, secret.value, marker);
+    masked = literal === masked ? next : literal.replace(pattern, marker);
   }
   return masked;
 }
@@ -24,6 +34,29 @@ export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
 /** Return the same patterns used for tool results so WebdriverIO can reuse them across server starts. */
 export function getSecretPatterns(): RegExp[] {
   return loadedSecrets().map(getPattern);
+}
+
+// Only rewrite JSON that round-trips exactly. Reformatting plugin output could
+// lose duplicate keys, significant digits or whitespace.
+function maskJsonLiteral(text: string, secret: string, marker: string): string {
+  if (!text.startsWith('{') && !text.startsWith('[')) {
+    return text;
+  }
+  const encoded = JSON.stringify(secret).slice(1, -1);
+  if (!text.includes('\\\\' + encoded) && !text.includes(encoded + '\\\\')) {
+    return text;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (JSON.stringify(parsed) === text) {
+      return JSON.stringify(parsed, (_, value: unknown) =>
+        typeof value === 'string' ? value.replaceAll(secret, marker) : value,
+      );
+    }
+  } catch {
+    // Diagnostics may start with a bracket without being JSON.
+  }
+  return text;
 }
 
 function getPattern(secret: Secret): RegExp {
