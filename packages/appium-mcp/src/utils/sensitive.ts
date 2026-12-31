@@ -2,6 +2,10 @@ import {isStringObject} from 'node:util/types';
 
 import type {ContentResult} from 'fastmcp';
 
+import {redactUrlCredentials} from './url-redaction.js';
+
+export {redactUrlCredentials, sanitizeUrlForDisplay} from './url-redaction.js';
+
 /** Synchronous string filter scoped to one server. */
 export type MaskText = (text: string) => string;
 
@@ -19,64 +23,13 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-// Only consider text up to the last @ before a path, query, fragment or line break.
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\r\n]+@)/gi;
-// Stop at JSON field/array boundaries or a log field like ",owner=".
-const FIELD_END = /"[}\]]*[,:]|[,;]\s*[\w.-]+=/;
-const PASSWORD_PREFIX = /^(?!\[)[^:\s"]*:/;
-// Numeric text before a space can be a password ("123 456") or a port.
-const HOST_PORT = /^[\w.-]+:\d+(?=[.,;]|\\*"|\s+[^@\s]+\s)/;
-// Whitespace after a recognizable host separates the URL from trailing prose.
-const TRAILING_PROSE = /\s[^@\s]+\s|@(?:localhost|(?=[^@\s]*[.:\]])[^@\s]+)\s/i;
+const MAX_LOG_STRING_LENGTH = 2000;
 
-/**
- * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
- * The check is case-insensitive and ignores non-alphanumeric characters, so keys like "API-Key", "client secret", or "remote_server_url" would all be correctly identified as sensitive.
- * @param key The key to check for sensitivity.
- * @returns True if the key is considered sensitive, false otherwise.
- */
+/** Match sensitive key variants regardless of case or separators. */
 export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
   // Text entry can target secure fields. Match the whole key so "context" stays useful.
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
-}
-
-/**
- * Sanitizes a standalone URL for logs or error messages using the WHATWG URL
- * parser so passwords containing spaces or punctuation cannot leak. If parsing
- * fails, omits the raw input and returns `[REDACTED_URL]`.
- */
-export function sanitizeUrlForDisplay(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.username || parsed.password) {
-      parsed.username = '';
-      parsed.password = '';
-      return parsed.href.replace(/^([a-z][a-z0-9+.-]*:\/\/)/i, '$1[REDACTED]@');
-    }
-    return parsed.href;
-  } catch {
-    return '[REDACTED_URL]';
-  }
-}
-
-/** Removes username/password URL userinfo from text intended for logs or errors. */
-export function redactUrlCredentials(value: string): string {
-  return value.replace(URL_USERINFO_PATTERN, (match, scheme: string, candidate: string) => {
-    // Skip @ signs in the username. A password may itself contain spaces or quotes.
-    const prefix = HOST_PORT.test(candidate) ? null : PASSWORD_PREFIX.exec(candidate);
-    const firstAt = candidate.indexOf('@', prefix?.[0].length ?? 0);
-    const beforeAt = candidate.slice(0, firstAt);
-    if (!prefix && (/\s/.test(beforeAt) || FIELD_END.test(beforeAt))) {
-      return match;
-    }
-
-    // Keep the last @ in this field without parsing or rebuilding the JSON.
-    const [tail] = candidate.slice(firstAt).split(FIELD_END, 1);
-    const end = tail.search(prefix ? TRAILING_PROSE : /\s/);
-    const at = firstAt + tail.lastIndexOf('@', end < 0 ? tail.length : end);
-    return scheme + '[REDACTED]' + candidate.slice(at);
-  });
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */
@@ -106,27 +59,13 @@ export function redactForLogging(value: unknown, maskText?: MaskText): unknown {
         }
         if (typeof nestedValue === 'string' || isStringObject(nestedValue)) {
           const text = String(nestedValue);
-          if (text.length > 2000) {
+          if (text.length > MAX_LOG_STRING_LENGTH) {
             return `[string:${text.length}]`;
           }
           return redactString(text, maskText);
         }
-        if (typeof Buffer !== 'undefined' && Buffer.isBuffer(nestedValue)) {
-          return `[buffer:${(nestedValue as Buffer).length}]`;
-        }
-        // JSON.stringify invokes Buffer.toJSON before the replacer, including for
-        // getters. Accept the wire shape for logs without reading the holder again.
-        if (
-          nestedValue &&
-          typeof nestedValue === 'object' &&
-          Object.getOwnPropertyDescriptor(nestedValue, 'type')?.value === 'Buffer'
-        ) {
-          const data = Object.getOwnPropertyDescriptor(nestedValue, 'data')?.value;
-          if (Array.isArray(data)) {
-            return `[buffer:${data.length}]`;
-          }
-        }
-        return nestedValue;
+        const length = getBufferLength(nestedValue);
+        return length === undefined ? nestedValue : `[buffer:${length}]`;
       }),
     );
   } catch {
@@ -186,4 +125,17 @@ export function maskToolResult(result: ContentResult, maskText: MaskText, genera
       return {...maskJson(attributes, maskText), type};
     }),
   };
+}
+
+function getBufferLength(value: unknown): number | undefined {
+  if (typeof Buffer !== 'undefined' && Buffer.isBuffer(value)) {
+    return value.length;
+  }
+  // JSON.stringify calls Buffer.toJSON before the replacer. Inspect only data
+  // properties of the serialized shape so we never invoke getters twice.
+  if (!value || typeof value !== 'object' || Object.getOwnPropertyDescriptor(value, 'type')?.value !== 'Buffer') {
+    return undefined;
+  }
+  const data = Object.getOwnPropertyDescriptor(value, 'data')?.value;
+  return Array.isArray(data) ? data.length : undefined;
 }

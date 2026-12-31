@@ -1358,6 +1358,8 @@ describe('validateRemoteServerUrl', () => {
 
   test.each([
     ['invalid-url', '[REDACTED_URL]'],
+    ['not-a-url https://alice:secret@hub.test', '[REDACTED_URL]'],
+    ['https://alice:demo pass@hub.test/wd/hub?debug=1', 'https://[REDACTED]@hub.test/wd/hub?debug=1'],
     ['ftp://example.com', 'ftp://example.com/'],
   ])('rejects invalid URL: %s', (url, expectedDisplay) =>
     expect(() => validateRemoteServerUrl(url)).toThrow(`Invalid remoteServerUrl: ${expectedDisplay}.`),
