@@ -50,6 +50,8 @@ describe('redactUrlCredentials', () => {
     'alice:123;key=value',
     'alice:123;role=admin',
     'alice:123 pass word',
+    'alice:123 three word password',
+    'alice@corp.test:demo pass',
     'alice:demo pass',
     ':demo pass',
     'alice:123,rest=1',
@@ -70,6 +72,20 @@ describe('redactUrlCredentials', () => {
   });
 
   test.each([
+    'alice.smith:123 pass word',
+    'alice:4723 pass word',
+    'alice:123 name=abc',
+    'alice:123 pass word',
+    'alice:p@ss word',
+  ])('masks %s when the destination includes a path', (credentials) => {
+    const message = (user: string) => `request to https://${user}@hub.test/wd/hub failed for bob@example.test`;
+    expect(redactUrlCredentials(message(credentials))).toBe(message('[REDACTED]'));
+    expect(redactUrlCredentials(JSON.stringify({message: message(credentials)}))).toBe(
+      JSON.stringify({message: message('[REDACTED]')}),
+    );
+  });
+
+  test.each([
     'https://hub.test?email=alice@corp.test',
     'https://hub.test#owner=alice@corp.test',
     'https://hub.test/users/alice@corp.test',
@@ -82,6 +98,8 @@ describe('redactUrlCredentials', () => {
     'https://hub.test:4723 (bob@example.test)',
     'http://grid:4723 email=bob@example.test',
     'http://grid:4444 owner=bob@example.test',
+    'http://grid:4444 failed for bob@example.test',
+    'https://grid:4723, contact bob@example.test',
     'https://localhost:4444 failed for bob@example.test',
     'https://hub.test:443, bob@example.test',
     'https://grid:4444\ncontact bob@example.test',
@@ -140,6 +158,7 @@ describe('redactUrlCredentials', () => {
     ['alice', '[::1]'],
     ['alice', '[::1]:4723'],
     ['alice', 'hub:4723'],
+    ['alice', 'grid:4444'],
     ['alice:pw', 'hub'],
   ])('preserves neighboring text, JSON fields and array elements after %s@%s', (userInfo, host) => {
     const url = `http://${userInfo}@${host}`;

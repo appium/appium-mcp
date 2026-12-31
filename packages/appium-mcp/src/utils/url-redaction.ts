@@ -1,6 +1,6 @@
-// Accept spaces only in an explicit user:password prefix before the first @.
-// Never cross a quoted field, line break, path, query or fragment.
-const SPACED_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^[:\s@/?#"\\]*):([^\s@/?#"\\]*) ([^@/?#"\\\r\n]*)@/gi;
+// Limit raw spaces to a user:password prefix within one field and line.
+const SPACED_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^[:\s/?#"\\]*):([^\s/?#"\\]*) ([^@/?#"\\\r\n]*)@/gi;
+const HOST_WITH_PATH = /^(?:\[[\da-f:.]+\]|[\w.-]+)(?::\d+)?\//i;
 
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#]+@)/gi;
 
@@ -57,13 +57,29 @@ export function redactUrlCredentials(text: string): string {
   });
 }
 
-// A bare endpoint followed by a contact can also look like user:password.
-// Preserve qualified hosts, the default Appium port and labeled log fields.
-function maskSpacedUserInfo(match: string, scheme: string, user: string, firstWord: string, rest: string): string {
+function maskSpacedUserInfo(
+  match: string,
+  scheme: string,
+  user: string,
+  firstWord: string,
+  rest: string,
+  offset: number,
+  text: string,
+): string {
+  // A destination like @hub.test/wd/hub disambiguates a numeric password
+  // prefix or an earlier @ from a server address followed by a contact.
+  if (HOST_WITH_PATH.test(text.slice(offset + match.length))) {
+    return scheme + '[REDACTED]@';
+  }
+  // Keep already complete URLs within the regular token redactor.
+  if (firstWord.includes('@')) {
+    return match;
+  }
   if (/^\d+[.,;]?$/.test(firstWord)) {
-    const looksLikeHost = user.includes('.') || user.toLowerCase() === 'localhost';
+    const looksLikeHost = user.includes('@') || user.includes('.') || user.toLowerCase() === 'localhost';
     const startsLogField = /^\s*[\w.-]+=/.test(rest);
-    if (looksLikeHost || firstWord === '4723' || startsLogField) {
+    const introducesContact = /\b(?:for|to|contact)\s+\S+$/i.test(rest);
+    if (looksLikeHost || firstWord === '4723' || /[.,;]$/.test(firstWord) || startsLogField || introducesContact) {
       return match;
     }
   }
