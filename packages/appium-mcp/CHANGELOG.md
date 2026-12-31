@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.28.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.3...appium-mcp%403.28.0) (2026-12-31)
+
+### Features
+
+* **interactions:** type secrets without showing them to the model ([#791](https://github.com/appium/appium-mcp/issues/791)) ([4dd93a0](https://github.com/appium/appium-mcp/commit/4dd93a07a4c190bb71956f436cae6c63f1a5e80c))
+
+
 ## [3.27.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.2...appium-mcp%403.27.3) (2026-12-31)
 
 ### Bug Fixes
