@@ -260,10 +260,10 @@ describe('source tools', () => {
     expect(output).not.toMatch(/S3cret|ZZZ/);
   });
 
-  test('a saved source does not decode to the secret when a letter is an entity', async () => {
+  test.each(['&#65;', '&#00065;', '&#x0041;'])('masks %s in saved XML before decoding', async (entity) => {
     await load('PASSWORD=Abc123xyz');
     process.env.PAGE_SOURCES_DIR = directory;
-    const encoded = {...driver, getPageSource: async () => '<node text="&#65;bc123xyz"/>'};
+    const encoded = {...driver, getPageSource: async () => `<node text="${entity}bc123xyz"/>`};
     await setSession(encoded as never, 'source', driver.capabilities);
     const execute = jest.fn<(args: object, context: object) => Promise<{content: {text: string}[]}>>();
     getPageSource({addTool: (tool: {execute: never}) => execute.mockImplementation(tool.execute)} as never);

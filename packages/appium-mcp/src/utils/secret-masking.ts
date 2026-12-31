@@ -79,19 +79,19 @@ function encodedCharacter(char: string, count = 1): string {
     char,
     json,
     JSON.stringify(json).slice(1, -1),
-    `&#${code};`,
     ...(EXTRA_FORMS[char] ?? []),
     // Hex digits may be lowercase or uppercase.
     ...[(hex: string) => hex, (hex: string) => hex.toUpperCase()].flatMap((digits) => [
-      `&#x${digits(code.toString(16))};`,
       units.map((unit) => `\\u${digits(unit)}`).join(''),
       bytes.map((byte) => `%${digits(byte)}`).join(''),
     ]),
   ];
   // Longest first, or a value ending in & would leave part of its entity behind.
   const ordered = [...new Set(forms)].sort((a, b) => b.length - a.length);
-  const repeat = count > 1 ? `{${count}}` : '';
-  return `(?:${ordered.map((form) => (repeat ? `(?:${escapeUnits(form)})${repeat}` : escapeUnits(form))).join('|')})`;
+  // XML permits leading zeros and mixed-case hexadecimal digits.
+  const hex = code.toString(16).replace(/[a-f]/g, (digit) => `[${digit}${digit.toUpperCase()}]`);
+  const patterns = [`&#0*${code};`, `&#x0*${hex};`, ...ordered.map(escapeUnits)];
+  return `(?:${patterns.map((pattern) => (count > 1 ? `(?:${pattern}){${count}}` : pattern)).join('|')})`;
 }
 
 const EXTRA_FORMS: Record<string, string[]> = {
@@ -99,7 +99,8 @@ const EXTRA_FORMS: Record<string, string[]> = {
   '<': ['&lt;'],
   '>': ['&gt;'],
   '"': ['&quot;'],
-  "'": ['&apos;', '&#039;', "\\'"],
+  "'": ['&apos;', "\\'"],
+  '/': ['\\/'],
   ' ': ['+'],
 };
 

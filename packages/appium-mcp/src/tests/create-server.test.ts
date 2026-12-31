@@ -269,8 +269,11 @@ describe('createAppiumMcpServer secrets', () => {
     });
   });
 
-  test('masks JSON of a custom tool that escapes a letter of the secret', async () => {
-    await configure('PASSWORD=Abc123xyz');
+  test.each([
+    ['Abc123xyz', String.raw`{"value":"\u0041bc123xyz"}`],
+    ['Abc/123xyz', String.raw`{"value":"Abc\/123xyz"}`],
+  ])('masks escaped JSON from a custom tool for %s', async (password, text) => {
+    await configure(`PASSWORD=${password}`);
     const custom: AppiumMcpPlugin = {
       name: 'custom',
       version: '1',
@@ -278,7 +281,7 @@ describe('createAppiumMcpServer secrets', () => {
         registry.addTool({
           name: 'custom_tool',
           description: 'Return JSON',
-          execute: async () => ({content: [{type: 'text', text: String.raw`{"value":"\u0041bc123xyz"}`}]}),
+          execute: async () => ({content: [{type: 'text', text}]}),
         });
       },
     };
