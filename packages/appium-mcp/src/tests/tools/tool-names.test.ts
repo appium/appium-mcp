@@ -118,6 +118,22 @@ test('masks invocation logs before the original tool error is rethrown', async (
   }
 });
 
+test('protects caught driver errors before a handler returns them as text', async () => {
+  const {toolErrorMessage} = await import('../../utils/sensitive.js');
+  type Probe = {name: string; execute: () => Promise<string>};
+  const tools = new Map<string, Probe>();
+  const server = {addTool: (tool: Probe) => tools.set(tool.name, tool)};
+  registerTools(server as any, false, (text) => text.replaceAll('p@ss word123', '[secret:QA_PASSWORD]'));
+  server.addTool({
+    name: 'probe',
+    async execute() {
+      await Promise.resolve();
+      return toolErrorMessage(new Error('request https://alice:p@ss word123@hub.test failed'));
+    },
+  });
+  await expect(tools.get('probe')?.execute()).resolves.toBe('[REDACTED]');
+});
+
 test('filters internal logger arguments for each concurrent tool call', async () => {
   const {log} = await import('../../logger.js');
   const sink = jest.spyOn(log.unwrap(), 'info').mockImplementation(() => {});

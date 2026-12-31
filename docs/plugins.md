@@ -156,6 +156,16 @@ throws, the call fails with a generic error. With filtering enabled, thrown erro
 become plain errors with filtered messages. This drops the original stack, cause,
 and any framework-specific error details or behavior.
 
+For diagnostics, the filter can receive the original text, including URL
+credentials, before URL redaction. Keep it deterministic and never log its
+input. The server still applies the filter to the URL-redacted text, even
+when the original text did not match. When both filters change the original
+text, the server compares the results of both orders. If they disagree, it
+replaces the entire diagnostic string with `[REDACTED]`. Tools that call
+`toolErrorMessage()` apply the filter before serializing the error, even
+when it contains no URL. Make replacements idempotent because the result
+filter can run again on the returned text.
+
 The filter also applies to structured values and metadata, including identifiers and
 URIs. Use narrow matches to preserve output schemas. Object keys, image and audio
 payloads, resource blobs, saved files, and independent plugin and driver logs are

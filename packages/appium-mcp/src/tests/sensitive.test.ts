@@ -1,6 +1,13 @@
 import {describe, expect, test} from '@jest/globals';
 
-import {isSensitiveKey, maskToolResult, redactForLogging, redactString, toolErrorMessage} from '../utils/sensitive.js';
+import {
+  isSensitiveKey,
+  maskToolResult,
+  redactForLogging,
+  redactString,
+  toolErrorMessage,
+  withToolLogMask,
+} from '../utils/sensitive.js';
 
 describe('sensitive key matching', () => {
   test('matches common secret key variants', () => {
@@ -62,7 +69,14 @@ describe('log serialization', () => {
     });
   });
 
-  test('removes all userinfo before passing the message to a tool text filter', () => {
+  test('does not expose a partial secret in errors or logs when URL redaction splits it', () => {
+    const message = 'request https://alice:p@ss word123@hub.test failed';
+    const filter = (text: string) => text.replaceAll('p@ss word123', '[secret:QA_PASSWORD]');
+    expect(toolErrorMessage(new Error(message), filter)).toBe('[REDACTED]');
+    expect(redactForLogging({message}, filter)).toEqual({message: '[REDACTED]'});
+  });
+
+  test('keeps the diagnostic when both redaction orders agree', () => {
     const mask = (text: string) => text.replaceAll('p@ssword123', '[secret:QA_PASSWORD]');
     const message = 'request failed https://alice:p@ssword123@hub.test/wd/hub';
     const expected = 'request failed https://[REDACTED]@hub.test/wd/hub';
@@ -127,9 +141,56 @@ describe('log serialization', () => {
 describe('server-local text masking', () => {
   const mask = (text: string) => text.replaceAll('private', '[masked]');
 
-  test.each(['[private user]', 'a/b'])('preserves URL redaction when a mask inserts %s', (replacement) => {
+  test.each(['[private user]', 'a/b'])('drops a diagnostic when a mask inserts %s into userinfo', (replacement) => {
     const filter = (text: string) => text.replaceAll('alice', replacement);
-    expect(redactString('alice https://alice:pw@host/', filter)).toBe(`${replacement} https://[REDACTED]@host/`);
+    expect(redactString('alice https://alice:pw@host/', filter)).toBe('[REDACTED]');
+    expect(redactString('alice https://bob:pw@host/', filter)).toBe(`${replacement} https://[REDACTED]@host/`);
+  });
+
+  test('honors host filters that match only the URL after userinfo redaction', () => {
+    const message = 'request https://alice:pw@internal.test/private failed';
+    const filter = (text: string) => text.replace('https://[REDACTED]@internal.test/private', '[endpoint]');
+    const expected = 'request [endpoint] failed';
+    expect(redactString(message, filter)).toBe(expected);
+    expect(redactForLogging({message}, filter)).toEqual({message: expected});
+    expect(withToolLogMask(filter, () => toolErrorMessage(new Error(message)))).toBe(expected);
+  });
+
+  test('drops a diagnostic if the host filter rejects the URL after redaction', () => {
+    const filter = (text: string) => {
+      if (text.includes('[REDACTED]@')) {
+        throw new Error('filter failed');
+      }
+      return text;
+    };
+    expect(redactString('https://alice:pw@internal.test/private', filter)).toBe('[REDACTED]');
+  });
+
+  test.each([
+    ['failed: ', 'failed: '],
+    ['https://user:pw@host failed: ', 'https://[REDACTED]@host failed: '],
+  ])('filters caught errors before a tool serializes them (%s)', (prefix, expected) => {
+    const filter = (text: string) => text.replaceAll('test"pwd', '[masked]');
+    const detail = withToolLogMask(filter, () => toolErrorMessage(new Error(prefix + 'test"pwd')));
+    const result = maskToolResult({content: [{type: 'text', text: JSON.stringify({detail})}]}, filter);
+    const [block] = result.content;
+    expect(block.type).toBe('text');
+    if (block.type === 'text') {
+      expect(JSON.parse(block.text)).toEqual({detail: expected + '[masked]'});
+    }
+  });
+
+  test('keeps concurrent error filters isolated and restores the enclosing scope', async () => {
+    const format = async () => {
+      await Promise.resolve();
+      return toolErrorMessage(new Error('private https://user:pw@host'));
+    };
+    const results = await withToolLogMask(mask, async () => {
+      const nested = await Promise.all([withToolLogMask(() => 'other', format), withToolLogMask(undefined, format)]);
+      return [...nested, await format()];
+    });
+    expect(results).toEqual(['other', 'private https://[REDACTED]@host', '[masked] https://[REDACTED]@host']);
+    expect(await format()).toBe('private https://[REDACTED]@host');
   });
 
   test('combines log policies without altering the input', () => {
