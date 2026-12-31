@@ -1,14 +1,6 @@
 import {describe, expect, test} from '@jest/globals';
 
-import {
-  isSensitiveKey,
-  maskToolResult,
-  redactForLogging,
-  redactString,
-  redactUrlCredentials,
-  sanitizeUrlForDisplay,
-} from '../utils/sensitive.js';
-import {validateRemoteServerUrl} from '../utils/url.js';
+import {isSensitiveKey, maskToolResult, redactForLogging, redactString, toolErrorMessage} from '../utils/sensitive.js';
 
 describe('sensitive key matching', () => {
   test('matches common secret key variants', () => {
@@ -26,7 +18,9 @@ describe('sensitive key matching', () => {
     expect(isSensitiveKey('sessionId')).toBe(false);
     expect(isSensitiveKey('elementId')).toBe(false);
   });
+});
 
+describe('log serialization', () => {
   test('redacts nested secret values and URL credentials for logging', () => {
     expect(
       redactForLogging({
@@ -46,37 +40,36 @@ describe('sensitive key matching', () => {
     expect(step.text).toBe('private');
   });
 
-  test('redacts credentials embedded in arbitrary error text', () => {
-    expect(redactUrlCredentials('request to https://alice:password@example.test failed')).toBe(
-      'request to https://[REDACTED]@example.test failed',
-    );
+  test.each([
+    ['https://alice:123",pass@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
+    [
+      '[error] request: "https://alice:123",pass@hub.test/wd/hub"',
+      '[error] request: "https://[REDACTED]@hub.test/wd/hub"',
+    ],
+    ['{"level":"info"} https://alice:123",pass@hub.test', '{"level":"info"} https://[REDACTED]@hub.test'],
+    ['request to https://alice:123 pass word@hub.test failed', 'request to https://[REDACTED]@hub.test failed'],
+    ['https://alice:123;key=value@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
+    ['https://hub.test:4723 owner=bob@example.test', 'https://hub.test:4723 owner=bob@example.test'],
+    [
+      'request to "https://hub.test:4723" failed for bob@example.test',
+      'request to "https://hub.test:4723" failed for bob@example.test',
+    ],
+  ])('uses the same URL boundaries in logs and tool errors for %s', (message, expected) => {
+    expect(redactForLogging({endpoint: message})).toEqual({endpoint: expected});
+    expect(toolErrorMessage(new Error(message))).toBe(expected);
+    expect(redactForLogging({detail: JSON.stringify({url: message})})).toEqual({
+      detail: JSON.stringify({url: expected}),
+    });
   });
 
-  test('sanitizes standalone URLs including passwords with spaces, brackets, and unparseable inputs', () => {
-    const spacedCredentialUrl = 'https://alice:demo pass@hub.test/wd/hub?debug=1';
-    expect(sanitizeUrlForDisplay(spacedCredentialUrl)).toBe('https://[REDACTED]@hub.test/wd/hub?debug=1');
-    expect(sanitizeUrlForDisplay('https://alice:demo[]pass@hub.test/wd/hub')).toBe(
-      'https://[REDACTED]@hub.test/wd/hub',
-    );
-    expect(sanitizeUrlForDisplay('https://alice:demo[1]pass@hub.test/wd/hub')).toBe(
-      'https://[REDACTED]@hub.test/wd/hub',
-    );
-    expect(sanitizeUrlForDisplay('https://alice:demo{}pass@hub.test/wd/hub')).toBe(
-      'https://[REDACTED]@hub.test/wd/hub',
-    );
-    expect(sanitizeUrlForDisplay('https://hub.test/wd/hub')).toBe('https://hub.test/wd/hub');
-    expect(sanitizeUrlForDisplay('not-a-url https://alice:secret@hub.test')).toBe('[REDACTED_URL]');
-
-    expect(() => validateRemoteServerUrl(spacedCredentialUrl)).toThrow(
-      'Invalid remoteServerUrl: https://[REDACTED]@hub.test/wd/hub?debug=1.',
-    );
-    expect(() => validateRemoteServerUrl('not-a-url https://alice:secret@hub.test')).toThrow(
-      'Invalid remoteServerUrl: [REDACTED_URL].',
-    );
+  test('removes all userinfo before passing the message to a tool text filter', () => {
+    const mask = (text: string) => text.replaceAll('p@ssword123', '[secret:QA_PASSWORD]');
+    const message = 'request failed https://alice:p@ssword123@hub.test/wd/hub';
+    const expected = 'request failed https://[REDACTED]@hub.test/wd/hub';
+    expect(toolErrorMessage(new Error(message), mask)).toBe(expected);
+    expect(redactForLogging({message}, mask)).toEqual({message: expected});
   });
-});
 
-describe('log serialization', () => {
   test.each([
     {name: 'root', input: Buffer.from('abc'), expected: '[buffer:3]'},
     {name: 'nested', input: {chunks: [Buffer.alloc(0)]}, expected: {chunks: ['[buffer:0]']}},

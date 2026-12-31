@@ -2,6 +2,10 @@ import {isStringObject} from 'node:util/types';
 
 import type {ContentResult} from 'fastmcp';
 
+import {redactUrlCredentials} from './url-redaction.js';
+
+export {redactUrlCredentials, sanitizeUrlForDisplay} from './url-redaction.js';
+
 /** Synchronous string filter scoped to one server. */
 export type MaskText = (text: string) => string;
 
@@ -19,8 +23,6 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
-
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
  * The check is case-insensitive and ignores non-alphanumeric characters, so keys like "API-Key", "client secret", or "remote_server_url" would all be correctly identified as sensitive.
@@ -31,30 +33,6 @@ export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
   // Text entry can target secure fields. Match the whole key so "context" stays useful.
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
-}
-
-/**
- * Sanitizes a standalone URL for logs or error messages using the WHATWG URL
- * parser so passwords containing spaces or punctuation cannot leak. If parsing
- * fails, omits the raw input and returns `[REDACTED_URL]`.
- */
-export function sanitizeUrlForDisplay(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.username || parsed.password) {
-      parsed.username = '';
-      parsed.password = '';
-      return parsed.href.replace(/^([a-z][a-z0-9+.-]*:\/\/)/i, '$1[REDACTED]@');
-    }
-    return parsed.href;
-  } catch {
-    return '[REDACTED_URL]';
-  }
-}
-
-/** Removes username/password URL userinfo from text intended for logs or errors. */
-export function redactUrlCredentials(value: string): string {
-  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */
