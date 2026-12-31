@@ -269,6 +269,24 @@ describe('createAppiumMcpServer secrets', () => {
     });
   });
 
+  test('masks JSON of a custom tool that escapes a letter of the secret', async () => {
+    await configure('PASSWORD=Abc123xyz');
+    const custom: AppiumMcpPlugin = {
+      name: 'custom',
+      version: '1',
+      register(registry) {
+        registry.addTool({
+          name: 'custom_tool',
+          description: 'Return JSON',
+          execute: async () => ({content: [{type: 'text', text: String.raw`{"value":"\u0041bc123xyz"}`}]}),
+        });
+      },
+    };
+    const server = (await createAppiumMcpServer({plugins: [custom]})) as unknown as MockFastMCP;
+    const result = (await run(server, 'custom_tool')) as {content: {text: string}[]};
+    expect(JSON.parse(result.content[0].text)).toEqual({value: '[secret:PASSWORD]'});
+  });
+
   test('both servers type and mask the secrets of the process', async () => {
     let typed = '';
     const driver = {

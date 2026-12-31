@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {logger} from '@appium/support';
 import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 import wdioLogger from '@wdio/logger';
+import {DOMParser} from '@xmldom/xmldom';
 import webdriver from 'webdriver';
 
 import {setValue} from '../command.js';
@@ -171,6 +172,7 @@ describe('masking', () => {
     ['URL', encodeURIComponent(PASSWORD)],
     ['form data', new URLSearchParams({v: PASSWORD}).toString().slice(2)],
     ['lowercase URL', encodeURIComponent(PASSWORD).replace(/%../g, (hex) => hex.toLowerCase())],
+    ['URL with every byte escaped', Buffer.from(PASSWORD).toString('hex').replace(/../g, '%$&')],
     ['script JSON', JSON.stringify(PASSWORD).slice(1, -1).replace(/</g, '\\u003C')],
   ])('covers %s encoding', async (_name, encoded) => {
     await load('PASSWORD=`' + PASSWORD + '`');
@@ -256,6 +258,20 @@ describe('source tools', () => {
     }
     expect(output).toContain('[secret:PASSWORD]');
     expect(output).not.toMatch(/S3cret|ZZZ/);
+  });
+
+  test('a saved source does not decode to the secret when a letter is an entity', async () => {
+    await load('PASSWORD=Abc123xyz');
+    process.env.PAGE_SOURCES_DIR = directory;
+    const encoded = {...driver, getPageSource: async () => '<node text="&#65;bc123xyz"/>'};
+    await setSession(encoded as never, 'source', driver.capabilities);
+    const execute = jest.fn<(args: object, context: object) => Promise<{content: {text: string}[]}>>();
+    getPageSource({addTool: (tool: {execute: never}) => execute.mockImplementation(tool.execute)} as never);
+    const result = await execute({saveToFile: true}, {});
+    delete process.env.PAGE_SOURCES_DIR;
+    const xml = await readFile(JSON.parse(result.content[0].text).filepath, 'utf8');
+    const node = new DOMParser().parseFromString(xml, 'text/xml').documentElement;
+    expect(node?.getAttribute('text')).toBe('[secret:PASSWORD]');
   });
 });
 

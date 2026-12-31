@@ -71,9 +71,6 @@ function patternFor({value}: Secret): RegExp {
 
 // Serializers disagree on which characters to escape, so accept each form of each character.
 function encodedCharacter(char: string, count = 1): string {
-  if (/^[A-Za-z0-9]$/.test(char)) {
-    return char;
-  }
   const json = JSON.stringify(char).slice(1, -1);
   const code = char.codePointAt(0) ?? 0;
   const units = char.split('').map((unit) => unit.charCodeAt(0).toString(16).padStart(4, '0'));
