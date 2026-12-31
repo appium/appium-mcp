@@ -153,6 +153,7 @@ await jest.unstable_mockModule('../session-store', () => ({
   safeDeleteAllSessions,
 }));
 
+const {maskSecretsInLogs} = await import('../logger.js');
 const configureStdioTransportLogging = jest.fn();
 
 await jest.unstable_mockModule('../logger', () => ({
@@ -163,6 +164,7 @@ await jest.unstable_mockModule('../logger', () => ({
     error: jest.fn(),
   },
   configureStdioTransportLogging,
+  maskSecretsInLogs,
 }));
 
 const {createAppiumMcpServer} = await import('../create-server.js');

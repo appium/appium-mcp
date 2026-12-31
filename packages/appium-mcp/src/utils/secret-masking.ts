@@ -1,19 +1,13 @@
-/** Keep configured secret values out of tool results and logs. */
-// oxlint-disable-next-line no-restricted-imports -- mask messages of the shared Appium logger
-import {logger} from '@appium/support';
-// oxlint-disable-next-line no-restricted-imports -- mask messages of the WebdriverIO client
-import wdioLogger from '@wdio/logger';
-
 import {loadedSecrets, type Secret} from './secrets.js';
 import type {MaskText} from './sensitive.js';
 
-const patterns = new Map<string, RegExp>();
+const patterns = new WeakMap<Secret, RegExp>();
 
-/** Replace every secret value in text with its name, in any encoding used by logs and tool results. */
+/** Mask known representations of configured secrets, longest value first. */
 export function maskSecrets(text: string): string {
   let masked = text;
   for (const secret of loadedSecrets()) {
-    masked = masked.replace(patternFor(secret), `[secret:${secret.name}]`);
+    masked = masked.replace(getPattern(secret), `[secret:${secret.name}]`);
   }
   return masked;
 }
@@ -27,71 +21,61 @@ export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
   return maskText ? (text) => maskText(maskSecrets(text)) : maskSecrets;
 }
 
-/** Drivers log typed text and page sources. Mask them in addition to the filters set by the host. */
-export function maskSecretsInLogs(): void {
-  const own = loadedSecrets().map(patternFor);
-  if (!own.length) {
-    return;
-  }
-  // The Appium logger emits a message after applying the host rules and before storing or writing it.
-  // oxlint-disable-next-line no-restricted-properties -- only the underlying logger emits messages
-  const appiumLogger = logger.getLogger().unwrap();
-  // With _TESTING=1 the logger is a silent stub without events.
-  if (typeof appiumLogger.prependListener === 'function' && appiumLogger.listeners('log')[0] !== maskMessage) {
-    appiumLogger.off('log', maskMessage);
-    appiumLogger.prependListener('log', maskMessage);
-  }
-
-  const webdriverLogger = wdioLogger('webdriver');
-  const active = webdriverLogger.maskingPatterns ?? [];
-  if (!own.every((pattern, i) => active[i] === pattern)) {
-    webdriverLogger.maskingPatterns = [...own, ...active.filter((pattern) => !own.includes(pattern))];
-  }
+/** Return the same patterns used for tool results so WebdriverIO can reuse them across server starts. */
+export function getSecretPatterns(): RegExp[] {
+  return loadedSecrets().map(getPattern);
 }
 
-function maskMessage(entry: {message: string}): void {
-  entry.message = maskSecrets(entry.message);
-}
-
-function patternFor({value}: Secret): RegExp {
-  let pattern = patterns.get(value);
-  if (!pattern) {
-    const chars = Array.from(value);
-    // One group per run of backslashes: their forms overlap, so a near match would backtrack for long.
-    const text = (value.match(/\\+|[^\\]/gu) ?? [])
-      .map((run) => (run[0] === '\\' ? encodedCharacter('\\', run.length) : encodedCharacter(run)))
-      .join('');
-    // WebDriverAgent receives, and the driver logs, one array item per character.
-    const keys = chars.map((char) => escapeUnits(JSON.stringify(char))).join(escapeUnits(','));
-    pattern = new RegExp(`${text}|${keys}`, 'g');
-    patterns.set(value, pattern);
+function getPattern(secret: Secret): RegExp {
+  const cached = patterns.get(secret);
+  if (cached) {
+    return cached;
   }
+  const {value} = secret;
+  // One group per run of backslashes: their forms overlap, so a near match would backtrack for long.
+  const text = (value.match(/\\+|[^\\]/gu) ?? [])
+    .map((run) => (run[0] === '\\' ? matchCharacter('\\', run.length) : matchCharacter(run)))
+    .join('');
+  // WebDriverAgent receives, and the driver logs, one array item per character.
+  const keys = Array.from(value)
+    .map((char) => escapeUnits(JSON.stringify(char)))
+    .join(escapeUnits(','));
+  const pattern = new RegExp(`${text}|${keys}`, 'g');
+  patterns.set(secret, pattern);
   return pattern;
 }
 
 // Serializers disagree on which characters to escape, so accept each form of each character.
-function encodedCharacter(char: string, count = 1): string {
+function matchCharacter(char: string, count = 1): string {
   const json = JSON.stringify(char).slice(1, -1);
   const code = char.codePointAt(0) ?? 0;
-  const units = char.split('').map((unit) => unit.charCodeAt(0).toString(16).padStart(4, '0'));
-  const bytes = Array.from(Buffer.from(char), (byte) => byte.toString(16).padStart(2, '0'));
+  const literals = [char, json, JSON.stringify(json).slice(1, -1), ...(EXTRA_FORMS[char] ?? [])];
+  // Prefer a complete entity to its literal prefix, e.g. &amp; before &.
+  const ordered = [...new Set(literals)].sort((a, b) => b.length - a.length);
   const forms = [
-    char,
-    json,
-    JSON.stringify(json).slice(1, -1),
-    ...(EXTRA_FORMS[char] ?? []),
-    // Hex digits may be lowercase or uppercase.
-    ...[(hex: string) => hex, (hex: string) => hex.toUpperCase()].flatMap((digits) => [
-      units.map((unit) => `\\u${digits(unit)}`).join(''),
-      bytes.map((byte) => `%${digits(byte)}`).join(''),
-    ]),
+    `&#0*${code};`,
+    `&#x0*${matchHexDigits(code)};`,
+    // JSON escapes UTF-16 code units. URLs encode UTF-8 bytes.
+    char
+      .split('')
+      .map((unit) => String.raw`\\u${matchHexDigits(unit.charCodeAt(0), 4)}`)
+      .join(''),
+    Array.from(Buffer.from(char), (byte) => `%${matchHexDigits(byte, 2)}`).join(''),
+    ...ordered.map(escapeUnits),
   ];
-  // Longest first, or a value ending in & would leave part of its entity behind.
-  const ordered = [...new Set(forms)].sort((a, b) => b.length - a.length);
-  // XML permits leading zeros and mixed-case hexadecimal digits.
-  const hex = code.toString(16).replace(/[a-f]/g, (digit) => `[${digit}${digit.toUpperCase()}]`);
-  const patterns = [`&#0*${code};`, `&#x0*${hex};`, ...ordered.map(escapeUnits)];
-  return `(?:${patterns.map((pattern) => (count > 1 ? `(?:${pattern}){${count}}` : pattern)).join('|')})`;
+  if (count === 1) {
+    return `(?:${forms.join('|')})`;
+  }
+  // Repeat each representation as a unit to avoid backtracking across a run.
+  return `(?:${forms.map((form) => `(?:${form}){${count}}`).join('|')})`;
+}
+
+// Only the encoded digits are case-insensitive. The secret itself is case-sensitive.
+function matchHexDigits(value: number, width = 1): string {
+  return value
+    .toString(16)
+    .padStart(width, '0')
+    .replace(/[a-f]/g, (digit) => `[${digit}${digit.toUpperCase()}]`);
 }
 
 const EXTRA_FORMS: Record<string, string[]> = {

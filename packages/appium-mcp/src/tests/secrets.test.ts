@@ -14,11 +14,12 @@ import webdriver from 'webdriver';
 import {setValue} from '../command.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import {clip} from '../experimental/failure-snapshot.js';
+import {maskSecretsInLogs} from '../logger.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
 import generateLocators from '../tools/test-generation/locators.js';
-import {maskSecrets, maskSecretsInLogs, withSecretMasking} from '../utils/secret-masking.js';
+import {maskSecrets, withSecretMasking} from '../utils/secret-masking.js';
 import {loadSecretsFromEnv, resetSecrets, resolveSecret, secretNames, secretProblem} from '../utils/secrets.js';
 
 const PASSWORD = `p"a,s'<w&o\\ é1`;
@@ -179,6 +180,16 @@ describe('masking', () => {
     expect(maskSecrets(`<${encoded}|${encoded}>`)).toBe('<[secret:PASSWORD]|[secret:PASSWORD]>');
   });
 
+  test.each([
+    ['JSON', String.raw`token1\uD83d\uDe0a`],
+    ['XML', 'token1&#x01f60A;'],
+    ['URL', 'token1%f0%9F%98%8a'],
+  ])('matches mixed-case hex digits in %s without ignoring literal case', async (_format, encoded) => {
+    await load('PASSWORD=token1😊');
+    expect(maskSecrets(encoded)).toBe('[secret:PASSWORD]');
+    expect(maskSecrets('Token1😊')).toBe('Token1😊');
+  });
+
   test('removes the whole entity at the end of a value', async () => {
     await load('PASSWORD=abcde1&');
     expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
@@ -305,6 +316,16 @@ describe('logs', () => {
     expect(output.join('')).toContain('**SECURE** {"text":"[secret:PASSWORD]"}');
     expect(output.join('')).toContain('**MASKED** {"text":"**MASKED**"}');
     expect(output.join('')).not.toMatch(/Dummy/);
+  });
+
+  test('reuses both logging filters when a second server starts', async () => {
+    await load('PASSWORD=NewDummy,791');
+    maskSecretsInLogs();
+    const listeners = appium.listeners('log');
+    const patterns = wdioLogger('webdriver').maskingPatterns;
+    maskSecretsInLogs();
+    expect(appium.listeners('log')).toEqual(listeners);
+    expect(wdioLogger('webdriver').maskingPatterns).toBe(patterns);
   });
 
   test('hide the secrets again when a server starts after the host reset its filters', async () => {
