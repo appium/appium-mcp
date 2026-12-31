@@ -19,7 +19,7 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]+@/gi;
+const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
 
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
@@ -31,27 +31,6 @@ export function isSensitiveKey(key: string): boolean {
   const normalized = normalizeKey(key);
   // Text entry can target secure fields. Match the whole key so "context" stays useful.
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
-}
-
-function redactPlainUrlCredentials(value: string): string {
-  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
-}
-
-function redactJsonValueStrings(value: unknown): unknown {
-  if (typeof value === 'string') {
-    return redactPlainUrlCredentials(value);
-  }
-  if (Array.isArray(value)) {
-    return value.map(redactJsonValueStrings);
-  }
-  if (value && typeof value === 'object') {
-    const redacted: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      redacted[key] = redactJsonValueStrings(entry);
-    }
-    return redacted;
-  }
-  return value;
 }
 
 /**
@@ -73,27 +52,9 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
   }
 }
 
-/**
- * Removes username/password URL userinfo from text intended for logs or errors.
- *
- * When the input is a complete JSON object or array, parses it natively so
- * adjacent JSON fields cannot bleed into URL matching. For free-form text,
- * applies a conservative regex fallback (prefer `sanitizeUrlForDisplay()` for
- * standalone URLs and `redactForLogging()` for structured objects).
- */
+/** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
-  const trimmed = value.trim();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (parsed && typeof parsed === 'object') {
-        return JSON.stringify(redactJsonValueStrings(parsed));
-      }
-    } catch {
-      // Fall through to plain-text redaction when input is not a complete JSON document.
-    }
-  }
-  return redactPlainUrlCredentials(value);
+  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */

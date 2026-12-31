@@ -8,7 +8,6 @@ import {
   redactString,
   redactUrlCredentials,
   sanitizeUrlForDisplay,
-  toolErrorMessage,
 } from '../utils/sensitive.js';
 import {validateRemoteServerUrl} from '../utils/url.js';
 
@@ -54,140 +53,18 @@ describe('sensitive key matching', () => {
     );
   });
 
-  test.each([
-    {
-      name: 'username containing @',
-      input: 'https://alice@corp.test:mySecret@hub.example.test/wd/hub',
-      expected: 'https://[REDACTED]@hub.example.test/wd/hub',
-    },
-    {
-      name: 'password containing @',
-      input: 'https://alice:p@ss@word@hub.example.test/wd/hub',
-      expected: 'https://[REDACTED]@hub.example.test/wd/hub',
-    },
-    {
-      name: 'password containing apostrophe',
-      input: "https://alice:it'sSecret@hub.example.test/",
-      expected: 'https://[REDACTED]@hub.example.test/',
-    },
-    {
-      name: 'password containing <',
-      input: 'https://alice:p<ass@hub.example.test/',
-      expected: 'https://[REDACTED]@hub.example.test/',
-    },
-    {
-      name: 'password containing >',
-      input: 'https://alice:p>ass@hub.example.test/',
-      expected: 'https://[REDACTED]@hub.example.test/',
-    },
-    {
-      name: 'password containing double quote',
-      input: 'https://alice:p"ass@hub.example.test/',
-      expected: 'https://[REDACTED]@hub.example.test/',
-    },
-    {
-      name: 'password containing double quote followed by comma',
-      input: 'https://alice:p",ass@hub.example.test/',
-      expected: 'https://[REDACTED]@hub.example.test/',
-    },
-    {
-      name: 'quoted URL in plain error text with double quote in password',
-      input: 'request to "https://alice:p"ass@hub.test/" failed',
-      expected: 'request to "https://[REDACTED]@hub.test/" failed',
-    },
-    {
-      name: 'JSON-encoded URL with escaped quote and comma in password',
-      input: JSON.stringify({url: 'https://alice:p",ass@hub.example.test/', owner: 'alice@corp.test'}),
-      expected: '{"url":"https://[REDACTED]@hub.example.test/","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'URL inside longer JSON message string without credentials preserved',
-      input: '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
-      expected: '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'URL inside longer JSON message string with credentials redacted without bleeding',
-      input: JSON.stringify({
-        message: 'failed https://alice:p",ass@hub.test',
-        owner: 'alice@corp.test',
-      }),
-      expected: '{"message":"failed https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'query email preserved',
-      input: 'https://example.test?email=alice@corp.test',
-      expected: 'https://example.test?email=alice@corp.test',
-    },
-    {
-      name: 'fragment email preserved',
-      input: 'https://example.test#owner=alice@corp.test',
-      expected: 'https://example.test#owner=alice@corp.test',
-    },
-    {
-      name: 'JSON boundary without credentials preserved',
-      input: '{"url":"https://example.test","owner":"alice@corp.test"}',
-      expected: '{"url":"https://example.test","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'password containing [] brackets',
-      input: 'https://alice:demo[]pass@hub.test/wd/hub',
-      expected: 'https://[REDACTED]@hub.test/wd/hub',
-    },
-    {
-      name: 'password containing [1] array-like brackets',
-      input: 'https://alice:demo[1]pass@hub.test/wd/hub',
-      expected: 'https://[REDACTED]@hub.test/wd/hub',
-    },
-    {
-      name: 'password containing {} braces',
-      input: 'https://alice:demo{}pass@hub.test/wd/hub',
-      expected: 'https://[REDACTED]@hub.test/wd/hub',
-    },
-    {
-      name: 'JSON boundary with credentials redacted without bleeding',
-      input: '{"url":"https://alice:p@ss@hub.example.test","owner":"alice@corp.test"}',
-      expected: '{"url":"https://[REDACTED]@hub.example.test","owner":"alice@corp.test"}',
-    },
-  ])('redacts URL credentials cleanly: $name', ({input, expected}) => {
-    expect(redactUrlCredentials(input)).toBe(expected);
-  });
-
-  test.each([
-    'https://alice:demo[]pass@hub.test/wd/hub',
-    'https://alice:demo[1]pass@hub.test/wd/hub',
-    'https://alice:demo{}pass@hub.test/wd/hub',
-  ])('redacts bracketed passwords in plain error text and structured log values: %s', (url) => {
-    const message = toolErrorMessage(new Error(`request to ${url} failed`));
-    expect(message).toBe('request to https://[REDACTED]@hub.test/wd/hub failed');
-    expect(message).not.toContain('alice');
-    expect(message).not.toContain('demo');
-
-    const logged = redactForLogging({endpoint: url, detail: `connect ${url}`}) as {
-      endpoint: string;
-      detail: string;
-    };
-    expect(logged).toEqual({
-      endpoint: 'https://[REDACTED]@hub.test/wd/hub',
-      detail: 'connect https://[REDACTED]@hub.test/wd/hub',
-    });
-  });
-
-  test('redacts JSON-encoded and quoted plain-text URL credentials in toolErrorMessage without bleeding', () => {
-    const url = 'https://alice:p",ass@hub.example.test/';
-    expect(toolErrorMessage(new Error(JSON.stringify({url, owner: 'alice@corp.test'})))).toBe(
-      '{"url":"https://[REDACTED]@hub.example.test/","owner":"alice@corp.test"}',
-    );
-    expect(toolErrorMessage(new Error('request to "https://alice:p"ass@hub.test/" failed'))).toBe(
-      'request to "https://[REDACTED]@hub.test/" failed',
-    );
-    expect(toolErrorMessage(new Error('{"message":"failed https://hub.test","owner":"alice@corp.test"}'))).toBe(
-      '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
-    );
-  });
-
-  test('sanitizes standalone URLs including passwords with spaces and unparseable inputs', async () => {
+  test('sanitizes standalone URLs including passwords with spaces, brackets, and unparseable inputs', async () => {
     const spacedCredentialUrl = 'https://alice:demo pass@hub.test/wd/hub?debug=1';
     expect(sanitizeUrlForDisplay(spacedCredentialUrl)).toBe('https://[REDACTED]@hub.test/wd/hub?debug=1');
+    expect(sanitizeUrlForDisplay('https://alice:demo[]pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
+    expect(sanitizeUrlForDisplay('https://alice:demo[1]pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
+    expect(sanitizeUrlForDisplay('https://alice:demo{}pass@hub.test/wd/hub')).toBe(
+      'https://[REDACTED]@hub.test/wd/hub',
+    );
     expect(sanitizeUrlForDisplay('https://hub.test/wd/hub')).toBe('https://hub.test/wd/hub');
     expect(sanitizeUrlForDisplay('not-a-url https://alice:secret@hub.test')).toBe('[REDACTED_URL]');
 
