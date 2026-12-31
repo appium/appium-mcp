@@ -17,7 +17,7 @@ All three can manage sessions.
 | [`agent-refs`](#start-standalone-refs) | 5 | Run a user flow using snapshots, ref actions and scrolling. |
 | [`agent-auto`](#start-auto) | 5 → 15 | Start with Refs and expand to Focused when navigation stalls. |
 | [`agent-focused`](#start-focused-on-a-prepared-device) | 15 | Use all five Refs tools plus [ten additional tools](#focused-catalog). |
-| [`agent-recording`](#record-and-replay-native-taps) | 16 | Add session-local tap recording and strict replay to Focused. |
+| [`agent-recording`](#record-and-replay-native-actions) | 16 | Add session-local native action recording and strict replay to Focused. |
 | [`agent-trace`](agent-trace.md) | 39 | Combine standard tools, ref operations and runner diagnostics. |
 | [Standard](#device-setup) (no plugin) | 32 | Discover devices and use standard Appium commands. |
 
@@ -271,7 +271,7 @@ recognizer and the device’s touch-and-hold delay first. On an Android emulator
 with a 1,500 ms delay, an 800 ms hold selected the route like a tap. The
 standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
-### Record and replay native taps
+### Record and replay native actions
 
 On native XCUITest (iOS) and UiAutomator2 (Android), add `"includeLocator":true`
 to `appium_agent_actions` for reusable locator candidates without a recorder.
@@ -299,9 +299,11 @@ npx appium-mcp --plugin appium-mcp/experimental/agent-recording
 Use `appium_agent_recording` with the same optional `sessionId` as your
 snapshot and actions. No list of labels is needed.
 
-1. Send `{"action":"start"}`. Explore using snapshots and native ref taps.
-   The recorder verifies candidates automatically. During capture, the
-   response reports `unique` and `sameElement` with `locator:null` even
+1. Send `{"action":"start"}`. Use snapshots and `appium_agent_actions`
+   with `tap`, `double_tap`, `long_press`, `drag` or `pinch_zoom` on XCUITest
+   or UiAutomator2. You can mix these steps in a single batch.
+   The recorder verifies candidates automatically. For completed taps only,
+   `tapLocators` reports `unique` and `sameElement` with `locator:null` even
    when `includeLocator` is set. Selectors may contain private data.
 2. Send `{"action":"stop","visibleText":"Done"}` to check exact status
    text in the latest native snapshot. The reader normalizes whitespace
@@ -319,29 +321,40 @@ in `APPIUM_MCP_RECORDING_KEY` before recording and replay. Keep it separate
 from exports, tool arguments and logs. Losing the key requires re-recording.
 The server never writes the key to disk.
 
-Version 2 uses HMAC-SHA-256 tags over the recording nonce, step index,
+Tap-only exports keep the version 2 format and remain replayable.
+Each target uses HMAC-SHA-256 tags over the recording nonce, step index,
 role, attribute, exact value, secondary native identifier (Android resource
 ID or iOS name), displayed row and checked state when available. A changed
-selection or toggle state stops replay before that tap. The completion
+selection or toggle state stops replay before that action. The completion
 text has its own tag.
-While recording a batch, each tap after the first adds one screen read
-to capture changes made by earlier taps. A missing or ambiguous target
+
+Any other supported gesture makes the export version 3. Each step stores
+its action and a target tag. A drag uses `target` for the source and a
+separate `destination` tag for the drop. A long press stores its effective
+`durationMs` (800 or 2000), even if the replay server has a different
+short-hold setting. A pinch stores its positive, non-unit `scale`. Replay
+uses fresh geometry. Version 2 readers cannot replay version 3 records.
+
+Recording adds one locator lookup per eligible endpoint. Each step after
+the first in a batch shares one fresh screen read across its endpoints.
+A missing or ambiguous target
 or a failed read invalidates the recording without retrying the action.
-A seal covers the full ordered sequence, platform and completion tag.
+A seal covers the full ordered sequence of actions, endpoint roles and
+parameters along with the platform and completion tag.
 The server rejects legacy plaintext v1 exports, incomplete records,
-wrong keys and changes to this payload before dispatching any tap.
+wrong keys and changes to this payload before dispatching any action.
 Re-record exports made by earlier experimental builds without state checks.
 Replay computes tags from live controls and requires one matching control
-and a unique locator matching the resolved ref. It never executes supplied
+and a unique locator matching each resolved ref. It never executes supplied
 selectors. Android can re-read a transitioning screen before the next tap.
-The final assertion may repeat reads. Replay never retries a tap or uses
+The final assertion may repeat reads. Replay never retries an action or uses
 a model to repair a path. Inspect the screen on error.
 
-One recording per live session holds up to 32 taps. Editable and password
+One recording per live session holds up to 32 steps. Editable and password
 fields have no reusable locator. Recording and replay exclude digit-only
 labels, Android text entry keys and Android controls with digit-only text
 even when their spoken description differs. Typing, unsupported actions,
-stale refs, unverified or uncertain taps, overflow and failed assertions
+stale refs, unverified or uncertain actions, overflow and failed assertions
 invalidate the recording. Export may include a confirmed prefix. The recording stores
 no plaintext labels, assertions, typed values, driver IDs, source, errors
 or snapshots. Ordinary screen responses, driver logs, telemetry and client

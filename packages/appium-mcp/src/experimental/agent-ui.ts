@@ -12,6 +12,7 @@ import {
   actionStep,
   describeRefGestures,
   editsText,
+  shortHoldMs,
   performRefActions,
   UnresolvedRefError,
   validateActionRefs,
@@ -39,7 +40,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {TapCapture, type TapEvidence, type TapRecorder} from './tap-locator.js';
+import {ActionCapture, type TapEvidence, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -207,12 +208,14 @@ function validateObservation(
 
 export class AgentUiPlugin implements AppiumMcpPlugin {
   protected inputRefs = false;
-  private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false) ? 800 : undefined;
+  private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false)
+    ? shortHoldMs
+    : undefined;
   readonly name = 'experimental-agent-ui';
   readonly version = '0.1.0';
   // The host may opt into expanding discovery after a failed navigation attempt.
   onNavigation?: (session: SessionInfo, event: NavigationEvent) => void;
-  protected activeRecorder(_session: SessionInfo): TapRecorder | undefined {
+  protected activeRecorder(_session: SessionInfo): ActionRecorder | undefined {
     return undefined;
   }
   private readonly snapshots = new WeakMap<SessionInfo, Snapshot>();
@@ -329,7 +332,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       request.scroll ||
       request.entry ||
       request.labels ||
-      request.steps?.some((step) => step.action !== 'tap') ||
+      request.steps?.some(editsText) ||
       (problem && request.steps)
     ) {
       this.activeRecorder(session)?.invalidate();
@@ -424,7 +427,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         const recorder = this.activeRecorder(session);
         const capture =
           request.includeLocator || recorder
-            ? new TapCapture(
+            ? new ActionCapture(
                 device,
                 async () => {
                   const {screen} = await readObservation(device, checkScope, progress, {inputRefs: this.inputRefs});

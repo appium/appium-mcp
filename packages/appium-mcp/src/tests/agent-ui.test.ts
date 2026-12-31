@@ -3947,7 +3947,7 @@ test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
   expect(driver.performActions).not.toHaveBeenCalled();
 });
 
-describe('native tap recording', () => {
+describe('native action recording', () => {
   const home =
     '<hierarchy><android.widget.Button class="android.widget.Button" content-desc="Next" clickable="true" displayed="true" enabled="true"/></hierarchy>';
   const done =
@@ -3983,6 +3983,153 @@ describe('native tap recording', () => {
     f.driver.elementClick.mockClear();
     return {...f, record};
   }
+  const both = home
+    .replace('</hierarchy>', home.replace('Next', 'Drop').slice('<hierarchy>'.length))
+    .replace('</hierarchy>', done.slice('<hierarchy>'.length));
+  const drag = {action: 'drag', ref: 0, toRef: 1};
+  const mixed = [
+    {action: 'double_tap', ref: 0},
+    {action: 'long_press', ref: 1},
+    drag,
+    {action: 'pinch_zoom', ref: 0, scale: 1.75},
+    {action: 'tap', ref: 0},
+  ];
+  function gestures() {
+    const f = setup();
+    f.driver.getPageSource.mockResolvedValue(both);
+    f.driver.findElements.mockImplementation(async (_, selector) => [
+      {ELEMENT: selector.includes('Drop') ? 'drop-id' : 'next-id'},
+    ]);
+    f.driver.getElementRect.mockImplementation(async (id) => ({
+      x: 0,
+      y: id === 'drop-id' ? 400 : 0,
+      width: 300,
+      height: 300,
+    }));
+    const run = async (steps: object[], includeLocator = false) =>
+      f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator});
+    return {...f, run};
+  }
+  async function capture(steps: object[]) {
+    const f = gestures();
+    await f.start();
+    const result = await f.run(steps, true);
+    expect(result.isError).toBeFalsy();
+    const record = await f.finish();
+    expect(record).toMatchObject({version: 3, complete: true});
+    f.driver.performActions.mockClear();
+    f.driver.executeScript.mockClear();
+    f.driver.findElements.mockClear();
+    return {...f, record, response: JSON.parse(result.content[0].text)};
+  }
+  test('round trips a mixed batch with tap-only evidence and no raw bindings', async () => {
+    const {record, response, manage, driver} = await capture(mixed);
+    expect(response.tapLocators).toEqual([{step: 4, locator: null, unique: true, sameElement: true}]);
+    expect(record.steps).toEqual([
+      {action: 'double_tap', target: step.target},
+      {action: 'long_press', target: step.target, durationMs: 2000},
+      {action: 'drag', target: step.target, destination: step.target},
+      {action: 'pinch_zoom', target: step.target, scale: 1.75},
+      step,
+    ]);
+    expect(JSON.stringify(record)).not.toMatch(
+      /"(?:Next|Drop|Done|next-id|drop-id|selector|snapshot|ref|content-desc)"/u,
+    );
+    expect(JSON.parse((await manage('replay', {record})).content[0].text)).toEqual({completed: 5, matched: true});
+    expect(driver.performActions).toHaveBeenCalledTimes(3);
+    expect(driver.executeScript).toHaveBeenCalledWith('mobile: longClickGesture', [
+      {elementId: 'drop-id', duration: 2000},
+    ]);
+  });
+  test('replays the recorded short hold even when the next server uses the default', async () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      APPIUM_MCP_RECORDING_KEY: 'ab'.repeat(32),
+      APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD: 'true',
+    });
+    try {
+      const {record} = await capture([{action: 'long_press', ref: 0}]);
+      expect(record.steps[0].durationMs).toBe(800);
+      delete process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD;
+      const {manage, driver} = gestures();
+      expect((await manage('replay', {record})).isError).toBeFalsy();
+      expect(driver.executeScript).toHaveBeenCalledWith('mobile: longClickGesture', [
+        {elementId: 'next-id', duration: 800},
+      ]);
+    } finally {
+      env.restore();
+    }
+  });
+  test('refreshes both drag endpoints together and refuses a missing destination after a double tap', async () => {
+    const {driver, start, run, finish} = gestures();
+    await start();
+    driver.getPageSource.mockResolvedValueOnce(both).mockResolvedValueOnce(home);
+    await run([mixed[0], drag]);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(3);
+    expect(await finish()).toMatchObject({complete: false, steps: [{action: 'double_tap', target: step.target}]});
+  });
+  test('keeps ordinary gesture batches free of evidence reads even with includeLocator', async () => {
+    for (const include of [false, true]) {
+      const {run, driver} = gestures();
+      const result = await run(mixed.slice(0, 4), include);
+      expect(result.isError).toBeFalsy();
+      expect(result.content[0].text).not.toContain('tapLocators');
+      expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+      expect(driver.findElements).toHaveBeenCalledTimes(6);
+    }
+  });
+  test('authenticates the whole gesture plan before lookup', async () => {
+    const {driver, record, manage} = await capture(mixed);
+    const [dbl, hold, move, pinch, tap] = record.steps;
+    const reordered = {destination: move.destination, target: move.target, action: move.action};
+    const changed = {...record, steps: [dbl, hold, reordered, pinch, tap]};
+    expect((await manage('replay', {record: changed})).isError).toBeFalsy();
+    driver.findElements.mockClear();
+    for (const steps of [
+      [tap, hold, move, pinch, dbl],
+      [{...dbl, action: 'tap'}, hold, move, pinch, tap],
+      [dbl, {...hold, durationMs: 800}, move, pinch, tap],
+      [dbl, hold, {...move, target: move.destination, destination: move.target}, pinch, tap],
+      [dbl, hold, move, {...pinch, scale: 0.5}, tap],
+    ]) {
+      expect((await manage('replay', {record: {...record, steps}})).isError).toBe(true);
+    }
+    for (const invalid of [
+      {...hold, durationMs: 0},
+      {...pinch, scale: 1},
+      {...pinch, scale: Infinity},
+      {...move, toRef: 1},
+      {...dbl, text: 'secret'},
+    ]) {
+      await expect(manage('replay', {record: {...record, steps: [invalid]}})).rejects.toThrow();
+    }
+    await expect(manage('replay', {record: {...record, version: 2}})).rejects.toThrow();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test.each(['Next', 'Drop'])('blocks missing, ambiguous and replaced drag endpoint %s', async (label) => {
+    const {driver, record, manage} = await capture([drag]);
+    for (const matches of [[], [{ELEMENT: 'a'}, {ELEMENT: 'b'}], [{ELEMENT: 'replacement'}]]) {
+      driver.findElements.mockImplementation(async (strategy, selector) =>
+        strategy === 'accessibility id' && selector === label
+          ? matches
+          : [{ELEMENT: selector.includes('Drop') ? 'drop-id' : 'next-id'}],
+      );
+      expect((await manage('replay', {record})).isError).toBe(true);
+    }
+    expect(driver.performActions).not.toHaveBeenCalled();
+  });
+  test('never retries a drag or saves it after a timeout', async () => {
+    const {driver, start, run, finish} = gestures();
+    await start();
+    driver.performActions.mockRejectedValueOnce(new Error('timeout'));
+    expect((await run([drag])).isError).toBe(true);
+    expect(await finish()).toMatchObject({complete: false, steps: []});
+    expect(driver.performActions).toHaveBeenCalledTimes(1);
+    const replay = await capture([drag]);
+    replay.driver.performActions.mockRejectedValueOnce(new Error('timeout'));
+    expect((await replay.manage('replay', {record: replay.record})).isError).toBe(true);
+    expect(replay.driver.performActions).toHaveBeenCalledTimes(1);
+  });
   test('records the live switch state before each tap in one batch', async () => {
     const {driver, full, batch, call} = fixture('XCUITest', new AgentRecordingPlugin());
     const manage = (action: string, args = {}) => call('appium_agent_recording', {action, ...args});

@@ -18,16 +18,19 @@ import type {DesktopObservation} from './desktop.js';
 import {editableRoles, type Control} from './snapshot.js';
 
 const ref = z.number().int().nonnegative();
+/** Effective duration when short holds are enabled. */
+export const shortHoldMs = 800;
+/** Shared validation for live and recorded pinch scales. */
+export const pinchScale = z
+  .number()
+  .positive()
+  .refine((value) => value !== 1);
 export const actionStep = z.union([
   z.strictObject({action: z.enum(['tap', 'double_tap', 'clear', 'long_press']), ref}),
   z.strictObject({
     action: z.literal('pinch_zoom'),
     ref,
-    scale: z
-      .number()
-      .positive()
-      .refine((value) => value !== 1)
-      .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
+    scale: pinchScale.describe('>1 zoom in, 0 < scale < 1 zoom out.'),
   }),
   z.strictObject({
     action: z.literal('drag'),
@@ -391,6 +394,20 @@ async function dragCoordinates(driver: DriverInstance, id: string, destination: 
   return {startX: from.x, startY: from.y, endX: to.x, endY: to.y};
 }
 
+/** Only the parameters used by the dispatch path, with explicit endpoint roles. */
+export type NativeAction<T> =
+  | {action: 'tap' | 'double_tap'; target: T}
+  | {action: 'long_press'; target: T; durationMs: number}
+  | {action: 'pinch_zoom'; target: T; scale: number}
+  | {action: 'drag'; target: T; destination: T};
+
+/** A ref and its actual dispatch binding, valid only during inspection. */
+export interface Binding {
+  control: Control;
+  ref: number;
+  id: string;
+}
+
 /** Resolve each bound ref and optionally inspect its target before the final scope check. */
 export async function performRefActions(
   device: AgentDriver,
@@ -399,7 +416,7 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
-  beforeTap?: (target: Control, ref: number, id: string, step: number) => Promise<void>,
+  inspect?: (action: NativeAction<Binding>, step: number) => Promise<void>,
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
   if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
@@ -416,8 +433,16 @@ export async function performRefActions(
       await checkScope();
     }
     const id = await resolveBound(target);
-    if (step.action === 'tap' && beforeTap) {
-      await beforeTap(target, step.ref, id, progress.completed);
+    if (inspect && step.action !== 'drag' && step.action !== 'type' && step.action !== 'clear') {
+      const binding = {control: target, ref: step.ref, id};
+      const {action} = step;
+      if (action === 'long_press') {
+        await inspect({action, target: binding, durationMs: refLongPressMs}, progress.completed);
+      } else if (action === 'pinch_zoom') {
+        await inspect({action, target: binding, scale: step.scale}, progress.completed);
+      } else {
+        await inspect({action, target: binding}, progress.completed);
+      }
     }
     await checkScope();
     if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
@@ -426,6 +451,16 @@ export async function performRefActions(
     switch (step.action) {
       case 'drag': {
         const destination = await resolveBound(controls[step.toRef]);
+        if (inspect) {
+          await inspect(
+            {
+              action: 'drag',
+              target: {control: target, ref: step.ref, id},
+              destination: {control: controls[step.toRef], ref: step.toRef, id: destination},
+            },
+            progress.completed,
+          );
+        }
         const coordinates = await dragCoordinates(driver, id, destination);
         await checkScope();
         progress.stage = 'Drag outcome unknown';
