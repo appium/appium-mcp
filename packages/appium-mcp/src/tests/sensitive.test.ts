@@ -147,6 +147,25 @@ describe('server-local text masking', () => {
     expect(redactString('alice https://bob:pw@host/', filter)).toBe(`${replacement} https://[REDACTED]@host/`);
   });
 
+  test('honors host filters that match only the URL after userinfo redaction', () => {
+    const message = 'request https://alice:pw@internal.test/private failed';
+    const filter = (text: string) => text.replace('https://[REDACTED]@internal.test/private', '[endpoint]');
+    const expected = 'request [endpoint] failed';
+    expect(redactString(message, filter)).toBe(expected);
+    expect(redactForLogging({message}, filter)).toEqual({message: expected});
+    expect(withToolLogMask(filter, () => toolErrorMessage(new Error(message)))).toBe(expected);
+  });
+
+  test('drops a diagnostic if the host filter rejects the URL after redaction', () => {
+    const filter = (text: string) => {
+      if (text.includes('[REDACTED]@')) {
+        throw new Error('filter failed');
+      }
+      return text;
+    };
+    expect(redactString('https://alice:pw@internal.test/private', filter)).toBe('[REDACTED]');
+  });
+
   test('keeps concurrent error filters isolated and restores the enclosing scope', async () => {
     const format = async () => {
       await Promise.resolve();

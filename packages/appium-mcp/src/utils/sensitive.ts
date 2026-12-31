@@ -64,14 +64,16 @@ export function redactString(text: string, maskText?: MaskText): string {
       return redacted;
     }
     const masked = mask(text);
+    // Keep the existing host policy even if it only matches sanitized URLs.
+    const urlFirst = mask(redacted);
     if (masked === text) {
-      return redacted;
+      return urlFirst;
     }
 
     // URL redaction can split a secret. Conversely, a replacement can insert
     // URL delimiters. If the two orders disagree, neither is safe to expose.
-    const filtered = redactUrlCredentials(masked);
-    return filtered === mask(redacted) ? filtered : '[REDACTED]';
+    const maskFirst = redactUrlCredentials(masked);
+    return maskFirst === urlFirst ? urlFirst : '[REDACTED]';
   } catch {
     return '[REDACTED]';
   }
