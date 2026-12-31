@@ -3,7 +3,7 @@ import {isStringObject} from 'node:util/types';
 import {loadedSecrets, type Secret} from './secrets.js';
 import {getToolMask, type MaskText} from './sensitive.js';
 
-const patterns = new WeakMap<Secret, RegExp>();
+const patterns = new WeakMap<Secret, {all: RegExp; keys: RegExp}>();
 
 /** Mask known representations of configured secrets, longest value first. */
 export function maskSecrets(text: string): string {
@@ -27,7 +27,15 @@ export function stringifyToolJson(value: unknown, space?: number): string {
   if (!secrets.length && !mask) {
     return JSON.stringify(value, null, space);
   }
-  return stringifyValues(value, secrets, space, mask);
+  let json = stringifyValues(value, secrets, space, mask);
+  // A replacer sees only one character at a time in a driver key array.
+  // Match across items without reading getters or invoking toJSON again.
+  if (json?.includes('",')) {
+    for (const secret of secrets) {
+      json = json.replace(getPatterns(secret).keys, `[secret:${secret.name}]`);
+    }
+  }
+  return json;
 }
 
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
@@ -41,7 +49,7 @@ export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
 
 /** Return the same patterns used for tool results so WebdriverIO can reuse them across server starts. */
 export function getSecretPatterns(): RegExp[] {
-  return loadedSecrets().map(getPattern);
+  return loadedSecrets().map((secret) => getPatterns(secret).all);
 }
 
 function stringifyValues(value: unknown, secrets: readonly Secret[], space?: number, mask?: MaskText): string {
@@ -70,7 +78,7 @@ function stringifyValues(value: unknown, secrets: readonly Secret[], space?: num
 function maskText(text: string, secrets: readonly Secret[], decoded = false): string {
   let masked = text;
   for (const secret of secrets) {
-    const pattern = getPattern(secret);
+    const pattern = getPatterns(secret).all;
     const marker = `[secret:${secret.name}]`;
     masked = decoded
       ? masked.replace(pattern, (match) => maskDecodedMatch(match, secret.value, marker))
@@ -108,7 +116,7 @@ function maskDecodedMatch(match: string, secret: string, marker: string): string
   return prefix && !secret.startsWith('\\') ? prefix + marker : marker;
 }
 
-function getPattern(secret: Secret): RegExp {
+function getPatterns(secret: Secret) {
   const cached = patterns.get(secret);
   if (cached) {
     return cached;
@@ -118,11 +126,11 @@ function getPattern(secret: Secret): RegExp {
   const text = (value.match(/\\+|[^\\]/gu) ?? [])
     .map((run) => (run[0] === '\\' ? matchCharacter('\\', run.length) : matchCharacter(run)))
     .join('');
-  // WebDriverAgent receives, and the driver logs, one array item per character.
-  const keys = Array.from(value)
-    .map((char) => escapeUnits(JSON.stringify(char)))
-    .join(escapeUnits(','));
-  const pattern = new RegExp(`${text}|${keys}`, 'g');
+  // WebDriverAgent logs one string per key. Leave the outer quotes in
+  // place so replacing the sequence produces a single JSON string.
+  const keys = Array.from(value, (char) => escapeUnits(JSON.stringify(char).slice(1, -1))).join(String.raw`"\s*,\s*"`);
+  const keySequence = `(?<=")${keys}(?=")`;
+  const pattern = {all: new RegExp(`${text}|${keySequence}`, 'g'), keys: new RegExp(keySequence, 'g')};
   patterns.set(secret, pattern);
   return pattern;
 }

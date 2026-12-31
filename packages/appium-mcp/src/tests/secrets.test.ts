@@ -173,6 +173,17 @@ describe('tool JSON serialization', () => {
     expect(toJSON).toHaveBeenCalledTimes(1);
   });
 
+  test.each([undefined, 2])('keeps masked driver key arrays valid with indent %s', async (space) => {
+    await load('PASSWORD=`' + PASSWORD + '`');
+    const input = {keys: ['before', ...Array.from(PASSWORD), 'after'], other: ['a', 'b']};
+    const expected = {keys: ['before', '[secret:PASSWORD]', 'after'], other: ['a', 'b']};
+    const serialized = JSON.stringify(input, null, space);
+    expect(JSON.parse(maskSecrets(serialized))).toEqual(expected);
+    const result = stringifyToolJson(input, space);
+    expect(JSON.parse(result)).toEqual(expected);
+    expect(maskSecrets(result)).toBe(result);
+  });
+
   test('filters boxed strings before JSON.stringify unboxes them', () => {
     const input = {label: Object('pass"word')};
     const host = (text: string) => text.replaceAll('pass"word', 'safe');
@@ -417,7 +428,7 @@ describe('logs', () => {
     maskSecretsInLogs();
     // WebDriverAgent receives one array item per character.
     logger.getLogger('driver').info('abcde1-ghiJKL abcde1', JSON.stringify('abcde1'.split('')));
-    expect(appium.record.at(-1)?.message).toBe('[secret:LONG] [secret:SHORT] [[secret:SHORT]]');
+    expect(appium.record.at(-1)?.message).toBe('[secret:LONG] [secret:SHORT] ["[secret:SHORT]"]');
     wdioLogger('webdriver').info('other abcde1-ghiJKL abcde1');
     expect(output.at(-1)).toMatch(/: \*\*MASKED\*\* \*\*MASKED\*\* \*\*MASKED\*\*$/);
   });
