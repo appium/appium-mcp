@@ -4248,7 +4248,10 @@ describe('native tap recording', () => {
   });
   test('blocks concurrent replay and stops before tapping if the session is replaced during verification', async () => {
     const {manage, driver, record, sessions} = await recorded();
-    const session = sessions.get('a')!;
+    const session = sessions.get('a');
+    if (!session) {
+      throw new Error('Missing test session');
+    }
     driver.findElements.mockResolvedValueOnce([{ELEMENT: 'button-id'}]).mockImplementationOnce(async () => {
       const concurrent = await manage('replay', {record});
       expect(concurrent.isError).toBe(true);
