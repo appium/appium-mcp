@@ -165,6 +165,7 @@ export function remoteAdapter(client: Client): DriverAdapter {
     getElementText: (id) => checkedRead(() => client.getElementText(id)),
     getElementAttribute: (id, name) => checkedRead(() => client.getElementAttribute(id, name)),
     getActiveElement: async () => (await checkedRead(() => client.getActiveElement())) as unknown as AppiumElement,
+    getAlertText: () => checkedRead(() => client.getAlertText()),
     getOrientation: async () => (await checkedRead(() => client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
     setOrientation: async (orientation) => {
       await checked(client.setOrientation(orientation));

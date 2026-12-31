@@ -90,6 +90,7 @@ export interface CommonCommands {
   getElementText(elementUUID: string): Promise<string>;
   getElementAttribute(elementUUID: string, attribute: string): Promise<string | null>;
   getActiveElement(): Promise<AppiumElement>;
+  getAlertText(): Promise<string | null>;
   back(): Promise<void>;
 }
 
