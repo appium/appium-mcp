@@ -77,6 +77,14 @@ page source, prompts and credentials out of logs and examples.
 
 ---
 
+## JSON tool responses
+
+Use `stringifyToolJson(value)` from `src/utils/secret-masking.ts` for built-in
+tool results and evidence. It filters string values before JSON escaping and
+before plugin hooks receive the result. Pass `2` as the second argument for
+indented output. Keep driver requests, persisted state and internal comparisons
+separate from response formatting. See [tool text filtering](plugins.md#filtering-tool-text).
+
 ## Server logging
 
 Use the shared [server logger](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/logger.ts) for diagnostics.

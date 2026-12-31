@@ -171,17 +171,16 @@ URIs. Use narrow matches to preserve output schemas. Object keys, image and audi
 payloads, resource blobs, saved files, and independent plugin and driver logs are
 outside its scope. Configure those outputs separately.
 
-For raw structured output, the server rebuilds its JSON text copy from the masked
-values. **Text that a tool has already serialized is filtered as a string.**
-This also applies to built-in tools. For example, `appium_find_elements` calls
-`JSON.stringify` before returning its text block. An attribute containing
-`pass"word` appears as `pass\"word` in that block. A literal replacement of
-`pass"word` misses it, and a client parsing the JSON recovers the original value.
+Built-in tools use `stringifyToolJson()` to filter individual string values
+before JSON escaping. For example, `appium_find_elements` filters an attribute
+containing `pass"word` before the quote becomes `\"`. An `afterCall` hook sees
+the filtered JSON. If the filter throws during this step, the affected value
+becomes `[REDACTED]`. The result filter still runs after hooks.
 
-When you control the tool, mask sensitive fields before serialization. For existing
-JSON text results, make `maskToolText` handle the escaped form as well. Test by
-parsing the returned text and checking the decoded values. Plugins that stream
-text must also handle values split across chunks.
+For raw structured output, the server rebuilds its JSON text copy from the masked
+values. **Text already serialized by a plugin is filtered as a string.** Mask
+sensitive fields before serialization and test the decoded result. Plugins that
+stream text must also handle values split across chunks.
 
 FastMCP runs output schema validation after the filter, so schema defaults and
 transforms must not add secrets. Telemetry has separate settings.

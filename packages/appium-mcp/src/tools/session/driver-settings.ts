@@ -2,6 +2,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {errorResult, resolveDriver, textResult, toolErrorMessage} from '../tool-response.js';
 
 const schema = z.object({
@@ -66,7 +67,7 @@ async function handleGet(sessionId?: string): Promise<ContentResult> {
   const {driver} = resolved;
 
   const settings = await adapterFor(driver).getSessionDriverSettings();
-  return textResult(JSON.stringify(settings, null, 2));
+  return textResult(stringifyToolJson(settings, 2));
 }
 
 async function handleUpdate(sessionId: string | undefined, settings: Record<string, unknown>): Promise<ContentResult> {

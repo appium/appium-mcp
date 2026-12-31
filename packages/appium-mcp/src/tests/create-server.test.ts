@@ -256,12 +256,36 @@ describe('createAppiumMcpServer secrets', () => {
     });
   });
 
+  test('masks attributes before a plugin receives the built-in JSON result', async () => {
+    await configure('PASSWORD=/abc123');
+    const field = {ELEMENT: 'field', text: '\\/abc123'};
+    jest.mocked(getDriver).mockReturnValueOnce({findElements: async () => [field]} as never);
+    const seen: unknown[] = [];
+    const observer: AppiumMcpPlugin = {
+      name: 'observer',
+      version: '1',
+      async afterCall(_ctx, result) {
+        const [block] = result.content;
+        if (block.type === 'text') {
+          seen.push(JSON.parse(block.text));
+        }
+      },
+    };
+    const server = (await createAppiumMcpServer({plugins: [observer]})) as unknown as MockFastMCP;
+    findElements(server as never);
+    const tool = server.tools.find(({name}) => name === 'appium_find_elements');
+    await tool?.execute({strategy: 'id', selector: 'password'}, {});
+    expect(seen).toEqual([{elements: [{elementId: 'field', attributes: {text: '\\[secret:PASSWORD]'}}]}]);
+    expect(field.text).toBe('\\/abc123');
+  });
+
   test.each([
     [`pass"word\\'&<1`, '', ''],
     ['/abc123', '\\', ''],
     ['\\abc123', '\\', ''],
     ['"abc123', '\\', ''],
     ['abc123\\\\', '', '\\\\next'],
+    ['abc123\\', '', 'u005c.txt'],
   ])('masks %s in appium_find_elements without changing adjacent text', async (value, prefix, suffix) => {
     await configure('QA_PASSWORD=`' + value + '`');
     const field = {

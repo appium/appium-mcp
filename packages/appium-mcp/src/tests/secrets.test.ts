@@ -19,8 +19,9 @@ import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
 import generateLocators from '../tools/test-generation/locators.js';
-import {maskSecrets, withSecretMasking} from '../utils/secret-masking.js';
+import {maskSecrets, stringifyToolJson, withSecretMasking} from '../utils/secret-masking.js';
 import {loadSecretsFromEnv, resetSecrets, resolveSecret, secretNames, secretProblem} from '../utils/secrets.js';
+import {withToolLogMask} from '../utils/sensitive.js';
 
 const PASSWORD = `p"a,s'<w&o\\ é1`;
 const PLACEHOLDER = '{{secret:PASSWORD}}';
@@ -158,6 +159,45 @@ describe('placeholders', () => {
     expect(driver.performActions).not.toHaveBeenCalled();
     await setValue(driver as never, '', 'plain', true);
     expect(driver.performActions).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('tool JSON serialization', () => {
+  test('masks raw values before escaping and preserves native serialization', async () => {
+    await load('PASSWORD=abc123');
+    const toJSON = jest.fn(() => ['abc123', 'pass"word', undefined, 7, false]);
+    const input = {abc123: {toJSON}, unused: undefined};
+    const host = (text: string) => text.replaceAll('abc', 'partial').replaceAll('pass"word', 'safe');
+    const output = withToolLogMask(withSecretMasking(host), () => stringifyToolJson(input, 2));
+    expect(output).toBe(JSON.stringify({abc123: ['[secret:PASSWORD]', 'safe', null, 7, false]}, null, 2));
+    expect(toJSON).toHaveBeenCalledTimes(1);
+  });
+
+  test('filters boxed strings before JSON.stringify unboxes them', () => {
+    const input = {label: Object('pass"word')};
+    const host = (text: string) => text.replaceAll('pass"word', 'safe');
+    expect(withToolLogMask(host, () => stringifyToolJson(input))).toBe('{"label":"safe"}');
+  });
+
+  test('keeps host filters local to concurrent calls', async () => {
+    const input = {text: 'pass"word'};
+    const run = (label: string) =>
+      withToolLogMask(
+        (text) => text.replaceAll(input.text, label),
+        async () => {
+          await Promise.resolve();
+          return stringifyToolJson(input);
+        },
+      );
+    expect(await Promise.all([run('A'), run('B')])).toEqual(['{"text":"A"}', '{"text":"B"}']);
+    expect(stringifyToolJson(input)).toBe(JSON.stringify(input));
+  });
+
+  test('does not expose a rejected value or the filter error', () => {
+    const reject = (text: string): string => {
+      throw new Error(text);
+    };
+    expect(withToolLogMask(reject, () => stringifyToolJson({value: 'private'}))).toBe('{"value":"[REDACTED]"}');
   });
 });
 

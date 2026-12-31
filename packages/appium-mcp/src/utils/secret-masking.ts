@@ -1,5 +1,7 @@
+import {isStringObject} from 'node:util/types';
+
 import {loadedSecrets, type Secret} from './secrets.js';
-import type {MaskText} from './sensitive.js';
+import {getToolMask, type MaskText} from './sensitive.js';
 
 const patterns = new WeakMap<Secret, RegExp>();
 
@@ -15,6 +17,19 @@ export function maskSecrets(text: string): string {
   return maskJsonValues(text, secrets) ?? masked;
 }
 
+/**
+ * Serialize a built-in tool response while its values are still unescaped.
+ * JSON.stringify handles toJSON, nesting and indentation without cloning the input.
+ */
+export function stringifyToolJson(value: unknown, space?: number): string {
+  const secrets = loadedSecrets();
+  const mask = getToolMask();
+  if (!secrets.length && !mask) {
+    return JSON.stringify(value, null, space);
+  }
+  return stringifyValues(value, secrets, space, mask);
+}
+
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
 export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
   if (!loadedSecrets().length) {
@@ -27,6 +42,29 @@ export function withSecretMasking(maskText?: MaskText): MaskText | undefined {
 /** Return the same patterns used for tool results so WebdriverIO can reuse them across server starts. */
 export function getSecretPatterns(): RegExp[] {
   return loadedSecrets().map(getPattern);
+}
+
+function stringifyValues(value: unknown, secrets: readonly Secret[], space?: number, mask?: MaskText): string {
+  return JSON.stringify(
+    value,
+    (_, item: unknown) => {
+      if (typeof item !== 'string' && !isStringObject(item)) {
+        return item;
+      }
+      const masked = maskText(String(item), secrets, true);
+      if (!mask || mask === maskSecrets) {
+        return masked;
+      }
+      try {
+        return mask(masked);
+      } catch {
+        // Tool handlers can include caught errors in their responses.
+        // Never expose a filter exception that may contain its input.
+        return '[REDACTED]';
+      }
+    },
+    space,
+  );
 }
 
 function maskText(text: string, secrets: readonly Secret[], decoded = false): string {
@@ -49,9 +87,7 @@ function maskJsonValues(text: string, secrets: readonly Secret[]): string | unde
     if (JSON.stringify(parsed) !== text) {
       return;
     }
-    const result = JSON.stringify(parsed, (_, value: unknown) =>
-      typeof value === 'string' ? maskText(value, secrets, true) : value,
-    );
+    const result = stringifyValues(parsed, secrets);
     // Also cover representations spanning multiple values, e.g. driver key arrays.
     return maskText(result, secrets);
   } catch {
@@ -61,8 +97,9 @@ function maskJsonValues(text: string, secrets: readonly Secret[]): string | unde
 }
 
 function maskDecodedMatch(match: string, secret: string, marker: string): string {
-  // A longer match may include literal backslashes on either side of the value.
-  if (match.includes(secret) && /^\\+$/.test(match.replace(secret, ''))) {
+  // In a string value the final backslash is literal. Characters after it
+  // belong to the suffix, even if they look like an escape (e.g. u005c.txt).
+  if (match.includes(secret) && (secret.endsWith('\\') || /^\\+$/.test(match.replace(secret, '')))) {
     return match.replace(secret, marker);
   }
   // After JSON.parse, a backslash before a slash or quote belongs to the
