@@ -95,6 +95,12 @@ Pre-serializing with `JSON.stringify` can hide matches behind escape sequences.
 Log only the fields needed for diagnosis. The text filter is optional, so omit
 credentials, prompts, page source and screenshots even when filtering is enabled.
 
+Use `sanitizeUrlForDisplay()` for a standalone remote server URL in a diagnostic.
+It removes URL userinfo. Omit sensitive paths, query parameters and fragments separately.
+The fallback for URLs embedded in log and error text handles common JSON boundaries
+without parsing the message. Raw spaces and punctuation can be ambiguous in prose,
+so sanitize known URLs before interpolating them.
+
 Run `npm run lint` from the repository root. Oxlint checks server source for
 `console`, direct stdout or stderr access, `log.unwrap()` and direct logger imports.
 Use named imports for other helpers such as `fs` from `@appium/support` or

@@ -19,7 +19,13 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
+// Only consider text up to the last @ before a path, query, fragment or line break.
+const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\r\n]+@)/gi;
+// Stop at whitespace or a separator between quoted JSON fields or array items.
+// The second quote may be escaped when the JSON is embedded in another string.
+const AUTHORITY_END = /\s|"[}\]]*[,:][{[]*\\*"/;
+// Distinguish an explicit user:password from a hostname and numeric port.
+const PASSWORD_PREFIX = /^(?!\[)[^:\s"]+:(?!\d+(?:\s|\\*"|$))/;
 
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
@@ -54,7 +60,20 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
 
 /** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
-  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
+  return value.replace(URL_USERINFO_PATTERN, (match, scheme: string, candidate: string) => {
+    // Skip @ signs in the username. A password may contain spaces or quotes.
+    const prefix = PASSWORD_PREFIX.exec(candidate);
+    const firstAt = candidate.indexOf('@', prefix?.[0].length ?? 0);
+    // An email in prose or a neighboring JSON field is outside the URL.
+    if (!prefix && AUTHORITY_END.test(candidate.slice(0, firstAt))) {
+      return match;
+    }
+    // Keep the last @ within this field. Avoid parsing and reserializing
+    // the surrounding JSON, which could change keys and large numbers.
+    const [tail] = candidate.slice(firstAt).split(AUTHORITY_END, 1);
+    const at = firstAt + tail.lastIndexOf('@');
+    return scheme + '[REDACTED]' + candidate.slice(at);
+  });
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */

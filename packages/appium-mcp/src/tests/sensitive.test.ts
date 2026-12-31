@@ -7,6 +7,7 @@ import {
   redactString,
   redactUrlCredentials,
   sanitizeUrlForDisplay,
+  toolErrorMessage,
 } from '../utils/sensitive.js';
 import {validateRemoteServerUrl} from '../utils/url.js';
 
@@ -73,6 +74,71 @@ describe('sensitive key matching', () => {
     expect(() => validateRemoteServerUrl('not-a-url https://alice:secret@hub.test')).toThrow(
       'Invalid remoteServerUrl: [REDACTED_URL].',
     );
+  });
+});
+
+describe('URL credentials in logs and errors', () => {
+  test.each([
+    'alice@corp.test:p@ss@word',
+    'alice@corp.test:demo pass',
+    "alice:it'sSecret",
+    'alice:p<ass>',
+    'alice:p",ass',
+    'alice:p","ass',
+    'alice:demo[]pass',
+    'alice:demo[1]pass',
+    'alice:demo{}pass',
+    'alice:demo pass',
+    'alice:p%40ss',
+  ])('removes %s from text and serialized fields', (credentials) => {
+    const url = `https://${credentials}@hub.test`;
+    const safe = 'https://[REDACTED]@hub.test';
+    const message = (endpoint: string) => `request to "${endpoint}/wd/hub" failed`;
+    const json = (endpoint: string) => JSON.stringify({url: endpoint, owner: 'alice@corp.test'});
+    expect(redactUrlCredentials(url + ' failed for alice@corp.test')).toBe(safe + ' failed for alice@corp.test');
+    expect(toolErrorMessage(new Error(message(url)))).toBe(message(safe));
+    expect(redactForLogging({endpoint: url, detail: json(url)})).toEqual({endpoint: safe, detail: json(safe)});
+  });
+
+  test.each([
+    'https://hub.test?email=alice@corp.test',
+    'https://hub.test#owner=alice@corp.test',
+    'https://hub.test/users/alice@corp.test',
+    '{"url":"https://hub.test:4723","owner":"alice@corp.test"}',
+    'https://[::1]:4723 failed for alice@corp.test',
+    '[{"url":"https://hub.test"},{"owner":"alice@corp.test"}]',
+    'https://hub.test:4723 failed for alice@corp.test',
+    'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
+    '["https://hub.test","alice@corp.test"]',
+  ])('leaves unrelated email addresses intact in %s', (message) => {
+    expect(redactUrlCredentials(message)).toBe(message);
+    const nested = JSON.stringify({error: message});
+    expect(redactUrlCredentials(nested)).toBe(nested);
+  });
+
+  test('preserves the original JSON text around URLs in keys and values', () => {
+    const payload = (user: string) =>
+      `{ "https://${user}@hub.test": 9007199254740993, "__proto__":"a","url":"https://${user}@hub.test","owner":"alice@corp.test"}`;
+    const input = payload('alice:p@ss');
+    const expected = payload('[REDACTED]');
+    expect(redactUrlCredentials(input)).toBe(expected);
+    expect(toolErrorMessage(new Error('request failed: ' + input))).toBe('request failed: ' + expected);
+    expect(redactUrlCredentials(JSON.stringify({error: input}))).toBe(JSON.stringify({error: expected}));
+  });
+
+  test('keeps credentials separate across URLs and preserves paths, queries and fragments', () => {
+    const input = 'https://user:p@ss@hub.test/wd?owner=a@b then http://user:pw@localhost:4723#c@d';
+    const expected = 'https://[REDACTED]@hub.test/wd?owner=a@b then http://[REDACTED]@localhost:4723#c@d';
+    expect(redactUrlCredentials(input)).toBe(expected);
+    expect(redactUrlCredentials(expected)).toBe(expected);
+  });
+
+  test('removes all userinfo before passing the message to a tool text filter', () => {
+    const mask = (text: string) => text.replaceAll('p@ssword123', '[secret:QA_PASSWORD]');
+    const message = 'request failed https://alice:p@ssword123@hub.test/wd/hub';
+    const expected = 'request failed https://[REDACTED]@hub.test/wd/hub';
+    expect(toolErrorMessage(new Error(message), mask)).toBe(expected);
+    expect(redactForLogging({message}, mask)).toEqual({message: expected});
   });
 });
 
