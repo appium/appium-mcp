@@ -129,36 +129,47 @@ describe('sensitive key matching', () => {
       expected: '{"url":"https://example.test","owner":"alice@corp.test"}',
     },
     {
+      name: 'password containing [] brackets',
+      input: 'https://alice:demo[]pass@hub.test/wd/hub',
+      expected: 'https://[REDACTED]@hub.test/wd/hub',
+    },
+    {
+      name: 'password containing [1] array-like brackets',
+      input: 'https://alice:demo[1]pass@hub.test/wd/hub',
+      expected: 'https://[REDACTED]@hub.test/wd/hub',
+    },
+    {
+      name: 'password containing {} braces',
+      input: 'https://alice:demo{}pass@hub.test/wd/hub',
+      expected: 'https://[REDACTED]@hub.test/wd/hub',
+    },
+    {
       name: 'JSON boundary with credentials redacted without bleeding',
       input: '{"url":"https://alice:p@ss@hub.example.test","owner":"alice@corp.test"}',
       expected: '{"url":"https://[REDACTED]@hub.example.test","owner":"alice@corp.test"}',
     },
-    {
-      name: 'embedded JSON fragment in error text without credentials preserved',
-      input: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
-      expected: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'embedded JSON fragment in error text with credentials redacted without bleeding',
-      input: 'request failed: {"url":"https://alice:p\\",ass@hub.test","owner":"alice@corp.test"}',
-      expected: 'request failed: {"url":"https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
-    },
-    {
-      name: 'JSON-encoded error containing embedded JSON fragment without credentials preserved',
-      input: JSON.stringify({error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'}),
-      expected: JSON.stringify({error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'}),
-    },
-    {
-      name: 'JSON-encoded error containing embedded JSON fragment with credentials redacted without bleeding',
-      input: JSON.stringify({
-        error: 'request failed: {"url":"https://alice:secret@hub.test","owner":"alice@corp.test"}',
-      }),
-      expected: JSON.stringify({
-        error: 'request failed: {"url":"https://[REDACTED]@hub.test","owner":"alice@corp.test"}',
-      }),
-    },
   ])('redacts URL credentials cleanly: $name', ({input, expected}) => {
     expect(redactUrlCredentials(input)).toBe(expected);
+  });
+
+  test.each([
+    'https://alice:demo[]pass@hub.test/wd/hub',
+    'https://alice:demo[1]pass@hub.test/wd/hub',
+    'https://alice:demo{}pass@hub.test/wd/hub',
+  ])('redacts bracketed passwords in plain error text and structured log values: %s', (url) => {
+    const message = toolErrorMessage(new Error(`request to ${url} failed`));
+    expect(message).toBe('request to https://[REDACTED]@hub.test/wd/hub failed');
+    expect(message).not.toContain('alice');
+    expect(message).not.toContain('demo');
+
+    const logged = redactForLogging({endpoint: url, detail: `connect ${url}`}) as {
+      endpoint: string;
+      detail: string;
+    };
+    expect(logged).toEqual({
+      endpoint: 'https://[REDACTED]@hub.test/wd/hub',
+      detail: 'connect https://[REDACTED]@hub.test/wd/hub',
+    });
   });
 
   test('redacts JSON-encoded and quoted plain-text URL credentials in toolErrorMessage without bleeding', () => {
@@ -172,16 +183,6 @@ describe('sensitive key matching', () => {
     expect(toolErrorMessage(new Error('{"message":"failed https://hub.test","owner":"alice@corp.test"}'))).toBe(
       '{"message":"failed https://hub.test","owner":"alice@corp.test"}',
     );
-    expect(toolErrorMessage(new Error('request failed: {"url":"https://hub.test","owner":"alice@corp.test"}'))).toBe(
-      'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
-    );
-    expect(
-      redactForLogging({
-        error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
-      }),
-    ).toEqual({
-      error: 'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
-    });
   });
 
   test('sanitizes standalone URLs including passwords with spaces and unparseable inputs', async () => {

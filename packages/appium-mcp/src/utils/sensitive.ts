@@ -20,7 +20,6 @@ const SENSITIVE_KEY_PARTS = [
 ];
 
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#]+@/gi;
-const JSON_STRING_TOKEN_PATTERN = /"(?:\\.|[^"\\])*"/g;
 
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
@@ -34,53 +33,25 @@ export function isSensitiveKey(key: string): boolean {
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
-function isJsonText(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed || (trimmed[0] !== '{' && trimmed[0] !== '[' && trimmed[0] !== '"')) {
-    return false;
-  }
-  try {
-    JSON.parse(trimmed);
-    return true;
-  } catch {
-    return false;
-  }
+function redactPlainUrlCredentials(value: string): string {
+  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
 }
 
-/**
- * Finds the end index (exclusive) of a balanced JSON object or array starting at `start`,
- * or -1 if no balanced JSON container starts there.
- */
-function findBalancedJsonEnd(text: string, start: number): number {
-  const open = text[start];
-  const close = open === '{' ? '}' : ']';
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-    } else if (ch === open) {
-      depth++;
-    } else if (ch === close) {
-      depth--;
-      if (depth === 0) {
-        return i + 1;
-      }
-    }
+function redactJsonValueStrings(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return redactPlainUrlCredentials(value);
   }
-  return -1;
+  if (Array.isArray(value)) {
+    return value.map(redactJsonValueStrings);
+  }
+  if (value && typeof value === 'object') {
+    const redacted: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      redacted[key] = redactJsonValueStrings(entry);
+    }
+    return redacted;
+  }
+  return value;
 }
 
 /**
@@ -102,36 +73,27 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
   }
 }
 
-/** Removes username/password URL userinfo from text intended for logs or errors. */
+/**
+ * Removes username/password URL userinfo from text intended for logs or errors.
+ *
+ * When the input is a complete JSON object or array, parses it natively so
+ * adjacent JSON fields cannot bleed into URL matching. For free-form text,
+ * applies a conservative regex fallback (prefer `sanitizeUrlForDisplay()` for
+ * standalone URLs and `redactForLogging()` for structured objects).
+ */
 export function redactUrlCredentials(value: string): string {
-  if (isJsonText(value)) {
-    return value.replace(JSON_STRING_TOKEN_PATTERN, (token) => {
-      const parsed = JSON.parse(token) as string;
-      const redacted = redactUrlCredentials(parsed);
-      return redacted === parsed ? token : JSON.stringify(redacted);
-    });
+  const trimmed = value.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        return JSON.stringify(redactJsonValueStrings(parsed));
+      }
+    } catch {
+      // Fall through to plain-text redaction when input is not a complete JSON document.
+    }
   }
-  let result = '';
-  let cursor = 0;
-  for (let i = 0; i < value.length; i++) {
-    if (value[i] !== '{' && value[i] !== '[') {
-      continue;
-    }
-    const end = findBalancedJsonEnd(value, i);
-    if (end === -1) {
-      continue;
-    }
-    const candidate = value.slice(i, end);
-    if (!isJsonText(candidate)) {
-      continue;
-    }
-    result += value.slice(cursor, i).replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
-    result += redactUrlCredentials(candidate);
-    cursor = end;
-    i = end - 1;
-  }
-  result += value.slice(cursor).replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
-  return result;
+  return redactPlainUrlCredentials(value);
 }
 
 /** Strip credentials before a custom replacement can introduce URL delimiters. */
