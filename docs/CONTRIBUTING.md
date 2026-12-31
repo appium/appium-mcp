@@ -100,10 +100,11 @@ diagnostic. It uses the URL parser to remove userinfo, including passwords with
 raw spaces. Omit sensitive paths, query parameters and fragments separately.
 
 The fallback for log and error text masks through the last `@` in a URL
-authority. Whitespace, `/`, `?` and `#` end the match. It recognizes common
-JSON separators without parsing the message. It cannot protect raw spaces in
-credentials or reliably distinguish compact log fields from userinfo.
-Separate log fields with whitespace and percent-encode spaces in URLs.
+authority and recognizes common JSON separators. It also handles spaces in
+`user:password` before the first `@`, such as `alice:123 pass word@hub.test`.
+This is best effort. Numeric prefixes can resemble ports, and raw spaces
+after an `@` can leave a password suffix visible. Percent-encode credentials
+and separate log fields with whitespace.
 
 Run `npm run lint` from the repository root. Oxlint checks server source for
 `console`, direct stdout or stderr access, `log.unwrap()` and direct logger imports.

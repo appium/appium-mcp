@@ -1,4 +1,7 @@
-// Match a single authority token. Raw whitespace always ends the token.
+// Accept spaces only in an explicit user:password prefix before the first @.
+// Never cross a quoted field, line break, path, query or fragment.
+const SPACED_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^[:\s@/?#"\\]*):([^\s@/?#"\\]*) ([^@/?#"\\\r\n]*)@/gi;
+
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#]+@)/gi;
 
 // A literal quote in a JSON string is escaped. Also recognize a URL inside
@@ -27,17 +30,18 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
 }
 
 /**
- * Mask userinfo in whitespace-delimited text without reserializing the message.
+ * Mask embedded URL userinfo without reserializing the message.
  * Sanitize known URLs before interpolation, especially if they contain raw spaces.
  */
 export function redactUrlCredentials(text: string): string {
-  const jsonStart = text.search(/[[{,]\s*"/);
-  const escapedStart = text.search(/[[{,]\s*\\"/);
-  return text.replace(URL_USERINFO_PATTERN, (match, scheme: string, token: string, offset: number) => {
+  const masked = text.replace(SPACED_USERINFO, maskSpacedUserInfo);
+  const jsonStart = masked.search(/[[{,]\s*"/);
+  const escapedStart = masked.search(/[[{,]\s*\\"/);
+  return masked.replace(URL_USERINFO_PATTERN, (match, scheme: string, token: string, offset: number) => {
     // A neighboring email in compact JSON can put another @ in the token.
     // In plain text, quotes and commas may be part of the password.
     let separator: RegExp | undefined;
-    if (escapedStart >= 0 && escapedStart < offset && text.endsWith('\\"', offset)) {
+    if (escapedStart >= 0 && escapedStart < offset && masked.endsWith('\\"', offset)) {
       separator = ESCAPED_JSON_SEPARATOR;
     } else if (jsonStart >= 0 && jsonStart < offset) {
       separator = JSON_SEPARATOR;
@@ -51,4 +55,17 @@ export function redactUrlCredentials(text: string): string {
     const at = token.lastIndexOf('@', end);
     return at < 0 ? match : scheme + '[REDACTED]' + token.slice(at);
   });
+}
+
+// A bare endpoint followed by a contact can also look like user:password.
+// Preserve qualified hosts, the default Appium port and labeled log fields.
+function maskSpacedUserInfo(match: string, scheme: string, user: string, firstWord: string, rest: string): string {
+  if (/^\d+[.,;]?$/.test(firstWord)) {
+    const looksLikeHost = user.includes('.') || user.toLowerCase() === 'localhost';
+    const startsLogField = /^\s*[\w.-]+=/.test(rest);
+    if (looksLikeHost || firstWord === '4723' || startsLogField) {
+      return match;
+    }
+  }
+  return scheme + '[REDACTED]@';
 }

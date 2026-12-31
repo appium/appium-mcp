@@ -47,6 +47,7 @@ describe('log serialization', () => {
       '[error] request: "https://[REDACTED]@hub.test/wd/hub"',
     ],
     ['{"level":"info"} https://alice:123",pass@hub.test', '{"level":"info"} https://[REDACTED]@hub.test'],
+    ['request to https://alice:123 pass word@hub.test failed', 'request to https://[REDACTED]@hub.test failed'],
     ['https://alice:123;key=value@hub.test/wd/hub', 'https://[REDACTED]@hub.test/wd/hub'],
     ['https://hub.test:4723 owner=bob@example.test', 'https://hub.test:4723 owner=bob@example.test'],
     [
