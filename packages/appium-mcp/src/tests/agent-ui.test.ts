@@ -3994,8 +3994,18 @@ describe('native action recording', () => {
     {action: 'pinch_zoom', ref: 0, scale: 1.75},
     {action: 'tap', ref: 0},
   ];
-  function gestures() {
-    const f = setup();
+  function gestures(shortHold = false, key?: string) {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD: String(shortHold),
+      ...(key ? {APPIUM_MCP_RECORDING_KEY: key} : {}),
+    });
+    let f;
+    try {
+      f = setup();
+    } finally {
+      env.restore();
+    }
     f.driver.getPageSource.mockResolvedValue(both);
     f.driver.findElements.mockImplementation(async (_, selector) => [
       {ELEMENT: selector.includes('Drop') ? 'drop-id' : 'next-id'},
@@ -4010,8 +4020,7 @@ describe('native action recording', () => {
       f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator});
     return {...f, run};
   }
-  async function capture(steps: object[]) {
-    const f = gestures();
+  async function capture(steps: object[], f = gestures()) {
     await f.start();
     const result = await f.run(steps, true);
     expect(result.isError).toBeFalsy();
@@ -4042,23 +4051,14 @@ describe('native action recording', () => {
     ]);
   });
   test('replays the recorded short hold even when the next server uses the default', async () => {
-    const env = jest.replaceProperty(process, 'env', {
-      ...process.env,
-      APPIUM_MCP_RECORDING_KEY: 'ab'.repeat(32),
-      APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD: 'true',
-    });
-    try {
-      const {record} = await capture([{action: 'long_press', ref: 0}]);
-      expect(record.steps[0].durationMs).toBe(800);
-      delete process.env.APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD;
-      const {manage, driver} = gestures();
-      expect((await manage('replay', {record})).isError).toBeFalsy();
-      expect(driver.executeScript).toHaveBeenCalledWith('mobile: longClickGesture', [
-        {elementId: 'next-id', duration: 800},
-      ]);
-    } finally {
-      env.restore();
-    }
+    const key = 'ab'.repeat(32);
+    const {record} = await capture([{action: 'long_press', ref: 0}], gestures(true, key));
+    expect(record.steps[0].durationMs).toBe(800);
+    const {manage, driver} = gestures(false, key);
+    expect((await manage('replay', {record})).isError).toBeFalsy();
+    expect(driver.executeScript).toHaveBeenCalledWith('mobile: longClickGesture', [
+      {elementId: 'next-id', duration: 800},
+    ]);
   });
   test('refreshes both drag endpoints together and refuses a missing destination after a double tap', async () => {
     const {driver, start, run, finish} = gestures();
