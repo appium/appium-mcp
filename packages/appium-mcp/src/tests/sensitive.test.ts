@@ -89,6 +89,10 @@ describe('URL credentials in logs and errors', () => {
     'alice:demo[1]pass',
     'alice:demo{}pass',
     'alice:demo pass',
+    'alice:p@ss word',
+    'alice:123 456',
+    'alice:123 pass',
+    ':demo pass',
     'alice:p%40ss',
   ])('removes %s from text and serialized fields', (credentials) => {
     const url = `https://${credentials}@hub.test`;
@@ -108,12 +112,23 @@ describe('URL credentials in logs and errors', () => {
     'https://[::1]:4723 failed for alice@corp.test',
     '[{"url":"https://hub.test"},{"owner":"alice@corp.test"}]',
     'https://hub.test:4723 failed for alice@corp.test',
+    'http://grid:4723 failed for alice@corp.test',
+    '{"url":"http://grid:4723","owner":"alice@corp.test"}',
     'request failed: {"url":"https://hub.test","owner":"alice@corp.test"}',
     '["https://hub.test","alice@corp.test"]',
+    '["https://hub.test",null,"alice@corp.test"]',
+    'https://hub.test:443, owner=alice@corp.test',
+    'https://hub.test:443. Contact alice@corp.test',
   ])('leaves unrelated email addresses intact in %s', (message) => {
     expect(redactUrlCredentials(message)).toBe(message);
     const nested = JSON.stringify({error: message});
     expect(redactUrlCredentials(nested)).toBe(nested);
+  });
+
+  test.each([',owner=', ';email=', ' failed for '])('keeps the contact after a URL (%s)', (separator) => {
+    const contact = separator + 'alice@corp.test';
+    expect(redactUrlCredentials('http://user:pw@grid' + contact)).toBe('http://[REDACTED]@grid' + contact);
+    expect(redactUrlCredentials('https://user:p@ss@hub.test' + contact)).toBe('https://[REDACTED]@hub.test' + contact);
   });
 
   test('preserves the original JSON text around URLs in keys and values', () => {

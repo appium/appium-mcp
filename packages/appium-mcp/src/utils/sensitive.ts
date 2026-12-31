@@ -21,11 +21,13 @@ const SENSITIVE_KEY_PARTS = [
 
 // Only consider text up to the last @ before a path, query, fragment or line break.
 const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^/?#\r\n]+@)/gi;
-// Stop at whitespace or a separator between quoted JSON fields or array items.
-// The second quote may be escaped when the JSON is embedded in another string.
-const AUTHORITY_END = /\s|"[}\]]*[,:][{[]*\\*"/;
-// Distinguish an explicit user:password from a hostname and numeric port.
-const PASSWORD_PREFIX = /^(?!\[)[^:\s"]+:(?!\d+(?:\s|\\*"|$))/;
+// Stop at JSON field/array boundaries or a log field like ",owner=".
+const FIELD_END = /"[}\]]*[,:]|[,;]\s*[\w.-]+=/;
+const PASSWORD_PREFIX = /^(?!\[)[^:\s"]*:/;
+// Numeric text before a space can be a password ("123 456") or a port.
+const HOST_PORT = /^[\w.-]+:\d+(?=[.,;]|\\*"|\s+[^@\s]+\s)/;
+// Whitespace after a recognizable host separates the URL from trailing prose.
+const TRAILING_PROSE = /\s[^@\s]+\s|@(?:localhost|(?=[^@\s]*[.:\]])[^@\s]+)\s/i;
 
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
@@ -61,17 +63,18 @@ export function sanitizeUrlForDisplay(rawUrl: string): string {
 /** Removes username/password URL userinfo from text intended for logs or errors. */
 export function redactUrlCredentials(value: string): string {
   return value.replace(URL_USERINFO_PATTERN, (match, scheme: string, candidate: string) => {
-    // Skip @ signs in the username. A password may contain spaces or quotes.
-    const prefix = PASSWORD_PREFIX.exec(candidate);
+    // Skip @ signs in the username. A password may itself contain spaces or quotes.
+    const prefix = HOST_PORT.test(candidate) ? null : PASSWORD_PREFIX.exec(candidate);
     const firstAt = candidate.indexOf('@', prefix?.[0].length ?? 0);
-    // An email in prose or a neighboring JSON field is outside the URL.
-    if (!prefix && AUTHORITY_END.test(candidate.slice(0, firstAt))) {
+    const beforeAt = candidate.slice(0, firstAt);
+    if (!prefix && (/\s/.test(beforeAt) || FIELD_END.test(beforeAt))) {
       return match;
     }
-    // Keep the last @ within this field. Avoid parsing and reserializing
-    // the surrounding JSON, which could change keys and large numbers.
-    const [tail] = candidate.slice(firstAt).split(AUTHORITY_END, 1);
-    const at = firstAt + tail.lastIndexOf('@');
+
+    // Keep the last @ in this field without parsing or rebuilding the JSON.
+    const [tail] = candidate.slice(firstAt).split(FIELD_END, 1);
+    const end = tail.search(prefix ? TRAILING_PROSE : /\s/);
+    const at = firstAt + tail.lastIndexOf('@', end < 0 ? tail.length : end);
     return scheme + '[REDACTED]' + candidate.slice(at);
   });
 }
