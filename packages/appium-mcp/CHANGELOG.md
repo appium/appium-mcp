@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.27.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.0...appium-mcp%403.27.1) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** redact credentials in remote session URL errors ([#774](https://github.com/appium/appium-mcp/issues/774)) ([092f8cd](https://github.com/appium/appium-mcp/commit/092f8cdb126e8ddab811b0f7c19fa37d9ca1d647))
+
+
 ## [3.27.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.1...appium-mcp%403.27.0) (2026-12-30)
 
 ### Features
