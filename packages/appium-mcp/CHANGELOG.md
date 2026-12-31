@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.27.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.1...appium-mcp%403.27.2) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** redact URL userinfo without consuming adjacent fields ([#796](https://github.com/appium/appium-mcp/issues/796)) ([d2eeb2f](https://github.com/appium/appium-mcp/commit/d2eeb2f8bfc9ce35951a646ed3d7c13a9508987d))
+
+
 ## [3.27.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.0...appium-mcp%403.27.1) (2026-12-31)
 
 ### Bug Fixes
