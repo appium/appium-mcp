@@ -94,13 +94,33 @@ export class TapCapture {
   private readonly pending: {evidence: TapEvidence; target?: TapTarget}[] = [];
   constructor(
     private readonly device: AgentDriver,
+    private readonly readControls: () => Promise<Control[]>,
     private readonly recorder?: TapRecorder,
   ) {}
   inspect = async (control: Control, ref: number, id: string, step: number) => {
-    const target = this.recorder?.failed ? undefined : tapTarget(this.device, control, ref, !!this.recorder);
+    let target = this.recorder?.failed ? undefined : tapTarget(this.device, control, ref, !!this.recorder);
+    if (this.recorder && step > 0 && target) {
+      target = await this.refresh(target, ref);
+    }
     const evidence = await verifyTap(this.device, step, target, id);
     this.pending.push({evidence, target});
   };
+  // Earlier taps can change state and row order without changing the resolved element.
+  private async refresh(original: TapTarget, ref: number) {
+    try {
+      const matches = (await this.readControls()).filter(
+        ({row, origin, nativeIdentifier}) =>
+          row[0] === original.role &&
+          origin?.source === original.source &&
+          origin.value === original.value &&
+          nativeIdentifier === original.identifier,
+      );
+      return matches.length === 1 ? tapTarget(this.device, matches[0], ref, true) : undefined;
+    } catch {
+      // Optional evidence failed. Never fall back to the initial state.
+      return undefined;
+    }
+  }
   finish(completed: number) {
     const tapLocators: TapEvidence[] = [];
     for (const {evidence, target} of this.pending) {

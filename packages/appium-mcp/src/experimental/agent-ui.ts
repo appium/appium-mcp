@@ -422,7 +422,17 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       if (steps.length) {
         const recorder = this.activeRecorder(session);
-        const capture = request.includeLocator || recorder ? new TapCapture(device, recorder) : undefined;
+        const capture =
+          request.includeLocator || recorder
+            ? new TapCapture(
+                device,
+                async () => {
+                  const {screen} = await readObservation(device, checkScope, progress, {inputRefs: this.inputRefs});
+                  return screen.controls;
+                },
+                recorder,
+              )
+            : undefined;
         try {
           await performRefActions(
             device,

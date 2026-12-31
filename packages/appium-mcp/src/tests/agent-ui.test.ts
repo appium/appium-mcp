@@ -3969,6 +3969,9 @@ describe('native tap recording', () => {
     const f = setup();
     await f.start();
     const page = await f.full();
+    for (let i = 1; i < count; i++) {
+      f.driver.getPageSource.mockResolvedValueOnce(home);
+    }
     f.driver.getPageSource.mockResolvedValue(done);
     await f.batch(
       page.snapshot,
@@ -3980,6 +3983,51 @@ describe('native tap recording', () => {
     f.driver.elementClick.mockClear();
     return {...f, record};
   }
+  test('records the live switch state before each tap in one batch', async () => {
+    const {driver, full, batch, call} = fixture('XCUITest', new AgentRecordingPlugin());
+    const manage = (action: string, args = {}) => call('appium_agent_recording', {action, ...args});
+    let on = false;
+    driver.executeScript.mockImplementation(async () => {
+      const toggle = {...wdaNode('Switch', 'Notifications'), value: on ? '1' : '0', name: 'demo.toggle'};
+      return wdaNode('Application', '', [
+        ...(on ? [wdaNode('Button', 'Other')] : []),
+        toggle,
+        wdaNode('StaticText', 'Ready'),
+      ]);
+    });
+    driver.elementClick.mockImplementation(async () => {
+      on = !on;
+    });
+    await manage('start');
+    await batch((await full()).snapshot, [0, 0]);
+    await manage('stop', {visibleText: 'Ready'});
+    const record = JSON.parse((await manage('export')).content[0].text);
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    const result = await manage('replay', {record});
+    expect(result.isError).toBeFalsy();
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+    expect(on).toBe(false);
+  });
+  test.each(['missing', 'ambiguous', 'unavailable'])(
+    'keeps only the confirmed prefix when the refreshed target is %s',
+    async (reason) => {
+      const {driver, start, full, batch, finish} = setup();
+      await start();
+      const page = await full();
+      if (reason === 'unavailable') {
+        driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
+      } else {
+        driver.getPageSource.mockResolvedValueOnce(
+          reason === 'missing' ? done : home.replace('</hierarchy>', home.slice('<hierarchy>'.length)),
+        );
+      }
+      driver.getPageSource.mockResolvedValue(done);
+      await batch(page.snapshot, [0, 0]);
+      expect(driver.elementClick).toHaveBeenCalledTimes(2);
+      expect(await finish()).toEqual(incomplete);
+    },
+  );
   test('only verifies on request and uses the pre-tap ref', async () => {
     const {driver, full, tap, call} = setup();
     const first = await tap((await full()).snapshot);

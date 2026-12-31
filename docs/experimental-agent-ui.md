@@ -324,6 +324,9 @@ role, attribute, exact value, secondary native identifier (Android resource
 ID or iOS name), displayed row and checked state when available. A changed
 selection or toggle state stops replay before that tap. The completion
 text has its own tag.
+While recording a batch, each tap after the first adds one screen read
+to capture changes made by earlier taps. A missing or ambiguous target
+or a failed read invalidates the recording without retrying the action.
 A seal covers the full ordered sequence, platform and completion tag.
 The server rejects legacy plaintext v1 exports, incomplete records,
 wrong keys and changes to this payload before dispatching any tap.
