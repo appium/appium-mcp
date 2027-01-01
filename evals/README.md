@@ -423,6 +423,32 @@ new locator to match the ref before and during the tap, and both versions to
 show Done. This exercises the evidence available to a coding agent. It does
 not run a model or a client-language test suite.
 
+#### Run standalone client checks
+
+To exercise the selectors after both MCP servers have closed, run
+`node evals/agent-ui/authoring.mjs --clients`. The optional checks use
+the following local clients and do not change the MCP package dependencies.
+
+| Client | Tested setup |
+| --- | --- |
+| WebdriverIO | 9.32.0 resolvable from the checkout or via `NODE_PATH` |
+| Python | 3.9 with selenium 4.36.0, set `PYTHON` to the interpreter if needed |
+| Ruby | 3.4 with selenium-webdriver 4.49.0, set `RUBY` to the interpreter if needed |
+| Java | JDK 21 with selenium-remote-driver 4.50.0 and its runtime dependencies on `CLASSPATH` |
+
+Allow loopback connections and exclude 127.0.0.1 from HTTP proxies. Each
+trial starts a local W3C test endpoint on an ephemeral port. The clients
+exercise the same simulated Android button as the MCP fixture. Chrome
+capabilities are accepted for client compatibility. No browser is launched.
+
+The old XPath must select one Submit button in the first revision and zero
+buttons after the rename. Each client uses exit code 42 exclusively for
+a missing button. The harness also checks that no click occurred on that
+path. With the replacement XPath the client must click once and read Done
+again. This tests locator portability and expected failure handling. The
+client programs are fixed examples. This run does not measure model edits,
+Appium driver behavior or real UI timing.
+
 For a live evaluation, use the [authoring and repair workflow](../docs/generate-tests.md#author-and-repair-native-tests-with-agent-tools)
 on two demo builds with the same expected outcome. Give the agent only the
 scenario and project for the first build. On the second build give it the

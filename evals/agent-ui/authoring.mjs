@@ -5,7 +5,7 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
 // Exercise the same MCP contract a coding agent sees on two app revisions.
-async function observe(renamed) {
+async function observe(renamed, previous) {
   const client = new Client({name: 'native-authoring', version: '1'});
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -24,7 +24,14 @@ async function observe(renamed) {
       assert.equal((await check('Submit')).target, null);
     }
     const label = renamed ? 'Send' : 'Submit';
-    const {target} = await check(label);
+    const {target} = await call('appium_agent_snapshot', {
+      locatorFor: label,
+      verifyLocator: true,
+      compareLocator: previous,
+    });
+    if (previous) {
+      assert.equal(target.previousMatch, 'missing');
+    }
     const {snapshot, target: stable} = await call('appium_agent_snapshot', {
       locatorFor: label,
       verifyLocator: 'identifier',
@@ -50,6 +57,11 @@ async function observe(renamed) {
 }
 
 const original = await observe(false);
-const replacement = await observe(true);
+const replacement = await observe(true, original);
 assert.notDeepEqual(original, replacement);
 console.log(JSON.stringify({original, replacement}));
+
+if (process.argv.includes('--clients')) {
+  const {runClients} = await import('./clients/run.mjs');
+  await runClients(original, replacement);
+}

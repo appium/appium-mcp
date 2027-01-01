@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import {execFile} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {promisify} from 'node:util';
+
+import {DOMParser} from '@xmldom/xmldom';
+import xpath from 'xpath';
+
+import {buttonXml} from '../screen.mjs';
+
+const execute = promisify(execFile);
+const clients = [
+  [process.execPath, 'submit.mjs'],
+  [process.env.PYTHON || 'python3', 'submit.py'],
+  [process.env.RUBY || 'ruby', 'submit.rb'],
+  ['java', 'Submit.java'],
+];
+const element = {'element-6066-11e4-a52e-4f735466cecf': 'button'};
+
+// Minimal W3C endpoint. Every trial has a fresh server and an independent screen.
+async function trial([command, file], label, locator, missing) {
+  assert.equal(locator.strategy, 'xpath');
+  const state = {lookups: 0, clicks: 0, reads: 0, closed: false};
+  const server = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    try {
+      let raw = '';
+      for await (const chunk of req) {
+        raw += chunk;
+        assert.ok(raw.length <= 65536);
+      }
+      const route = req.method + ' ' + req.url;
+      let value = null;
+      switch (route) {
+        case 'POST /session':
+          value = {sessionId: 'test', capabilities: {browserName: 'chrome', platformName: 'android'}};
+          break;
+        case 'POST /session/test/elements':
+        case 'POST /session/test/element': {
+          const query = JSON.parse(raw);
+          assert.equal(query.using, 'xpath');
+          assert.equal(query.value, state.clicks ? '//*[@text="Done"]' : locator.selector);
+          const xml = buttonXml(label, state.clicks > 0);
+          const matches = xpath.select(query.value, new DOMParser().parseFromString(xml, 'application/xml'));
+          state.lookups++;
+          value = matches.map(() => element);
+          if (route.endsWith('/element')) {
+            assert.equal(value.length, 1);
+            value = value[0];
+          }
+          break;
+        }
+        case 'POST /session/test/element/button/click':
+          state.clicks++;
+          break;
+        case 'GET /session/test/element/button/text':
+          state.reads++;
+          value = state.clicks ? 'Done' : label;
+          break;
+        case 'DELETE /session/test':
+          state.closed = true;
+          break;
+        default:
+          throw Error('Unexpected command ' + route);
+      }
+      res.end(JSON.stringify({value}));
+    } catch (error) {
+      res.writeHead(500);
+      res.end(JSON.stringify({value: {error: 'unknown error', message: error.message, stacktrace: ''}}));
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  try {
+    await once(server, 'listening');
+    const url = 'http://127.0.0.1:' + server.address().port;
+    let exit = 0;
+    try {
+      await execute(command, [file, url, locator.selector], {cwd: new URL('.', import.meta.url), timeout: 30000});
+    } catch (error) {
+      if (error.code !== 42) {
+        throw error;
+      }
+      exit = error.code;
+    }
+    assert.equal(exit, missing ? 42 : 0);
+    assert.deepEqual(state, {lookups: missing ? 1 : 2, clicks: missing ? 0 : 1, reads: missing ? 0 : 1, closed: true});
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+}
+
+export async function runClients(original, replacement) {
+  for (const client of clients) {
+    await trial(client, 'Submit', original, false);
+    await trial(client, 'Send', original, true);
+    await trial(client, 'Send', replacement, false);
+    console.log(client[1], 'passed, missing, repaired');
+  }
+}

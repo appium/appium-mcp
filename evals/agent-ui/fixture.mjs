@@ -6,6 +6,7 @@ import {configureStdioTransportLogging, createAppiumMcpServer} from '../../packa
 import {AgentUiPlugin} from '../../packages/appium-mcp/dist/experimental/agent-ui.js';
 import {setSession} from '../../packages/appium-mcp/dist/session-store.js';
 import {matrixFixture} from './matrix-fixture.mjs';
+import {buttonXml} from './screen.mjs';
 
 configureStdioTransportLogging();
 let commands = 0;
@@ -23,7 +24,7 @@ function source() {
     (_, i) =>
       `<android.widget.TextView class="android.widget.TextView" resource-id="demo:id/label${i}" text="Item ${i}" clickable="false" displayed="true" enabled="true"/>`,
   );
-  const button = `<android.widget.Button class="android.widget.Button" resource-id="demo:id/submit" text="${clicked ? 'Done' : submitLabel}" clickable="true" enabled="true" displayed="true"/>`;
+  const button = buttonXml(submitLabel, clicked);
   const apply = batchMode
     ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
     : '';
