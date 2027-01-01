@@ -131,7 +131,7 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
     execute,
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
-    getSessionDriverSettings: () => retryRead(() => client.getSettings()),
+    getSessionDriverSettings: () => checkedRead(() => client.getSettings()),
     updateSessionDriverSettings: async (settings) => {
       await checked(client.updateSettings(settings));
     },
