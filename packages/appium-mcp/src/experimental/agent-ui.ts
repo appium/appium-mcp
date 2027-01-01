@@ -109,7 +109,7 @@ const actionsArgs = z.object({
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
   includeLocator: locatorMode.describe(
-    'Return tapLocators by label (true) or identifier. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+    'Return tapLocators by label (true) or identifier (also Android editLocators). Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
   ),
   includeGesture: z
     .boolean()
@@ -463,7 +463,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
             checkScope,
             progress,
             this.refLongPressMs,
-            capture?.inspect,
+            capture,
           );
         } finally {
           evidence = capture?.finish(progress.completed) ?? {};
@@ -522,7 +522,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () =>
         errorResult(
-          `${message} Request a full snapshot.${evidence.tapLocators || evidence.gestureLocators ? ' ' + stringifyToolJson(evidence) : ''}`,
+          `${message} Request a full snapshot.${Object.keys(evidence).length ? ' ' + stringifyToolJson(evidence) : ''}`,
         );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.

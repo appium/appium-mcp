@@ -422,13 +422,17 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
-  inspect?: (action: NativeAction<Binding>, step: number) => Promise<void>,
+  inspection?: {
+    inspect: (action: NativeAction<Binding>, step: number) => Promise<void>;
+    inspectEdit?: (action: 'clear' | 'type', step: number, resourceId: string | undefined, id: string) => Promise<void>;
+  },
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
   if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
     throw new Error('Long press requires XCUITest or UiAutomator2');
   }
 
+  const {inspect, inspectEdit} = inspection ?? {};
   const desktopTap = await desktop?.prepareTap();
   const {resolveBound, edited} = await bindActionRefs(device, steps, controls);
   for (const step of steps) {
@@ -439,7 +443,11 @@ export async function performRefActions(
       await checkScope();
     }
     const id = await resolveBound(target);
-    if (inspect && step.action !== 'drag' && step.action !== 'type' && step.action !== 'clear') {
+    if (step.action === 'type' || step.action === 'clear') {
+      if (inspectEdit) {
+        await inspectEdit(step.action, progress.completed, target.editResourceId, id);
+      }
+    } else if (inspect && step.action !== 'drag') {
       const binding = {control: target, ref: step.ref, id};
       const {action} = step;
       if (action === 'long_press') {

@@ -11,6 +11,8 @@ export interface Control {
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
   identifierSource?: 'resource-id' | 'name';
+  /** Non-password Android edit locator, independent of the field value. */
+  editResourceId?: string;
   inputKey?: boolean;
   selector: string;
   afterEditSelector?: string;
@@ -991,6 +993,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const row = controlRow(node, role, label);
   const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
+  const editResourceId = role === 'EditText' && !sensitive && attr('resource-id');
   const identifier = safe && (attr('resource-id') || attr('name'));
   // Android can expose a spoken description instead of the digit printed on a key.
   const inputKey = attr('text-entry-key') === 'true' || /^\p{Nd}+$/u.test(attr('text')?.trim() ?? '');
@@ -1007,6 +1010,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
       : {}),
+    ...(editResourceId ? {editResourceId} : {}),
     ...(inputKey ? {inputKey: true} : {}),
     ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),

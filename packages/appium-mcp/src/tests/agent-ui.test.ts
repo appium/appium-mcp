@@ -4220,6 +4220,48 @@ describe('native action recording', () => {
       expect(await finish()).toEqual(incomplete);
     },
   );
+  test('checks only the Android edit resource ID for acknowledged edits', async () => {
+    const {driver, full, call} = setup();
+    driver.getPageSource.mockResolvedValue(
+      '<app><android.widget.EditText resource-id="demo:id/name" text="before"/></app>',
+    );
+    const edit = async () =>
+      call('appium_agent_actions', {
+        snapshot: (await full()).snapshot,
+        includeLocator: 'identifier',
+        steps: [
+          {action: 'clear', ref: 0},
+          {action: 'type', ref: 0, text: 'after'},
+        ],
+      });
+    const expected = {locator: {strategy: 'id', selector: 'demo:id/name'}, unique: true, sameElement: true};
+    const result = await edit();
+    expect(JSON.parse(result.content[0].text).editLocators).toEqual([
+      {action: 'clear', step: 0, ...expected},
+      {action: 'type', step: 1, ...expected},
+    ]);
+    driver.elementSendKeys.mockRejectedValueOnce(new Error('after'));
+    const failed = await edit();
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0].text).toContain('"action":"clear"');
+    expect(failed.content[0].text).not.toMatch(/before|after|"action":"type"/);
+  });
+  test.each(['password="true" resource-id="demo:id/pin"', 'content-desc="Name"'])(
+    'never uses a value or password ID as edit evidence (%s)',
+    async (attrs) => {
+      const {driver, full, call} = setup();
+      driver.getPageSource.mockResolvedValue(`<app><android.widget.EditText ${attrs} text="before"/></app>`);
+      const result = await call('appium_agent_actions', {
+        snapshot: (await full()).snapshot,
+        includeLocator: 'identifier',
+        steps: [{action: 'type', ref: 0, text: 'after'}],
+      });
+      expect(JSON.parse(result.content[0].text).editLocators).toEqual([
+        {action: 'type', step: 0, locator: null, unique: null, sameElement: null},
+      ]);
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
+    },
+  );
   test('checks a resource ID before and during a tap without changing label evidence or recording', async () => {
     const {driver, snapshot, call, start, full} = setup();
     driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));
@@ -4432,10 +4474,12 @@ describe('native action recording', () => {
     driver.getPageSource.mockResolvedValue(
       '<hierarchy><android.widget.EditText class="android.widget.EditText" resource-id="field" text="private" enabled="true" displayed="true"/></hierarchy>',
     );
-    await call('appium_agent_actions', {
+    const edit = await call('appium_agent_actions', {
       snapshot: (await full()).snapshot,
       steps: [{action: 'type', ref: 0, text: 'password'}],
+      includeLocator: 'identifier',
     });
+    expect(edit.content[0].text).not.toContain('editLocators');
     expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
     expect(await finish()).toMatchObject({complete: false, steps: []});
   });

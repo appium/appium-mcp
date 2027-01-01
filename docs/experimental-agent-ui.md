@@ -279,6 +279,14 @@ Outside recording, `"includeLocator":"identifier"` checks the Android resource-i
 or iOS name instead of a label, including gesture endpoints when requested.
 It never falls back to a label. Missing or unsuitable identifiers give null
 checks. Recording keeps its existing verification rules and hides selectors.
+On Android, `"includeLocator":"identifier"` also returns `editLocators` for
+completed `clear` and `type` steps outside recording. Each entry has `step`,
+`action`, `locator`, `unique` and `sameElement`. A non-password EditText with
+a usable resource-id costs one extra lookup. The entry never uses the field
+value, hint or typed argument as a selector. Other response fields such as
+snapshot rows can still contain text. Use demo data. iOS edits are excluded.
+Edits still invalidate replay recordings.
+
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Unlike snapshot
 `locatorFor`, iOS predicates include the role to distinguish a Button from

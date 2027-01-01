@@ -16,10 +16,14 @@ export function nativePlatform(device: AgentDriver) {
   }
 }
 
+function usableIdentifier(value: string | undefined): value is string {
+  return !!value?.trim() && value.length <= 96 && !/[\p{Cc}\p{Cs}]/u.test(value);
+}
+
 /** Use only the requested attribute. An iOS name may itself be a label. */
 export function identifierLocator(device: AgentDriver, control: Control) {
   const {nativeIdentifier: selector, identifierSource} = control;
-  if (!selector?.trim() || selector.length > 96 || /[\p{Cc}\p{Cs}]/u.test(selector) || control.inputKey) {
+  if (!usableIdentifier(selector) || control.inputKey) {
     return null;
   }
   const platform = nativePlatform(device);
@@ -144,6 +148,7 @@ export interface ActionRecorder {
 
 /** Keep evidence pending until the corresponding dispatch is acknowledged. */
 export class ActionCapture {
+  private readonly edits: (LocatorEvidence & {step: number; action: 'clear' | 'type'})[] = [];
   private readonly pending: Awaited<ReturnType<typeof inspectAction>>[] = [];
   constructor(
     private readonly device: AgentDriver,
@@ -165,7 +170,16 @@ export class ActionCapture {
     const mode = this.recorder ? 'record' : this.options.identifier ? 'identifier' : 'label';
     this.pending.push(await inspectAction(this.device, action, step, mode, refreshed));
   };
+  // Keep the callback independent of both the text argument and the previous row.
+  inspectEdit = async (action: 'clear' | 'type', step: number, resourceId: string | undefined, id: string) => {
+    if (this.recorder || !this.options.identifier || nativePlatform(this.device) !== 'android') {
+      return;
+    }
+    const locator = usableIdentifier(resourceId) ? {strategy: 'id', selector: resourceId} : null;
+    this.edits.push({action, step, ...(await verifyTarget(this.device, locator, id))});
+  };
   finish(completed: number) {
+    const editLocators = this.edits.filter(({step}) => step < completed);
     const tapLocators: (LocatorEvidence & {step: number})[] = [];
     const gestureLocators = [];
     for (const {step, action, evidence, destinationEvidence, verified} of this.pending) {
@@ -187,6 +201,7 @@ export class ActionCapture {
       }
     }
     return {
+      ...(editLocators.length ? {editLocators} : {}),
       ...(tapLocators.length ? {tapLocators} : {}),
       ...(gestureLocators.length ? {gestureLocators} : {}),
     };
