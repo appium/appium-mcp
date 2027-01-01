@@ -64,6 +64,17 @@ inside the object. Require both `unique` and `sameElement` before sending
 one tap with `includeLocator:"verified"`. Check the outcome separately.
 Saved trace lookups only accept strings and arrays.
 
+A full native snapshot outside recording may include `locatorHint`.
+Treat it as evidence for another read. It never authorizes a tap.
+
+- `omittedDuplicates` lists up to three roles of filtered controls whose
+  label equals their native ID. Use the intended row or container title
+  to scope a fresh query. A role alone cannot identify the control.
+- `labelMismatch` means the requested title and role matched one visible
+  candidate with another label. If it fits the test intent, repeat the
+  snapshot using that label. Keep the role, title and old selector.
+  Stop if the new lookup fails verification.
+
 To diagnose an existing test selector, add `compareLocator` to a verified
 snapshot. Only use public selectors from the test project. Example:
 

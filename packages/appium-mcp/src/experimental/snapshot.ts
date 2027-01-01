@@ -147,6 +147,8 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
 // states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
   locatorTitle?: string;
+  /** Only role names for omitted, non-editable controls whose label is their native ID. */
+  repeatedRoles?: Set<string>;
   /** Check visible nodes and count label matches before selector deduplication. */
   sequence?: {pkg: string; blocked?: boolean; candidates: string[]};
   /** Exact status requested for this Android read only. */
@@ -1158,6 +1160,16 @@ function collectControls(
     // Do not retain an unrequested input value as baseline evidence.
     if (evidence && label.length <= maxStaticTextLength && (origin || label === evidence.watchedLabel)) {
       evidence.filtered.set(label, 'ambiguous');
+      const role = row[0];
+      if (
+        origin &&
+        !control.inputKey &&
+        control.nativeIdentifier === label &&
+        /^[A-Za-z][A-Za-z0-9_.$]{0,95}$/u.test(role) &&
+        (evidence.repeatedRoles?.size ?? 0) < 3
+      ) {
+        (evidence.repeatedRoles ??= new Set()).add(role);
+      }
     }
     return false;
   });

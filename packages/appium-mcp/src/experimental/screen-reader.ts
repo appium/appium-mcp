@@ -193,7 +193,9 @@ function screenReader(
       controls,
       staticText,
       matchedLabel,
-      evidence: evidence.filtered.size ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel} : undefined,
+      evidence: evidence.filtered.size
+        ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel, repeatedRoles: evidence.repeatedRoles}
+        : undefined,
     };
     if (tvos) {
       const ref = controls.findIndex((control) => control.focused);
