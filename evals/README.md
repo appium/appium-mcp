@@ -423,6 +423,30 @@ new locator to match the ref before and during the tap, and both versions to
 show Done. This exercises the evidence available to a coding agent. It does
 not run a model or a client-language test suite.
 
+#### Generate and repair a test with Codex
+
+With the same build and fixture dependencies, install Python Selenium,
+sign in to the Codex CLI with ChatGPT and run
+`node evals/agent-ui/codex-repair.mjs`. This starts two real model turns
+and consumes account usage. Set `EVAL_CODEX_MODEL` to select a model and
+`PYTHON` to select the Python interpreter. The default uses the CLI model.
+Each turn has a fresh temporary directory, a read-only sandbox and a local
+fixture with only agent snapshots and actions enabled. No device is needed.
+
+The first agent writes a short Selenium test using verified text XPath.
+The runner checks the syntax tree against a two-statement allowlist before
+executing the generated code. It requires a successful click and Done
+assertion, then a missing first element with zero clicks after the label
+changes. The second agent gets the failing source and diagnosis. It must
+compare the old selector through MCP, confirm a unique replacement and
+preserve the original assertion. A fresh WebDriver endpoint runs the repair.
+Both MCP sessions close before the corresponding standalone checks.
+
+Output includes per-turn usage and tool names. This is a constrained
+fixture evaluation. It does not score arbitrary repositories or physical
+devices. Run the guard tests without a model with
+`python3 -m unittest discover -s evals/agent-ui/clients -p test_generated.py`.
+
 #### Run standalone client checks
 
 To exercise the selectors after both MCP servers have closed, run

@@ -19,7 +19,7 @@ const clients = [
 const element = {'element-6066-11e4-a52e-4f735466cecf': 'button'};
 
 // Minimal W3C endpoint. Every trial has a fresh server and an independent screen.
-async function trial([command, file], label, locator, missing) {
+export async function trial([command, file, ...extra], label, locator, missing) {
   assert.equal(locator.strategy, 'xpath');
   const state = {lookups: 0, clicks: 0, reads: 0, closed: false};
   const server = createServer(async (req, res) => {
@@ -46,6 +46,13 @@ async function trial([command, file], label, locator, missing) {
           state.lookups++;
           value = matches.map(() => element);
           if (route.endsWith('/element')) {
+            if (value.length === 0) {
+              res.writeHead(404);
+              res.end(
+                JSON.stringify({value: {error: 'no such element', message: 'No matching element', stacktrace: ''}}),
+              );
+              return;
+            }
             assert.equal(value.length, 1);
             value = value[0];
           }
@@ -76,7 +83,10 @@ async function trial([command, file], label, locator, missing) {
     const url = 'http://127.0.0.1:' + server.address().port;
     let exit = 0;
     try {
-      await execute(command, [file, url, locator.selector], {cwd: new URL('.', import.meta.url), timeout: 30000});
+      await execute(command, [file, url, locator.selector, ...extra], {
+        cwd: new URL('.', import.meta.url),
+        timeout: 30000,
+      });
     } catch (error) {
       if (error.code !== 42) {
         throw error;
