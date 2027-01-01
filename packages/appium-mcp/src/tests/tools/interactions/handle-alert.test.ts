@@ -68,7 +68,7 @@ function textFromResult(result: {content: Array<{type: string; text?: string}>})
   return block && 'text' in block ? block.text : undefined;
 }
 
-describe('appium_alert Android custom button', () => {
+describe('appium_alert', () => {
   beforeEach(() => {
     mockGetDriver.mockReturnValue({
       findElement: jest.fn(async () => SWALLOWED_NO_SUCH_ELEMENT),
@@ -115,6 +115,24 @@ describe('appium_alert Android custom button', () => {
 
     expect(result.isError).toBeFalsy();
     expect(mockElementClick).toHaveBeenCalledWith('legacy-el-1');
+  });
+
+  test('reports a missing dialog when XCUITest returns null in a WebView', async () => {
+    mockGetAlertText.mockResolvedValueOnce(null);
+    const tool = await loadTool();
+    const result = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(result.isError).toBe(true);
+    expect(textFromResult(result)).toContain('no such alert');
+  });
+
+  test('an alert with an empty message is still present', async () => {
+    mockGetAlertText.mockResolvedValueOnce('');
+    const tool = await loadTool();
+    const result = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(result.isError).toBeFalsy();
+    expect(textFromResult(result)).toContain('has no text');
   });
 
   test('routes action=get_text through adapterFor and surfaces alert errors', async () => {

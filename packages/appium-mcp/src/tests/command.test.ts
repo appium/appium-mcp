@@ -255,6 +255,21 @@ describe('remote command wrappers: re-throw swallowed WebDriver errors', () => {
     );
   });
 
+  test('getSessionDriverSettings rejects a resolved WebDriver error and preserves settings', async () => {
+    const settings = {waitForIdleTimeout: 0, ignoreUnimportantViews: false};
+    const getSettings = jest
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValueOnce(NO_SUCH_ELEMENT_VALUE)
+      .mockResolvedValueOnce(settings);
+    const commands = adapterFor({getSettings} as never);
+
+    await expect(commands.getSessionDriverSettings()).rejects.toMatchObject({
+      name: NO_SUCH_ELEMENT_VALUE.error,
+      message: NO_SUCH_ELEMENT_VALUE.message,
+    });
+    await expect(commands.getSessionDriverSettings()).resolves.toEqual(settings);
+  });
+
   test('getAlertText re-throws swallowed error values and returns alert text otherwise', async () => {
     await expect(
       adapterFor({
