@@ -4,11 +4,13 @@ import {describe, expect, jest, test} from '@jest/globals';
 
 import {adapterFor} from '../drivers/adapter.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
+import AgentRecordingPlugin from '../experimental/agent-recording.js';
 import AgentTracePlugin from '../experimental/agent-trace.js';
 import {AgentUiPlugin} from '../experimental/agent-ui.js';
 import {watchLabel} from '../experimental/label-watch.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
+import {withToolLogMask} from '../utils/sensitive.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
@@ -3944,4 +3946,484 @@ test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
   });
   expect(result.content[0].text).toContain('Scroll anchor is too narrow');
   expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+describe('native tap recording', () => {
+  const home =
+    '<hierarchy><android.widget.Button class="android.widget.Button" content-desc="Next" clickable="true" displayed="true" enabled="true"/></hierarchy>';
+  const done =
+    '<hierarchy><android.widget.TextView class="android.widget.TextView" displayed="true" enabled="true" text="Done"/></hierarchy>';
+  function setup() {
+    const f = fixture('UiAutomator2', new AgentRecordingPlugin());
+    f.driver.getPageSource.mockResolvedValue(home);
+    const manage = (action: string, args = {}) => f.call('appium_agent_recording', {action, ...args});
+    const start = () => manage('start');
+    const finish = async () => {
+      await manage('stop', {visibleText: 'Done'});
+      return JSON.parse((await manage('export')).content[0].text);
+    };
+    return {...f, manage, start, finish};
+  }
+  const step = {action: 'tap', target: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u)};
+  const incomplete = {version: 2, platform: 'android', nonce: expect.any(String), complete: false, steps: [step]};
+  async function recorded(count = 1) {
+    const f = setup();
+    await f.start();
+    const page = await f.full();
+    for (let i = 1; i < count; i++) {
+      f.driver.getPageSource.mockResolvedValueOnce(home);
+    }
+    f.driver.getPageSource.mockResolvedValue(done);
+    await f.batch(
+      page.snapshot,
+      Array.from({length: count}, () => 0),
+    );
+    const record = await f.finish();
+    expect(record.complete).toBe(true);
+    f.driver.getPageSource.mockResolvedValue(home);
+    f.driver.elementClick.mockClear();
+    return {...f, record};
+  }
+  test('records the live switch state before each tap in one batch', async () => {
+    const {driver, full, batch, call} = fixture('XCUITest', new AgentRecordingPlugin());
+    const manage = (action: string, args = {}) => call('appium_agent_recording', {action, ...args});
+    let on = false;
+    driver.executeScript.mockImplementation(async () => {
+      const toggle = {...wdaNode('Switch', 'Notifications'), value: on ? '1' : '0', name: 'demo.toggle'};
+      return wdaNode('Application', '', [
+        ...(on ? [wdaNode('Button', 'Other')] : []),
+        toggle,
+        wdaNode('StaticText', 'Ready'),
+      ]);
+    });
+    driver.elementClick.mockImplementation(async () => {
+      on = !on;
+    });
+    await manage('start');
+    await batch((await full()).snapshot, [0, 0]);
+    await manage('stop', {visibleText: 'Ready'});
+    const record = JSON.parse((await manage('export')).content[0].text);
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    const result = await manage('replay', {record});
+    expect(result.isError).toBeFalsy();
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+    expect(on).toBe(false);
+  });
+  test.each(['missing', 'ambiguous', 'unavailable'])(
+    'keeps only the confirmed prefix when the refreshed target is %s',
+    async (reason) => {
+      const {driver, start, full, batch, finish} = setup();
+      await start();
+      const page = await full();
+      if (reason === 'unavailable') {
+        driver.getPageSource.mockRejectedValueOnce(new Error('source unavailable'));
+      } else {
+        driver.getPageSource.mockResolvedValueOnce(
+          reason === 'missing' ? done : home.replace('</hierarchy>', home.slice('<hierarchy>'.length)),
+        );
+      }
+      driver.getPageSource.mockResolvedValue(done);
+      await batch(page.snapshot, [0, 0]);
+      expect(driver.elementClick).toHaveBeenCalledTimes(2);
+      expect(await finish()).toEqual(incomplete);
+    },
+  );
+  test('only verifies on request and uses the pre-tap ref', async () => {
+    const {driver, full, tap, call} = setup();
+    const first = await tap((await full()).snapshot);
+    expect(driver.findElements).toHaveBeenCalledTimes(1);
+    expect(first.content[0].text).not.toContain('tapLocators');
+    driver.getPageSource.mockResolvedValue(done);
+    const result = await call('appium_agent_actions', {
+      snapshot: JSON.parse(first.content[0].text).snapshot,
+      steps: [{action: 'tap', ref: 0}],
+      includeLocator: true,
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators).toEqual([
+      {step: 0, locator: {strategy: 'accessibility id', selector: 'Next'}, unique: true, sameElement: true},
+    ]);
+    expect(driver.findElements).toHaveBeenCalledTimes(3);
+  });
+  test('qualifies iOS labels by type and distinguishes a different unique match', async () => {
+    const {driver, full, call} = fixture('XCUITest');
+    driver.executeScript.mockResolvedValue(
+      wdaNode('Application', '', [wdaNode('Button', 'Next'), wdaNode('StaticText', 'Next')]),
+    );
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'original'}]).mockResolvedValueOnce([{ELEMENT: 'other'}]);
+    const result = await call('appium_agent_actions', {
+      snapshot: (await full()).snapshot,
+      steps: [{action: 'tap', ref: 0}],
+      includeLocator: true,
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators[0]).toMatchObject({
+      locator: {selector: 'type == "XCUIElementTypeButton" AND label == "Next"'},
+      unique: true,
+      sameElement: false,
+    });
+    expect(driver.elementClick).toHaveBeenCalledWith('original');
+  });
+  test('round trips without ref IDs, isolates sessions and clears state', async () => {
+    const {driver, start, full, tap, finish, manage} = setup();
+    await start();
+    expect((await manage('export', {sessionId: 'b'})).isError).toBe(true);
+    const page = await full();
+    driver.getPageSource.mockResolvedValue(done);
+    await tap(page.snapshot);
+    const exported = await finish();
+    expect(exported).toEqual({
+      ...incomplete,
+      complete: true,
+      visibleTextTag: expect.any(String),
+      seal: expect.any(String),
+    });
+    expect(JSON.stringify(exported)).not.toMatch(/"(?:Next|Done|button-id|content-desc|selector)"/u);
+    await manage('clear');
+    expect((await manage('export')).isError).toBe(true);
+    driver.getPageSource.mockResolvedValueOnce(home);
+    expect(JSON.parse((await manage('replay', {record: exported})).content[0].text)).toEqual({
+      completed: 1,
+      matched: true,
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+  });
+  test.each(['lookup', 'uncertain'])('retains only the confirmed prefix after %s failure', async (reason) => {
+    const {driver, start, full, batch, finish} = setup();
+    await start();
+    if (reason === 'lookup') {
+      driver.findElements
+        .mockResolvedValueOnce([{ELEMENT: 'x'}])
+        .mockResolvedValueOnce([{ELEMENT: 'x'}])
+        .mockResolvedValueOnce([]);
+    } else {
+      driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('lost'));
+    }
+    const result = await batch((await full()).snapshot, [0, 0]);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('tapLocators');
+    expect(driver.elementClick).toHaveBeenCalledTimes(reason === 'lookup' ? 1 : 2);
+    expect(await finish()).toEqual(incomplete);
+  });
+  test('masks confirmed selectors on partial dispatch failure', async () => {
+    const {driver, full, call} = setup();
+    const {snapshot} = await full();
+    driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('lost'));
+    const result = await withToolLogMask(
+      (text) => (text === 'Next' ? 'MASKED' : text),
+      () =>
+        call('appium_agent_actions', {
+          snapshot,
+          steps: [
+            {action: 'tap', ref: 0},
+            {action: 'tap', ref: 0},
+          ],
+          includeLocator: true,
+        }),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('"selector":"MASKED"');
+    expect(result.content[0].text).not.toContain('"selector":"Next"');
+  });
+  test('stale snapshot invalidates a prefix without dispatch', async () => {
+    const {driver, start, full, tap, finish} = setup();
+    await start();
+    const page = await full();
+    await tap(page.snapshot);
+    expect((await tap(page.snapshot)).isError).toBe(true);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    expect((await finish()).complete).toBe(false);
+  });
+  test('never retains typed values or private labels', async () => {
+    const {driver, start, full, call, finish, tap, manage} = setup();
+    await start();
+    driver.getPageSource.mockResolvedValue(home.replace('Next', 'private'));
+    const page = await full();
+    driver.getPageSource.mockResolvedValue(done);
+    const result = await tap(page.snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators).toEqual([
+      {step: 0, locator: null, unique: true, sameElement: true},
+    ]);
+    const record = await finish();
+    expect(record.complete).toBe(true);
+    expect(JSON.stringify(record)).not.toContain('private');
+    await manage('clear');
+    await start();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy><android.widget.EditText class="android.widget.EditText" resource-id="field" text="private" enabled="true" displayed="true"/></hierarchy>',
+    );
+    await call('appium_agent_actions', {
+      snapshot: (await full()).snapshot,
+      steps: [{action: 'type', ref: 0, text: 'password'}],
+    });
+    expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
+    expect(await finish()).toMatchObject({complete: false, steps: []});
+  });
+  test.each(['7', '０１２３', '٤'])('excludes numeric keypad taps including %s', async (value) => {
+    const {start, full, driver, tap, call, finish} = setup();
+    await start();
+    driver.getPageSource.mockResolvedValue(home.replace('Next', value));
+    const page = await full();
+    const first = await tap(page.snapshot);
+    const result = await call('appium_agent_actions', {
+      snapshot: JSON.parse(first.content[0].text).snapshot,
+      steps: [{action: 'tap', ref: 0}],
+      includeLocator: true,
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toBeNull();
+    expect(driver.findElements).toHaveBeenCalledTimes(2);
+    expect(await finish()).toEqual({...incomplete, steps: []});
+  });
+  test.each([
+    ['checked', 'checkable="true" checked="false"', 'checkable="true" checked="true"'],
+    ['selected', 'selected="false"', 'selected="true"'],
+    ['resource ID', 'resource-id="demo:id/first"', 'resource-id="demo:id/second"'],
+  ])('rejects a same-label target with changed %s before dispatch', async (_field, before, after) => {
+    const {start, driver, full, tap, finish, manage} = setup();
+    await start();
+    const screen = (attrs: string) => home.replace('clickable=', attrs + ' clickable=');
+    driver.getPageSource.mockResolvedValueOnce(screen(before)).mockResolvedValueOnce(done);
+    await tap((await full()).snapshot);
+    const record = await finish();
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    driver.getPageSource.mockResolvedValueOnce(screen(after)).mockResolvedValue(done);
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test.each(['text-entry-key="true"', 'text="７"'])(
+    'excludes Android keys with a separate description and %s',
+    async (attrs) => {
+      const {start, driver, full, tap, finish} = setup();
+      await start();
+      driver.getPageSource
+        .mockResolvedValueOnce(home.replace('clickable=', attrs + ' clickable='))
+        .mockResolvedValueOnce(done);
+      await tap((await full()).snapshot);
+      expect(await finish()).toEqual({...incomplete, steps: []});
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each([{value: '1'}, {name: 'another.toggle'}])(
+    'rejects a changed iOS switch before tapping: %j',
+    async (change) => {
+      const {full, driver, tap, call} = fixture('XCUITest', new AgentRecordingPlugin());
+      const manage = (action: string, args = {}) => call('appium_agent_recording', {action, ...args});
+      const toggle = {...wdaNode('Switch', 'Notifications'), value: '0', name: 'first.toggle'};
+      const app = (node: unknown) => wdaNode('Application', '', [node]);
+      driver.executeScript
+        .mockResolvedValueOnce(app(toggle))
+        .mockResolvedValueOnce(app(wdaNode('StaticText', 'Done')))
+        .mockResolvedValueOnce(app({...toggle, ...change}));
+      await manage('start');
+      await tap((await full()).snapshot);
+      await manage('stop', {visibleText: 'Done'});
+      const record = JSON.parse((await manage('export')).content[0].text);
+      expect(record.complete).toBe(true);
+      expect(JSON.stringify(record)).not.toContain('first.toggle');
+      expect((await manage('replay', {record})).isError).toBe(true);
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+  test('rejects a control that became an input key after recording', async () => {
+    const {driver, manage, record} = await recorded();
+    driver.getPageSource.mockResolvedValue(home.replace('clickable=', 'text-entry-key="true" clickable='));
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('does not tag an Android password control', async () => {
+    const {start, full, driver, tap, finish} = setup();
+    await start();
+    driver.getPageSource.mockResolvedValue(home.replace('clickable=', 'password="true" clickable='));
+    const result = await tap((await full()).snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toBeNull();
+    expect(await finish()).toEqual({...incomplete, steps: []});
+  });
+  test('stops retaining taps after the limit', async () => {
+    const {start, full, batch, finish} = setup();
+    await start();
+    for (let i = 0; i < 5; i++) {
+      await batch(
+        (await full()).snapshot,
+        Array.from({length: 8}, () => 0),
+      );
+    }
+    const result = await finish();
+    expect(result.steps).toHaveLength(32);
+    expect(result.complete).toBe(false);
+  });
+  test('rejects incomplete or unsupported records before dispatch', async () => {
+    const {manage, driver, record} = await recorded();
+    for (const invalid of [
+      {complete: false},
+      {version: 1},
+      {steps: [...record.steps, {...record.steps[0], action: 'type'}]},
+      {steps: []},
+      {visibleTextTag: ''},
+    ]) {
+      await expect(manage('replay', {record: {...record, ...invalid}})).rejects.toThrow();
+    }
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test.each([[], [{ELEMENT: 'other'}], [{ELEMENT: 'a'}, {ELEMENT: 'b'}]].map((matches) => ({matches})))(
+    'fails closed on $matches',
+    async ({matches}) => {
+      const {manage, driver, record} = await recorded();
+      driver.findElements.mockResolvedValueOnce([{ELEMENT: 'a'}]).mockResolvedValueOnce(matches);
+      expect((await manage('replay', {record})).isError).toBe(true);
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    },
+  );
+  test('reports unavailable verification without exporting the driver error', async () => {
+    const {start, driver, full, tap, finish} = setup();
+    await start();
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'original'}]).mockRejectedValueOnce(new Error('private'));
+    const result = await tap((await full()).snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators[0]).toMatchObject({unique: null, sameElement: null});
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    expect(await finish()).toEqual({...incomplete, steps: []});
+  });
+  test('rejects the old binding if the second target changes during a batch', async () => {
+    const {start, driver, full, batch, finish} = setup();
+    await start();
+    driver.findElements
+      .mockResolvedValueOnce([{ELEMENT: 'original'}])
+      .mockResolvedValueOnce([{ELEMENT: 'original'}])
+      .mockResolvedValueOnce([{ELEMENT: 'replacement'}]);
+    expect((await batch((await full()).snapshot, [0, 0])).isError).toBe(true);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    expect(await finish()).toMatchObject({complete: false, steps: [step]});
+  });
+  test('stops replay on a lost acknowledgment and discards the old snapshot', async () => {
+    const {manage, driver, full, tap, record} = await recorded(2);
+    const page = await full();
+    driver.elementClick.mockRejectedValueOnce(new Error('lost'));
+    const result = await manage('replay', {record});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('outcome unknown');
+    expect((await tap(page.snapshot)).isError).toBe(true);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+  test('checks the complete record before dispatch and binds repeated labels to positions', async () => {
+    const {manage, driver, record} = await recorded(2);
+    expect(record.steps[0].target).not.toEqual(record.steps[1].target);
+    for (const edit of [
+      {steps: record.steps.slice(0, 1)},
+      {steps: [...record.steps].reverse()},
+      {visibleTextTag: record.steps[0].target},
+      {platform: 'ios'},
+    ]) {
+      expect((await manage('replay', {record: {...record, ...edit}})).isError).toBe(true);
+    }
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('uses distinct tags across recordings and rejects a changed label', async () => {
+    const {manage, driver, record, start, full, tap, finish} = await recorded();
+    await manage('clear');
+    await start();
+    const page = await full();
+    driver.getPageSource.mockResolvedValue(done);
+    await tap(page.snapshot);
+    const second = await finish();
+    expect(second.nonce).not.toEqual(record.nonce);
+    expect(second.steps).not.toEqual(record.steps);
+    expect(second.visibleTextTag).not.toEqual(record.visibleTextTag);
+    driver.elementClick.mockClear();
+    driver.getPageSource.mockResolvedValue(home.replace('Next', 'Unknown'));
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('does not expose app-provided credentials in tags, including the assertion', async () => {
+    const {start, driver, full, call, manage} = setup();
+    await start();
+    driver.getPageSource.mockResolvedValue(home.replace('Next', 'demo@example.test'));
+    const page = await full();
+    driver.getPageSource.mockResolvedValue(done.replace('Done', 'PIN 012345'));
+    const result = await call('appium_agent_actions', {
+      includeLocator: true,
+      snapshot: page.snapshot,
+      steps: [{action: 'tap', ref: 0}],
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toBeNull();
+    await manage('stop', {visibleText: 'PIN 012345'});
+    const exported = (await manage('export')).content[0].text;
+    expect(JSON.parse(exported).complete).toBe(true);
+    expect(exported).not.toMatch(/demo@example|PIN 012345|content-desc/u);
+  });
+  test('enables cross-instance replay only with the same configured key', async () => {
+    const previous = process.env.APPIUM_MCP_RECORDING_KEY;
+    try {
+      process.env.APPIUM_MCP_RECORDING_KEY = 'invalid';
+      expect(() => setup()).toThrow('64 hex digits');
+      process.env.APPIUM_MCP_RECORDING_KEY = 'aa'.repeat(32);
+      const {record} = await recorded();
+      const other = setup();
+      other.driver.getPageSource.mockResolvedValueOnce(home).mockResolvedValueOnce(done);
+      expect((await other.manage('replay', {record})).isError).toBeFalsy();
+      process.env.APPIUM_MCP_RECORDING_KEY = 'bb'.repeat(32);
+      const wrong = setup();
+      expect((await wrong.manage('replay', {record})).isError).toBe(true);
+      expect(wrong.driver.getPageSource).not.toHaveBeenCalled();
+      expect(wrong.driver.elementClick).not.toHaveBeenCalled();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.APPIUM_MCP_RECORDING_KEY;
+      } else {
+        process.env.APPIUM_MCP_RECORDING_KEY = previous;
+      }
+    }
+  });
+  test('blocks concurrent replay and stops before tapping if the session is replaced during verification', async () => {
+    const {manage, driver, record, sessions} = await recorded();
+    const session = sessions.get('a');
+    if (!session) {
+      throw new Error('Missing test session');
+    }
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'button-id'}]).mockImplementationOnce(async () => {
+      const concurrent = await manage('replay', {record});
+      expect(concurrent.isError).toBe(true);
+      sessions.set('a', {...session});
+      return [{ELEMENT: 'button-id'}];
+    });
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    expect(sessions.get('a')).not.toBe(session);
+    expect((await manage('export')).isError).toBe(true);
+    sessions.set('a', session);
+    expect((await manage('clear')).isError).toBeFalsy();
+  });
+  test('invalidates a recording when a gesture changes the screen outside ref actions', async () => {
+    const {start, driver, full, tap, before, finish} = setup();
+    await start();
+    const page = await full();
+    driver.getPageSource.mockResolvedValue(done);
+    await tap(page.snapshot);
+    await before('appium_gesture', 'swipe', 'a');
+    await full();
+    expect(await finish()).toEqual(incomplete);
+  });
+  test('waits for an unchanged Android screen after a confirmed tap without resending the tap', async () => {
+    const {driver, start, full, tap, finish, manage} = setup();
+    const next = home.replace('Next', 'Confirm');
+    await start();
+    const page = await full();
+    driver.getPageSource.mockResolvedValueOnce(next).mockResolvedValueOnce(done);
+    const first = await tap(page.snapshot);
+    await tap(JSON.parse(first.content[0].text).snapshot);
+    const record = await finish();
+    expect(record.complete).toBe(true);
+    driver.elementClick.mockClear();
+    driver.getPageSource
+      .mockResolvedValueOnce(home)
+      .mockResolvedValueOnce(home)
+      .mockResolvedValueOnce(next)
+      .mockResolvedValueOnce(done);
+    const result = await manage('replay', {record});
+    expect(result.isError).toBeFalsy();
+    expect(driver.elementClick).toHaveBeenCalledTimes(2);
+  });
+  test('does not repeat a tap when the assertion fails', async () => {
+    const {manage, driver, record} = await recorded();
+    expect((await manage('replay', {record})).isError).toBe(true);
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
 });

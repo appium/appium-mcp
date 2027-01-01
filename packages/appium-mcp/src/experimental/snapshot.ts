@@ -8,6 +8,9 @@ export interface Control {
   focused?: boolean;
   row: [role: string, label: string, checked?: boolean];
   origin?: LabelOrigin;
+  /** Secondary native identity when the displayed label takes precedence. */
+  nativeIdentifier?: string;
+  inputKey?: boolean;
   selector: string;
   afterEditSelector?: string;
   iosClassChain?: string;
@@ -987,6 +990,9 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const row = controlRow(node, role, label);
   const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
+  const identifier = safe && (attr('resource-id') || attr('name'));
+  // Android can expose a spoken description instead of the digit printed on a key.
+  const inputKey = attr('text-entry-key') === 'true' || /^\p{Nd}+$/u.test(attr('text')?.trim() ?? '');
   return {
     row,
     selector,
@@ -994,6 +1000,8 @@ function controlFromNode(node: SourceNode): Control | undefined {
     iosClassChain,
     ...(node.focused ? {focused: true} : {}),
     ...(safe ? {origin} : {}),
+    ...(identifier ? {nativeIdentifier: identifier} : {}),
+    ...(inputKey ? {inputKey: true} : {}),
     ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),
   };

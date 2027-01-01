@@ -40,6 +40,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
+import {TapCapture, type TapEvidence, type TapRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -94,6 +95,10 @@ const actionsArgs = z.object({
     .describe(
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
+  includeLocator: z
+    .boolean()
+    .optional()
+    .describe('Return tapLocators for completed native taps. Recording hides selectors.'),
   includeGesture: z
     .boolean()
     .optional()
@@ -115,6 +120,7 @@ interface ObservationRequest {
   steps?: AgentAction[];
   untilLabel?: string;
   includeGesture?: boolean;
+  includeLocator?: boolean;
   scroll?: ScrollRequest;
   includeText?: boolean;
   locatorFor?: z.infer<typeof locatorQuery>;
@@ -207,9 +213,12 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
   readonly version = '0.1.0';
   // The host may opt into expanding discovery after a failed navigation attempt.
   onNavigation?: (session: SessionInfo, event: NavigationEvent) => void;
-  private snapshots = new WeakMap<SessionInfo, Snapshot>();
+  protected activeRecorder(_session: SessionInfo): TapRecorder | undefined {
+    return undefined;
+  }
+  private readonly snapshots = new WeakMap<SessionInfo, Snapshot>();
   private timeline = new WebviewTimeline();
-  private busy = new WeakSet<SessionInfo>();
+  private readonly busy = new WeakSet<SessionInfo>();
   private screenEpoch = new WeakMap<SessionInfo, number>();
 
   protected currentEpoch(session: SessionInfo) {
@@ -232,6 +241,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (changesScreen(toolName, args)) {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
+        this.activeRecorder(entry)?.invalidate();
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
         // Permission changes can restart the app without changing the session ID.
@@ -316,10 +326,34 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     const anchorRef = request.scroll?.anchorRef;
     const anchor = anchorRef === undefined ? undefined : previous?.controls[anchorRef];
     const problem = validateObservation(request, previous, anchor);
+    if (
+      request.scroll ||
+      request.entry ||
+      request.labels ||
+      request.steps?.some((step) => step.action !== 'tap') ||
+      (problem && request.steps)
+    ) {
+      this.activeRecorder(session)?.invalidate();
+    }
     if (problem) {
       return errorResult(problem);
     }
 
+    return this.withObservation(core, session, async (isCurrent) => {
+      if (request.webview) {
+        const result = await this.timeline.capture(session, request.webview, isCurrent);
+        return textResult(stringifyToolJson(result));
+      }
+      return await this.observeScreen(session, request, previous, anchor, isCurrent);
+    });
+  }
+
+  /** Reserve the session and invalidate old refs before native work or a timeline read. */
+  protected async withObservation<T>(
+    core: Pick<AppiumMcpCore, 'getSessionInfo'>,
+    session: SessionInfo,
+    run: (isCurrent: () => boolean) => Promise<T>,
+  ) {
     const epoch = this.currentEpoch(session);
     const isCurrent = () =>
       core.getSessionInfo(session.sessionId) === session &&
@@ -328,11 +362,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     this.busy.add(session);
     this.snapshots.delete(session);
     try {
-      if (request.webview) {
-        const result = await this.timeline.capture(session, request.webview, isCurrent);
-        return textResult(stringifyToolJson(result));
-      }
-      return await this.observeScreen(session, request, previous, anchor, isCurrent);
+      return await run(isCurrent);
     } catch (err) {
       return errorResult(toolErrorMessage(err));
     } finally {
@@ -364,6 +394,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
+    let tapLocators: TapEvidence[] | undefined;
+    const fields = () => (tapLocators?.length ? {tapLocators} : {});
     const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
@@ -390,7 +422,31 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         progress.stage = 'Text sent, observation failed';
       }
       if (steps.length) {
-        await performRefActions(device, steps, previous?.controls ?? [], checkScope, progress, this.refLongPressMs);
+        const recorder = this.activeRecorder(session);
+        const capture =
+          request.includeLocator || recorder
+            ? new TapCapture(
+                device,
+                async () => {
+                  const {screen} = await readObservation(device, checkScope, progress, {inputRefs: this.inputRefs});
+                  return screen.controls;
+                },
+                recorder,
+              )
+            : undefined;
+        try {
+          await performRefActions(
+            device,
+            steps,
+            previous?.controls ?? [],
+            checkScope,
+            progress,
+            this.refLongPressMs,
+            capture?.inspect,
+          );
+        } finally {
+          tapLocators = capture?.finish(progress.completed);
+        }
       }
       const projection = device.uiautomator2
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
@@ -413,6 +469,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         return textResult(report.render(baseline, screen, session));
       }
       const result = publish(screen, baseline, {
+        ...fields(),
         ...(entry ? {readback} : {}),
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
@@ -421,10 +478,16 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
     } catch (err) {
+      if (steps.length) {
+        this.activeRecorder(session)?.invalidate();
+      }
       const lookup = err instanceof UnresolvedRefError ? err : undefined;
       notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
-      const fallback = () => errorResult(`${message} Request a full snapshot.`);
+      const fallback = () =>
+        errorResult(
+          `${message} Request a full snapshot.${tapLocators?.length ? ' ' + stringifyToolJson(fields()) : ''}`,
+        );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
       if (!lookup || !progress.completed || !baseline || steps.some(editsText)) {
@@ -434,7 +497,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       if (!screen || !isCurrent()) {
         return fallback();
       }
-      const fresh = publish(screen, undefined, screenText(screen, baseline));
+      const fresh = publish(screen, undefined, {...screenText(screen, baseline), ...fields()});
       const hint =
         lookup.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
       return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
@@ -538,7 +601,8 @@ function failureMessage(err: unknown, {completed, stage}: {completed: number; st
   return `${prefix}${stage}. ${reason}.`;
 }
 
-function observationScope(session: SessionInfo, windowHandle: string | undefined, isCurrent: () => boolean) {
+/** Check the live context and session generation before dispatch. */
+export function observationScope(session: SessionInfo, windowHandle: string | undefined, isCurrent: () => boolean) {
   const desktop = desktopObservation(session);
   const checkScope = async () => {
     if (desktop) {
@@ -561,7 +625,8 @@ function observationScope(session: SessionInfo, windowHandle: string | undefined
   };
 }
 
-function observationDevice({driver, metadata}: SessionInfo, desktop: AgentDriver['desktop']): AgentDriver {
+/** Describe native driver support for observation and replay. */
+export function observationDevice({driver, metadata}: SessionInfo, desktop: AgentDriver['desktop']): AgentDriver {
   const automation = metadata.automationName?.toLowerCase();
   return {
     desktop,
