@@ -8,6 +8,7 @@ import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from 
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
+import {stringifyToolJson} from '../utils/secret-masking.js';
 import {
   actionStep,
   describeRefGestures,
@@ -344,7 +345,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     return this.withObservation(core, session, async (isCurrent) => {
       if (request.webview) {
         const result = await this.timeline.capture(session, request.webview, isCurrent);
-        return textResult(JSON.stringify(result));
+        return textResult(stringifyToolJson(result));
       }
       return await this.observeScreen(session, request, previous, anchor, isCurrent);
     });
@@ -487,7 +488,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () =>
-        errorResult(`${message} Request a full snapshot.${tapLocators?.length ? ' ' + JSON.stringify(fields()) : ''}`);
+        errorResult(
+          `${message} Request a full snapshot.${tapLocators?.length ? ' ' + stringifyToolJson(fields()) : ''}`,
+        );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
       if (!lookup || !progress.completed || !baseline || steps.some(editsText)) {

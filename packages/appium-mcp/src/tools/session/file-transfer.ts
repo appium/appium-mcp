@@ -3,6 +3,7 @@ import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName} from '../../session-store.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {stringValue} from '../../utils/string-value.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
@@ -79,7 +80,7 @@ export default function fileTransfer(server: FastMCP): void {
 
         const base64 = normalizePullResult(raw);
         return textResult(
-          JSON.stringify({
+          stringifyToolJson({
             remotePath: args.remotePath,
             platform: getPlatformName(driver),
             contentBase64: base64,

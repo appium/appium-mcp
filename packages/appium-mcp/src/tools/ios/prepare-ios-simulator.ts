@@ -8,6 +8,7 @@ import {z} from 'zod';
 import {IOSManager} from '../../devicemanager/ios-manager.js';
 import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {textResult, toolErrorMessage} from '../tool-response.js';
 import {downloadWda, wdaVersion} from './download-wda.js';
 
@@ -180,7 +181,7 @@ export default function prepareIosSimulator(server: FastMCP): void {
         throw new Error('iOS simulator preparation is only supported on macOS');
       }
 
-      return textResult(JSON.stringify(await prepareSimulator(args)));
+      return textResult(stringifyToolJson(await prepareSimulator(args)));
     },
   });
 }

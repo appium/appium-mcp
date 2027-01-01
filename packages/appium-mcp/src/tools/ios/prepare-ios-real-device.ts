@@ -25,6 +25,7 @@ import {z} from 'zod';
 import {IOSManager} from '../../devicemanager/ios-manager.js';
 import {log} from '../../logger.js';
 import {resolveAppiumMcpCachePath} from '../../utils/paths.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {textResult} from '../tool-response.js';
 import {downloadWda, wdaVersion} from './download-wda.js';
 
@@ -400,7 +401,7 @@ export default function prepareIosRealDevice(server: FastMCP): void {
         const profiles = await listProvisioningProfiles();
         const recommended = profiles.filter((p) => p.recommendedForWda);
         return textResult(
-          JSON.stringify(
+          stringifyToolJson(
             {
               mode: 'discovery',
               udid,
@@ -412,7 +413,6 @@ export default function prepareIosRealDevice(server: FastMCP): void {
                 'Present the profiles to the user, highlight the recommended ones, and ask them to pick one by UUID. ' +
                 'Then call this tool again with provisioningProfileUuid.',
             },
-            null,
             2,
           ),
         );
@@ -427,7 +427,7 @@ export default function prepareIosRealDevice(server: FastMCP): void {
         provisioningProfileUuid,
         forceRebuild,
       });
-      return textResult(JSON.stringify({mode: 'build', ...result}, null, 2));
+      return textResult(stringifyToolJson({mode: 'build', ...result}, 2));
     },
   });
 }

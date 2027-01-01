@@ -3,6 +3,7 @@ import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 // iOS: maps UIDeviceBatteryState values to human-readable strings
@@ -59,7 +60,7 @@ export default function deviceInfo(server: FastMCP): void {
       if (args.action === 'info') {
         try {
           const result = await commands.execute('mobile: deviceInfo', {});
-          return textResult(JSON.stringify(result, null, 2));
+          return textResult(stringifyToolJson(result, 2));
         } catch (err: unknown) {
           return errorResult(`Failed to get device info: ${toolErrorMessage(err)}`);
         }
@@ -70,7 +71,7 @@ export default function deviceInfo(server: FastMCP): void {
           const platform = getPlatformName(driver);
           const raw = await commands.execute('mobile: batteryInfo', {});
           const formatted = formatBatteryInfo(platform, raw);
-          return textResult(JSON.stringify(formatted, null, 2));
+          return textResult(stringifyToolJson(formatted, 2));
         } catch (err: unknown) {
           return errorResult(`Failed to get battery info: ${toolErrorMessage(err)}`);
         }

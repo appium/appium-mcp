@@ -3,6 +3,55 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.28.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.2...appium-mcp%403.28.3) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** report missing dialogs and remote settings errors ([#802](https://github.com/appium/appium-mcp/issues/802)) ([9a16302](https://github.com/appium/appium-mcp/commit/9a16302fb5e3fbc438811e8f2867ad751b79de78))
+
+
+## [3.28.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.1...appium-mcp%403.28.2) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** unify secret escape matching and isolate driver log setup ([#800](https://github.com/appium/appium-mcp/issues/800)) ([badb262](https://github.com/appium/appium-mcp/commit/badb262065203ed6538899b489e0f3fc39f071e6))
+
+
+## [3.28.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.0...appium-mcp%403.28.1) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** route appium_alert get_text through DriverAdapter ([#799](https://github.com/appium/appium-mcp/issues/799)) ([506cd40](https://github.com/appium/appium-mcp/commit/506cd401494e484398c06d8eab510c25185f1cdc))
+
+
+## [3.28.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.3...appium-mcp%403.28.0) (2026-12-31)
+
+### Features
+
+* **interactions:** type secrets without showing them to the model ([#791](https://github.com/appium/appium-mcp/issues/791)) ([4dd93a0](https://github.com/appium/appium-mcp/commit/4dd93a07a4c190bb71956f436cae6c63f1a5e80c))
+
+
+## [3.27.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.2...appium-mcp%403.27.3) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** protect secrets split by URL redaction in tool diagnostics ([#797](https://github.com/appium/appium-mcp/issues/797)) ([766d386](https://github.com/appium/appium-mcp/commit/766d386ac42e98b7c00e60331a8a35e7050abaaf))
+
+
+## [3.27.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.1...appium-mcp%403.27.2) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** redact URL userinfo without consuming adjacent fields ([#796](https://github.com/appium/appium-mcp/issues/796)) ([d2eeb2f](https://github.com/appium/appium-mcp/commit/d2eeb2f8bfc9ce35951a646ed3d7c13a9508987d))
+
+
+## [3.27.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.0...appium-mcp%403.27.1) (2026-12-31)
+
+### Bug Fixes
+
+* **appium-mcp:** redact credentials in remote session URL errors ([#774](https://github.com/appium/appium-mcp/issues/774)) ([092f8cd](https://github.com/appium/appium-mcp/commit/092f8cdb126e8ddab811b0f7c19fa37d9ca1d647))
+
+
 ## [3.27.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.26.1...appium-mcp%403.27.0) (2026-12-30)
 
 ### Features
