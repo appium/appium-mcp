@@ -47,6 +47,16 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
       };
     }
     if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
+      if (control.rowTitle !== undefined) {
+        const cell = control.iosCellId;
+        if (!usableIdentifier(cell)) {
+          return null;
+        }
+        return {
+          strategy: 'xpath',
+          selector: `//XCUIElementTypeCell[@name=${xpathLiteral(cell)}]/${type}[@name=${xpathLiteral(selector)}]`,
+        };
+      }
       return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};
     }
     return null;

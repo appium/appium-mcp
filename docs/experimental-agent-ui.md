@@ -364,6 +364,14 @@ ambiguous match never authorizes a verified tap. This is opt-in and
 Android only. The title is part of the returned selector, so use public,
 stable test data. Ordinary snapshots still omit indistinguishable refs.
 
+On iOS, use `locatorTitle` for a Button directly inside a native Cell.
+Copy the exact Cell label from the current rows. Require a unique Cell
+with an explicit identifier matching its WDA name. The live ref includes
+the label and identifier. The reusable XPath uses the Cell and Button
+names, so a time embedded in a Calendar row label stays out of the test.
+An unscoped class-chain shortcut could bind the wrong button and is skipped.
+A missing or ambiguous title cannot authorize a verified tap.
+
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Label-based
 iOS predicates include the role to distinguish a Button from

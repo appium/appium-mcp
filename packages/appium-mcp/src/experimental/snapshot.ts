@@ -12,6 +12,7 @@ export interface Control {
   nativeIdentifier?: string;
   nativeClass?: string;
   rowTitle?: string;
+  iosCellId?: string;
   identifierSource?: 'resource-id' | 'name';
   /** Only an explicit native ID or an opt-in WDA placeholder. */
   editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
@@ -99,7 +100,11 @@ export function targetLocator(controls: Control[], label: string, role?: string,
     }
     ref = index;
   }
-  return controls[ref]?.origin ? controlTarget(controls[ref], ref) : null;
+  const control = controls[ref];
+  if (control?.iosCellId && controls.filter(({row}) => row[0] === 'Cell' && row[1] === title).length !== 1) {
+    return null;
+  }
+  return control?.origin ? controlTarget(control, ref) : null;
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -199,6 +204,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
+  cell?: {title: string; id: string};
   focused?: boolean;
   nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
@@ -702,6 +708,7 @@ function isWdaNode(value: unknown): value is WdaNode {
 }
 
 interface WdaVisit {
+  cell?: SourceNode['cell'];
   node: unknown;
   depth: number;
   allowText: boolean;
@@ -794,13 +801,18 @@ function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): Sourc
   return {tag, wdaDepth: depth, focused: wdaTrue(node.isFocused), attr: (key) => attrs[key] ?? null};
 }
 
-function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
+function* wdaNodes(
+  source: unknown,
+  staticText?: Set<string>,
+  inputRefs = false,
+  locatorTitle?: string,
+): Generator<SourceNode> {
   const recovered = new WeakSet<object>();
   const pending: WdaVisit[] = [
     {
       node: source,
       depth: 0,
-      allowText: staticText !== undefined,
+      allowText: staticText !== undefined || locatorTitle !== undefined,
       inWebView: false,
       webHost: false,
     },
@@ -838,10 +850,23 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
         }
       }
       const web = inWebView || node.type === 'WebView';
+      // Match the observed label, but keep volatile row text out of the reusable selector.
+      const cell =
+        locatorTitle &&
+        allowText &&
+        !web &&
+        node.type === 'Cell' &&
+        node.label === locatorTitle &&
+        typeof node.rawIdentifier === 'string' &&
+        node.rawIdentifier &&
+        node.rawIdentifier === node.name
+          ? {title: locatorTitle, id: node.rawIdentifier}
+          : undefined;
       for (let i = node.children.length - 1; i >= 0; i--) {
         const child: unknown = node.children[i];
         pending.push({
           node: child,
+          cell,
           depth: depth + 1,
           allowText:
             allowChildText ||
@@ -855,7 +880,11 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
     }
     // Children and static labels are handled above. Only projected roles need selectors.
     if (interactiveRoles.has(node.type)) {
-      yield wdaControlNode(node, depth, inputRefs);
+      const control = wdaControlNode(node, depth, inputRefs);
+      if (visit.cell && node.type === 'Button' && node.name) {
+        control.cell = visit.cell;
+      }
+      yield control;
     }
   }
 }
@@ -866,7 +895,12 @@ export function controlsFromWda(
   inputRefs = false,
   evidence?: LabelEvidence,
 ): Control[] {
-  return collectControls(wdaNodes(source, staticText, inputRefs), staticText, undefined, evidence);
+  return collectControls(
+    wdaNodes(source, staticText, inputRefs, evidence?.locatorTitle),
+    staticText,
+    undefined,
+    evidence,
+  );
 }
 
 export function controlsFromXml(
@@ -933,13 +967,18 @@ function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: bool
 }
 
 function controlSelectors(
-  {tag, attr, hint, caption, wdaDepth}: SourceNode,
+  {tag, attr, hint, caption, wdaDepth, cell}: SourceNode,
   role: string,
   label: string,
   useText: boolean,
 ) {
   const keys = useText ? identityWithText : identityAttributes;
   const predicates = [`name()=${xpathLiteral(tag)}`];
+  if (cell) {
+    predicates.push(
+      `parent::XCUIElementTypeCell[@name=${xpathLiteral(cell.id)} and @label=${xpathLiteral(cell.title)}]`,
+    );
+  }
   if (hint) {
     predicates.push(`@hint=${xpathLiteral(hint)}`);
   }
@@ -1006,7 +1045,9 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const label = origin.value;
   const {selector, afterEditSelector} = controlSelectors(node, role, label, useText);
   const row = controlRow(node, role, label);
-  const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+  // The unscoped class chain can resolve a different row after a UI change.
+  const iosClassChain =
+    wdaDepth && !node.cell ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
   let editTarget: Control['editTarget'];
   if (!sensitive && role === 'EditText') {
@@ -1036,6 +1077,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
       ? {
           nativeIdentifier: identifier,
           nativeClass,
+          ...(node.cell ? {rowTitle: node.cell.title, iosCellId: node.cell.id} : {}),
           ...(node.caption ? {rowTitle: node.caption.text} : {}),
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }

@@ -80,7 +80,9 @@ const snapshotArgs = z.object({
     .min(1)
     .max(96)
     .optional()
-    .describe('Android only. With locatorRole, match a passive android:id/title inside the row by exact text.'),
+    .describe(
+      'With locatorRole, exact parent Cell label for an iOS button or passive android:id/title text inside an Android row.',
+    ),
   compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
   verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
   webview: z
@@ -456,9 +458,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       await checkScope();
       const device = observationDevice(session, desktop);
-      if (request.locatorTitle && nativePlatform(device) !== 'android') {
-        return errorResult('locatorTitle requires native Android.');
-      }
       if (request.verifyLocator && !nativePlatform(device)) {
         return errorResult('Locator verification requires native iOS or Android.');
       }
