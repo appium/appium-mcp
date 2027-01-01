@@ -52,6 +52,18 @@ name may come from a label. Confirm stability across app versions. A missing
 identifier yields no candidate. To check the label instead, use `true`.
 The returned `labelSource` still describes the displayed row.
 
+For duplicate labels, use a single object in a live snapshot.
+
+```json
+{"locatorFor":{"label":"Motion","role":"Cell"}}
+```
+
+This form verifies the native identifier automatically. Omit `verifyLocator`.
+When the role also repeats, include the exact container or row `title`
+inside the object. Require both `unique` and `sameElement` before sending
+one tap with `includeLocator:"verified"`. Check the outcome separately.
+Saved trace lookups only accept strings and arrays.
+
 To diagnose an existing test selector, add `compareLocator` to a verified
 snapshot. Only use public selectors from the test project. Example:
 
@@ -62,7 +74,7 @@ snapshot. Only use public selectors from the test project. Example:
 The old strategy can be `id`, `accessibility id` or `xpath` (1–512 selector
 characters). `target.previousMatch` reports `same`, `different`, `missing`,
 `ambiguous`, `unidentified` (one result without an ID) or `unknown` (lookup
-or binding unavailable). Missing or duplicate row labels have no target.
+or binding unavailable). Missing or ambiguous matches have no target.
 Distinct selectors cost one extra lookup. The screen can change between
 reads. Only adopt a verified replacement after confirming the test intent.
 Keep the original assertion and rerun the test. Never repair on an unknown

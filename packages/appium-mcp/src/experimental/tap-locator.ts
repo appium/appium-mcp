@@ -28,44 +28,44 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
     return null;
   }
   const platform = nativePlatform(device);
-  if (scoped) {
-    const type = control.nativeClass;
-    if (!usableIdentifier(type)) {
-      return null;
-    }
+  if (!scoped) {
     if (platform === 'android' && identifierSource === 'resource-id') {
-      const title = control.rowTitle;
-      if (title !== undefined && !usableIdentifier(title)) {
-        return null;
-      }
-      const within = title
-        ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
-        : '';
-      return {
-        strategy: 'xpath',
-        selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}${within}]`,
-      };
+      return {strategy: 'id', selector};
     }
-    if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
-      if (control.iosScope) {
-        const {id, wrappers, type: container} = control.iosScope;
-        const path = `/${iosLayoutStep}`.repeat(wrappers);
-        if (!usableIdentifier(id)) {
-          return null;
-        }
-        return {
-          strategy: 'xpath',
-          selector: `//${container}[@name=${xpathLiteral(id)}]${path}/${type}[@name=${xpathLiteral(selector)}]`,
-        };
-      }
-      return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};
-    }
+    return platform === 'ios' && identifierSource === 'name' ? {strategy: 'accessibility id', selector} : null;
+  }
+  const type = control.nativeClass;
+  if (!usableIdentifier(type)) {
     return null;
   }
   if (platform === 'android' && identifierSource === 'resource-id') {
-    return {strategy: 'id', selector};
+    const title = control.rowTitle;
+    if (title !== undefined && !usableIdentifier(title)) {
+      return null;
+    }
+    const within = title
+      ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
+      : '';
+    return {
+      strategy: 'xpath',
+      selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}${within}]`,
+    };
   }
-  return platform === 'ios' && identifierSource === 'name' ? {strategy: 'accessibility id', selector} : null;
+  if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
+    if (control.iosScope) {
+      const {id, wrappers, type: container} = control.iosScope;
+      const path = `/${iosLayoutStep}`.repeat(wrappers);
+      if (!usableIdentifier(id)) {
+        return null;
+      }
+      return {
+        strategy: 'xpath',
+        selector: `//${container}[@name=${xpathLiteral(id)}]${path}/${type}[@name=${xpathLiteral(selector)}]`,
+      };
+    }
+    return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};
+  }
+  return null;
 }
 
 /** Build a reusable candidate from the original non-editable control. */
