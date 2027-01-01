@@ -20,6 +20,20 @@ async function observe(renamed, previous) {
   const check = (locatorFor) => call('appium_agent_snapshot', {locatorFor, verifyLocator: true});
   try {
     await client.connect(transport);
+    if (process.argv.includes('--cost') && renamed) {
+      const {encode} = await import('gpt-tokenizer/encoding/o200k_base');
+      const {tools} = await client.listTools();
+      const tokens = encode(
+        JSON.stringify(tools.filter(({name}) => ['appium_agent_snapshot', 'appium_agent_actions'].includes(name))),
+      ).length;
+      await call('fixture_reset');
+      const missing = await check('Submit');
+      assert.equal(missing.target, null);
+      const miss = await call('fixture_reset');
+      assert.equal((await check('Send')).target.sameElement, true);
+      const hit = await call('fixture_reset');
+      console.log(JSON.stringify({tokens, miss: miss.commands, hit: hit.commands}));
+    }
     if (renamed) {
       assert.equal((await check('Submit')).target, null);
     }

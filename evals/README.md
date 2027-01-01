@@ -423,6 +423,10 @@ new locator to match the ref before and during the tap, and both versions to
 show Done. This exercises the evidence available to a coding agent. It does
 not run a model or a client-language test suite.
 
+Add `--cost` to measure the combined snapshot and actions tool definitions
+in o200k_base tokens and count simulated driver calls for an absent label
+(`miss`) and a verified label (`hit`). This excludes model prompts and responses.
+
 #### Generate and repair a test with Codex
 
 With the same build and fixture dependencies, install Python Selenium,

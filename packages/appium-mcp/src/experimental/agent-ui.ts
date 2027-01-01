@@ -61,9 +61,7 @@ const locatorLabel = z.string().min(1).max(96);
 export const locatorQuery = z
   .union([locatorLabel, z.array(locatorLabel).min(1).max(8)])
   .optional()
-  .describe(
-    'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
-  );
+  .describe('Exact label → target, 1–8 labels → ordered targets. Check uniqueness.');
 const previousLocator = z.strictObject({
   strategy: z.enum(['id', 'accessibility id', 'xpath']),
   selector: z.string().min(1).max(512),
@@ -80,12 +78,8 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
-  compareLocator: previousLocator
-    .optional()
-    .describe('With verifyLocator: compare an existing test selector to the same native ref.'),
-  verifyLocator: locatorMode.describe(
-    'Check one locatorFor ref without acting. Use identifier for Android resource-id or iOS name.',
-  ),
+  compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
+  verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -109,9 +103,7 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({
   ...snapshotScope,
   watch,
-  verifyLocator: locatorMode.describe(
-    'With watch.until, check the resulting control by label (true) or identifier after success.',
-  ),
+  verifyLocator: locatorMode.describe('On watch.until success check by label (true) or identifier.'),
   steps: z.array(actionStep).min(1).max(8),
   untilLabel: z
     .string()
@@ -121,7 +113,7 @@ const actionsArgs = z.object({
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
   includeLocator: locatorMode.describe(
-    'Return tapLocators by label (true) or identifier. editLocators use native IDs or opt-in iOS placeholders. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+    'tapLocators by label (true) or identifier, editLocators by ID or opt-in iOS placeholder. Add includeGesture for gestureLocators. Recording hides selectors.',
   ),
   includeGesture: z
     .boolean()
@@ -514,9 +506,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         inputRefs: this.inputRefs,
         projection,
       });
-      await checkScope();
       const {screen} = reading;
       if (report && baseline) {
+        await checkScope();
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
@@ -525,9 +517,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const verification = request.verifyLocator
         ? await verifyObservation(device, request, reading, feedback.target, checkScope)
         : undefined;
-      if (verification) {
-        await checkScope();
-      }
+      // Always validate before publishing, including observations with no locator lookup.
+      await checkScope();
       const result = publish(screen, baseline, {
         ...evidence,
         ...(entry ? {readback} : {}),
@@ -670,6 +661,7 @@ async function checkLocator(
   const candidate = identifier ? identifierLocator(device, control) : actionTarget(device, control, ref)?.locator;
   let id: string | undefined;
   if (candidate || previous) {
+    await checkScope();
     try {
       id = await refResolver(device.driver)(control);
     } catch {
@@ -678,7 +670,7 @@ async function checkLocator(
     await checkScope();
   }
   const locator = candidate ?? null;
-  const match = await compareTarget(device, locator, id);
+  const match = locator && id ? await compareTarget(device, locator, id) : 'unknown';
   const checks = matchEvidence(locator, match);
   if (!previous) {
     return checks;
@@ -686,7 +678,9 @@ async function checkLocator(
   if (previous.strategy === locator?.strategy && previous.selector === locator.selector) {
     return {...checks, previousMatch: match};
   }
-  await checkScope();
+  if (locator && id) {
+    await checkScope();
+  }
   return {...checks, previousMatch: await compareTarget(device, previous, id)};
 }
 

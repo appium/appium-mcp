@@ -4542,7 +4542,9 @@ describe('native action recording', () => {
     const verify = (locatorFor?: string | string[]) => call('appium_agent_snapshot', {locatorFor, verifyLocator: true});
     expect((await verify()).isError).toBe(true);
     expect((await verify(['Next'])).isError).toBe(true);
+    driver.getAppiumContext.mockClear();
     expect(JSON.parse((await verify('Gone')).content[0].text).target).toBeNull();
+    expect(driver.getAppiumContext).toHaveBeenCalledTimes(2);
     expect(driver.findElements).not.toHaveBeenCalled();
   });
   test('only verifies on request and uses the pre-tap ref', async () => {
