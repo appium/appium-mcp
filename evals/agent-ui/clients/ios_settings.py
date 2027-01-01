@@ -20,13 +20,17 @@ def checked(source, selector):
     return checked_function(source, expected, "test_settings")
 
 
-@contextmanager
-def opened(udid, port=8100):
+def ios_session(udid, bundle, port=8100):
     options = XCUITestOptions().load_capabilities({
-        "udid": udid, "wdaLocalPort": port, "bundleId": "com.apple.Preferences",
+        "udid": udid, "wdaLocalPort": port, "bundleId": bundle,
         "noReset": True, "forceAppLaunch": True, "newCommandTimeout": 240,
     })
-    with webdriver.Remote(URL, options=options) as driver:
+    return webdriver.Remote(URL, options=options)
+
+
+@contextmanager
+def opened(udid, port=8100):
+    with ios_session(udid, "com.apple.Preferences", port) as driver:
         driver.implicitly_wait(5)
         driver.find_element("accessibility id", GENERAL)
         yield driver

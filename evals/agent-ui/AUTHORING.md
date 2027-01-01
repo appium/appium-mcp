@@ -9,6 +9,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
+| Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
@@ -395,3 +396,26 @@ ref and the destination breadcrumb. It also requires the nested marker
 on the device. A second Appium session runs the validated Python test
 without MCP. The harness removes only the empty directories it created.
 A different sort order or layout can fail setup before the agent runs.
+
+## Repeated iOS Calendar buttons
+
+Use a disposable English iPhone 16 simulator running iOS 26.5 with no
+accounts or personal data. Follow the [iOS server setup](#codex-authoring-on-ios-settings)
+on port 4579. Open Calendar once, decline location and notification
+requests, and leave it in day view. The runner declines a repeated Calendar
+location prompt and stops on other alerts. It terminates Calendar after
+each session. Use a blank simulator without drafts.
+
+```sh
+python3 -B evals/agent-ui/clients/calendar_repair.py "$UDID"
+```
+
+The blank event editor has two Date and Time Picker buttons. Codex receives
+a broken two-statement Python test and the verification options. It must
+read the current Ends label, compare the ambiguous accessibility ID and
+tap once using the verified ref. The prompt omits the native cell ID.
+The harness requires a unique scoped XPath, the original Next Month
+assertion and a fresh Appium session without MCP. In both sessions, the
+start button must remain visible while the end button is replaced by the
+expanded picker. No event is saved. Record setup failures separately,
+including unexpected alerts and changes to the editor layout.
