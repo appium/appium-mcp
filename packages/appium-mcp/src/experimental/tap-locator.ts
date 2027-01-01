@@ -93,7 +93,7 @@ export function actionTarget(device: AgentDriver, control: Control, recording = 
   ) {
     return {...identity, locator: androidRow(control.nativeClass, '@clickable="true"', value)};
   }
-  const locator = labelLocator(control, origin);
+  const locator = labelLocator(control);
   if (!locator) {
     return;
   }

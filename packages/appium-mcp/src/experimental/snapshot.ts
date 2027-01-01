@@ -43,7 +43,11 @@ interface LabelOrigin {
 
 // Only use the label's own attribute. Internal selectors may contain runtime IDs,
 // layout, transient state or editable values and must never become test locators.
-export function labelLocator(control: Control, {source, value}: LabelOrigin) {
+export function labelLocator({origin, row}: Control) {
+  if (!origin) {
+    return null;
+  }
+  const {source, value} = origin;
   if (!value || value.length > maxStaticTextLength || /[\p{Cc}\p{Cs}]/u.test(value)) {
     return null;
   }
@@ -56,12 +60,12 @@ export function labelLocator(control: Control, {source, value}: LabelOrigin) {
       return {strategy: 'id', selector: value};
     case 'aria-label':
     case 'aria-labelledby': {
-      const tag = control.row[0] === 'Link' ? 'a[href]' : 'button';
+      const tag = row[0] === 'Link' ? 'a[href]' : 'button';
       const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
       return {strategy: 'css selector', selector: `${tag}[${source}="${escaped}"]`};
     }
     case 'innerText': {
-      const tag = control.row[0] === 'Link' ? 'a[@href]' : 'button';
+      const tag = row[0] === 'Link' ? 'a[@href]' : 'button';
       return {strategy: 'xpath', selector: `//${tag}[normalize-space(.)=${xpathLiteral(value)}]`};
     }
     case 'caption':
@@ -86,7 +90,7 @@ export function locatorFields<T extends {locator: unknown}>(
 
 export function controlTarget(control: Control, ref: number) {
   const {origin} = control;
-  return origin ? {ref, labelSource: origin.source, locator: labelLocator(control, origin)} : null;
+  return origin ? {ref, labelSource: origin.source, locator: labelLocator(control)} : null;
 }
 
 export function targetLocator(controls: Control[], label: string, scope?: {role: string; title?: string}) {
@@ -104,7 +108,7 @@ export function targetLocator(controls: Control[], label: string, scope?: {role:
     }
     ref = index;
   }
-  return controls[ref]?.origin ? controlTarget(controls[ref], ref) : null;
+  return ref < 0 ? null : controlTarget(controls[ref], ref);
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
