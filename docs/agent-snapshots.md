@@ -36,6 +36,15 @@ For example, `{"locatorFor":"08:30 Express"}` can add this field to the response
 }
 ```
 
+To check a replacement locator before editing a test, use
+`{"locatorFor":"Reserve","verifyLocator":true}` outside recording on native
+iOS or Android. Supply one label. The server resolves the current ref and
+checks the candidate against that element without sending an action. On iOS
+this uses the same role-qualified predicate as tap evidence. Only use the
+candidate if both `target.unique` and `target.sameElement` are true. A null
+check is inconclusive. A unique match can still refer to the wrong element.
+These extra lookups verify the current screen only.
+
 For several labels, `{"locatorFor":["08:30 Express","Reserve"]}` returns
 `targets` in request order from one observation. Supply 1–8 labels. Each entry
 includes the requested `label`. A missing or ambiguous match returns

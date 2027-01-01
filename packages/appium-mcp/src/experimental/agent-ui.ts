@@ -14,6 +14,7 @@ import {
   editsText,
   shortHoldMs,
   performRefActions,
+  refResolver,
   UnresolvedRefError,
   validateActionRefs,
   type AgentAction,
@@ -40,7 +41,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {ActionCapture, type ActionRecorder} from './tap-locator.js';
+import {ActionCapture, actionTarget, nativePlatform, verifyTarget, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -64,6 +65,7 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
+  verifyLocator: z.boolean().optional().describe('Check one locatorFor label against its native ref without acting.'),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -125,6 +127,7 @@ interface ObservationRequest {
   includeLocator?: boolean;
   scroll?: ScrollRequest;
   includeText?: boolean;
+  verifyLocator?: boolean;
   locatorFor?: z.infer<typeof locatorQuery>;
   report?: {
     refs?: number[];
@@ -326,6 +329,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
+    if (request.verifyLocator && (typeof request.locatorFor !== 'string' || this.activeRecorder(session))) {
+      return errorResult('Verify one locatorFor label outside recording.');
+    }
     const previous = this.snapshots.get(session);
     const anchorRef = request.scroll?.anchorRef;
     const anchor = anchorRef === undefined ? undefined : previous?.controls[anchorRef];
@@ -406,6 +412,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       await checkScope();
       const device = observationDevice(session, desktop);
+      if (request.verifyLocator && !nativePlatform(device)) {
+        return errorResult('Locator verification requires native iOS or Android.');
+      }
       if (request.labels) {
         notify({type: 'reset'});
         const stopped = await runLabelPath(device, request.labels, checkScope, progress);
@@ -472,12 +481,19 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
       }
+      const feedback = feedbackFields(request, reading, baseline, projection);
+      if (request.verifyLocator && feedback.target) {
+        const {ref} = feedback.target;
+        const checks = await checkLocator(device, screen.controls[ref], ref, checkScope);
+        await checkScope();
+        Object.assign(feedback.target, checks);
+      }
       const result = publish(screen, baseline, {
         ...evidence,
         ...(entry ? {readback} : {}),
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
-        ...feedbackFields(request, reading, baseline, projection),
+        ...feedback,
       });
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
@@ -565,6 +581,20 @@ async function runLabelPath(
       break;
     }
   }
+}
+
+async function checkLocator(device: AgentDriver, control: Control, ref: number, checkScope: () => Promise<void>) {
+  const candidate = actionTarget(device, control, ref);
+  let id: string | undefined;
+  if (candidate) {
+    try {
+      id = await refResolver(device.driver)(control);
+    } catch {
+      // A missing or stale binding cannot prove identity. Keep the fresh rows.
+    }
+    await checkScope();
+  }
+  return verifyTarget(device, candidate, id);
 }
 
 function feedbackFields(

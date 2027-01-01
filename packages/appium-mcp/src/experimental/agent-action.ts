@@ -85,7 +85,8 @@ export class UnresolvedRefError extends Error {
   }
 }
 
-function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
+/** Resolve a current control using the same lookup path as ref actions. */
+export function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
     // A class chain is only a hint. Diagnose the authoritative XPath lookup.

@@ -48,22 +48,20 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
 export type ActionTarget = NonNullable<ReturnType<typeof actionTarget>>;
 /** Lookup evidence for one resolved target. Null checks are unknown. */
 interface LocatorEvidence {
-  step: number;
   locator: ActionTarget['locator'] | null;
   unique: boolean | null;
   sameElement: boolean | null;
 }
 
 /** Compare a unique candidate match with the already resolved target. */
-async function verifyTarget(
+export async function verifyTarget(
   device: AgentDriver,
-  step: number,
   target: ActionTarget | undefined,
-  id: string,
+  id: string | undefined,
 ): Promise<LocatorEvidence> {
   const locator = target?.locator ?? null;
-  const unknown = {step, locator, unique: null, sameElement: null};
-  if (!locator) {
+  const unknown = {locator, unique: null, sameElement: null};
+  if (!locator || !id) {
     return unknown;
   }
   try {
@@ -103,7 +101,7 @@ export async function inspectAction(
       );
       target = matches.length === 1 ? actionTarget(device, matches[0], ref, true) : undefined;
     }
-    const evidence = await verifyTarget(device, step, target, id);
+    const evidence = {step, ...(await verifyTarget(device, target, id))};
     return {evidence, target: evidence.sameElement ? target : undefined};
   };
   const {target, evidence} = await inspect(action.target);
@@ -151,7 +149,7 @@ export class ActionCapture {
     this.pending.push(await inspectAction(this.device, action, step, !!this.recorder, refreshed));
   };
   finish(completed: number) {
-    const tapLocators: LocatorEvidence[] = [];
+    const tapLocators: (LocatorEvidence & {step: number})[] = [];
     const gestureLocators = [];
     for (const {step, action, endpoints, verified} of this.pending) {
       if (step >= completed) {

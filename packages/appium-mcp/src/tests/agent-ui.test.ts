@@ -4208,6 +4208,48 @@ describe('native action recording', () => {
       expect(await finish()).toEqual(incomplete);
     },
   );
+  test('checks a live locator without a tap or exposing element IDs', async () => {
+    const {driver, call, start} = setup();
+    const read = async () => call('appium_agent_snapshot', {locatorFor: 'Next', verifyLocator: true});
+    const target = async () => JSON.parse((await read()).content[0].text).target;
+    expect(await target()).toEqual({
+      ref: 0,
+      labelSource: 'content-desc',
+      locator: {strategy: 'accessibility id', selector: 'Next'},
+      unique: true,
+      sameElement: true,
+    });
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'old'}]).mockResolvedValueOnce([{ELEMENT: 'other'}]);
+    expect(await target()).toMatchObject({unique: true, sameElement: false});
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'old'}]).mockResolvedValueOnce([]);
+    expect(await target()).toMatchObject({unique: false, sameElement: null});
+    driver.findElements.mockRejectedValueOnce(new Error('private'));
+    expect(await target()).toMatchObject({unique: null, sameElement: null});
+    expect(driver.findElements).toHaveBeenCalledTimes(7);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    await start();
+    expect((await read()).isError).toBe(true);
+  });
+  test('checks a role-qualified iOS predicate against the resolved ref', async () => {
+    const {driver, snapshot} = fixture('XCUITest');
+    driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Next')]));
+    driver.findElements.mockResolvedValue([{ELEMENT: 'original'}]);
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: '-ios predicate string', selector: expect.stringContaining('XCUIElementTypeButton')},
+      unique: true,
+      sameElement: true,
+    });
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('skips lookups for missing labels and rejects bulk verification', async () => {
+    const {driver, call} = setup();
+    const verify = (locatorFor?: string | string[]) => call('appium_agent_snapshot', {locatorFor, verifyLocator: true});
+    expect((await verify()).isError).toBe(true);
+    expect((await verify(['Next'])).isError).toBe(true);
+    expect(JSON.parse((await verify('Gone')).content[0].text).target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
   test('only verifies on request and uses the pre-tap ref', async () => {
     const {driver, full, tap, call} = setup();
     const first = await tap((await full()).snapshot);
