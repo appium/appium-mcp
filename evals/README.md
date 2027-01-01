@@ -458,6 +458,18 @@ fixture evaluation. It does not score arbitrary repositories or physical
 devices. Run the guard tests without a model with
 `python3 -m unittest discover -s evals/agent-ui/clients -p test_generated.py`.
 
+#### Fill and repair three client tests with Codex
+
+With the client dependencies below and the same Codex login, run
+`node evals/agent-ui/codex-clients.mjs`. One live turn fills XPath literals
+in WebdriverIO, Ruby Selenium and Java Selenium statement templates. The
+second repairs the failed tests together. Both consume account usage.
+The harness requires an exact match to approved statements before placing
+them in temporary copies of the client runners. Each language must pass,
+miss the old selector with zero clicks, then pass with the same assertion.
+This tests evidence translation and escaping on the simulated screens.
+It does not measure free-form generation of client projects.
+
 #### Run standalone client checks
 
 To exercise the selectors after both MCP servers have closed, run
