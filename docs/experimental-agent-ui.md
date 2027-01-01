@@ -141,6 +141,39 @@ after selecting another session.
 | Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
 | Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
 
+## Stability assessment for native test authoring
+
+Keep native test authoring experimental and opt-in. A project can use it
+today on a prepared test device with a pinned MCP version. Discover options
+with `tools/list` and rerun the [contract and behavior checks](https://github.com/appium/appium-mcp/blob/main/evals/README.md#native-test-authoring-and-repair)
+when changing versions. The default catalog remains unchanged.
+
+| Surface | Evidence available | Recommendation |
+| --- | --- | --- |
+| Snapshot verification and comparison | Android release repair, iOS Settings repair and unchanged Markor locator | First candidate for stabilization. Preserve the single-label input, nullable checks and comparison outcomes. |
+| Tap and edit evidence | Native device checks and real client runs on simulated UI | Keep opt-in. Android IDs and iOS names differ in provenance. A verified match applies only to the observed screen. |
+| Gesture endpoints, anchors and watch conditions | Targeted dispatch and observation tests | Keep experimental until repeated device runs cover failure and recovery on both platforms. |
+| Trace history and replay | Bounded history, session-scoped controls and separate recording rules | Keep separate. Authoring retains selector data. Replay masks selectors and has its own versioned format. |
+
+On Android Settings, two of three full repair rounds passed. One failed
+while starting UiAutomator2 for a standalone rerun. On iOS the missing
+locator was injected. Two real Markor releases on the same Android image
+exercised a changed destination. The agent preserved the original expected
+outcome by leaving the test alone. These runs cover different risks.
+
+Before proposing promotion, repeat the same tasks on independent images
+and apps, record setup failures separately from wrong repairs, and test
+that changes in the expected outcome leave the assertion intact. Include
+an iOS release pair and real client projects beyond Python. Review the
+privacy of captured labels and identifier fallbacks before enabling any
+new default. Preserve the ability to run the resulting tests without MCP.
+
+The [device evaluations](https://github.com/appium/appium-mcp/blob/main/evals/README.md#repeated-android-release-checks)
+exercise a small set of English screens. The scripted tasks constrain code
+shape and locator choice. They show how the selected tasks behaved.
+General reliability remains unmeasured. The agent owns source edits and
+client-specific code generation.
+
 ## Interact with a screen
 
 1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Snapshots report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
