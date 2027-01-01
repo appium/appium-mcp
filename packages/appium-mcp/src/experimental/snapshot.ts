@@ -214,7 +214,7 @@ interface SourceNode {
   tag: string;
   hint?: string;
   wdaDepth?: number;
-  caption?: {text: string; predicate: string};
+  caption?: ReturnType<typeof androidCaption>;
   attr: (key: string) => string | null;
 }
 
@@ -251,7 +251,7 @@ function labelVisibility(attr: SourceNode['attr']) {
   return attr(key) === 'true' ? key : undefined;
 }
 
-function androidCaption(parent: Element, requestedTitle?: string) {
+function androidCaption(parent: Element, inWebView: boolean, requestedTitle?: string) {
   const candidates: {text: string; predicate: string; title: boolean}[] = [];
   function visit(element: Element, prefix: string, remaining: number) {
     for (let child = element.firstChild; child; child = child.nextSibling) {
@@ -285,7 +285,8 @@ function androidCaption(parent: Element, requestedTitle?: string) {
   visit(parent, '', requestedTitle ? 2 : 1);
   const choices = !requestedTitle && candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
   if (choices.length === 1 && (!requestedTitle || choices[0].text === requestedTitle)) {
-    return choices[0];
+    const {text, predicate, title} = choices[0];
+    return {text, predicate, nativeTitle: title && !inWebView};
   }
   return undefined;
 }
@@ -450,7 +451,7 @@ function* xmlNodes(
       attr('clickable') === 'true' &&
       (rowTitle || needsCaption) &&
       !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
-        ? androidCaption(element, rowTitle)
+        ? androidCaption(element, inWebView, rowTitle)
         : undefined;
     const hint = inWebView ? webViewHint(className, attr) : undefined;
     // UiAutomator2 can clip a neighbouring WebView card to a few pixels
@@ -1107,10 +1108,10 @@ function controlFromNode(node: SourceNode): Control | undefined {
     iosClassChain,
     ...(node.focused ? {focused: true} : {}),
     ...(safe ? {origin} : {}),
+    ...(identifier || (safe && node.caption?.nativeTitle) ? {nativeClass} : {}),
     ...(identifier
       ? {
           nativeIdentifier: identifier,
-          nativeClass,
           ...(node.scope ? {rowTitle: node.scope.title, iosScope: node.scope} : {}),
           ...(node.caption ? {rowTitle: node.caption.text} : {}),
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),

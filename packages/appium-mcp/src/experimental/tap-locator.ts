@@ -21,6 +21,13 @@ function usableIdentifier(value: string | undefined): value is string {
   return !!value?.trim() && value.length <= 96 && !/[\p{Cc}\p{Cs}]/u.test(value);
 }
 
+function androidRow(type: string, identity: string, title?: string) {
+  const within = title
+    ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
+    : '';
+  return {strategy: 'xpath', selector: `//*[@class=${xpathLiteral(type)} and ${identity}${within}]`};
+}
+
 /** Use only the requested attribute. An iOS name may itself be a label. */
 function identifierLocator(device: AgentDriver, control: Control, scoped = false) {
   const {nativeIdentifier: selector, identifierSource} = control;
@@ -43,13 +50,7 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
     if (title !== undefined && !usableIdentifier(title)) {
       return null;
     }
-    const within = title
-      ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
-      : '';
-    return {
-      strategy: 'xpath',
-      selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}${within}]`,
-    };
+    return androidRow(type, `@resource-id=${xpathLiteral(selector)}`, title);
   }
   if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
     if (control.iosScope) {
@@ -73,7 +74,7 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
   const platform = nativePlatform(device);
   const target = controlTarget(control, ref);
   const origin = control.origin;
-  if (!platform || !target?.locator || !origin) {
+  if (!platform || !origin) {
     return;
   }
   const {source, value} = origin;
@@ -82,6 +83,20 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
   }
   const [role, display, checked] = control.row;
   const identity = {role, source, value, identifier: control.nativeIdentifier, display, checked};
+  if (
+    !recording &&
+    platform === 'android' &&
+    source === 'caption' &&
+    control.nativeClass &&
+    !control.nativeIdentifier &&
+    usableIdentifier(value) &&
+    !control.inputKey
+  ) {
+    return {...identity, locator: androidRow(control.nativeClass, '@clickable="true"', value)};
+  }
+  if (!target?.locator) {
+    return;
+  }
   if (platform === 'ios') {
     if (!/^[A-Za-z]+$/u.test(role) || (source !== 'label' && source !== 'name')) {
       return;

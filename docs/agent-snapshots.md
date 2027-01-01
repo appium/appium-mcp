@@ -45,6 +45,12 @@ candidate if both `target.unique` and `target.sameElement` are true. A null
 check is inconclusive. A unique match can still refer to the wrong element.
 These extra lookups verify the current screen only.
 
+On native Android a clickable layout can borrow its label from a passive
+`android:id/title` child. For a layout without its own ID, label verification
+and tap evidence can return an XPath for the parent row. A text lookup
+alone could match the child. This does not provide a stable identifier
+for recording or for a different locale.
+
 For a test that needs to survive a label change, try
 `{"locatorFor":"Reserve","verifyLocator":"identifier"}`. This checks Android
 resource-id with the id strategy or iOS name with accessibility id. An iOS
