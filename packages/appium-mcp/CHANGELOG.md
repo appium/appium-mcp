@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.28.3](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.2...appium-mcp%403.28.3) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** report missing dialogs and remote settings errors ([#802](https://github.com/appium/appium-mcp/issues/802)) ([9a16302](https://github.com/appium/appium-mcp/commit/9a16302fb5e3fbc438811e8f2867ad751b79de78))
+
+
 ## [3.28.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.1...appium-mcp%403.28.2) (2027-01-01)
 
 ### Bug Fixes
