@@ -897,3 +897,30 @@ node evals/mobile-workflows/settings-authoring.mjs emulator-5576
 ```
 
 Replace the serial with your emulator's. This check force-stops Settings Intelligence, restarts Settings, opens search, types `display` and clears the field. It can affect search history. It exercises registered Trace tools directly, checking the transition, native selector matches and ordered history without a model. Resource IDs and the Back label are specific to this image.
+
+### Codex repair on Android Settings
+
+Use the disposable English API 36 emulator described above with no app-specific
+locale set for Settings Intelligence. Install Appium-Python-Client and an
+Appium server with UiAutomator2. Build the MCP server and sign in to Codex
+CLI as in the [fixture evaluation](#generate-and-repair-a-test-with-codex).
+Start a dedicated local server with `appium server --address 127.0.0.1 --port 4578`.
+In another terminal run:
+
+```sh
+python3 -B evals/agent-ui/clients/settings.py emulator-5576
+```
+
+Two live Codex turns consume account usage and receive real Settings rows.
+Use an empty emulator with no accounts, personal data or other sessions.
+The evaluation restarts Settings, force-stops its search app and changes
+only the search app's locale to English then German. It clears the override
+on exit. Discard the emulator after an interrupted run.
+
+The agent inspects the search screen, verifies the arrow, taps it and
+checks the main screen. A strict Python AST check admits only a single
+accessibility ID click and the fixed search bar visibility assertion.
+Fresh Appium sessions run the generated test in English, reproduce the
+missing English locator in German and run the repair without MCP. This
+measures a locale change on one app build. It does not establish portability
+across releases or evaluate unrestricted code generation.
