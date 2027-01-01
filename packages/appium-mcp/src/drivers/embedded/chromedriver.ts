@@ -35,6 +35,7 @@ export function withChromedriver(driver: AndroidUiautomator2Driver, native: Driv
     getScreenshot: (id) =>
       id && driver.isWebContext() ? proxy(elementRoute(id, '/screenshot'), 'GET') : native.getScreenshot(id),
     getActiveElement: () => (driver.isWebContext() ? proxy('/element/active', 'GET') : native.getActiveElement()),
+    getAlertText: () => (driver.isWebContext() ? proxy('/alert/text', 'GET') : native.getAlertText()),
     findElement: (using, value) =>
       driver.isWebContext() ? proxy('/element', 'POST', {using, value}) : native.findElement(using, value),
     findElements: (using, value) =>

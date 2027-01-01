@@ -30,6 +30,7 @@ export function embeddedCommands(driver: EmbeddedDriver, appKey: 'appPath' | 'ap
     getElementText: (id) => driver.getText(id),
     getElementAttribute: (id, name) => driver.getAttribute(name, id),
     getActiveElement: () => driver.active(),
+    getAlertText: () => driver.getAlertText(),
     back: () => driver.back(),
   };
 }

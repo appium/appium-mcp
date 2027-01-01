@@ -1,6 +1,6 @@
 import {plist} from '@appium/support';
 import type {Element as AppiumElement} from '@appium/types';
-import type {Client} from 'webdriver';
+import {CommandRuntimeOptions, type Client} from 'webdriver';
 import {z} from 'zod';
 
 import {androidApps, iosApps, iosSimulatorApps} from '../apps.js';
@@ -131,7 +131,7 @@ export function remoteAdapter(client: Client): DriverAdapter {
 
     execute,
     queryAppState: async (appId) => Number(await execute('mobile: queryAppState', {appId, bundleId: appId})),
-    getSessionDriverSettings: () => retryRead(() => client.getSettings()),
+    getSessionDriverSettings: () => checkedRead(() => client.getSettings()),
     updateSessionDriverSettings: async (settings) => {
       await checked(client.updateSettings(settings));
     },
@@ -144,7 +144,11 @@ export function remoteAdapter(client: Client): DriverAdapter {
       }
       await checked(client.switchAppiumContext(name));
     },
-    setValue: (id, text) => checked(client.elementSendKeys(id, text)),
+    setValue(id, text, sensitive) {
+      const options = sensitive ? [new CommandRuntimeOptions({mask: true})] : [];
+      // The protocol types do not declare the trailing options.
+      return checked(client.elementSendKeys(...([id, text, ...options] as unknown as [string, string])));
+    },
     clearElement: async (id) => {
       await checked(client.elementClear(id));
     },
@@ -165,6 +169,7 @@ export function remoteAdapter(client: Client): DriverAdapter {
     getElementText: (id) => checkedRead(() => client.getElementText(id)),
     getElementAttribute: (id, name) => checkedRead(() => client.getElementAttribute(id, name)),
     getActiveElement: async () => (await checkedRead(() => client.getActiveElement())) as unknown as AppiumElement,
+    getAlertText: () => checkedRead(() => client.getAlertText()),
     getOrientation: async () => (await checkedRead(() => client.getOrientation())) as 'LANDSCAPE' | 'PORTRAIT',
     setOrientation: async (orientation) => {
       await checked(client.setOrientation(orientation));

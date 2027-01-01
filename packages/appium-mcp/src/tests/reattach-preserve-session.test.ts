@@ -4,7 +4,7 @@ const attachToSession = jest.fn<() => Promise<any>>();
 const readPersistedSession = jest.fn<() => Promise<unknown>>(async () => null);
 const removePersistedSession = jest.fn(async (_id: string) => {});
 const writePersistedSession = jest.fn(async () => {});
-jest.unstable_mockModule('webdriver', () => ({default: {attachToSession}}));
+jest.unstable_mockModule('webdriver', () => ({CommandRuntimeOptions: class {}, default: {attachToSession}}));
 jest.unstable_mockModule('../persistence.js', () => ({
   readPersistedSession,
   removePersistedSession,

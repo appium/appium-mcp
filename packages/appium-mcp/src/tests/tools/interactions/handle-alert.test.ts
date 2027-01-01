@@ -18,6 +18,7 @@ const commands = {
   elementClick: jest.fn(async (_id: string) => {}),
   execute: jest.fn(async () => {}),
   findElement: jest.fn<DriverAdapter['findElement']>(),
+  getAlertText: jest.fn<DriverAdapter['getAlertText']>(),
   getPageSource: jest.fn(async () => '<hierarchy/>'),
 };
 jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
@@ -38,11 +39,12 @@ jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
 }));
 
 const {getDriver} = await import('../../../session-store.js');
-const {elementClick, findElement} = commands;
+const {elementClick, findElement, getAlertText} = commands;
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockElementClick = elementClick as jest.MockedFunction<typeof elementClick>;
 const mockFindElement = findElement as jest.MockedFunction<typeof findElement>;
+const mockGetAlertText = getAlertText as jest.MockedFunction<typeof getAlertText>;
 
 // A remote WebDriver client resolves a missing element as this object instead
 // of throwing; the raw driver.findElement path would treat it as a real hit.
@@ -66,13 +68,14 @@ function textFromResult(result: {content: Array<{type: string; text?: string}>})
   return block && 'text' in block ? block.text : undefined;
 }
 
-describe('appium_alert Android custom button', () => {
+describe('appium_alert', () => {
   beforeEach(() => {
     mockGetDriver.mockReturnValue({
       findElement: jest.fn(async () => SWALLOWED_NO_SUCH_ELEMENT),
     } as any);
     mockElementClick.mockReset();
     mockFindElement.mockReset();
+    mockGetAlertText.mockReset();
   });
 
   test('does not click when findElement re-throws a swallowed remote error', async () => {
@@ -112,5 +115,43 @@ describe('appium_alert Android custom button', () => {
 
     expect(result.isError).toBeFalsy();
     expect(mockElementClick).toHaveBeenCalledWith('legacy-el-1');
+  });
+
+  test('reports a missing dialog when XCUITest returns null in a WebView', async () => {
+    mockGetAlertText.mockResolvedValueOnce(null);
+    const tool = await loadTool();
+    const result = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(result.isError).toBe(true);
+    expect(textFromResult(result)).toContain('no such alert');
+  });
+
+  test('an alert with an empty message is still present', async () => {
+    mockGetAlertText.mockResolvedValueOnce('');
+    const tool = await loadTool();
+    const result = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(result.isError).toBeFalsy();
+    expect(textFromResult(result)).toContain('has no text');
+  });
+
+  test('routes action=get_text through adapterFor and surfaces alert errors', async () => {
+    mockGetDriver.mockReturnValue({
+      getAlertText: jest.fn(async () => ({error: 'no such alert', message: 'no such alert'})),
+    } as any);
+    mockGetAlertText.mockRejectedValueOnce(Object.assign(new Error('no such alert'), {name: 'no such alert'}));
+
+    const tool = await loadTool();
+    const failure = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(failure.isError).toBe(true);
+    expect(textFromResult(failure)).toContain('Failed alert action (action=get_text)');
+    expect(textFromResult(failure)).toContain('no such alert');
+
+    mockGetAlertText.mockResolvedValueOnce('Allow notifications?');
+    const success = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(success.isError).toBeFalsy();
+    expect(textFromResult(success)).toBe('Alert text: "Allow notifications?"');
   });
 });

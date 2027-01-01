@@ -1,3 +1,4 @@
+import {stringifyToolJson} from '../utils/secret-masking.js';
 import type {Control, LabelEvidence} from './snapshot.js';
 
 export interface Screen {
@@ -40,12 +41,12 @@ export function snapshotResponse(
   fields: SnapshotFields,
 ) {
   const rows = controls.map((control) => control.row);
-  const full = () => JSON.stringify({snapshot, rows, ...fields});
+  const full = () => stringifyToolJson({snapshot, rows, ...fields});
   if (!previous) {
     return full();
   }
   const updates = rows.flatMap((row, index) => (sameRow(previous.controls[index]?.row, row) ? [] : [[index, row]]));
-  const diff = JSON.stringify({snapshot, base: previous.id, length: rows.length, updates, ...fields});
+  const diff = stringifyToolJson({snapshot, base: previous.id, length: rows.length, updates, ...fields});
   const replacement = full();
   return Buffer.byteLength(replacement) <= Buffer.byteLength(diff) ? replacement : diff;
 }

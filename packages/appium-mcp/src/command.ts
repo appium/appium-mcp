@@ -2,12 +2,18 @@ import type {StringRecord} from '@appium/types';
 
 import {adapterFor} from './drivers/adapter.js';
 import type {DriverInstance} from './drivers/types.js';
+import {resolveSecret} from './utils/secrets.js';
 
 export async function setValue(driver: DriverInstance, elementUUID: string, text: string, w3cActions = false) {
+  const value = resolveSecret(text);
   if (w3cActions) {
-    return await adapterFor(driver).performActions([buildW3cKeyActions(text)]);
+    if (value !== text) {
+      // Appium logs one entry per key here, which masking cannot recognize.
+      throw new Error('Secrets need elementUUID without w3cActions. Nothing was typed.');
+    }
+    return await adapterFor(driver).performActions([buildW3cKeyActions(value)]);
   }
-  return adapterFor(driver).setValue(elementUUID, text);
+  return adapterFor(driver).setValue(elementUUID, value, value !== text);
 }
 
 export function buildW3cKeyActions(text: string): StringRecord<any> {
