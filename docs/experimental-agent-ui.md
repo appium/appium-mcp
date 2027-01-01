@@ -367,6 +367,9 @@ For diagnostic histories use [Trace](agent-trace.md).
 
 ### Reusing gestures in tests
 
+See [Author and repair native tests](generate-tests.md#author-and-repair-native-tests-with-agent-tools)
+for the agent workflow across client languages.
+
 Set `includeGesture: true` on `appium_agent_actions` when generating a test.
 
 ```json

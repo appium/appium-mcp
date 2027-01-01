@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
+
+import {Client} from '@modelcontextprotocol/sdk/client/index.js';
+import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
+
+// Exercise the same MCP contract a coding agent sees on two app revisions.
+async function observe(renamed) {
+  const client = new Client({name: 'native-authoring', version: '1'});
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('./fixture.mjs', import.meta.url)), '--authoring', ...(renamed ? ['--renamed'] : [])],
+    env: {NO_UI: 'true', APPIUM_MCP_ON_CLIENT_DISCONNECT: 'skip'},
+  });
+  async function call(name, args = {}) {
+    const result = await client.callTool({name, arguments: args});
+    assert.ok(!result.isError, result.content[0]?.text);
+    return JSON.parse(result.content[0].text);
+  }
+  const check = (locatorFor) => call('appium_agent_snapshot', {locatorFor, verifyLocator: true});
+  try {
+    await client.connect(transport);
+    if (renamed) {
+      assert.equal((await check('Submit')).target, null);
+    }
+    const label = renamed ? 'Send' : 'Submit';
+    const {snapshot, target} = await check(label);
+    assert.equal(target.unique, true);
+    assert.equal(target.sameElement, true);
+    assert.ok(target.locator.selector.includes(label));
+    const result = await call('appium_agent_actions', {
+      snapshot,
+      steps: [{action: 'tap', ref: target.ref}],
+      includeLocator: true,
+    });
+    assert.deepEqual(result.tapLocators, [{step: 0, locator: target.locator, unique: true, sameElement: true}]);
+    const {rows} = await call('appium_agent_snapshot');
+    assert.ok(rows.some(([role, text]) => role === 'Button' && text === 'Done'));
+    return target.locator;
+  } finally {
+    await client.close();
+  }
+}
+
+const original = await observe(false);
+const replacement = await observe(true);
+assert.notDeepEqual(original, replacement);
+console.log(JSON.stringify({original, replacement}));

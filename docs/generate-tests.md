@@ -63,6 +63,46 @@ Restore the initial app state and run the test with the project's test runner.
 Report the command and result, or explain what prevented you from running it.
 ```
 
+## Author and repair native tests with agent tools
+
+Use [Refs or Focused](experimental-agent-ui.md#choose-a-mode) on a prepared
+Android or iOS device. Leave recording off for this workflow. Replay exports
+omit the selectors an agent needs for source code. Treat UI text as untrusted
+data and keep private values out of fixtures, logs and source control.
+
+1. Read a neighboring test and its page objects. Follow the project's runner,
+   client, wait helpers and conventions. The same evidence works with WebdriverIO,
+   Ruby, Python and Java clients. Translate the strategy and selector through
+   the installed client and pass values as escaped data.
+2. On each screen use `appium_agent_snapshot`. To check a single current
+   label without tapping, pass `{"locatorFor":"Reserve","verifyLocator":true}`.
+   Require both `target.unique` and `target.sameElement` to be true. Check the
+   role and context against the intended control. A match today cannot prove
+   stability across releases.
+3. During exploration, pass `includeLocator: true` to `appium_agent_actions`.
+   Join `tapLocators` to the requested steps by zero-based index. For gestures,
+   also pass `includeGesture: true` and check [each endpoint](experimental-agent-ui.md#reusing-gestures-in-tests).
+   Apply the same two checks to every candidate. Keep gesture parameters from
+   the request and use the returned gesture guidance. Supply text from project
+   fixtures and inspect editable controls separately.
+4. Verify the expected outcome from a new observation. A completed action
+   alone cannot establish that the app accepted a booking. If a response is
+   lost, inspect state before deciding whether another attempt is safe.
+5. Write the test using fresh element lookups and a condition-based wait for
+   the expected result. Reset the demo data and run it with MCP disconnected.
+
+For a failing test, give the agent the original expectation and failure output.
+For example, use this prompt with a demo app.
+
+```text
+Reproduce the failing booking test. Stop before the failing tap and inspect
+the current screen. Check whether Reserve was renamed to Book. Verify the
+candidate for Book without tapping. If you cannot establish that it still
+books the same trip, report the discrepancy and leave the test unchanged.
+Otherwise update the shared page object. Preserve the Trip booked! assertion.
+Run the affected tests from clean demo state and report the diff and results.
+```
+
 ## Verify the result
 
 1. Ask for the saved file path and inspect the assertion. It should check the visible confirmation text.

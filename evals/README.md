@@ -407,6 +407,30 @@ It verifies that every full/diff decision reconstructs identical rows, then
 counts the serialized observation texts with o200k_base. These are separate
 measurements from the input and output tokens reported for whole Codex turns.
 
+### Native test authoring and repair
+
+With root dependencies installed, run the fixture from the repository root.
+
+```sh
+npm run build -w appium-mcp
+npm ci --prefix evals/agent-ui
+node evals/agent-ui/authoring.mjs
+```
+
+Two MCP stdio sessions use simulated Android screens. The second revision
+renames Submit to Send. The check requires the old label to disappear, the
+new locator to match the ref before and during the tap, and both versions to
+show Done. This exercises the evidence available to a coding agent. It does
+not run a model or a client-language test suite.
+
+For a live evaluation, use the [authoring and repair workflow](../docs/generate-tests.md#author-and-repair-native-tests-with-agent-tools)
+on two demo builds with the same expected outcome. Give the agent only the
+scenario and project for the first build. On the second build give it the
+failing test and runner output. Record the client version, commands, diff and
+results. Require the standalone test to pass on the first build, fail before
+repair on the second and pass after repair with the original assertion intact.
+Repeat from a clean state without MCP. Score unverified runs separately.
+
 ### Five-provider real app evaluation
 
 See [Joplin and Immich setup](mobile-workflows/REAL_APPS.md) and [local results](mobile-workflows/results/real-apps/README.md).
