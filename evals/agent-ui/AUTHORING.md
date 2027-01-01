@@ -422,7 +422,12 @@ python3 -B evals/agent-ui/clients/calendar_repair.py "$UDID"
 The blank event editor has two Date and Time Picker buttons. Codex receives
 a broken two-statement Python test and the verification options. It must
 read the current Ends label, compare the ambiguous accessibility ID and
-tap once using the verified ref. The prompt omits the native cell ID.
+tap once using the verified ref. An initial snapshot can omit both
+ambiguous buttons. The prompt allows one additional read when the scoped
+target is null. Check the button label in the returned rows, keep the
+same role, title and comparison, and stop if still unverified. The prompt
+omits the native cell ID. This changes the instructions within a turn,
+so report these runs separately from the original prompt.
 The harness requires a unique scoped XPath, the original Next Month
 assertion and a fresh Appium session without MCP. In both sessions, the
 start button must remain visible while the end button is replaced by the

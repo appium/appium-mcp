@@ -78,7 +78,7 @@ async function guarded(task, expected, outcome, prior) {
 
 async function calendar() {
   const {locator, code} = await guarded(
-    'Repair only the first lookup in this Python Appium test. A blank Calendar event is open. Open only the Ends date picker. Both Button controls share a label and ID. Use the exact Ends Cell label as title. Do not type or save.',
+    'Repair only the first lookup in this Python Appium test. A blank Calendar event is open. Open only the Ends date picker. Both Button controls share a label and ID. Use the exact Ends Cell label as title. If target is null, check the scoped rows for the exact Button label. Repeat the read once with that label and the same title, role and comparison before deciding whether to tap. Do not type or save.',
     'Confirm Next Month in a fresh full snapshot.',
     ([role, label]) => role === 'Button' && label === 'Next Month',
     {strategy: 'accessibility id', selector: 'Date and Time Picker'},
