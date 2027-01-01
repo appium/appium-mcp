@@ -3,17 +3,22 @@ import {isStringObject} from 'node:util/types';
 import {loadedSecrets, type Secret} from './secrets.js';
 import {getToolMask, type MaskText} from './sensitive.js';
 
-const patterns = new WeakMap<Secret, {all: RegExp; keys: RegExp}>();
+const patterns = new WeakMap<Secret, {all: RegExp; keys: RegExp; chars: string[]}>();
 
 /** Mask known representations of configured secrets, longest value first. */
 export function maskSecrets(text: string): string {
   const secrets = loadedSecrets();
   const masked = maskText(text, secrets);
-  if (masked === text || !text.includes('\\\\') || !(text.startsWith('{') || text.startsWith('['))) {
+  if (masked === text || !/^\s*[\[{]/.test(text)) {
     return masked;
   }
-  // A neighboring backslash can look like part of an encoded secret.
-  // Decode at most once, regardless of how many secrets were found.
+  // A match in serialized text can span separators or adjacent backslashes.
+  if (
+    !text.includes('\\\\') &&
+    !secrets.some((secret) => secret.value.includes('"') || getPatterns(secret).keys.test(text))
+  ) {
+    return masked;
+  }
   return maskJsonValues(text, secrets) ?? masked;
 }
 
@@ -25,24 +30,20 @@ export function stringifyToolJson(value: unknown, space?: number): string {
   const secrets = loadedSecrets();
   const mask = getToolMask();
   if (!secrets.length) {
-    return mask ? stringifyValues(value, secrets, space, mask) : JSON.stringify(value, null, space);
+    return mask ? stringifyValues(value, {space, mask}) : JSON.stringify(value, null, space);
   }
 
   // A host filter can change an individual key before the full sequence is
   // recognizable. Finish both kinds of secret masking before invoking it.
-  let json = stringifyValues(value, secrets, space);
-  if (json?.includes('",')) {
-    for (const secret of secrets) {
-      json = json.replace(getPatterns(secret).keys, `[secret:${secret.name}]`);
-    }
-  }
-  if (!mask || mask === maskSecrets || json === undefined) {
+  const json = stringifyValues(value, {space, secrets});
+  const host = mask === maskSecrets ? undefined : mask;
+  const hasKeys = json?.includes('[') && secrets.some((secret) => getPatterns(secret).keys.test(json));
+  if (json === undefined || (!host && !hasKeys)) {
     return json;
   }
   // Only revisit our own JSON. The original getters and toJSON run once.
-  // Preserve raw numeric IDs that would lose precision as JavaScript numbers.
   const parsed = JSON.parse(json, preserveNumber);
-  return stringifyValues(parsed, [], space, mask);
+  return stringifyValues(parsed, {space, mask: host, keySecrets: hasKeys ? secrets : undefined});
 }
 
 /** Combine secret masking with an optional host filter. Without secrets, return the host filter as is. */
@@ -68,10 +69,42 @@ function preserveNumber(_key: string, value: unknown, context?: {source?: string
   return value;
 }
 
-function stringifyValues(value: unknown, secrets: readonly Secret[], space?: number, mask?: MaskText): string {
+// Only inspect arrays from our private JSON.parse result. A comma inside a
+// string must never be mistaken for the separator between two driver keys.
+function maskDriverKeys(items: unknown[], secrets: readonly Secret[]): unknown[] {
+  for (const secret of secrets) {
+    const {chars} = getPatterns(secret);
+    if (items.length < chars.length || !items.includes(chars[0])) {
+      continue;
+    }
+    const result: unknown[] = [];
+    for (let read = 0; read < items.length;) {
+      if (items[read] === chars[0] && chars.every((char, offset) => items[read + offset] === char)) {
+        result.push(`[secret:${secret.name}]`);
+        read += chars.length;
+      } else {
+        result.push(items[read++]);
+      }
+    }
+    items = result;
+  }
+  return items;
+}
+
+interface MaskOptions {
+  space?: string | number;
+  secrets?: readonly Secret[];
+  keySecrets?: readonly Secret[];
+  mask?: MaskText;
+}
+
+function stringifyValues(value: unknown, {space, secrets = [], keySecrets, mask}: MaskOptions): string {
   return JSON.stringify(
     value,
     (_, item: unknown) => {
+      if (keySecrets && Array.isArray(item)) {
+        return maskDriverKeys(item, keySecrets);
+      }
       if (typeof item !== 'string' && !isStringObject(item)) {
         return item;
       }
@@ -107,13 +140,12 @@ function maskText(text: string, secrets: readonly Secret[], decoded = false): st
 // lose duplicate keys, significant digits or whitespace.
 function maskJsonValues(text: string, secrets: readonly Secret[]): string | undefined {
   try {
-    const parsed: unknown = JSON.parse(text);
-    if (JSON.stringify(parsed) !== text) {
+    const parsed: unknown = JSON.parse(text, preserveNumber);
+    const space = text.match(/\n([ \t]+)/)?.[1];
+    if (JSON.stringify(parsed, null, space) !== text) {
       return;
     }
-    const result = stringifyValues(parsed, secrets);
-    // Also cover representations spanning multiple values, e.g. driver key arrays.
-    return maskText(result, secrets);
+    return stringifyValues(parsed, {space, secrets, keySecrets: secrets});
   } catch {
     // Diagnostics may start with a bracket without being JSON.
     return;
@@ -144,9 +176,10 @@ function getPatterns(secret: Secret) {
     .join('');
   // WebDriverAgent logs one string per key. Leave the outer quotes in
   // place so replacing the sequence produces a single JSON string.
-  const keys = Array.from(value, (char) => escapeUnits(JSON.stringify(char).slice(1, -1))).join(String.raw`"\s*,\s*"`);
+  const chars = Array.from(value);
+  const keys = chars.map((char) => escapeUnits(JSON.stringify(char).slice(1, -1))).join(String.raw`"\s*,\s*"`);
   const keySequence = String.raw`(?<=[\[,]\s*")${keys}(?="\s*[,\]])`;
-  const pattern = {all: new RegExp(`${text}|${keySequence}`, 'g'), keys: new RegExp(keySequence, 'g')};
+  const pattern = {all: new RegExp(`${text}|${keySequence}`, 'g'), chars, keys: new RegExp(keySequence)};
   patterns.set(secret, pattern);
   return pattern;
 }

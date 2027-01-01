@@ -184,6 +184,25 @@ describe('tool JSON serialization', () => {
     expect(maskSecrets(result)).toBe(result);
   });
 
+  test.each([5, 6, 7])('distinguishes %i comma keys from JSON separators', async (count) => {
+    await load('PASSWORD=,,,,,,');
+    const keys = Array<string>(count).fill(',');
+    const input = ['before,', ...keys, ',after'];
+    const expected = ['before,', ...(count < 6 ? keys : ['[secret:PASSWORD]', ...keys.slice(6)]), ',after'];
+    const json = JSON.stringify(input);
+    expect(JSON.parse(maskSecrets(json))).toEqual(expected);
+    expect(JSON.parse(stringifyToolJson(input))).toEqual(expected);
+    const host = withSecretMasking((text) => text.replace('before', 'start'));
+    const result = withToolLogMask(host, () => stringifyToolJson(input));
+    expect(JSON.parse(result)).toEqual(['start,', ...expected.slice(1)]);
+  });
+
+  test('preserves JSON separators that look like a literal secret', async () => {
+    await load('PASSWORD=`abc","def`');
+    const input = ['abc', 'def', 'abc","def'];
+    expect(JSON.parse(maskSecrets(JSON.stringify(input)))).toEqual(['abc', 'def', '[secret:PASSWORD]']);
+  });
+
   test('masks driver keys before a host filter can split the sequence', async () => {
     await load('PASSWORD=abc123');
     const host = (text: string) => (text === 'b' ? '#' : text);
