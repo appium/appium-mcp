@@ -64,7 +64,7 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
 /** A live locator candidate before verification. */
 export type ActionTarget = NonNullable<ReturnType<typeof actionTarget>>;
 /** Lookup evidence for one resolved target. Null checks are unknown. */
-interface LocatorEvidence {
+export interface LocatorEvidence {
   locator: ActionTarget['locator'] | null;
   unique: boolean | null;
   sameElement: boolean | null;
@@ -167,7 +167,8 @@ export class ActionCapture {
     } else if (this.recorder && step > 0) {
       refreshed = await this.readControls().catch(() => []);
     }
-    const mode = this.recorder ? 'record' : this.options.identifier ? 'identifier' : 'label';
+    const candidateMode = this.options.identifier ? 'identifier' : 'label';
+    const mode = this.recorder ? 'record' : candidateMode;
     this.pending.push(await inspectAction(this.device, action, step, mode, refreshed));
   };
   // Keep the callback independent of both the text argument and the previous row.

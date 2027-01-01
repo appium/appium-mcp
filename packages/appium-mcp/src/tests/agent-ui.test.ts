@@ -189,6 +189,50 @@ const traceTool = 'appium_agent_failure';
 const record = 'appium_agent_record';
 const history = 'appium_agent_history';
 
+test('trace authoring keeps verified selectors across screens without edit values or runner data', async () => {
+  const {driver, call, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async (sessionId = 'a') =>
+    JSON.parse((await call(history, {authoring: true, sessionId})).content[0].text);
+  await call(record, {action: 'author'});
+  driver.getPageSource
+    .mockResolvedValueOnce('<app><android.widget.Button text="Next" resource-id="demo:id/next"/></app>')
+    .mockResolvedValue('<app><android.widget.EditText resource-id="demo:id/field" text="private"/></app>');
+  const act = async (snapshot: string, step: object) =>
+    JSON.parse(
+      (await call('appium_agent_actions', {snapshot, steps: [step], includeLocator: 'identifier'})).content[0].text,
+    );
+  const first = await act((await full()).snapshot, {action: 'tap', ref: 0});
+  await act(first.snapshot, {action: 'type', ref: 0, text: 'secret'});
+  await call(record, {action: 'finish'});
+  expect(await read()).toEqual({
+    active: false,
+    stopped: 'finished',
+    steps: [
+      {action: 'tap', target: {strategy: 'id', selector: 'demo:id/next'}},
+      {action: 'type', target: {strategy: 'id', selector: 'demo:id/field'}},
+    ],
+  });
+  expect((await read('b')).steps).toEqual([]);
+  expect((await call(history, {})).content[0].text).not.toContain('demo:id');
+  await call(record, {action: 'clear'});
+  expect((await read()).steps).toEqual([]);
+});
+test('trace authoring stops on an uncertain action and bounds the confirmed prefix', async () => {
+  const {call, driver, batch, full, tap} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async () => JSON.parse((await call(history, {authoring: true})).content[0].text);
+  await call(record, {action: 'author'});
+  driver.elementClick.mockRejectedValueOnce(new Error('lost'));
+  await tap((await full()).snapshot);
+  expect(await read()).toEqual({active: false, stopped: 'interrupted', steps: []});
+  await call(record, {action: 'author'});
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button text="Go"/></app>');
+  for (let i = 0; i < 5; i++) {
+    await batch((await full()).snapshot, Array(8).fill(0));
+  }
+  expect((await read()).steps).toHaveLength(32);
+  expect((await read()).stopped).toBe('limit');
+});
+
 test('runner history samples existing snapshots without polling or consuming the latest refs', async () => {
   const compact = fixture();
   expect(compact.tools.has(history)).toBe(false);

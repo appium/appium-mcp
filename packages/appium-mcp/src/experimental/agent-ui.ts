@@ -21,6 +21,7 @@ import {
   type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
+import type {AuthoringHistory} from './authoring-history.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
 import {defaultWatchMs, watch, type LabelWatch} from './label-watch.js';
@@ -223,6 +224,7 @@ function validateObservation(
 }
 
 export class AgentUiPlugin implements AppiumMcpPlugin {
+  protected authoring?: WeakMap<SessionInfo, AuthoringHistory>;
   protected inputRefs = false;
   private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false)
     ? shortHoldMs
@@ -260,6 +262,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
         this.activeRecorder(entry)?.invalidate();
+        this.authoring?.get(entry)?.stop('interrupted');
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
         // Permission changes can restart the app without changing the session ID.
@@ -422,6 +425,10 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       return result;
     };
     let evidence: ReturnType<ActionCapture['finish']> = {};
+    const history = this.authoring?.get(session);
+    if (request.labels || entry) {
+      history?.stop('interrupted');
+    }
     const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
@@ -517,9 +524,13 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...feedback,
         ...verification,
       });
+      history?.observe(steps, evidence, scroll, reading);
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
     } catch (err) {
+      if (steps.length || scroll) {
+        history?.stop('interrupted');
+      }
       if (steps.length) {
         this.activeRecorder(session)?.invalidate();
       }

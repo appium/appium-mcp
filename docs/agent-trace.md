@@ -98,6 +98,32 @@ MCP also clears both on context switches, app lifecycle changes and permission
 updates or resets. Reading permissions preserves both. If an observation
 is in progress, retry `clear` after it completes.
 
+## Test authoring history
+
+With `agent-trace`, use a dedicated demo session. Verified selectors can
+contain private text. Keep credentials and personal data out of the flow.
+
+1. Call `appium_agent_record` with `{"action":"author"}`.
+2. Use ref actions with `includeLocator` and optionally `includeGesture`.
+   For horizontal swipes request the anchor locator. History adds no lookups.
+3. Call `appium_agent_record` with `{"action":"finish"}` and read
+   `appium_agent_history` with `{"authoring":true}` in the same session.
+4. After writing the test, use `{"action":"clear"}` on `appium_agent_record`.
+   This also clears runner history and failure evidence.
+
+The first 32 steps from successful ref batches and scroll observations are
+kept in order. Null targets require manual verification. A scroll entry gives
+the reveal direction and number of swipes. Supply input arguments, waits and
+assertions separately. No typed argument, driver ID, snapshot or raw error
+is retained by this history. Selectors are retained only after a unique
+identity match. Treat them as sensitive.
+
+Check `stopped` before use. A failed batch interrupts capture and omits that
+whole batch, even if some actions succeeded. Inspect the original response
+before continuing. Overflow sets `limit`. Session reuse and context changes
+clear the history. Starting again replaces a stopped history. Operations by
+other clients are invisible. This is a test-writing aid, not a replay export.
+
 ## Operation history
 
 With `agent-trace`, a runner can also record evidence for a passing test.
