@@ -10,6 +10,7 @@ export interface Control {
   origin?: LabelOrigin;
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
+  identifierSource?: 'resource-id' | 'name';
   inputKey?: boolean;
   selector: string;
   afterEditSelector?: string;
@@ -1000,7 +1001,12 @@ function controlFromNode(node: SourceNode): Control | undefined {
     iosClassChain,
     ...(node.focused ? {focused: true} : {}),
     ...(safe ? {origin} : {}),
-    ...(identifier ? {nativeIdentifier: identifier} : {}),
+    ...(identifier
+      ? {
+          nativeIdentifier: identifier,
+          identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
+        }
+      : {}),
     ...(inputKey ? {inputKey: true} : {}),
     ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),

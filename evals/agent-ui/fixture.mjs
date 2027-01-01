@@ -50,6 +50,9 @@ const driver = {
   },
   async findElements(strategy, selector) {
     commands++;
+    if (authoring && strategy === 'id') {
+      return selector === 'demo:id/submit' ? [{ELEMENT: elementId}] : [];
+    }
     if (strategy !== 'xpath') {
       throw new Error('Expected XPath');
     }

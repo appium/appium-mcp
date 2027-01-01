@@ -275,6 +275,10 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 On native XCUITest (iOS) and UiAutomator2 (Android), add `"includeLocator":true`
 to `appium_agent_actions` for reusable locator candidates without a recorder.
+Outside recording, `"includeLocator":"identifier"` checks the Android resource-id
+or iOS name instead of a label, including gesture endpoints when requested.
+It never falls back to a label. Missing or unsuitable identifiers give null
+checks. Recording keeps its existing verification rules and hides selectors.
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Unlike snapshot
 `locatorFor`, iOS predicates include the role to distinguish a Button from

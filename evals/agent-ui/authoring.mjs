@@ -24,14 +24,20 @@ async function observe(renamed) {
       assert.equal((await check('Submit')).target, null);
     }
     const label = renamed ? 'Send' : 'Submit';
-    const {snapshot, target} = await check(label);
+    const {target} = await check(label);
+    const {snapshot, target: stable} = await call('appium_agent_snapshot', {
+      locatorFor: label,
+      verifyLocator: 'identifier',
+    });
+    assert.deepEqual(stable.locator, {strategy: 'id', selector: 'demo:id/submit'});
+    assert.equal(stable.unique && stable.sameElement, true);
     assert.equal(target.unique, true);
     assert.equal(target.sameElement, true);
     assert.equal((await call('fixture_reset')).clicked, false);
     assert.ok(target.locator.selector.includes(label));
     const result = await call('appium_agent_actions', {
       snapshot,
-      steps: [{action: 'tap', ref: target.ref}],
+      steps: [{action: 'tap', ref: stable.ref}],
       includeLocator: true,
     });
     assert.deepEqual(result.tapLocators, [{step: 0, locator: target.locator, unique: true, sameElement: true}]);

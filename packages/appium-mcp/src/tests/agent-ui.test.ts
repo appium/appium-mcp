@@ -4220,6 +4220,43 @@ describe('native action recording', () => {
       expect(await finish()).toEqual(incomplete);
     },
   );
+  test('checks a resource ID before and during a tap without changing label evidence or recording', async () => {
+    const {driver, snapshot, call, start, full} = setup();
+    driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));
+    const read = async (verifyLocator: boolean | string) =>
+      JSON.parse((await snapshot({locatorFor: 'Next', verifyLocator})).content[0].text);
+    expect((await read(true)).target.locator.selector).toBe('Next');
+    const page = await read('identifier');
+    const locator = {strategy: 'id', selector: 'demo:id/next'};
+    expect(page.target).toMatchObject({locator, unique: true, sameElement: true});
+    const tap = async (snapshot: string) =>
+      JSON.parse(
+        (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}], includeLocator: 'identifier'}))
+          .content[0].text,
+      );
+    expect((await tap(page.snapshot)).tapLocators).toEqual([{step: 0, locator, unique: true, sameElement: true}]);
+    await start();
+    expect((await tap((await full()).snapshot)).tapLocators[0].locator).toBeNull();
+  });
+  test('never substitutes a display label for a missing Android resource ID', async () => {
+    const {driver, snapshot} = setup();
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: 'identifier'});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({locator: null, unique: null, sameElement: null});
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test('reports ambiguous iOS accessibility IDs without falling back to the predicate', async () => {
+    const {driver, snapshot} = fixture('XCUITest');
+    driver.executeScript.mockResolvedValue(
+      wdaNode('Application', '', [{...wdaNode('Button', 'Next'), name: 'demo.next'}]),
+    );
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'x'}]).mockResolvedValueOnce([{ELEMENT: 'x'}, {ELEMENT: 'y'}]);
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: 'identifier'});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: 'accessibility id', selector: 'demo.next'},
+      unique: false,
+      sameElement: null,
+    });
+  });
   test('checks a live locator without a tap or exposing element IDs', async () => {
     const {driver, call, start} = setup();
     const read = async () => call('appium_agent_snapshot', {locatorFor: 'Next', verifyLocator: true});

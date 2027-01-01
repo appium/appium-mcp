@@ -45,6 +45,13 @@ candidate if both `target.unique` and `target.sameElement` are true. A null
 check is inconclusive. A unique match can still refer to the wrong element.
 These extra lookups verify the current screen only.
 
+For a test that needs to survive a label change, try
+`{"locatorFor":"Reserve","verifyLocator":"identifier"}`. This checks Android
+resource-id with the id strategy or iOS name with accessibility id. An iOS
+name may come from a label. Confirm stability across app versions. A missing
+identifier yields no candidate. To check the label instead, use `true`.
+The returned `labelSource` still describes the displayed row.
+
 For several labels, `{"locatorFor":["08:30 Express","Reserve"]}` returns
 `targets` in request order from one observation. Supply 1–8 labels. Each entry
 includes the requested `label`. A missing or ambiguous match returns

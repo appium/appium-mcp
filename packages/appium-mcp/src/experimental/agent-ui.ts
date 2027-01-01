@@ -42,7 +42,14 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {ActionCapture, actionTarget, nativePlatform, verifyTarget, type ActionRecorder} from './tap-locator.js';
+import {
+  ActionCapture,
+  actionTarget,
+  identifierLocator,
+  nativePlatform,
+  verifyTarget,
+  type ActionRecorder,
+} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -54,6 +61,7 @@ export const locatorQuery = z
   .describe(
     'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
   );
+const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
 const snapshotArgs = z.object({
   ...scope,
   watch,
@@ -66,7 +74,9 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
-  verifyLocator: z.boolean().optional().describe('Check one locatorFor label against its native ref without acting.'),
+  verifyLocator: locatorMode.describe(
+    'Check one locatorFor ref without acting. Use identifier for Android resource-id or iOS name.',
+  ),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -98,12 +108,9 @@ const actionsArgs = z.object({
     .describe(
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
-  includeLocator: z
-    .boolean()
-    .optional()
-    .describe(
-      'Return tapLocators. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
-    ),
+  includeLocator: locatorMode.describe(
+    'Return tapLocators by label (true) or identifier. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+  ),
   includeGesture: z
     .boolean()
     .optional()
@@ -125,10 +132,10 @@ interface ObservationRequest {
   steps?: AgentAction[];
   untilLabel?: string;
   includeGesture?: boolean;
-  includeLocator?: boolean;
+  includeLocator?: z.infer<typeof locatorMode>;
   scroll?: ScrollRequest;
   includeText?: boolean;
-  verifyLocator?: boolean;
+  verifyLocator?: z.infer<typeof locatorMode>;
   locatorFor?: z.infer<typeof locatorQuery>;
   report?: {
     refs?: number[];
@@ -445,7 +452,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
                   return screen.controls;
                 },
                 recorder,
-                request.includeGesture,
+                {gestures: request.includeGesture, identifier: request.includeLocator === 'identifier'},
               )
             : undefined;
         try {
@@ -486,7 +493,13 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       let verifiedTarget;
       if (request.verifyLocator && feedback.target) {
         const {ref} = feedback.target;
-        const checks = await checkLocator(device, screen.controls[ref], ref, checkScope);
+        const checks = await checkLocator(
+          device,
+          screen.controls[ref],
+          ref,
+          checkScope,
+          request.verifyLocator === 'identifier',
+        );
         await checkScope();
         verifiedTarget = {...feedback.target, ...checks};
       }
@@ -586,8 +599,14 @@ async function runLabelPath(
   }
 }
 
-async function checkLocator(device: AgentDriver, control: Control, ref: number, checkScope: () => Promise<void>) {
-  const candidate = actionTarget(device, control, ref);
+async function checkLocator(
+  device: AgentDriver,
+  control: Control,
+  ref: number,
+  checkScope: () => Promise<void>,
+  identifier: boolean,
+) {
+  const candidate = identifier ? identifierLocator(device, control) : actionTarget(device, control, ref)?.locator;
   let id: string | undefined;
   if (candidate) {
     try {
@@ -597,7 +616,7 @@ async function checkLocator(device: AgentDriver, control: Control, ref: number, 
     }
     await checkScope();
   }
-  return verifyTarget(device, candidate?.locator ?? null, id);
+  return verifyTarget(device, candidate ?? null, id);
 }
 
 function feedbackFields(

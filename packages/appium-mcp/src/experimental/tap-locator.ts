@@ -16,6 +16,19 @@ export function nativePlatform(device: AgentDriver) {
   }
 }
 
+/** Use only the requested attribute. An iOS name may itself be a label. */
+export function identifierLocator(device: AgentDriver, control: Control) {
+  const {nativeIdentifier: selector, identifierSource} = control;
+  if (!selector?.trim() || selector.length > 96 || /[\p{Cc}\p{Cs}]/u.test(selector) || control.inputKey) {
+    return null;
+  }
+  const platform = nativePlatform(device);
+  if (platform === 'android' && identifierSource === 'resource-id') {
+    return {strategy: 'id', selector};
+  }
+  return platform === 'ios' && identifierSource === 'name' ? {strategy: 'accessibility id', selector} : null;
+}
+
 /** Build a reusable candidate from the original non-editable control. */
 export function actionTarget(device: AgentDriver, control: Control, ref: number, recording = false) {
   const platform = nativePlatform(device);
@@ -84,11 +97,15 @@ export async function inspectAction(
   device: AgentDriver,
   action: NativeAction<Binding>,
   step: number,
-  recording: boolean,
+  mode: 'record' | 'identifier' | 'label',
   refreshed?: Control[],
 ) {
   const inspect = async ({control, ref, id}: Binding) => {
-    let target = actionTarget(device, control, ref, recording);
+    if (mode === 'identifier') {
+      const checks = await verifyTarget(device, identifierLocator(device, control), id);
+      return {evidence: {step, ...checks}, target: undefined};
+    }
+    let target = actionTarget(device, control, ref, mode === 'record');
     if (refreshed && target) {
       const original = target;
       const matches = refreshed.filter(
@@ -132,10 +149,10 @@ export class ActionCapture {
     private readonly device: AgentDriver,
     private readonly readControls: () => Promise<Control[]>,
     private readonly recorder?: ActionRecorder,
-    private readonly includeGestures = false,
+    private readonly options: {gestures?: boolean; identifier?: boolean} = {},
   ) {}
   inspect = async (action: NativeAction<Binding>, step: number) => {
-    if (!this.recorder && !this.includeGestures && action.action !== 'tap') {
+    if (!this.recorder && !this.options.gestures && action.action !== 'tap') {
       return;
     }
     // Never fall back to stale state when the refresh fails.
@@ -145,7 +162,8 @@ export class ActionCapture {
     } else if (this.recorder && step > 0) {
       refreshed = await this.readControls().catch(() => []);
     }
-    this.pending.push(await inspectAction(this.device, action, step, !!this.recorder, refreshed));
+    const mode = this.recorder ? 'record' : this.options.identifier ? 'identifier' : 'label';
+    this.pending.push(await inspectAction(this.device, action, step, mode, refreshed));
   };
   finish(completed: number) {
     const tapLocators: (LocatorEvidence & {step: number})[] = [];
@@ -156,7 +174,7 @@ export class ActionCapture {
       }
       if (action === 'tap') {
         tapLocators.push(this.recorder ? {...evidence, locator: null} : evidence);
-      } else if (this.includeGestures && !this.recorder) {
+      } else if (this.options.gestures && !this.recorder) {
         gestureLocators.push({action, endpoint: 'target', ...evidence});
         if (destinationEvidence) {
           gestureLocators.push({action, endpoint: 'destination', ...destinationEvidence});
