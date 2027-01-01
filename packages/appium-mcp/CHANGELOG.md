@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.28.2](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.1...appium-mcp%403.28.2) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** unify secret escape matching and isolate driver log setup ([#800](https://github.com/appium/appium-mcp/issues/800)) ([badb262](https://github.com/appium/appium-mcp/commit/badb262065203ed6538899b489e0f3fc39f071e6))
+
+
 ## [3.28.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.0...appium-mcp%403.28.1) (2027-01-01)
 
 ### Bug Fixes
