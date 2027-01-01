@@ -2,7 +2,7 @@ import {adapterFor} from '../drivers/adapter.js';
 import {xpathLiteral} from '../locators/locator-generation.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import {refResolver, type AgentDriver, type Binding, type NativeAction} from './agent-action.js';
-import {controlTarget, iosLayoutStep, type Control} from './snapshot.js';
+import {labelLocator, iosLayoutStep, type Control} from './snapshot.js';
 
 /** Restrict capture to supported native platforms. */
 export function nativePlatform(device: AgentDriver) {
@@ -70,9 +70,8 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
 }
 
 /** Build a reusable candidate from the original non-editable control. */
-export function actionTarget(device: AgentDriver, control: Control, ref: number, recording = false) {
+export function actionTarget(device: AgentDriver, control: Control, recording = false) {
   const platform = nativePlatform(device);
-  const target = controlTarget(control, ref);
   const origin = control.origin;
   if (!platform || !origin) {
     return;
@@ -94,7 +93,8 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
   ) {
     return {...identity, locator: androidRow(control.nativeClass, '@clickable="true"', value)};
   }
-  if (!target?.locator) {
+  const locator = labelLocator(control, origin);
+  if (!locator) {
     return;
   }
   if (platform === 'ios') {
@@ -108,7 +108,7 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
   if (!['text', 'content-desc', 'resource-id', 'hint'].includes(source)) {
     return;
   }
-  return {...identity, locator: target.locator};
+  return {...identity, locator};
 }
 
 /** A live locator candidate before verification. */
@@ -167,8 +167,8 @@ export async function verifyTarget(
 }
 
 /** Use the same candidate policy for observed targets and scroll anchors. */
-export function controlLocator(device: AgentDriver, control: Control, ref: number, identifier: boolean) {
-  return identifier ? identifierLocator(device, control) : (actionTarget(device, control, ref)?.locator ?? null);
+export function controlLocator(device: AgentDriver, control: Control, identifier: boolean) {
+  return identifier ? identifierLocator(device, control) : (actionTarget(device, control)?.locator ?? null);
 }
 
 /** Private proof tied to the exact control from one live snapshot. */
@@ -181,7 +181,6 @@ export interface VerifiedTarget {
 export async function checkLocator(
   device: AgentDriver,
   control: Control,
-  ref: number,
   checkScope: () => Promise<void>,
   {
     identifier,
@@ -193,7 +192,7 @@ export async function checkLocator(
     proofs?: WeakMap<Control, VerifiedTarget>;
   },
 ) {
-  const locator = proofs ? identifierLocator(device, control, true) : controlLocator(device, control, ref, identifier);
+  const locator = proofs ? identifierLocator(device, control, true) : controlLocator(device, control, identifier);
   let id: string | undefined;
   if (locator || previous) {
     await checkScope();
@@ -229,7 +228,7 @@ export async function inspectAction(
   mode: 'record' | 'identifier' | 'label' | VerifiedTarget,
   refreshed?: Control[],
 ) {
-  const inspect = async ({control, ref, id}: Binding) => {
+  const inspect = async ({control, id}: Binding) => {
     if (mode === 'identifier' || typeof mode === 'object') {
       const locator = mode === 'identifier' ? identifierLocator(device, control) : mode.locator;
       const checks = await verifyTarget(device, locator, id);
@@ -238,7 +237,7 @@ export async function inspectAction(
       }
       return {evidence: {step, ...checks}, target: undefined};
     }
-    let target = actionTarget(device, control, ref, mode === 'record');
+    let target = actionTarget(device, control, mode === 'record');
     if (refreshed && target) {
       const original = target;
       const matches = refreshed.filter(
@@ -248,7 +247,7 @@ export async function inspectAction(
           origin.value === original.value &&
           nativeIdentifier === original.identifier,
       );
-      target = matches.length === 1 ? actionTarget(device, matches[0], ref, true) : undefined;
+      target = matches.length === 1 ? actionTarget(device, matches[0], true) : undefined;
     }
     const evidence = {step, ...(await verifyTarget(device, target?.locator ?? null, id))};
     return {evidence, target: evidence.sameElement ? target : undefined};

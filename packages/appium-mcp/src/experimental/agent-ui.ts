@@ -660,7 +660,7 @@ async function verifyObservation(
   let verified = null;
   if (target) {
     const {ref} = target;
-    const checks = await checkLocator(device, screen.controls[ref], ref, checkScope, {
+    const checks = await checkLocator(device, screen.controls[ref], checkScope, {
       identifier: request.verifyLocator === 'identifier',
       previous: request.compareLocator,
       proofs: request.scope ? proofs : undefined,

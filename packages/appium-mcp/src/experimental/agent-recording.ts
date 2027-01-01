@@ -264,7 +264,7 @@ function resolveStep(
 ): AgentAction {
   const resolve = (expected: string, endpoint: string) => {
     const matches = screen.controls.flatMap((control, ref) => {
-      const target = actionTarget(device, control, ref, true);
+      const target = actionTarget(device, control, true);
       return target && targetTag(key, nonce, index, target, endpoint) === expected ? [ref] : [];
     });
     if (matches.length !== 1) {

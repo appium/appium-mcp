@@ -253,14 +253,9 @@ export async function readObservation(
     await checkScope();
     if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
-      if (scroll.includeLocator && scroll.anchorRef !== undefined) {
+      if (scroll.includeLocator) {
         await checkScope();
-        const candidate = controlLocator(
-          device,
-          scroll.anchor,
-          scroll.anchorRef,
-          scroll.includeLocator === 'identifier',
-        );
+        const candidate = controlLocator(device, scroll.anchor, scroll.includeLocator === 'identifier');
         anchorLocator = await verifyTarget(device, candidate, swipe.id);
       }
       if (scroll.includeGesture) {
