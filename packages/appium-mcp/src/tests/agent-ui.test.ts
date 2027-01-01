@@ -5062,6 +5062,19 @@ describe('Android repeated row titles', () => {
     return f;
   }
 
+  test('an omitted duplicate reports only its role, without a selector or ref', async () => {
+    const {driver, snapshot} = setup();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy>' +
+        row(title('North')).replace('Open', 'app:id/card') +
+        row(title('South')).replace('Open', 'app:id/card') +
+        '</hierarchy>',
+    );
+    const page = JSON.parse((await snapshot()).content[0].text);
+    expect(page.locatorHint).toMatchObject({reason: 'omittedDuplicates', roles: ['LinearLayout']});
+    expect(JSON.stringify(page.locatorHint)).not.toContain('app:id/card');
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
   test('binds the named child to its own row in both lookups, independent of order', async () => {
     for (const index of [0, 1]) {
       const items = [title('North')];
@@ -5139,6 +5152,33 @@ describe('iOS controls in named containers', () => {
     expect(page.target).toMatchObject({unique: true, sameElement: true});
     expect(driver.findElements.mock.calls[0][1]).toContain(`@label="${label}"`);
     expect(page.target.locator.selector).not.toContain(label);
+  });
+  test('a corrected label requires a fresh verified read before any tap', async () => {
+    const {snapshot, driver, call} = setup(start, end);
+    const page = JSON.parse((await snapshot({locatorFor: {...query.locatorFor, label: 'wrong'}})).content[0].text);
+    expect(page.target).toBeNull();
+    expect(page.locatorHint).toMatchObject({reason: 'labelMismatch', label: 'Pick'});
+    expect(driver.findElements).not.toHaveBeenCalled();
+    const ref = page.rows.findIndex(([role]: string[]) => role === 'Button');
+    expect(
+      (
+        await call('appium_agent_actions', {
+          snapshot: page.snapshot,
+          steps: [{action: 'tap', ref}],
+          includeLocator: 'verified',
+        })
+      ).isError,
+    ).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    const verified = JSON.parse((await snapshot(query)).content[0].text);
+    expect(verified.target.sameElement).toBe(true);
+    expect(verified.locatorHint).toBeUndefined();
+  });
+  test('an ambiguous title never suggests a replacement label', async () => {
+    const {snapshot} = setup(end, cell(query.locatorFor.title, 'other'));
+    expect(
+      JSON.parse((await snapshot({locatorFor: {...query.locatorFor, label: 'wrong'}})).content[0].text).locatorHint,
+    ).toBeUndefined();
   });
   test('checks the exact live title but exports only identifiers regardless of order', async () => {
     for (const children of [

@@ -541,6 +541,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       // Always validate before publishing, including observations with no locator lookup.
       await checkScope();
       const result = publish(screen, baseline, {
+        ...(!base && !entry && !request.labels && !this.activeRecorder(session) && nativePlatform(device)
+          ? {locatorHint: locatorHint(screen, request, feedback.target)}
+          : {}),
         ...evidence,
         ...(entry ? {readback} : {}),
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
@@ -667,6 +670,43 @@ async function verifyObservation(
   return condition
     ? {condition: {until: condition.until, ms: condition.ms ?? defaultWatchMs, observed, target: verified}}
     : {target: verified};
+}
+
+// Only suggest another read. A hint must never become a ref or a proof.
+function locatorHint(
+  {controls, evidence}: Screen,
+  {scope, locatorFor}: ObservationRequest,
+  target: ReturnType<typeof targetLocator> | undefined,
+) {
+  if (target || Array.isArray(locatorFor)) {
+    return;
+  }
+  if (scope?.title) {
+    const matches = controls.filter((c) => c.rowTitle === scope.title && c.row[0] === scope.role);
+    const [control] = matches;
+    if (
+      matches.length === 1 &&
+      control.origin &&
+      !control.inputKey &&
+      control.row[1] !== scope.label &&
+      control.row[1].length <= 96
+    ) {
+      return {
+        reason: 'labelMismatch',
+        label: control.row[1],
+        next: 'If intended, repeat snapshot with this label. Keep role, title and compareLocator. Do not tap yet.',
+      };
+    }
+    return;
+  }
+  const roles = evidence?.repeatedRoles;
+  if (roles?.size && (!locatorFor || evidence?.filtered.get(locatorFor) === 'ambiguous')) {
+    return {
+      reason: 'omittedDuplicates',
+      roles: [...roles],
+      next: 'Some repeated controls with label equal to native ID were omitted. Recheck with locatorFor {label, role, title} using the exact iOS container label or Android row title. Use compareLocator for repairs. Never tap by position.',
+    };
+  }
 }
 
 function feedbackFields(
