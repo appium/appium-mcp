@@ -497,6 +497,22 @@ unexpected outcome and propose no edits. Each invocation uses a separate
 live turn. Add `--offline` to either command to check only the original pass
 and failure location without starting Codex.
 
+#### Measure page object repairs over multiple turns
+
+`node evals/agent-ui/codex-rates.mjs 3` runs three pairs of the two page
+object scenarios, consuming six Codex turns. Supply 1–20 pairs. Each child
+starts a fresh project, model turn and simulated screen. The JSON lines
+show each attempt and separate success fractions. Timeouts, setup errors,
+invalid output and failed checks count as failures. There are no retries.
+A nonzero exit after the summary indicates at least one failed attempt.
+Discard an interrupted run without a summary. For a model-free check run
+`node --test evals/agent-ui/codex-rates.test.mjs`.
+
+A local run with Codex CLI 0.180.0 and its default model passed 3/3
+selector repairs and 3/3 changed-outcome checks on the simulated Android
+project. This small sample covers one fixed task per scenario. It does
+not estimate reliability on other projects or on devices.
+
 #### Run standalone client checks
 
 To exercise the selectors after both MCP servers have closed, run
