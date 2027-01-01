@@ -5132,6 +5132,14 @@ describe('iOS controls in named containers', () => {
     f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', children));
     return f;
   }
+  test.each(['\u202f', '\u00a0'])('keeps the observed iOS time separator %j in the binding', async (space) => {
+    const label = `Ends, 8${space}PM`;
+    const {driver, snapshot} = setup(start, cell(label, 'end'));
+    const page = JSON.parse((await snapshot(query)).content[0].text);
+    expect(page.target).toMatchObject({unique: true, sameElement: true});
+    expect(driver.findElements.mock.calls[0][1]).toContain(`@label="${label}"`);
+    expect(page.target.locator.selector).not.toContain(label);
+  });
   test('checks the exact live title but exports only identifiers regardless of order', async () => {
     for (const children of [
       [start, end],
@@ -5198,6 +5206,9 @@ describe('iOS controls in named containers', () => {
     ['missing title', start],
     ['missing native ID', {...end, rawIdentifier: undefined}],
     ['same title across containers', end, {...end, type: 'Toolbar', rawIdentifier: undefined}],
+    ['space variants of the same title', end, cell('Ends, 8\u202fPM', 'other', [])],
+    ['extra space', cell('Ends, 8  PM', 'end')],
+    ['similar identifier without a label', cell('', 'Ends, 8\u202fPM')],
     ['duplicate title', end, cell(query.locatorFor.title, 'other', [])],
     ['duplicate buttons', cell(query.locatorFor.title, 'end', [pick, pick])],
     ['hidden cell', {...end, isVisible: false}],

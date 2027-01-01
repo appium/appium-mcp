@@ -340,6 +340,11 @@ RadioButton and Link. The target may be a direct child or sit under
 up to two visible, enabled, anonymous Other elements. The lookup stops
 at named wrappers, other controls, inputs and WebViews.
 
+iOS may format times with nonbreaking spaces. In visible container labels
+only, a regular space, U+00A0 and U+202F compare equally. If two containers
+match, stop. The live lookup still checks the exact observed label.
+Native identifiers are compared verbatim.
+
 The live ref checks the label, ID and exact path. The reusable XPath
 omits the container label so dates and times can change. Both lookups
 use the observed wrapper depth. An unscoped class chain could bind a

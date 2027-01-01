@@ -48,8 +48,9 @@ import {WebviewTimeline} from './webview-timeline.js';
 const scope = {sessionId: z.string().optional()};
 const snapshotScope = {...scope, snapshot: z.string()};
 const locatorLabel = z.string().min(1).max(96);
+const labelQueries = [locatorLabel, z.array(locatorLabel).min(1).max(8)] as const;
 export const locatorQuery = z
-  .union([locatorLabel, z.array(locatorLabel).min(1).max(8)])
+  .union(labelQueries)
   .optional()
   .describe('Exact label → target, 1–8 labels → ordered targets. Check uniqueness.');
 const previousLocator = z.strictObject({
@@ -68,15 +69,18 @@ const snapshotArgs = z.strictObject({
     .describe(
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
-  locatorFor: locatorQuery
-    .unwrap()
-    .or(scopedLocator)
+  locatorFor: z
+    .union([...labelQueries, scopedLocator])
     .optional()
     .describe(
-      'Exact label, 1–8 labels or {label, role, title?} to verify a native identifier. Use the iOS container label/name or Android android:id/title as title.',
+      'Exact label → target, 1–8 labels → targets. For duplicates use {label, role, title?}. This verifies the native ID automatically. Use the iOS container label/name or Android android:id/title as title.',
     ),
-  compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
-  verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
+  compareLocator: previousLocator
+    .optional()
+    .describe('Compare an old selector to the same ref. Use a scoped locatorFor object or enable verifyLocator.'),
+  verifyLocator: locatorMode.describe(
+    'For one string label, check by label (true) or native ID (identifier). Omit for a scoped object.',
+  ),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -351,7 +355,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       return errorResult('Session busy. Wait for the pending operation.');
     }
     if (request.compareLocator && !request.verifyLocator) {
-      return errorResult('compareLocator requires verifyLocator.');
+      return errorResult('Use compareLocator with a scoped locatorFor object or verifyLocator.');
     }
     if (request.steps && request.verifyLocator && !request.watch?.until) {
       return errorResult('Use verifyLocator with a watch condition.');
@@ -681,7 +685,7 @@ function feedbackFields(
     ...(observation ?? {targetReached}),
     ...(targetReached && screen.matchedLabel ? {matchedLabel: screen.matchedLabel} : {}),
     ...status,
-    ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label, scope?.role, scope?.title)),
+    ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label, scope)),
     ...projection?.project(screen.controls, status.text),
   };
 }

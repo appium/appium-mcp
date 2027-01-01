@@ -89,10 +89,14 @@ export function controlTarget(control: Control, ref: number) {
   return origin ? {ref, labelSource: origin.source, locator: candidate(control, origin)} : null;
 }
 
-export function targetLocator(controls: Control[], label: string, role?: string, title?: string) {
+export function targetLocator(controls: Control[], label: string, scope?: {role: string; title?: string}) {
   let ref = -1;
   for (const [index, {row, rowTitle}] of controls.entries()) {
-    if (row[1] !== label || (role !== undefined && row[0] !== role) || (title !== undefined && rowTitle !== title)) {
+    if (
+      row[1] !== label ||
+      (scope && row[0] !== scope.role) ||
+      (scope?.title !== undefined && rowTitle !== scope.title)
+    ) {
       continue;
     }
     if (ref !== -1) {
@@ -706,9 +710,18 @@ function isWdaNode(value: unknown): value is WdaNode {
 
 const iosScopeRoles = new Set(['Cell', 'NavigationBar', 'Toolbar', 'SegmentedControl']);
 
+// iOS formats times with nonbreaking spaces. Keep the exact live label in the binding.
+function matchesIosTitle(node: WdaNode, title: string) {
+  if (!node.label) {
+    return node.name === title;
+  }
+  const spaces = /[\u00a0\u202f]/gu;
+  return typeof node.label === 'string' && node.label.replace(spaces, ' ') === title.replace(spaces, ' ');
+}
+
 interface IosScope {
   type: string;
-  hasLabel: boolean;
+  label?: string;
   title: string;
   id: string;
   wrappers: number;
@@ -848,20 +861,14 @@ function* wdaNodes(
     // Count candidate containers before row filtering, including empty and unidentified ones.
     const web = inWebView || node.type === 'WebView';
     let scope: IosScope | undefined;
-    if (
-      requested &&
-      allowText &&
-      !web &&
-      iosScopeRoles.has(node.type) &&
-      (node.label || node.name) === requested.title
-    ) {
+    if (requested && allowText && !web && iosScopeRoles.has(node.type) && matchesIosTitle(node, requested.title)) {
       requested.matches++;
       if (typeof node.rawIdentifier === 'string' && node.rawIdentifier && node.rawIdentifier === node.name) {
         scope = {
           title: requested.title,
           id: node.rawIdentifier,
           type: 'XCUIElementType' + node.type,
-          hasLabel: !!node.label,
+          label: typeof node.label === 'string' ? node.label : undefined,
           wrappers: 0,
         };
       }
@@ -996,7 +1003,7 @@ function controlSelectors(
   const predicates = [`name()=${xpathLiteral(tag)}`];
   if (scope) {
     const path = `parent::${iosLayoutStep}/`.repeat(scope.wrappers);
-    const labelCheck = scope.hasLabel ? `@label=${xpathLiteral(scope.title)}` : 'not(string(@label))';
+    const labelCheck = scope.label ? `@label=${xpathLiteral(scope.label)}` : 'not(string(@label))';
     predicates.push(`${path}parent::${scope.type}[@name=${xpathLiteral(scope.id)} and ${labelCheck}]`);
     // A stale tap could undo a toggle that has already reached its desired state.
     const value = role === 'Switch' && attr('value');
