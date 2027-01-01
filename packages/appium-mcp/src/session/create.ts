@@ -2,7 +2,7 @@ import {createDriver, type DriverOptions} from '../drivers/factory.js';
 import {log} from '../logger.js';
 import {setSession, type DriverInstance} from '../session-store.js';
 import {resolveSessionCapabilities} from '../utils/embedded-capability-policy.js';
-import {redactForLogging, redactUrlCredentials, toolErrorMessage} from '../utils/sensitive.js';
+import {redactForLogging, sanitizeUrlForDisplay, toolErrorMessage} from '../utils/sensitive.js';
 import {validateRemoteServerUrl} from '../utils/url.js';
 import {
   type Capabilities,
@@ -75,7 +75,7 @@ export async function createSession(args: CreateSessionRequest) {
       validateRemoteServerUrl(remoteServerUrl, process.env.REMOTE_SERVER_URL_ALLOW_REGEX);
     } catch (err: unknown) {
       throw new SessionInputError(
-        `Invalid remoteServerUrl "${redactUrlCredentials(remoteServerUrl)}". ${toolErrorMessage(err)} Pass a valid http(s) URL without a query or fragment, or omit remoteServerUrl to use the local embedded driver.`,
+        `Invalid remoteServerUrl "${sanitizeUrlForDisplay(remoteServerUrl)}". ${toolErrorMessage(err)} Pass a valid http(s) URL without a query or fragment, or omit remoteServerUrl to use the local embedded driver.`,
       );
     }
   }

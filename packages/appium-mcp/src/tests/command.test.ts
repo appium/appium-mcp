@@ -255,6 +255,32 @@ describe('remote command wrappers: re-throw swallowed WebDriver errors', () => {
     );
   });
 
+  test('getSessionDriverSettings rejects a resolved WebDriver error and preserves settings', async () => {
+    const settings = {waitForIdleTimeout: 0, ignoreUnimportantViews: false};
+    const getSettings = jest
+      .fn<() => Promise<unknown>>()
+      .mockResolvedValueOnce(NO_SUCH_ELEMENT_VALUE)
+      .mockResolvedValueOnce(settings);
+    const commands = adapterFor({getSettings} as never);
+
+    await expect(commands.getSessionDriverSettings()).rejects.toMatchObject({
+      name: NO_SUCH_ELEMENT_VALUE.error,
+      message: NO_SUCH_ELEMENT_VALUE.message,
+    });
+    await expect(commands.getSessionDriverSettings()).resolves.toEqual(settings);
+  });
+
+  test('getAlertText re-throws swallowed error values and returns alert text otherwise', async () => {
+    await expect(
+      adapterFor({
+        getAlertText: jest.fn(async () => ({error: 'no such alert', message: 'no such alert'})),
+      } as never).getAlertText(),
+    ).rejects.toMatchObject({name: 'no such alert', message: 'no such alert'});
+    await expect(
+      adapterFor({getAlertText: jest.fn(async () => 'Confirm?') as never} as never).getAlertText(),
+    ).resolves.toBe('Confirm?');
+  });
+
   test('getPageSource re-throws swallowed error values', async () => {
     await expect(
       adapterFor({getPageSource: jest.fn(async () => NO_SUCH_ELEMENT_VALUE)} as never).getPageSource(),
@@ -343,6 +369,7 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
     getAttribute: jest.fn(async () => 'native attr'),
     setValue: jest.fn(async () => undefined),
     active: jest.fn(async () => ({ELEMENT: 'native'})),
+    getAlertText: jest.fn(async () => 'native alert'),
     getElementScreenshot: jest.fn(async () => 'native png'),
     getElementRect: jest.fn(async () => ({x: 1, y: 2, width: 3, height: 4})),
     performActions: jest.fn(async () => undefined),
@@ -356,6 +383,7 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
     '/source': HTML,
     '/element': {[W3C_ELEMENT_KEY]: 'web-1'},
     '/element/active': {[W3C_ELEMENT_KEY]: 'web-1'},
+    '/alert/text': 'web alert',
     '/elements': [{[W3C_ELEMENT_KEY]: 'web-1'}, {[W3C_ELEMENT_KEY]: 'web-2'}],
     '/element/web-1/text': 'Go',
     '/element/web-1/attribute/type': 'submit',
@@ -466,6 +494,13 @@ describe('embedded UiAutomator2 WebView context: proxies to Chromedriver', () =>
       route: ['/element/web-1/screenshot', 'GET', undefined],
       expected: 'web png',
       uia2: 'getElementScreenshot',
+    },
+    {
+      name: 'getAlertText',
+      run: (d) => adapterFor(d as never).getAlertText(),
+      route: ['/alert/text', 'GET', undefined],
+      expected: 'web alert',
+      uia2: 'getAlertText',
     },
   ];
 

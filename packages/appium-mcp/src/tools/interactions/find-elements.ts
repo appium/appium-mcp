@@ -2,6 +2,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import type {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {evidenceContext, withEvidence} from '../evidence.js';
 import {
   errorResult,
@@ -49,7 +50,7 @@ export default function findElements(server: FastMCP): void {
           const attributes = readWebElementAttributes(element);
           return Object.keys(attributes).length > 0 ? {elementId, attributes} : {elementId};
         });
-        return withEvidence(textResult(JSON.stringify({elements})), evidence);
+        return withEvidence(textResult(stringifyToolJson({elements})), evidence);
       } catch (error: unknown) {
         return withEvidence(errorResult(`Failed to find elements. Error: ${toolErrorMessage(error)}`), {
           ...evidence,

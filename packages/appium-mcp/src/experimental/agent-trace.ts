@@ -5,6 +5,7 @@ import {z} from 'zod';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
+import {stringifyToolJson} from '../utils/secret-masking.js';
 import {AgentUiPlugin, locatorQuery} from './agent-ui.js';
 import {clip, FailureAttributes, row} from './failure-snapshot.js';
 import {sameRow, screenText, type Screen, type Snapshot} from './observation.js';
@@ -180,13 +181,13 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     const {evidence, summary, settled} = saved;
     if (snapshot || locatorFor) {
       return textResult(
-        JSON.stringify({
+        stringifyToolJson({
           ...(snapshot ? {snapshot: evidence.snapshot} : {}),
           ...locatorFields(locatorFor, (label) => evidence.targets.get(label) ?? null),
         }),
       );
     }
-    return textResult(JSON.stringify({...summary, disabled: evidence.snapshot.disabled.slice(0, 3), settled}));
+    return textResult(stringifyToolJson({...summary, disabled: evidence.snapshot.disabled.slice(0, 3), settled}));
   }
 
   private capture(session: SessionInfo, args: RecordArgs) {
@@ -225,7 +226,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     });
     history.last = snapshot;
     this.histories.set(session, history);
-    return textResult(JSON.stringify({samples: history.samples.length}));
+    return textResult(stringifyToolJson({samples: history.samples.length}));
   }
 
   private settleFailure(session: SessionInfo, screen: Snapshot, args: RecordArgs, atMs: number) {
@@ -265,7 +266,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
         render: (before, after, session) => {
           const summary = report(before, after, args);
           if (!attributes) {
-            return JSON.stringify(summary);
+            return stringifyToolJson(summary);
           }
           const id = randomBytes(9).toString('base64url');
           this.failures.set(session, {
@@ -276,7 +277,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
             lastMs: args.commands[args.commands.length - 1].endMs,
             refs: args.refs ?? [],
           });
-          return JSON.stringify({id});
+          return stringifyToolJson({id});
         },
       },
     });
@@ -311,7 +312,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
           return noActiveDriverSessionResult(sessionId);
         }
         const history = this.histories.get(session);
-        return textResult(JSON.stringify({refs: history?.refs ?? [], samples: history?.samples ?? []}));
+        return textResult(stringifyToolJson({refs: history?.refs ?? [], samples: history?.samples ?? []}));
       },
     });
     registry.addTool({

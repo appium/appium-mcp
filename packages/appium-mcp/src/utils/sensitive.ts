@@ -1,9 +1,27 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {isStringObject} from 'node:util/types';
 
 import type {ContentResult} from 'fastmcp';
 
+import {redactUrlCredentials} from './url-redaction.js';
+
+export {redactUrlCredentials, sanitizeUrlForDisplay} from './url-redaction.js';
+
 /** Synchronous string filter scoped to one server. */
 export type MaskText = (text: string) => string;
+
+// A handler may format a driver error before the result reaches the tool wrapper.
+const toolMask = new AsyncLocalStorage<MaskText | undefined>();
+
+/** Return the current tool filter without exposing its async context. */
+export function getToolMask(): MaskText | undefined {
+  return toolMask.getStore();
+}
+
+/** Scope logging and error formatting to the invoking server. */
+export function withToolLogMask<T>(mask: MaskText | undefined, run: () => T): T {
+  return toolMask.run(mask, run);
+}
 
 const SENSITIVE_KEY_PARTS = [
   'accesskey',
@@ -19,8 +37,6 @@ const SENSITIVE_KEY_PARTS = [
   'token',
 ];
 
-const URL_USERINFO_PATTERN = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@]+)@/gi;
-
 /**
  * Determines if a given key is considered sensitive based on whether it includes any of the defined sensitive key parts.
  * The check is case-insensitive and ignores non-alphanumeric characters, so keys like "API-Key", "client secret", or "remote_server_url" would all be correctly identified as sensitive.
@@ -33,16 +49,30 @@ export function isSensitiveKey(key: string): boolean {
   return normalized === 'text' || SENSITIVE_KEY_PARTS.some((part) => normalized.includes(part));
 }
 
-/** Removes username/password URL userinfo from text intended for logs or errors. */
-export function redactUrlCredentials(value: string): string {
-  return value.replace(URL_USERINFO_PATTERN, '$1[REDACTED]@');
-}
-
-/** Strip credentials before a custom replacement can introduce URL delimiters. */
-export function redactString(text: string, maskText?: MaskText): string {
+/** Keep both URL credentials and configured secrets out of diagnostics. */
+export function redactString(text: string, mask = getToolMask()): string {
   try {
     const redacted = redactUrlCredentials(text);
-    return maskText ? maskText(redacted) : redacted;
+    if (!mask) {
+      return redacted;
+    }
+
+    // Give the filter the original text before URL redaction or JSON escaping
+    // can split a value. Reuse the result when URL redaction did nothing.
+    const masked = mask(text);
+    if (redacted === text) {
+      return masked;
+    }
+    // Keep the existing host policy even if it only matches sanitized URLs.
+    const urlFirst = mask(redacted);
+    if (masked === text) {
+      return urlFirst;
+    }
+
+    // URL redaction can split a secret. Conversely, a replacement can insert
+    // URL delimiters. If the two orders disagree, neither is safe to expose.
+    const maskFirst = redactUrlCredentials(masked);
+    return maskFirst === urlFirst ? urlFirst : '[REDACTED]';
   } catch {
     return '[REDACTED]';
   }
@@ -110,7 +140,7 @@ export function toolErrorMessage(err: unknown, maskText?: MaskText): string {
 }
 
 /** Mask JSON metadata without applying log-only key redaction or length limits. */
-function maskJson<T>(value: T, maskText: MaskText): T {
+export function maskJson<T>(value: T, maskText: MaskText): T {
   return JSON.parse(JSON.stringify(value), (_, item) => (typeof item === 'string' ? maskText(item) : item));
 }
 

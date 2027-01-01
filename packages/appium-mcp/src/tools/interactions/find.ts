@@ -2,6 +2,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {withEvidence, evidenceContext} from '../evidence.js';
 import {
   resolveDriver,
@@ -86,7 +87,7 @@ export default function findElement(server: FastMCP): void {
         );
         const attributes = readWebElementAttributes(element);
         if (Object.keys(attributes).length > 0) {
-          response.content.push({type: 'text', text: JSON.stringify({elementId, attributes})});
+          response.content.push({type: 'text', text: stringifyToolJson({elementId, attributes})});
         }
         return withEvidence(response, {
           name: 'appium_find_element',

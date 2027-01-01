@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {adapterFor} from '../../drivers/adapter.js';
 import {getSessionId, setCurrentContext} from '../../session-store.js';
 import {createUIResource, createContextSwitcherUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const contextSchema = z.object({
@@ -53,7 +54,7 @@ export default function context(server: FastMCP): void {
           }
 
           const textResponse = textResult(
-            `Available contexts: ${JSON.stringify(availableContexts, null, 2)}\nCurrent context: ${currentContext}`,
+            `Available contexts: ${stringifyToolJson(availableContexts, 2)}\nCurrent context: ${currentContext}`,
           );
 
           return addUIResourceToResponse(textResponse, () =>
@@ -78,7 +79,7 @@ export default function context(server: FastMCP): void {
 
         if (!availableContexts.includes(args.context)) {
           return errorResult(
-            `Context "${args.context}" not found. Available contexts: ${JSON.stringify(availableContexts, null, 2)}`,
+            `Context "${args.context}" not found. Available contexts: ${stringifyToolJson(availableContexts, 2)}`,
           );
         }
 

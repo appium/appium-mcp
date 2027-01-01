@@ -4,6 +4,7 @@ import type {ContentResult} from 'fastmcp';
 
 import pkg from '../../package.json' with {type: 'json'};
 import type {DriverInstance} from '../drivers/types.js';
+import {stringifyToolJson} from '../utils/secret-masking.js';
 import {stringValue} from '../utils/string-value.js';
 
 /**
@@ -87,7 +88,7 @@ export function withEvidence(result: ContentResult, input: EvidenceInput): Conte
         resource: {
           uri: `evidence://${record.evidenceId}`,
           mimeType: EVIDENCE_MIME_TYPE,
-          text: JSON.stringify(record),
+          text: stringifyToolJson(record),
         },
       },
     ],
