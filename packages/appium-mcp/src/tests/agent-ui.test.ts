@@ -3727,6 +3727,44 @@ test('anchored swipes explain W3C coordinates and timing only on request', async
   expect(driver.performActions).toHaveBeenCalledTimes(3);
 });
 
+test('checks a swipe anchor once against the resolved element and skips zero swipes', async () => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button resource-id="demo:id/card" text="Card"/></app>');
+  const scroll = async (untilLabel: string) =>
+    call('appium_agent_scroll', {
+      snapshot: (await full()).snapshot,
+      direction: 'left',
+      anchorRef: 0,
+      includeLocator: 'identifier',
+      untilLabel,
+    });
+  expect(JSON.parse((await scroll('Card')).content[0].text)).not.toHaveProperty('anchorLocator');
+  expect(driver.findElements).not.toHaveBeenCalled();
+  driver.findElements.mockResolvedValueOnce([{ELEMENT: 'bound'}]);
+  const result = JSON.parse((await scroll('Missing')).content[0].text);
+  expect(result).toMatchObject({
+    scrolls: 2,
+    anchorLocator: {locator: {strategy: 'id', selector: 'demo:id/card'}, unique: true, sameElement: false},
+  });
+  expect(driver.findElements).toHaveBeenCalledTimes(2);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+});
+
+test('does not publish anchor selectors while recording', async () => {
+  const {driver, call, full} = fixture('UiAutomator2', new AgentRecordingPlugin());
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button text="Card"/></app>');
+  await call('appium_agent_recording', {action: 'start'});
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'left',
+    anchorRef: 0,
+    includeLocator: true,
+  });
+  expect(result.isError).toBeFalsy();
+  expect(JSON.parse(result.content[0].text)).not.toHaveProperty('anchorLocator');
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+});
+
 test('gesture uses the selected inset, survives a diff, and is absent for zero scrolls', async () => {
   const {driver, full, call} = fixture();
   driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);

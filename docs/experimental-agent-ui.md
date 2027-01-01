@@ -455,6 +455,13 @@ On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate
 
 #### Reusing an anchored swipe in a test
 
+For a horizontal swipe with `anchorRef`, request `includeLocator: true` for
+the label or `includeLocator: "identifier"` for the native identifier. Check
+both `anchorLocator.unique` and `anchorLocator.sameElement` before using the
+selector. This checks the original anchor once against the element used for
+geometry. Later swipes reuse the coordinates. Zero swipes and active recordings
+omit this field. A failed check does not cancel the swipe.
+
 Set `includeGesture: true` on a horizontal scroll with `anchorRef` to get a compact W3C touch description for test generation. The optional `gesture` string accompanies either a full snapshot or a diff. A scroll that already meets `untilLabel` omits it. No extra driver calls are needed.
 
 ```json

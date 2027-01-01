@@ -218,10 +218,11 @@ export async function prepareHorizontalSwipe(
   }
   const describe = () => describeSwipe(inset, scale, nestedSwipe);
   if (!nestedSwipe) {
-    return {describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
+    return {id, describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
   }
   const actions = nestedSwipeActions(startX, endX, y, rect.x + rect.width, density);
   return {
+    id,
     describe,
     perform: () =>
       commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]),

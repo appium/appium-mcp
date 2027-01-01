@@ -30,6 +30,7 @@ import {
   readObservation,
   readRecoveryScreen,
   scrollOptions,
+  locatorMode,
   validateScroll,
   type Observation,
   type ScrollRequest,
@@ -61,7 +62,6 @@ export const locatorQuery = z
   .describe(
     'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
   );
-const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
 const snapshotArgs = z.object({
   ...scope,
   watch,
@@ -475,7 +475,11 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const reading = await readObservation(device, checkScope, progress, {
         watch: request.watch,
         baseline,
-        scroll: scroll && {...scroll, anchor},
+        scroll: scroll && {
+          ...scroll,
+          anchor,
+          includeLocator: this.activeRecorder(session) ? false : scroll.includeLocator,
+        },
         beforeTap: progress.beforeTap,
         lastAction: request.labels ? 'tap' : steps.at(-1)?.action,
         untilLabel,
@@ -621,7 +625,7 @@ async function checkLocator(
 
 function feedbackFields(
   {includeText, locatorFor}: ObservationRequest,
-  {screen, scrolls, gesture, targetReached, observation}: Observation,
+  {screen, scrolls, gesture, anchorLocator, targetReached, observation}: Observation,
   baseline: Snapshot | undefined,
   projection: AndroidSnapshotAttributes | undefined,
 ) {
@@ -631,6 +635,7 @@ function feedbackFields(
   return {
     scrolls,
     gesture,
+    anchorLocator,
     ...(observation ?? {targetReached}),
     ...(targetReached && screen.matchedLabel ? {matchedLabel: screen.matchedLabel} : {}),
     ...status,
