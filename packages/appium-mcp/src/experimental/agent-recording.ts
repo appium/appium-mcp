@@ -5,13 +5,21 @@ import {z} from 'zod';
 
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import type {SessionInfo} from '../session-store.js';
+import {DEFAULT_LONG_PRESS_DURATION_MS} from '../tools/gestures/handlers/tap.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
-import {performRefActions, type AgentDriver} from './agent-action.js';
+import {
+  performRefActions,
+  pinchScale,
+  shortHoldMs,
+  type AgentDriver,
+  type AgentAction,
+  type NativeAction,
+} from './agent-action.js';
 import AgentFocusedPlugin from './agent-focused.js';
 import {observationDevice, observationScope} from './agent-ui.js';
 import type {Screen} from './observation.js';
 import {readObservation} from './screen-reader.js';
-import {nativePlatform, tapTarget, verifyTap, type TapRecorder, type TapTarget} from './tap-locator.js';
+import {nativePlatform, actionTarget, inspectAction, type ActionRecorder, type ActionTarget} from './tap-locator.js';
 
 const limit = 32;
 const label = z
@@ -20,18 +28,34 @@ const label = z
   .max(96)
   .regex(/^[^\p{Cc}\p{Cs}]+$/u);
 const digest = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
-const recipe = z.strictObject({
-  version: z.literal(2),
-  platform: z.enum(['ios', 'android']),
-  nonce: z.string().regex(/^[A-Za-z0-9_-]{22}$/u),
-  complete: z.literal(true),
-  steps: z
-    .array(z.strictObject({action: z.literal('tap'), target: digest}))
-    .min(1)
-    .max(limit),
-  visibleTextTag: digest,
-  seal: digest,
-});
+const tap = z.strictObject({action: z.literal('tap'), target: digest});
+const recordedStep = z.discriminatedUnion('action', [
+  tap,
+  z.strictObject({action: z.literal('double_tap'), target: digest}),
+  z.strictObject({
+    action: z.literal('long_press'),
+    target: digest,
+    durationMs: z.union([z.literal(shortHoldMs), z.literal(DEFAULT_LONG_PRESS_DURATION_MS)]),
+  }),
+  z.strictObject({action: z.literal('pinch_zoom'), target: digest, scale: pinchScale}),
+  z.strictObject({action: z.literal('drag'), target: digest, destination: digest}),
+]);
+type RecordedStep = z.infer<typeof recordedStep>;
+const recipe = z
+  .strictObject({
+    version: z.union([z.literal(2), z.literal(3)]),
+    platform: z.enum(['ios', 'android']),
+    nonce: z.string().regex(/^[A-Za-z0-9_-]{22}$/u),
+    complete: z.literal(true),
+    steps: z.array(recordedStep).min(1).max(limit),
+    visibleTextTag: digest,
+    seal: digest,
+  })
+  .refine(({version, steps}) => version === versionFor(steps));
+
+function versionFor(steps: RecordedStep[]): 2 | 3 {
+  return steps.every(({action}) => action === 'tap') ? 2 : 3;
+}
 type Recipe = z.infer<typeof recipe>;
 type Payload = Omit<Recipe, 'seal'>;
 
@@ -52,12 +76,33 @@ function tag(key: Buffer, nonce: string, ...parts: (string | number | boolean | 
     .update(JSON.stringify(['appium-mcp-v2', nonce, ...parts]))
     .digest('base64url');
 }
-function targetTag(key: Buffer, nonce: string, index: number, target: TapTarget) {
+function targetTag(key: Buffer, nonce: string, index: number, target: ActionTarget, endpoint = 'tap') {
   const {role, source, value, identifier, display, checked} = target;
   // A unique label can now point at a different control or the opposite toggle state.
-  return tag(key, nonce, 'tap', index, role, source, value, identifier ?? null, display, checked ?? null);
+  return tag(key, nonce, endpoint, index, role, source, value, identifier ?? null, display, checked ?? null);
 }
+function encodeStep(key: Buffer, state: Capture, step: NativeAction<ActionTarget>): RecordedStep {
+  const encode = (target: ActionTarget, endpoint: string) =>
+    targetTag(key, state.nonce, state.steps.length, target, endpoint);
+  const target = encode(step.target, step.action);
+  if (step.action === 'drag') {
+    return {action: 'drag', target, destination: encode(step.destination, 'drag.destination')};
+  }
+  return recordedStep.parse({...step, target});
+}
+
 function seal(key: Buffer, record: Payload) {
+  if (record.version === 3) {
+    // Bind every field independently of JSON object key order.
+    return tag(
+      key,
+      record.nonce,
+      'complete-v3',
+      record.platform,
+      ...record.steps.map((step) => JSON.stringify(step, Object.keys(step).sort())),
+      record.visibleTextTag,
+    );
+  }
   return tag(
     key,
     record.nonce,
@@ -72,7 +117,7 @@ const parameters = z.strictObject({
   sessionId: z.string().optional(),
   action: z.enum(['start', 'stop', 'export', 'clear', 'replay']),
   visibleText: label.optional().describe('Stop: exact status text required in the latest snapshot.'),
-  record: recipe.optional().describe('Replay: a complete v2 export.'),
+  record: recipe.optional().describe('Replay: a complete v2 or v3 export.'),
 });
 
 interface Capture {
@@ -90,7 +135,7 @@ const json = (value: unknown) => textResult(JSON.stringify(value));
 export default class AgentRecordingPlugin extends AgentFocusedPlugin {
   readonly #key = recordingKey();
   private readonly recordings = new WeakMap<SessionInfo, Capture>();
-  protected override activeRecorder(session: SessionInfo): TapRecorder | undefined {
+  protected override activeRecorder(session: SessionInfo): ActionRecorder | undefined {
     const state = this.recordings.get(session);
     if (!state?.running) {
       return;
@@ -102,12 +147,12 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
       invalidate: () => {
         state.failed = true;
       },
-      append: (target) => {
+      append: (step) => {
         if (state.failed || state.steps.length >= limit) {
           state.failed = true;
           return;
         }
-        state.steps.push({action: 'tap', target: targetTag(this.#key, state.nonce, state.steps.length, target)});
+        state.steps.push(encodeStep(this.#key, state, step));
       },
     };
   }
@@ -119,7 +164,7 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
     registry.addTool({
       name: 'appium_agent_recording',
       description:
-        'Automatically record native ref taps without saving labels. Start, stop with visibleText, export or clear. Replay a trusted complete export once on a reset app. Inspect on error.',
+        'Record native tap, double_tap, long_press, drag and pinch_zoom refs without saving labels. Start, stop with visibleText, export or clear. Replay a trusted complete export once on a reset app. Inspect on error.',
       annotations: {readOnlyHint: false, idempotentHint: false},
       parameters,
       execute: async (args) => {
@@ -200,7 +245,7 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
     if (state.running) {
       return errorResult('Stop before export.');
     }
-    const data = {version: 2 as const, platform: state.platform, nonce: state.nonce, steps: state.steps};
+    const data = {version: versionFor(state.steps), platform: state.platform, nonce: state.nonce, steps: state.steps};
     if (state.failed || !state.visibleTextTag) {
       return json({...data, complete: false});
     }
@@ -209,41 +254,60 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
   }
 }
 
+function resolveStep(
+  device: AgentDriver,
+  screen: Screen,
+  key: Buffer,
+  nonce: string,
+  index: number,
+  step: RecordedStep,
+): AgentAction {
+  const resolve = (expected: string, endpoint: string) => {
+    const matches = screen.controls.flatMap((control, ref) => {
+      const target = actionTarget(device, control, ref, true);
+      return target && targetTag(key, nonce, index, target, endpoint) === expected ? [ref] : [];
+    });
+    if (matches.length !== 1) {
+      throw new Error('Expected one control');
+    }
+    return matches[0];
+  };
+  const ref = resolve(step.target, step.action);
+  switch (step.action) {
+    case 'drag':
+      return {action: step.action, ref, toRef: resolve(step.destination, 'drag.destination')};
+    case 'pinch_zoom':
+      return {action: step.action, ref, scale: step.scale};
+    default:
+      return {action: step.action, ref};
+  }
+}
+
 async function replay(record: Recipe, device: AgentDriver, checkScope: () => Promise<void>, key: Buffer) {
   const progress = {completed: 0, stage: 'No action dispatched'};
   let beforeTap: Screen | undefined;
   try {
     for (const step of record.steps) {
-      progress.stage = 'Next tap not dispatched';
+      progress.stage = 'Next action not dispatched';
       await checkScope();
       // Use the same bounded transition read as ordinary Android ref taps.
       const {screen} = await readObservation(device, checkScope, progress, {
         inputRefs: false,
         beforeTap,
-        lastAction: beforeTap ? 'tap' : undefined,
+        lastAction: record.steps[progress.completed - 1]?.action,
       });
       await checkScope();
-      const matches = screen.controls.flatMap((control, ref) => {
-        const target = tapTarget(device, control, ref, true);
-        return target && targetTag(key, record.nonce, progress.completed, target) === step.target
-          ? [{target, ref}]
-          : [];
-      });
-      if (matches.length !== 1) {
-        throw new Error('Expected one control');
-      }
-      const {target, ref} = matches[0];
+      const action = resolveStep(device, screen, key, record.nonce, progress.completed, step);
       await performRefActions(
         device,
-        [{action: 'tap', ref}],
+        [action],
         screen.controls,
         checkScope,
         progress,
-        undefined,
-        async (_control, _ref, id) => {
-          const evidence = await verifyTap(device, progress.completed, target, id);
-          if (!evidence.sameElement) {
-            throw new Error('Unverified tap');
+        step.action === 'long_press' ? step.durationMs : undefined,
+        async (binding, index) => {
+          if (!(await inspectAction(device, binding, index, true)).verified) {
+            throw new Error('Unverified action');
           }
         },
       );
@@ -266,7 +330,7 @@ async function replay(record: Recipe, device: AgentDriver, checkScope: () => Pro
     throw new Error('Missing final text');
   } catch {
     return errorResult(
-      `Replay stopped after ${progress.completed} confirmed taps. ${progress.stage}. Inspect before retrying.`,
+      `Replay stopped after ${progress.completed} confirmed actions. ${progress.stage}. Inspect before retrying.`,
     );
   }
 }

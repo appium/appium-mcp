@@ -1,6 +1,6 @@
 import {adapterFor} from '../drivers/adapter.js';
 import {readWebElementId} from '../tools/tool-response.js';
-import type {AgentDriver} from './agent-action.js';
+import type {AgentDriver, Binding, NativeAction} from './agent-action.js';
 import {controlTarget, type Control} from './snapshot.js';
 
 /** Restrict capture to supported native platforms. */
@@ -17,7 +17,7 @@ export function nativePlatform(device: AgentDriver) {
 }
 
 /** Build a reusable candidate from the original non-editable control. */
-export function tapTarget(device: AgentDriver, control: Control, ref: number, recording = false) {
+export function actionTarget(device: AgentDriver, control: Control, ref: number, recording = false) {
   const platform = nativePlatform(device);
   const target = controlTarget(control, ref);
   const origin = control.origin;
@@ -45,20 +45,20 @@ export function tapTarget(device: AgentDriver, control: Control, ref: number, re
 }
 
 /** A live locator candidate before verification. */
-export type TapTarget = NonNullable<ReturnType<typeof tapTarget>>;
-/** Lookup evidence for one completed tap. Null checks are unknown. */
+export type ActionTarget = NonNullable<ReturnType<typeof actionTarget>>;
+/** Lookup evidence for one resolved target. Null checks are unknown. */
 export interface TapEvidence {
   step: number;
-  locator: TapTarget['locator'] | null;
+  locator: ActionTarget['locator'] | null;
   unique: boolean | null;
   sameElement: boolean | null;
 }
 
-/** Compare a unique candidate match with the already resolved tap target. */
-export async function verifyTap(
+/** Compare a unique candidate match with the already resolved target. */
+async function verifyTarget(
   device: AgentDriver,
   step: number,
-  target: TapTarget | undefined,
+  target: ActionTarget | undefined,
   id: string,
 ): Promise<TapEvidence> {
   const locator = target?.locator ?? null;
@@ -77,60 +77,87 @@ export async function verifyTap(
     const found = readWebElementId(matches[0]);
     return {...unknown, unique: true, sameElement: found ? found === id : null};
   } catch {
-    // Optional evidence must never trigger a second tap or retain driver errors.
+    // Optional evidence must never trigger a second dispatch or retain driver errors.
     return unknown;
   }
 }
 
-/** Accept only confirmed actions in the current session. */
-export interface TapRecorder {
-  readonly failed: boolean;
-  append(target: TapTarget): void;
-  invalidate(): void;
-}
-
-/** Keep evidence pending until the corresponding click is acknowledged. */
-export class TapCapture {
-  private readonly pending: {evidence: TapEvidence; target?: TapTarget}[] = [];
-  constructor(
-    private readonly device: AgentDriver,
-    private readonly readControls: () => Promise<Control[]>,
-    private readonly recorder?: TapRecorder,
-  ) {}
-  inspect = async (control: Control, ref: number, id: string, step: number) => {
-    let target = this.recorder?.failed ? undefined : tapTarget(this.device, control, ref, !!this.recorder);
-    if (this.recorder && step > 0 && target) {
-      target = await this.refresh(target, ref);
-    }
-    const evidence = await verifyTap(this.device, step, target, id);
-    this.pending.push({evidence, target});
-  };
-  // Earlier taps can change state and row order without changing the resolved element.
-  private async refresh(original: TapTarget, ref: number) {
-    try {
-      const matches = (await this.readControls()).filter(
+/** Verify both endpoints against one screen, in dispatch order. */
+export async function inspectAction(
+  device: AgentDriver,
+  action: NativeAction<Binding>,
+  step: number,
+  recording: boolean,
+  refreshed?: Control[],
+) {
+  const inspect = async ({control, ref, id}: Binding) => {
+    let target = actionTarget(device, control, ref, recording);
+    if (refreshed && target) {
+      const original = target;
+      const matches = refreshed.filter(
         ({row, origin, nativeIdentifier}) =>
           row[0] === original.role &&
           origin?.source === original.source &&
           origin.value === original.value &&
           nativeIdentifier === original.identifier,
       );
-      return matches.length === 1 ? tapTarget(this.device, matches[0], ref, true) : undefined;
-    } catch {
-      // Optional evidence failed. Never fall back to the initial state.
-      return undefined;
+      target = matches.length === 1 ? actionTarget(device, matches[0], ref, true) : undefined;
     }
+    const evidence = await verifyTarget(device, step, target, id);
+    return {evidence, target: evidence.sameElement ? target : undefined};
+  };
+  const {target, evidence} = await inspect(action.target);
+  let verified: NativeAction<ActionTarget> | undefined;
+  if (action.action === 'drag') {
+    const destination = await inspect(action.destination);
+    if (target && destination.target) {
+      verified = {action: 'drag', target, destination: destination.target};
+    }
+  } else if (target) {
+    verified = {...action, target};
   }
+  return {step, tap: action.action === 'tap' ? evidence : undefined, verified};
+}
+
+/** Accept only confirmed actions in the current session. */
+export interface ActionRecorder {
+  readonly failed: boolean;
+  append(action: NativeAction<ActionTarget>): void;
+  invalidate(): void;
+}
+
+/** Keep evidence pending until the corresponding dispatch is acknowledged. */
+export class ActionCapture {
+  private readonly pending: Awaited<ReturnType<typeof inspectAction>>[] = [];
+  constructor(
+    private readonly device: AgentDriver,
+    private readonly readControls: () => Promise<Control[]>,
+    private readonly recorder?: ActionRecorder,
+  ) {}
+  inspect = async (action: NativeAction<Binding>, step: number) => {
+    if (!this.recorder && action.action !== 'tap') {
+      return;
+    }
+    // Never fall back to stale state when the refresh fails.
+    let refreshed: Control[] | undefined;
+    if (this.recorder?.failed) {
+      refreshed = [];
+    } else if (this.recorder && step > 0) {
+      refreshed = await this.readControls().catch(() => []);
+    }
+    this.pending.push(await inspectAction(this.device, action, step, !!this.recorder, refreshed));
+  };
   finish(completed: number) {
     const tapLocators: TapEvidence[] = [];
-    for (const {evidence, target} of this.pending) {
-      if (evidence.step >= completed) {
+    for (const {step, tap, verified} of this.pending) {
+      if (step >= completed) {
         break;
       }
-      // A selector may embed an arbitrary app label. Only report the checks while recording.
-      tapLocators.push(this.recorder ? {...evidence, locator: null} : evidence);
-      if (target && evidence.sameElement) {
-        this.recorder?.append(target);
+      if (tap) {
+        tapLocators.push(this.recorder ? {...tap, locator: null} : tap);
+      }
+      if (verified) {
+        this.recorder?.append(verified);
       } else {
         this.recorder?.invalidate();
       }
