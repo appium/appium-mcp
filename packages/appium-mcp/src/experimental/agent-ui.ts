@@ -17,18 +17,19 @@ import {
   performRefActions,
   UnresolvedRefError,
   validateActionRefs,
-  type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
+import type {AuthoringHistory} from './authoring-history.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
-import {watch, type LabelWatch} from './label-watch.js';
+import {defaultWatchMs, watch} from './label-watch.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot, type SnapshotFields} from './observation.js';
 import {
   possibleNavigation,
   readObservation,
   readRecoveryScreen,
   scrollOptions,
+  locatorMode,
   validateScroll,
   type Observation,
   type ScrollRequest,
@@ -41,7 +42,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {ActionCapture, type TapEvidence, type ActionRecorder} from './tap-locator.js';
+import {ActionCapture, checkLocator, nativePlatform, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -50,9 +51,11 @@ const locatorLabel = z.string().min(1).max(96);
 export const locatorQuery = z
   .union([locatorLabel, z.array(locatorLabel).min(1).max(8)])
   .optional()
-  .describe(
-    'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
-  );
+  .describe('Exact label → target, 1–8 labels → ordered targets. Check uniqueness.');
+const previousLocator = z.strictObject({
+  strategy: z.enum(['id', 'accessibility id', 'xpath']),
+  selector: z.string().min(1).max(512),
+});
 const snapshotArgs = z.object({
   ...scope,
   watch,
@@ -65,6 +68,8 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
+  compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
+  verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -88,6 +93,7 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({
   ...snapshotScope,
   watch,
+  verifyLocator: locatorMode.describe('On watch.until success check by label (true) or identifier.'),
   steps: z.array(actionStep).min(1).max(8),
   untilLabel: z
     .string()
@@ -96,10 +102,9 @@ const actionsArgs = z.object({
     .describe(
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
-  includeLocator: z
-    .boolean()
-    .optional()
-    .describe('Return tapLocators for completed native taps. Recording hides selectors.'),
+  includeLocator: locatorMode.describe(
+    'tapLocators by label (true) or identifier, editLocators by ID or opt-in iOS placeholder. Add includeGesture for gestureLocators. Recording hides selectors.',
+  ),
   includeGesture: z
     .boolean()
     .optional()
@@ -112,26 +117,18 @@ const sequenceArgs = z.strictObject({
   untilLabel: z.string().trim().min(1).max(96).optional(),
 });
 
-interface ObservationRequest {
-  labels?: string[];
-  watch?: LabelWatch;
-  webview?: 'start' | 'mark' | 'diff';
-  entry?: TextEntry;
-  base?: string;
-  steps?: AgentAction[];
-  untilLabel?: string;
-  includeGesture?: boolean;
-  includeLocator?: boolean;
-  scroll?: ScrollRequest;
-  includeText?: boolean;
-  locatorFor?: z.infer<typeof locatorQuery>;
-  report?: {
-    refs?: number[];
-    projection?: AndroidSnapshotAttributes;
-    render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
+type ObservationRequest = Omit<z.infer<typeof snapshotArgs>, 'sessionId' | 'since'> &
+  Partial<Omit<z.infer<typeof actionsArgs>, 'sessionId' | 'snapshot'>> & {
+    labels?: string[];
+    entry?: TextEntry;
+    base?: string;
+    scroll?: ScrollRequest;
+    report?: {
+      refs?: number[];
+      projection?: AndroidSnapshotAttributes;
+      render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
+    };
   };
-  attributes?: (typeof androidAttributeNames)[number][];
-}
 
 type NavigationEvent =
   | {type: 'read'; screen: Screen}
@@ -208,6 +205,7 @@ function validateObservation(
 }
 
 export class AgentUiPlugin implements AppiumMcpPlugin {
+  protected authoring?: WeakMap<SessionInfo, AuthoringHistory>;
   protected inputRefs = false;
   private readonly refLongPressMs = readBooleanEnv('APPIUM_MCP_EXPERIMENTAL_SHORT_HOLD', false)
     ? shortHoldMs
@@ -245,6 +243,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const entry = session.getSessionInfo(typeof args.sessionId === 'string' ? args.sessionId : undefined);
       if (entry) {
         this.activeRecorder(entry)?.invalidate();
+        this.authoring?.get(entry)?.stop('interrupted');
         this.onNavigation?.(entry, {type: 'reset'});
         this.snapshots.delete(entry);
         // Permission changes can restart the app without changing the session ID.
@@ -325,6 +324,18 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
+    if (request.compareLocator && !request.verifyLocator) {
+      return errorResult('compareLocator requires verifyLocator.');
+    }
+    if (request.steps && request.verifyLocator && !request.watch?.until) {
+      return errorResult('Use verifyLocator with a watch condition.');
+    }
+    if (
+      request.verifyLocator &&
+      ((!request.steps && typeof request.locatorFor !== 'string') || this.activeRecorder(session))
+    ) {
+      return errorResult('Verify one locatorFor label outside recording.');
+    }
     const previous = this.snapshots.get(session);
     const anchorRef = request.scroll?.anchorRef;
     const anchor = anchorRef === undefined ? undefined : previous?.controls[anchorRef];
@@ -397,8 +408,11 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
-    let tapLocators: TapEvidence[] | undefined;
-    const fields = () => (tapLocators?.length ? {tapLocators} : {});
+    let evidence: ReturnType<ActionCapture['finish']> = {};
+    const history = this.authoring?.get(session);
+    if (request.labels || entry) {
+      history?.stop('interrupted');
+    }
     const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
@@ -406,6 +420,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       await checkScope();
       const device = observationDevice(session, desktop);
+      if (request.verifyLocator && !nativePlatform(device)) {
+        return errorResult('Locator verification requires native iOS or Android.');
+      }
       if (request.labels) {
         notify({type: 'reset'});
         const stopped = await runLabelPath(device, request.labels, checkScope, progress);
@@ -435,6 +452,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
                   return screen.controls;
                 },
                 recorder,
+                {gestures: request.includeGesture, identifier: request.includeLocator === 'identifier'},
               )
             : undefined;
         try {
@@ -445,10 +463,10 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
             checkScope,
             progress,
             this.refLongPressMs,
-            capture?.inspect,
+            capture,
           );
         } finally {
-          tapLocators = capture?.finish(progress.completed);
+          evidence = capture?.finish(progress.completed) ?? {};
         }
       }
       const projection = device.uiautomator2
@@ -457,30 +475,45 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const reading = await readObservation(device, checkScope, progress, {
         watch: request.watch,
         baseline,
-        scroll: scroll && {...scroll, anchor},
+        scroll: scroll && {
+          ...scroll,
+          anchor,
+          includeLocator: this.activeRecorder(session) ? false : scroll.includeLocator,
+        },
         beforeTap: progress.beforeTap,
         lastAction: request.labels ? 'tap' : steps.at(-1)?.action,
         untilLabel,
         inputRefs: this.inputRefs,
         projection,
       });
-      await checkScope();
       const {screen} = reading;
       if (report && baseline) {
+        await checkScope();
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
       }
+      const feedback = feedbackFields(request, reading, baseline, projection);
+      const verification = request.verifyLocator
+        ? await verifyObservation(device, request, reading, feedback.target, checkScope)
+        : undefined;
+      // Always validate before publishing, including observations with no locator lookup.
+      await checkScope();
       const result = publish(screen, baseline, {
-        ...fields(),
+        ...evidence,
         ...(entry ? {readback} : {}),
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
-        ...feedbackFields(request, reading, baseline, projection),
+        ...feedback,
+        ...verification,
       });
+      history?.observe(steps, evidence, scroll, reading);
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
     } catch (err) {
+      if (steps.length || scroll) {
+        history?.stop('interrupted');
+      }
       if (steps.length) {
         this.activeRecorder(session)?.invalidate();
       }
@@ -489,7 +522,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () =>
         errorResult(
-          `${message} Request a full snapshot.${tapLocators?.length ? ' ' + stringifyToolJson(fields()) : ''}`,
+          `${message} Request a full snapshot.${Object.keys(evidence).length ? ' ' + stringifyToolJson(evidence) : ''}`,
         );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
@@ -500,7 +533,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       if (!screen || !isCurrent()) {
         return fallback();
       }
-      const fresh = publish(screen, undefined, {...screenText(screen, baseline), ...fields()});
+      const fresh = publish(screen, undefined, {...screenText(screen, baseline), ...evidence});
       const hint =
         lookup.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
       return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
@@ -566,9 +599,40 @@ async function runLabelPath(
   }
 }
 
+async function verifyObservation(
+  device: AgentDriver,
+  request: ObservationRequest,
+  {screen, observation}: Observation,
+  target: ReturnType<typeof targetLocator> | undefined,
+  checkScope: () => Promise<void>,
+) {
+  const condition = request.steps?.length ? request.watch : undefined;
+  const observed = observation?.transitions.at(-1)?.[1] ?? null;
+  if (condition) {
+    const actionable = observed === 'checked' || observed === 'unchecked' || observed === 'actionable';
+    target = observation?.targetReached && actionable ? targetLocator(screen.controls, condition.label) : null;
+  }
+  let verified = null;
+  if (target) {
+    const {ref} = target;
+    const checks = await checkLocator(
+      device,
+      screen.controls[ref],
+      ref,
+      checkScope,
+      request.verifyLocator === 'identifier',
+      request.compareLocator,
+    );
+    verified = {...target, ...checks};
+  }
+  return condition
+    ? {condition: {until: condition.until, ms: condition.ms ?? defaultWatchMs, observed, target: verified}}
+    : {target: verified};
+}
+
 function feedbackFields(
   {includeText, locatorFor}: ObservationRequest,
-  {screen, scrolls, gesture, targetReached, observation}: Observation,
+  {screen, scrolls, gesture, anchorLocator, targetReached, observation}: Observation,
   baseline: Snapshot | undefined,
   projection: AndroidSnapshotAttributes | undefined,
 ) {
@@ -578,6 +642,7 @@ function feedbackFields(
   return {
     scrolls,
     gesture,
+    anchorLocator,
     ...(observation ?? {targetReached}),
     ...(targetReached && screen.matchedLabel ? {matchedLabel: screen.matchedLabel} : {}),
     ...status,

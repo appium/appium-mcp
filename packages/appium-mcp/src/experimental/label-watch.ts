@@ -4,6 +4,8 @@ import {z} from 'zod';
 
 import type {Screen} from './observation.js';
 
+export const defaultWatchMs = 1500;
+
 export const watch = z
   .strictObject({
     label: z.string().min(1).max(96),
@@ -58,7 +60,7 @@ const maxReads = 12;
 
 // Bound both elapsed polling time and driver calls. An in-flight source read may finish later.
 export async function watchLabel(
-  {label, until, ms = 1500}: LabelWatch,
+  {label, until, ms = defaultWatchMs}: LabelWatch,
   baseline: Screen | undefined,
   read: () => Promise<Screen>,
   checkScope: () => Promise<void>,

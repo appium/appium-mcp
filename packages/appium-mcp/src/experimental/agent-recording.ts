@@ -305,10 +305,12 @@ async function replay(record: Recipe, device: AgentDriver, checkScope: () => Pro
         checkScope,
         progress,
         step.action === 'long_press' ? step.durationMs : undefined,
-        async (binding, index) => {
-          if (!(await inspectAction(device, binding, index, true)).verified) {
-            throw new Error('Unverified action');
-          }
+        {
+          async inspect(binding, index) {
+            if (!(await inspectAction(device, binding, index, 'record')).verified) {
+              throw new Error('Unverified action');
+            }
+          },
         },
       );
       beforeTap = screen;

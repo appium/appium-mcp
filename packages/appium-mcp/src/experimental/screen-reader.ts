@@ -16,7 +16,9 @@ import {
   type Control,
   type LabelEvidence,
 } from './snapshot.js';
+import {controlLocator, verifyTarget} from './tap-locator.js';
 
+export const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
 const actionLabelWaits = [180, 360];
 const snapshotLabelWaits = [2500];
 
@@ -28,6 +30,7 @@ export const scrollOptions = z.object({
     .nonnegative()
     .optional()
     .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
+  includeLocator: locatorMode.describe('Check anchorLocator by label (true) or identifier before the first swipe.'),
   includeGesture: z
     .boolean()
     .optional()
@@ -46,6 +49,9 @@ export type ScrollRequest = z.infer<typeof scrollOptions>;
 export function validateScroll(scroll: ScrollRequest, anchor: Control | undefined) {
   if (scroll.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
     return 'Use a current anchorRef with left or right scrolling.';
+  }
+  if (scroll.includeLocator && !anchor) {
+    return 'includeLocator requires a horizontal anchorRef.';
   }
   if (scroll.includeGesture && !anchor) {
     return 'includeGesture requires anchorRef for a horizontal swipe.';
@@ -208,6 +214,7 @@ export interface Observation {
   scrolls?: number;
   targetReached?: boolean;
   gesture?: string;
+  anchorLocator?: Awaited<ReturnType<typeof verifyTarget>>;
   observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
 }
 
@@ -232,6 +239,7 @@ export async function readObservation(
   let screen: Screen = scroll.untilLabel ? await readScreen() : {controls: []};
   let scrolls = 0;
   let gesture: string | undefined;
+  let anchorLocator: Observation['anchorLocator'];
   // The original card can leave the viewport after the first swipe.
   let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
   const limit = scroll.untilLabel ? 4 : 1;
@@ -239,6 +247,16 @@ export async function readObservation(
     await checkScope();
     if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
+      if (scroll.includeLocator && scroll.anchorRef !== undefined) {
+        await checkScope();
+        const candidate = controlLocator(
+          device,
+          scroll.anchor,
+          scroll.anchorRef,
+          scroll.includeLocator === 'identifier',
+        );
+        anchorLocator = await verifyTarget(device, candidate, swipe.id);
+      }
       if (scroll.includeGesture) {
         gesture = swipe.describe();
       }
@@ -265,5 +283,5 @@ export async function readObservation(
   }
   // A scroll reports only a miss. An explicit action label reports either outcome.
   const missed = scroll.untilLabel && !hasScrollTarget(screen, scroll);
-  return {screen, scrolls, gesture, targetReached: missed ? false : undefined};
+  return {screen, scrolls, gesture, anchorLocator, targetReached: missed ? false : undefined};
 }

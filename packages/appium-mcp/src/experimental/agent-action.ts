@@ -90,7 +90,8 @@ export class UnresolvedRefError extends Error {
   }
 }
 
-function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
+/** Resolve a current control using the same lookup path as ref actions. */
+export function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
     // A class chain is only a hint. Diagnose the authoritative XPath lookup.
@@ -217,10 +218,11 @@ export async function prepareHorizontalSwipe(
   }
   const describe = () => describeSwipe(inset, scale, nestedSwipe);
   if (!nestedSwipe) {
-    return {describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
+    return {id, describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
   }
   const actions = nestedSwipeActions(startX, endX, y, rect.x + rect.width, density);
   return {
+    id,
     describe,
     perform: () =>
       commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]),
@@ -421,13 +423,17 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
-  inspect?: (action: NativeAction<Binding>, step: number) => Promise<void>,
+  inspection?: {
+    inspect: (action: NativeAction<Binding>, step: number) => Promise<void>;
+    inspectEdit?: (action: 'clear' | 'type', step: number, target: Control['editTarget'], id: string) => Promise<void>;
+  },
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
   if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
     throw new Error('Long press requires XCUITest or UiAutomator2');
   }
 
+  const {inspect, inspectEdit} = inspection ?? {};
   const desktopTap = await desktop?.prepareTap();
   const {resolveBound, edited} = await bindActionRefs(device, steps, controls);
   for (const step of steps) {
@@ -438,7 +444,11 @@ export async function performRefActions(
       await checkScope();
     }
     const id = await resolveBound(target);
-    if (inspect && step.action !== 'drag' && step.action !== 'type' && step.action !== 'clear') {
+    if (step.action === 'type' || step.action === 'clear') {
+      if (inspectEdit) {
+        await inspectEdit(step.action, progress.completed, target.editTarget, id);
+      }
+    } else if (inspect && step.action !== 'drag') {
       const binding = {control: target, ref: step.ref, id};
       const {action} = step;
       if (action === 'long_press') {

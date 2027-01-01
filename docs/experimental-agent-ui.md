@@ -141,6 +141,14 @@ after selecting another session.
 | Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
 | Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
 
+## Stability assessment for native test authoring
+
+Keep native test authoring experimental. Discover supported inputs with
+`tools/list` after upgrading. A locator check describes one live screen.
+Recheck it after navigation and assert the result of each interaction in
+the client test. Treat missing, ambiguous or unverified targets as a reason
+to inspect the screen again. Never persist session IDs or snapshot refs.
+
 ## Interact with a screen
 
 1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Snapshots report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
@@ -237,6 +245,17 @@ and duplicate controls from the rows but retain their label states for a
 later watch. Enabling a visible button or resolving a duplicate alone does
 not confirm `appeared`. Compare the reported state
 with the expected postcondition before deciding whether to continue.
+For test assertions, add `verifyLocator: true` (label) or
+`verifyLocator: "identifier"` to an action batch with `watch.until` outside
+recording. The returned `condition` contains the requested `until`, polling
+budget `ms`, last in-budget state `observed` (null if none) and `target`.
+A reached condition with a unique actionable row can supply a locator from
+the resulting screen. Check both `unique` and `sameElement` before use.
+A miss, disappearance or passive message yields no target. Use
+`targetReached` for the watch outcome. Locator checks run afterward and
+cannot establish that the condition remains true. Keep the original expected
+label from the request when writing the test.
+
 Use `watch` separately from `untilLabel` or WebView timelines.
 
 ### Drag between refs
@@ -275,6 +294,26 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 On native XCUITest (iOS) and UiAutomator2 (Android), add `"includeLocator":true`
 to `appium_agent_actions` for reusable locator candidates without a recorder.
+Outside recording, `"includeLocator":"identifier"` checks the Android resource-id
+or iOS name instead of a label, including gesture endpoints when requested.
+It never falls back to a label. Missing or unsuitable identifiers give null
+checks. Recording keeps its existing verification rules and hides selectors.
+On Android, `"includeLocator":"identifier"` also returns `editLocators` for
+completed `clear` and `type` steps outside recording. Each entry has `step`,
+`action`, `locator`, `unique` and `sameElement`. A non-password EditText with
+a usable resource-id costs one extra lookup. The entry never uses the field
+value, hint or typed argument as a selector. Other response fields such as
+snapshot rows can still contain text. Use demo data.
+
+On iOS, use `"includeLocator":"identifier"` for the accessibility ID of a
+TextField or SearchField. Only WDA's explicit `rawIdentifier` qualifies.
+A missing ID, a display name alone or a secure field yields null checks.
+With [iosInputRefs](agent-host.md#optional-observations-in-an-embedded-host),
+`"includeLocator":true` can instead verify an otherwise unlabeled field by
+its placeholder XPath. Both modes use one extra lookup per eligible edit.
+Verify both checks before reusing the selector. Placeholders can be localized.
+Edits still invalidate replay recordings.
+
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Unlike snapshot
 `locatorFor`, iOS predicates include the role to distinguish a Button from
@@ -367,11 +406,22 @@ For diagnostic histories use [Trace](agent-trace.md).
 
 ### Reusing gestures in tests
 
+See [Author and repair native tests](generate-tests.md#author-and-repair-native-tests-with-agent-tools)
+for the agent workflow across client languages.
+
 Set `includeGesture: true` on `appium_agent_actions` when generating a test.
 
 ```json
 {"snapshot":"<snapshot ID>","steps":[{"action":"drag","ref":0,"toRef":1}],"includeGesture":true}
 ```
+
+For test authoring outside recording, also set `includeLocator: true`.
+The response adds `gestureLocators` for completed native gestures, keyed by
+zero-based `step`, `action` and `endpoint` (`target` and, for drag, `destination`).
+Each eligible endpoint costs one extra lookup. Use a selector only when
+`unique` and `sameElement` are both true. A partial failure can include
+evidence for confirmed steps. Recording omits this array. Tap evidence
+stays in `tapLocators`. Selectors may contain private text.
 
 A successful full or diff response includes a `gestures` object with one description per requested gesture kind. For example, `gestures.drag` explains how to calculate both touch points from fresh element rectangles and how long to hold and move. Keep the step order, target locators and pinch scale from your test. Resolve each target again before using a formula and check the app's resulting state.
 
@@ -431,6 +481,13 @@ Partially visible controls keep their snapshot refs. When scrolling left or righ
 On UiAutomator2, scrolls wait 300 ms after releasing the pointer so an immediate tap is less likely to stop a moving list. Check the resulting screen to confirm the selection. The response includes the number of `scrolls` and a new observation.
 
 #### Reusing an anchored swipe in a test
+
+For a horizontal swipe with `anchorRef`, request `includeLocator: true` for
+the label or `includeLocator: "identifier"` for the native identifier. Check
+both `anchorLocator.unique` and `anchorLocator.sameElement` before using the
+selector. This checks the original anchor once against the element used for
+geometry. Later swipes reuse the coordinates. Zero swipes and active recordings
+omit this field. A failed check does not cancel the swipe.
 
 Set `includeGesture: true` on a horizontal scroll with `anchorRef` to get a compact W3C touch description for test generation. The optional `gesture` string accompanies either a full snapshot or a diff. A scroll that already meets `untilLabel` omits it. No extra driver calls are needed.
 

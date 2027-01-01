@@ -189,6 +189,50 @@ const traceTool = 'appium_agent_failure';
 const record = 'appium_agent_record';
 const history = 'appium_agent_history';
 
+test('trace authoring keeps verified selectors across screens without edit values or runner data', async () => {
+  const {driver, call, full} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async (sessionId = 'a') =>
+    JSON.parse((await call(history, {authoring: true, sessionId})).content[0].text);
+  await call(record, {action: 'author'});
+  driver.getPageSource
+    .mockResolvedValueOnce('<app><android.widget.Button text="Next" resource-id="demo:id/next"/></app>')
+    .mockResolvedValue('<app><android.widget.EditText resource-id="demo:id/field" text="private"/></app>');
+  const act = async (snapshot: string, step: object) =>
+    JSON.parse(
+      (await call('appium_agent_actions', {snapshot, steps: [step], includeLocator: 'identifier'})).content[0].text,
+    );
+  const first = await act((await full()).snapshot, {action: 'tap', ref: 0});
+  await act(first.snapshot, {action: 'type', ref: 0, text: 'secret'});
+  await call(record, {action: 'finish'});
+  expect(await read()).toEqual({
+    active: false,
+    stopped: 'finished',
+    steps: [
+      {action: 'tap', target: {strategy: 'id', selector: 'demo:id/next'}},
+      {action: 'type', target: {strategy: 'id', selector: 'demo:id/field'}},
+    ],
+  });
+  expect((await read('b')).steps).toEqual([]);
+  expect((await call(history, {})).content[0].text).not.toContain('demo:id');
+  await call(record, {action: 'clear'});
+  expect((await read()).steps).toEqual([]);
+});
+test('trace authoring stops on an uncertain action and bounds the confirmed prefix', async () => {
+  const {call, driver, batch, full, tap} = fixture('UiAutomator2', new AgentTracePlugin());
+  const read = async () => JSON.parse((await call(history, {authoring: true})).content[0].text);
+  await call(record, {action: 'author'});
+  driver.elementClick.mockRejectedValueOnce(new Error('lost'));
+  await tap((await full()).snapshot);
+  expect(await read()).toEqual({active: false, stopped: 'interrupted', steps: []});
+  await call(record, {action: 'author'});
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button text="Go"/></app>');
+  for (let i = 0; i < 5; i++) {
+    await batch((await full()).snapshot, Array(8).fill(0));
+  }
+  expect((await read()).steps).toHaveLength(32);
+  expect((await read()).stopped).toBe('limit');
+});
+
 test('runner history samples existing snapshots without polling or consuming the latest refs', async () => {
   const compact = fixture();
   expect(compact.tools.has(history)).toBe(false);
@@ -2742,6 +2786,43 @@ test.each([
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
+test('verifies the resulting control independently from the tapped ref', async () => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource
+    .mockResolvedValueOnce('<app><android.widget.Button text="Save"/></app>')
+    .mockResolvedValue('<app><android.widget.Button text="Done" resource-id="demo:id/done"/></app>');
+  const args = {snapshot: (await full()).snapshot, steps: [{action: 'tap', ref: 0}], verifyLocator: 'identifier'};
+  expect((await call('appium_agent_actions', args)).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  const result = await call('appium_agent_actions', {...args, watch: {label: 'Done', until: 'appeared', ms: 0}});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    targetReached: true,
+    condition: {
+      until: 'appeared',
+      ms: 0,
+      observed: 'actionable',
+      target: {locator: {strategy: 'id', selector: 'demo:id/done'}, unique: true, sameElement: true},
+    },
+  });
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+test.each(['gone', 'present'])('avoids post-action lookups for an absent target (%s)', async (until) => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValueOnce(xml('Save')).mockResolvedValue(xml('Done'));
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    verifyLocator: true,
+    watch: {label: 'Save', until, ms: 0},
+  });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    targetReached: until === 'gone',
+    condition: {until, observed: 'absent', target: null},
+  });
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+});
+
 test('watch records only state changes, keeps the final refs and ignores unrelated text', async () => {
   const {driver, snapshot, tap} = fixture();
   const view = (status: string) => `<app>${button('Save')}${androidLabel(status)}</app>`;
@@ -3257,6 +3338,42 @@ test.each(['FOCUS_CHECK_FAILED', 'CLEAR_FAILED', 'READBACK_FAILED'])(
   },
 );
 
+test.each([
+  [
+    'TextField',
+    {label: 'Search', name: 'fallback', rawIdentifier: 'city.field'},
+    'identifier',
+    {strategy: 'accessibility id', selector: 'city.field'},
+  ],
+  ['SearchField', {placeholderValue: 'City'}, true, {strategy: 'xpath', selector: '//*[@placeholderValue="City"]'}],
+  ['TextField', {label: 'Search', name: 'fallback'}, 'identifier', null],
+  ['SearchField', {placeholderValue: 'City'}, 'identifier', null],
+  ['SecureTextField', {label: 'Password', rawIdentifier: 'secret.id'}, 'identifier', null],
+] as const)('checks only eligible iOS edit attributes for %s %j', async (type, attrs, includeLocator, locator) => {
+  const {driver, full, call} = fixture('XCUITest', new AgentFocusedPlugin({iosInputRefs: true}));
+  driver.executeScript.mockResolvedValue(
+    wdaNode('Application', '', [{...wdaNode(type, ''), ...attrs, value: 'private'}]),
+  );
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'typed'},
+    ],
+    includeLocator,
+  });
+  const {editLocators} = JSON.parse(result.content[0].text);
+  expect(editLocators).toEqual(
+    ['clear', 'type'].map((action, step) => ({
+      action,
+      step,
+      locator,
+      unique: locator ? true : null,
+      sameElement: locator ? true : null,
+    })),
+  );
+  expect(JSON.stringify(editLocators)).not.toMatch(/private|typed|fallback|secret/);
+});
 test('opt-in iOS input refs use unique placeholders without publishing values or secure hints', () => {
   const field = (type: string, placeholderValue: string) => ({
     ...wdaNode(type, ''),
@@ -3727,6 +3844,44 @@ test('anchored swipes explain W3C coordinates and timing only on request', async
   expect(driver.performActions).toHaveBeenCalledTimes(3);
 });
 
+test('checks a swipe anchor once against the resolved element and skips zero swipes', async () => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button resource-id="demo:id/card" text="Card"/></app>');
+  const scroll = async (untilLabel: string) =>
+    call('appium_agent_scroll', {
+      snapshot: (await full()).snapshot,
+      direction: 'left',
+      anchorRef: 0,
+      includeLocator: 'identifier',
+      untilLabel,
+    });
+  expect(JSON.parse((await scroll('Card')).content[0].text)).not.toHaveProperty('anchorLocator');
+  expect(driver.findElements).not.toHaveBeenCalled();
+  driver.findElements.mockResolvedValueOnce([{ELEMENT: 'bound'}]);
+  const result = JSON.parse((await scroll('Missing')).content[0].text);
+  expect(result).toMatchObject({
+    scrolls: 2,
+    anchorLocator: {locator: {strategy: 'id', selector: 'demo:id/card'}, unique: true, sameElement: false},
+  });
+  expect(driver.findElements).toHaveBeenCalledTimes(2);
+  expect(driver.performActions).toHaveBeenCalledTimes(2);
+});
+
+test('does not publish anchor selectors while recording', async () => {
+  const {driver, call, full} = fixture('UiAutomator2', new AgentRecordingPlugin());
+  driver.getPageSource.mockResolvedValue('<app><android.widget.Button text="Card"/></app>');
+  await call('appium_agent_recording', {action: 'start'});
+  const result = await call('appium_agent_scroll', {
+    snapshot: (await full()).snapshot,
+    direction: 'left',
+    anchorRef: 0,
+    includeLocator: true,
+  });
+  expect(result.isError).toBeFalsy();
+  expect(JSON.parse(result.content[0].text)).not.toHaveProperty('anchorLocator');
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+});
+
 test('gesture uses the selected inset, survives a diff, and is absent for zero scrolls', async () => {
   const {driver, full, call} = fixture();
   driver.executeScript.mockResolvedValue([{isDefault: true, metrics: {density: 2, widthPixels: 400}}]);
@@ -4017,8 +4172,8 @@ describe('native action recording', () => {
       width: 300,
       height: 300,
     }));
-    const run = async (steps: object[], includeLocator = false) =>
-      f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator});
+    const run = async (steps: object[], includeLocator = false, includeGesture = false) =>
+      f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator, includeGesture});
     return {...f, run};
   }
   async function capture(steps: object[], f = gestures()) {
@@ -4068,6 +4223,50 @@ describe('native action recording', () => {
     await run([mixed[0], drag]);
     expect(driver.getPageSource).toHaveBeenCalledTimes(3);
     expect(await finish()).toMatchObject({complete: false, steps: [{action: 'double_tap', target: step.target}]});
+  });
+  test('reports verified gesture endpoints by completed step only on joint opt-in', async () => {
+    const {run, driver, start} = gestures();
+    const read = async (both: boolean) => JSON.parse((await run(mixed, both, true)).content[0].text);
+    expect((await read(false)).gestureLocators).toBeUndefined();
+    const reads = driver.getPageSource.mock.calls.length;
+    const result = await read(true);
+    const endpoint = (step: number, action: string, destination = false) => ({
+      step,
+      action,
+      endpoint: destination ? 'destination' : 'target',
+      locator: {strategy: 'accessibility id', selector: destination || step === 1 ? 'Drop' : 'Next'},
+      unique: true,
+      sameElement: true,
+    });
+    expect(result.gestureLocators).toEqual([
+      endpoint(0, 'double_tap'),
+      endpoint(1, 'long_press'),
+      endpoint(2, 'drag'),
+      endpoint(2, 'drag', true),
+      endpoint(3, 'pinch_zoom'),
+    ]);
+    expect(result.tapLocators).toMatchObject([{step: 4}]);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(2 * reads);
+    await start();
+    expect((await read(true)).gestureLocators).toBeUndefined();
+  });
+  test('masks both confirmed drag endpoints when the next action fails', async () => {
+    const {run, driver} = gestures();
+    driver.elementClick.mockRejectedValueOnce(new Error('lost'));
+    const result = await withToolLogMask(
+      (value) => (['Next', 'Drop'].includes(value) ? 'MASKED' : value),
+      () => run([drag, mixed[4]], true, true),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text.match(/"selector":"MASKED"/g)).toHaveLength(2);
+    expect(result.content[0].text).not.toContain('tapLocators');
+  });
+  test('omits gesture evidence when the dispatch outcome is unknown', async () => {
+    const {run, driver} = gestures();
+    driver.performActions.mockRejectedValueOnce(new Error('lost'));
+    const result = await run([drag], true, true);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).not.toContain('gestureLocators');
   });
   test('keeps ordinary gesture batches free of evidence reads even with includeLocator', async () => {
     for (const include of [false, true]) {
@@ -4176,6 +4375,194 @@ describe('native action recording', () => {
       expect(await finish()).toEqual(incomplete);
     },
   );
+  test('checks only the Android edit resource ID for acknowledged edits', async () => {
+    const {driver, full, call} = setup();
+    driver.getPageSource.mockResolvedValue(
+      '<app><android.widget.EditText resource-id="demo:id/name" text="before"/></app>',
+    );
+    const edit = async () =>
+      call('appium_agent_actions', {
+        snapshot: (await full()).snapshot,
+        includeLocator: 'identifier',
+        steps: [
+          {action: 'clear', ref: 0},
+          {action: 'type', ref: 0, text: 'after'},
+        ],
+      });
+    const expected = {locator: {strategy: 'id', selector: 'demo:id/name'}, unique: true, sameElement: true};
+    const result = await edit();
+    expect(JSON.parse(result.content[0].text).editLocators).toEqual([
+      {action: 'clear', step: 0, ...expected},
+      {action: 'type', step: 1, ...expected},
+    ]);
+    driver.elementSendKeys.mockRejectedValueOnce(new Error('after'));
+    const failed = await edit();
+    expect(failed.isError).toBe(true);
+    expect(failed.content[0].text).toContain('"action":"clear"');
+    expect(failed.content[0].text).not.toMatch(/before|after|"action":"type"/);
+  });
+  test.each(['password="true" resource-id="demo:id/pin"', 'content-desc="Name"'])(
+    'never uses a value or password ID as edit evidence (%s)',
+    async (attrs) => {
+      const {driver, full, call} = setup();
+      driver.getPageSource.mockResolvedValue(`<app><android.widget.EditText ${attrs} text="before"/></app>`);
+      const result = await call('appium_agent_actions', {
+        snapshot: (await full()).snapshot,
+        includeLocator: 'identifier',
+        steps: [{action: 'type', ref: 0, text: 'after'}],
+      });
+      expect(JSON.parse(result.content[0].text).editLocators).toEqual([
+        {action: 'type', step: 0, locator: null, unique: null, sameElement: null},
+      ]);
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each([
+    ['missing', []],
+    ['ambiguous', [{ELEMENT: 'x'}, {ELEMENT: 'y'}]],
+    ['different', [{ELEMENT: 'old'}]],
+    ['same', [{ELEMENT: 'button-id'}]],
+    ['unidentified', [{}]],
+  ] as const)('diagnoses a %s previous locator without touching the app', async (status, matches) => {
+    const {driver, snapshot} = setup();
+    driver.findElements.mockImplementation(async (_, selector) =>
+      selector === 'legacy' ? [...matches] : [{ELEMENT: 'button-id'}],
+    );
+    const result = await snapshot({
+      locatorFor: 'Next',
+      verifyLocator: true,
+      compareLocator: {strategy: 'id', selector: 'legacy'},
+    });
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      previousMatch: status,
+      unique: true,
+      sameElement: true,
+    });
+    expect(result.content[0].text).not.toMatch(/legacy|button-id/);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('checks the previous selector even when the control has no resource ID', async () => {
+    const {driver, snapshot} = setup();
+    driver.findElements.mockResolvedValue([{ELEMENT: 'button-id'}]);
+    const result = await snapshot({
+      locatorFor: 'Next',
+      verifyLocator: 'identifier',
+      compareLocator: {strategy: 'accessibility id', selector: 'Next'},
+    });
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: null,
+      unique: null,
+      sameElement: null,
+      previousMatch: 'same',
+    });
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('shares identical lookups and never treats lookup errors as missing locators', async () => {
+    const {driver, snapshot} = setup();
+    const compareLocator = {strategy: 'accessibility id', selector: 'Next'};
+    expect((await snapshot({locatorFor: 'Next', compareLocator})).isError).toBe(true);
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'x'}]).mockRejectedValueOnce(new Error('private'));
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true, compareLocator});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      previousMatch: 'unknown',
+      unique: null,
+      sameElement: null,
+    });
+    expect(driver.findElements).toHaveBeenCalledTimes(2);
+    expect(result.content[0].text).not.toContain('private');
+  });
+  test('checks a resource ID before and during a tap without changing label evidence or recording', async () => {
+    const {driver, snapshot, call, start, full} = setup();
+    driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));
+    const read = async (verifyLocator: boolean | string) =>
+      JSON.parse((await snapshot({locatorFor: 'Next', verifyLocator})).content[0].text);
+    expect((await read(true)).target.locator.selector).toBe('Next');
+    const page = await read('identifier');
+    const locator = {strategy: 'id', selector: 'demo:id/next'};
+    expect(page.target).toMatchObject({locator, unique: true, sameElement: true});
+    const tap = async (snapshot: string) =>
+      JSON.parse(
+        (await call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref: 0}], includeLocator: 'identifier'}))
+          .content[0].text,
+      );
+    expect((await tap(page.snapshot)).tapLocators).toEqual([{step: 0, locator, unique: true, sameElement: true}]);
+    await start();
+    expect((await tap((await full()).snapshot)).tapLocators[0].locator).toBeNull();
+  });
+  test('never substitutes a display label for a missing Android resource ID', async () => {
+    const {driver, snapshot} = setup();
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: 'identifier'});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({locator: null, unique: null, sameElement: null});
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test('reports ambiguous iOS accessibility IDs without falling back to the predicate', async () => {
+    const {driver, snapshot} = fixture('XCUITest');
+    driver.executeScript.mockResolvedValue(
+      wdaNode('Application', '', [{...wdaNode('Button', 'Next'), name: 'demo.next'}]),
+    );
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'x'}]).mockResolvedValueOnce([{ELEMENT: 'x'}, {ELEMENT: 'y'}]);
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: 'identifier'});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: 'accessibility id', selector: 'demo.next'},
+      unique: false,
+      sameElement: null,
+    });
+  });
+  test('checks a live locator without a tap or exposing element IDs', async () => {
+    const {driver, call, start} = setup();
+    const read = async () => call('appium_agent_snapshot', {locatorFor: 'Next', verifyLocator: true});
+    const target = async () => JSON.parse((await read()).content[0].text).target;
+    expect(await target()).toEqual({
+      ref: 0,
+      labelSource: 'content-desc',
+      locator: {strategy: 'accessibility id', selector: 'Next'},
+      unique: true,
+      sameElement: true,
+    });
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'old'}]).mockResolvedValueOnce([{ELEMENT: 'other'}]);
+    expect(await target()).toMatchObject({unique: true, sameElement: false});
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'old'}]).mockResolvedValueOnce([]);
+    expect(await target()).toMatchObject({unique: false, sameElement: null});
+    driver.findElements.mockRejectedValueOnce(new Error('private'));
+    expect(await target()).toMatchObject({unique: null, sameElement: null});
+    expect(driver.findElements).toHaveBeenCalledTimes(7);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    await start();
+    expect((await read()).isError).toBe(true);
+  });
+  test('stops before the candidate lookup if the session changes during ref resolution', async () => {
+    const {driver, sessions, snapshot} = setup();
+    driver.findElements.mockImplementationOnce(async () => {
+      sessions.delete('a');
+      return [{ELEMENT: 'original'}];
+    });
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true});
+    expect(result.isError).toBe(true);
+    expect(driver.findElements).toHaveBeenCalledTimes(1);
+    expect(result.content[0].text).not.toContain('selector');
+  });
+  test('checks a role-qualified iOS predicate against the resolved ref', async () => {
+    const {driver, snapshot} = fixture('XCUITest');
+    driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Next')]));
+    driver.findElements.mockResolvedValue([{ELEMENT: 'original'}]);
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: '-ios predicate string', selector: expect.stringContaining('XCUIElementTypeButton')},
+      unique: true,
+      sameElement: true,
+    });
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('skips lookups for missing labels and rejects bulk verification', async () => {
+    const {driver, call} = setup();
+    const verify = (locatorFor?: string | string[]) => call('appium_agent_snapshot', {locatorFor, verifyLocator: true});
+    expect((await verify()).isError).toBe(true);
+    expect((await verify(['Next'])).isError).toBe(true);
+    driver.getAppiumContext.mockClear();
+    expect(JSON.parse((await verify('Gone')).content[0].text).target).toBeNull();
+    expect(driver.getAppiumContext).toHaveBeenCalledTimes(2);
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
   test('only verifies on request and uses the pre-tap ref', async () => {
     const {driver, full, tap, call} = setup();
     const first = await tap((await full()).snapshot);
@@ -4298,10 +4685,12 @@ describe('native action recording', () => {
     driver.getPageSource.mockResolvedValue(
       '<hierarchy><android.widget.EditText class="android.widget.EditText" resource-id="field" text="private" enabled="true" displayed="true"/></hierarchy>',
     );
-    await call('appium_agent_actions', {
+    const edit = await call('appium_agent_actions', {
       snapshot: (await full()).snapshot,
       steps: [{action: 'type', ref: 0, text: 'password'}],
+      includeLocator: 'identifier',
     });
+    expect(edit.content[0].text).not.toContain('editLocators');
     expect(driver.elementSendKeys).toHaveBeenCalledTimes(1);
     expect(await finish()).toMatchObject({complete: false, steps: []});
   });
