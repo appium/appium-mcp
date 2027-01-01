@@ -10,8 +10,6 @@ import {matrixFixture} from './matrix-fixture.mjs';
 configureStdioTransportLogging();
 let commands = 0;
 let clicked = false;
-const authoring = process.argv.includes('--authoring');
-const submitLabel = authoring && process.argv.includes('--renamed') ? 'Send' : 'Submit';
 const batchMode = process.argv.includes('--batch');
 let applied = false;
 const formMode = process.argv.includes('--form');
@@ -23,7 +21,7 @@ function source() {
     (_, i) =>
       `<android.widget.TextView class="android.widget.TextView" resource-id="demo:id/label${i}" text="Item ${i}" clickable="false" displayed="true" enabled="true"/>`,
   );
-  const button = `<android.widget.Button class="android.widget.Button" resource-id="demo:id/submit" text="${clicked ? 'Done' : submitLabel}" clickable="true" enabled="true" displayed="true"/>`;
+  const button = `<android.widget.Button class="android.widget.Button" resource-id="demo:id/submit" text="${clicked ? 'Done' : 'Submit'}" clickable="true" enabled="true" displayed="true"/>`;
   const apply = batchMode
     ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
     : '';
@@ -50,9 +48,6 @@ const driver = {
   },
   async findElements(strategy, selector) {
     commands++;
-    if (authoring && strategy === 'id') {
-      return selector === 'demo:id/submit' ? [{ELEMENT: elementId}] : [];
-    }
     if (strategy !== 'xpath') {
       throw new Error('Expected XPath');
     }
@@ -108,10 +103,7 @@ const metrics = {
 };
 const matrix = process.argv.includes('--matrix');
 const fixture = matrix ? matrixFixture() : {driver, metrics};
-await setSession(fixture.driver, 'fixture', {
-  platformName: 'Android',
-  ...(authoring ? {'appium:automationName': 'UiAutomator2'} : {}),
-});
+await setSession(fixture.driver, 'fixture', {platformName: 'Android'});
 const server = await createAppiumMcpServer({
   plugins: [new AgentUiPlugin(), fixture.metrics],
 });

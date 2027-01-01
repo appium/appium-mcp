@@ -15,16 +15,14 @@ import {
   editsText,
   shortHoldMs,
   performRefActions,
-  refResolver,
   UnresolvedRefError,
   validateActionRefs,
-  type AgentAction,
   type AgentDriver,
 } from './agent-action.js';
 import type {AuthoringHistory} from './authoring-history.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
-import {defaultWatchMs, watch, type LabelWatch} from './label-watch.js';
+import {defaultWatchMs, watch} from './label-watch.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot, type SnapshotFields} from './observation.js';
 import {
   possibleNavigation,
@@ -44,15 +42,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {
-  ActionCapture,
-  actionTarget,
-  identifierLocator,
-  nativePlatform,
-  compareTarget,
-  matchEvidence,
-  type ActionRecorder,
-} from './tap-locator.js';
+import {ActionCapture, checkLocator, nativePlatform, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -61,9 +51,7 @@ const locatorLabel = z.string().min(1).max(96);
 export const locatorQuery = z
   .union([locatorLabel, z.array(locatorLabel).min(1).max(8)])
   .optional()
-  .describe(
-    'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
-  );
+  .describe('Exact label → target, 1–8 labels → ordered targets. Check uniqueness.');
 const previousLocator = z.strictObject({
   strategy: z.enum(['id', 'accessibility id', 'xpath']),
   selector: z.string().min(1).max(512),
@@ -80,12 +68,8 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
-  compareLocator: previousLocator
-    .optional()
-    .describe('With verifyLocator: compare an existing test selector to the same native ref.'),
-  verifyLocator: locatorMode.describe(
-    'Check one locatorFor ref without acting. Use identifier for Android resource-id or iOS name.',
-  ),
+  compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
+  verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
   webview: z
     .enum(['start', 'mark', 'diff'])
     .optional()
@@ -109,9 +93,7 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({
   ...snapshotScope,
   watch,
-  verifyLocator: locatorMode.describe(
-    'With watch.until, check the resulting control by label (true) or identifier after success.',
-  ),
+  verifyLocator: locatorMode.describe('On watch.until success check by label (true) or identifier.'),
   steps: z.array(actionStep).min(1).max(8),
   untilLabel: z
     .string()
@@ -121,7 +103,7 @@ const actionsArgs = z.object({
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
   includeLocator: locatorMode.describe(
-    'Return tapLocators by label (true) or identifier (also Android editLocators). Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+    'tapLocators by label (true) or identifier, editLocators by ID or opt-in iOS placeholder. Add includeGesture for gestureLocators. Recording hides selectors.',
   ),
   includeGesture: z
     .boolean()
@@ -135,28 +117,18 @@ const sequenceArgs = z.strictObject({
   untilLabel: z.string().trim().min(1).max(96).optional(),
 });
 
-interface ObservationRequest {
-  labels?: string[];
-  watch?: LabelWatch;
-  webview?: 'start' | 'mark' | 'diff';
-  entry?: TextEntry;
-  base?: string;
-  steps?: AgentAction[];
-  untilLabel?: string;
-  includeGesture?: boolean;
-  includeLocator?: z.infer<typeof locatorMode>;
-  scroll?: ScrollRequest;
-  includeText?: boolean;
-  verifyLocator?: z.infer<typeof locatorMode>;
-  locatorFor?: z.infer<typeof locatorQuery>;
-  compareLocator?: z.infer<typeof previousLocator>;
-  report?: {
-    refs?: number[];
-    projection?: AndroidSnapshotAttributes;
-    render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
+type ObservationRequest = Omit<z.infer<typeof snapshotArgs>, 'sessionId' | 'since'> &
+  Partial<Omit<z.infer<typeof actionsArgs>, 'sessionId' | 'snapshot'>> & {
+    labels?: string[];
+    entry?: TextEntry;
+    base?: string;
+    scroll?: ScrollRequest;
+    report?: {
+      refs?: number[];
+      projection?: AndroidSnapshotAttributes;
+      render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
+    };
   };
-  attributes?: (typeof androidAttributeNames)[number][];
-}
 
 type NavigationEvent =
   | {type: 'read'; screen: Screen}
@@ -514,9 +486,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         inputRefs: this.inputRefs,
         projection,
       });
-      await checkScope();
       const {screen} = reading;
       if (report && baseline) {
+        await checkScope();
         // Evidence is not an actionable snapshot. Leave old refs invalidated.
         notify({type: 'reset'});
         return textResult(report.render(baseline, screen, session));
@@ -525,9 +497,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const verification = request.verifyLocator
         ? await verifyObservation(device, request, reading, feedback.target, checkScope)
         : undefined;
-      if (verification) {
-        await checkScope();
-      }
+      // Always validate before publishing, including observations with no locator lookup.
+      await checkScope();
       const result = publish(screen, baseline, {
         ...evidence,
         ...(entry ? {readback} : {}),
@@ -657,37 +628,6 @@ async function verifyObservation(
   return condition
     ? {condition: {until: condition.until, ms: condition.ms ?? defaultWatchMs, observed, target: verified}}
     : {target: verified};
-}
-
-async function checkLocator(
-  device: AgentDriver,
-  control: Control,
-  ref: number,
-  checkScope: () => Promise<void>,
-  identifier: boolean,
-  previous?: z.infer<typeof previousLocator>,
-) {
-  const candidate = identifier ? identifierLocator(device, control) : actionTarget(device, control, ref)?.locator;
-  let id: string | undefined;
-  if (candidate || previous) {
-    try {
-      id = await refResolver(device.driver)(control);
-    } catch {
-      // A missing or stale binding cannot prove identity. Keep the fresh rows.
-    }
-    await checkScope();
-  }
-  const locator = candidate ?? null;
-  const match = await compareTarget(device, locator, id);
-  const checks = matchEvidence(locator, match);
-  if (!previous) {
-    return checks;
-  }
-  if (previous.strategy === locator?.strategy && previous.selector === locator.selector) {
-    return {...checks, previousMatch: match};
-  }
-  await checkScope();
-  return {...checks, previousMatch: await compareTarget(device, previous, id)};
 }
 
 function feedbackFields(

@@ -141,6 +141,14 @@ after selecting another session.
 | Created a session for the task | `{"action":"delete","sessionId":"<session ID>"}` | Stops that session |
 | Attached to someone else's session | `{"action":"detach","sessionId":"<session ID>"}` | Leaves it running for the owner |
 
+## Stability assessment for native test authoring
+
+Keep native test authoring experimental. Discover supported inputs with
+`tools/list` after upgrading. A locator check describes one live screen.
+Recheck it after navigation and assert the result of each interaction in
+the client test. Treat missing, ambiguous or unverified targets as a reason
+to inspect the screen again. Never persist session IDs or snapshot refs.
+
 ## Interact with a screen
 
 1. Call `appium_agent_snapshot` with `{}` for the active session, or pass `sessionId`. The response contains a `snapshot` ID and `rows` in source order. Each row has a role and label, with an optional checked state. Snapshots report a boolean for iOS switches and Android checkable controls when known, for example `["Switch","Trip alerts",false]`. Its zero-based index is the ref.
@@ -295,7 +303,15 @@ completed `clear` and `type` steps outside recording. Each entry has `step`,
 `action`, `locator`, `unique` and `sameElement`. A non-password EditText with
 a usable resource-id costs one extra lookup. The entry never uses the field
 value, hint or typed argument as a selector. Other response fields such as
-snapshot rows can still contain text. Use demo data. iOS edits are excluded.
+snapshot rows can still contain text. Use demo data.
+
+On iOS, use `"includeLocator":"identifier"` for the accessibility ID of a
+TextField or SearchField. Only WDA's explicit `rawIdentifier` qualifies.
+A missing ID, a display name alone or a secure field yields null checks.
+With [iosInputRefs](agent-host.md#optional-observations-in-an-embedded-host),
+`"includeLocator":true` can instead verify an otherwise unlabeled field by
+its placeholder XPath. Both modes use one extra lookup per eligible edit.
+Verify both checks before reusing the selector. Placeholders can be localized.
 Edits still invalidate replay recordings.
 
 Each `tapLocators` entry identifies a completed tap by zero-based step index.

@@ -16,7 +16,7 @@ import {
   type Control,
   type LabelEvidence,
 } from './snapshot.js';
-import {actionTarget, identifierLocator, verifyTarget} from './tap-locator.js';
+import {controlLocator, verifyTarget} from './tap-locator.js';
 
 export const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
 const actionLabelWaits = [180, 360];
@@ -249,11 +249,13 @@ export async function readObservation(
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
       if (scroll.includeLocator && scroll.anchorRef !== undefined) {
         await checkScope();
-        const candidate =
-          scroll.includeLocator === 'identifier'
-            ? identifierLocator(device, scroll.anchor)
-            : actionTarget(device, scroll.anchor, scroll.anchorRef)?.locator;
-        anchorLocator = await verifyTarget(device, candidate ?? null, swipe.id);
+        const candidate = controlLocator(
+          device,
+          scroll.anchor,
+          scroll.anchorRef,
+          scroll.includeLocator === 'identifier',
+        );
+        anchorLocator = await verifyTarget(device, candidate, swipe.id);
       }
       if (scroll.includeGesture) {
         gesture = swipe.describe();
