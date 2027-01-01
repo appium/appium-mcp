@@ -90,9 +90,9 @@ async function run({code, locator}, original) {
       }
       const path = join(dir, file);
       await writeFile(path, source);
-      await trial([command, path], original ? 'Submit' : 'Send', locator, false);
+      await trial([command, path], original ? 'Submit' : 'Send', locator);
       if (original) {
-        await trial([command, path], 'Send', locator, true);
+        await trial([command, path], 'Send', locator, 'missing');
       }
       console.log(file, original ? 'passed and reproduced missing locator' : 'repair passed');
     }

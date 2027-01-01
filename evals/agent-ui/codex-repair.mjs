@@ -22,11 +22,11 @@ async function generate(previous) {
 const first = await generate();
 const original = evidence(first);
 const client = (source) => [python, 'generated.py', source];
-await trial(client(first.code), 'Submit', original, false);
-await trial(client(first.code), 'Send', original, true);
+await trial(client(first.code), 'Submit', original);
+await trial(client(first.code), 'Send', original, 'missing');
 console.log('Original passed, then failed at the old locator on the renamed screen.');
 const repaired = await generate(first.code);
 const replacement = evidence(repaired, original);
 assert.notDeepEqual(replacement, original);
-await trial(client(repaired.code), 'Send', replacement, false);
+await trial(client(repaired.code), 'Send', replacement);
 console.log('Repaired test passed with unchanged assertion.');

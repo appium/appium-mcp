@@ -12,7 +12,11 @@ def test_submit(driver):
         page.submit()
     except NoSuchElementException:
         sys.exit(42)
-    if page.confirmation_text() != "Done":
+    try:
+        confirmation = page.confirmation_text()
+    except NoSuchElementException:
+        sys.exit(43)
+    if confirmation != "Done":
         raise AssertionError("Expected Done")
 
 

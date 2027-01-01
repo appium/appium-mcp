@@ -13,6 +13,7 @@ let commands = 0;
 let clicked = false;
 const authoring = process.argv.includes('--authoring');
 const submitLabel = authoring && process.argv.includes('--renamed') ? 'Send' : 'Submit';
+const resultLabel = authoring && process.argv.includes('--regression') ? 'Rejected' : 'Done';
 const batchMode = process.argv.includes('--batch');
 let applied = false;
 const formMode = process.argv.includes('--form');
@@ -24,7 +25,7 @@ function source() {
     (_, i) =>
       `<android.widget.TextView class="android.widget.TextView" resource-id="demo:id/label${i}" text="Item ${i}" clickable="false" displayed="true" enabled="true"/>`,
   );
-  const button = buttonXml(submitLabel, clicked);
+  const button = buttonXml(submitLabel, clicked, resultLabel);
   const apply = batchMode
     ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
     : '';

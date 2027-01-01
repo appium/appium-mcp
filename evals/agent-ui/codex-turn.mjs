@@ -74,7 +74,12 @@ export async function runCodex(args, prompt, previous) {
   }
 }
 
-export function evidence({calls}, previous, outcome = ([role, text]) => role === 'Button' && text === 'Done') {
+export function evidence(
+  {calls},
+  previous,
+  outcome = ([role, text]) => role === 'Button' && text === 'Done',
+  previousMatch = 'missing',
+) {
   for (const call of calls) {
     assert.equal(call.server, 'appium');
     assert.equal(call.status, 'completed');
@@ -110,7 +115,7 @@ export function evidence({calls}, previous, outcome = ([role, text]) => role ===
     }
     return (
       !previous ||
-      (before.previousMatch === 'missing' &&
+      (before.previousMatch === previousMatch &&
         c.arguments.compareLocator?.selector === previous.selector &&
         c.arguments.compareLocator.strategy === previous.strategy)
     );

@@ -19,7 +19,12 @@ const clients = [
 const element = {'element-6066-11e4-a52e-4f735466cecf': 'button'};
 
 // Minimal W3C endpoint. Every trial has a fresh server and an independent screen.
-export async function trial([command, file, ...extra], label, locator, missing) {
+export async function trial([command, file, ...extra], label, locator, expectation = 'pass') {
+  const missing = expectation === 'missing';
+  const regression = expectation === 'regression';
+  const expectedExit = {pass: 0, missing: 42, regression: 43}[expectation];
+  assert.ok(Number.isInteger(expectedExit));
+  const resultLabel = regression ? 'Rejected' : 'Done';
   assert.equal(locator.strategy, 'xpath');
   const state = {lookups: 0, clicks: 0, reads: 0, closed: false};
   const server = createServer(async (req, res) => {
@@ -41,7 +46,7 @@ export async function trial([command, file, ...extra], label, locator, missing) 
           const query = JSON.parse(raw);
           assert.equal(query.using, 'xpath');
           assert.equal(query.value, state.clicks ? '//*[@text="Done"]' : locator.selector);
-          const xml = buttonXml(label, state.clicks > 0);
+          const xml = buttonXml(label, state.clicks > 0, resultLabel);
           const matches = xpath.select(query.value, new DOMParser().parseFromString(xml, 'application/xml'));
           state.lookups++;
           value = matches.map(() => element);
@@ -63,7 +68,7 @@ export async function trial([command, file, ...extra], label, locator, missing) 
           break;
         case 'GET /session/test/element/button/text':
           state.reads++;
-          value = state.clicks ? 'Done' : label;
+          value = state.clicks ? resultLabel : label;
           break;
         case 'DELETE /session/test':
           state.closed = true;
@@ -88,13 +93,18 @@ export async function trial([command, file, ...extra], label, locator, missing) 
         timeout: 30000,
       });
     } catch (error) {
-      if (error.code !== 42) {
+      if (error.code !== expectedExit) {
         throw error;
       }
       exit = error.code;
     }
-    assert.equal(exit, missing ? 42 : 0);
-    assert.deepEqual(state, {lookups: missing ? 1 : 2, clicks: missing ? 0 : 1, reads: missing ? 0 : 1, closed: true});
+    assert.equal(exit, expectedExit);
+    assert.deepEqual(state, {
+      lookups: missing ? 1 : 2,
+      clicks: missing ? 0 : 1,
+      reads: missing || regression ? 0 : 1,
+      closed: true,
+    });
   } finally {
     server.close();
     server.closeAllConnections();
@@ -103,9 +113,9 @@ export async function trial([command, file, ...extra], label, locator, missing) 
 
 export async function runClients(original, replacement) {
   for (const client of clients) {
-    await trial(client, 'Submit', original, false);
-    await trial(client, 'Send', original, true);
-    await trial(client, 'Send', replacement, false);
+    await trial(client, 'Submit', original);
+    await trial(client, 'Send', original, 'missing');
+    await trial(client, 'Send', replacement);
     console.log(client[1], 'passed, missing, repaired');
   }
 }

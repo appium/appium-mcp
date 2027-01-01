@@ -27,3 +27,13 @@ test('requires old selector comparison before one verified tap and result after 
   assert.throws(() => verify({...check, arguments: {compareLocator: locator}}, tap, after));
   assert.throws(() => verify(check, {...tap, arguments: {steps: [{action: 'type'}]}}, after));
 });
+
+test('a changed outcome requires a positive identity check on the old selector', () => {
+  const same = call('snapshot', {compareLocator: locator}, {target: {...match, previousMatch: 'same'}});
+  const outcome = ([, label]) => label === 'Search';
+  const regression = (before) => evidence({calls: [before, tap, after]}, locator, outcome, 'same');
+  assert.deepEqual(regression(same), locator);
+  for (const previousMatch of ['unknown', 'missing', 'different']) {
+    assert.throws(() => regression(call('snapshot', {compareLocator: locator}, {target: {...match, previousMatch}})));
+  }
+});

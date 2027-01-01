@@ -409,6 +409,16 @@ measurements from the input and output tokens reported for whole Codex turns.
 
 ### Native test authoring and repair
 
+| Question | Evaluation | Screen |
+| --- | --- | --- |
+| Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
+| Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
+| Can it change only the page object and leave a changed outcome alone? | [Python project and negative control](#repair-a-python-page-object) | Simulated Android |
+
+These checks exercise individual scenarios. A single successful turn does
+not establish a repair rate. Record the model, CLI version, device image
+and number of attempts when comparing runs.
+
 With root dependencies installed, run the fixture from the repository root.
 
 ```sh
@@ -456,7 +466,8 @@ Both MCP sessions close before the corresponding standalone checks.
 Output includes per-turn usage and tool names. This is a constrained
 fixture evaluation. It does not score arbitrary repositories or physical
 devices. Run the guard tests without a model with
-`python3 -m unittest discover -s evals/agent-ui/clients -p test_generated.py`.
+`python3 -m unittest discover -s evals/agent-ui/clients -p test_generated.py`
+and `node --test evals/agent-ui/codex-turn.test.mjs`.
 
 #### Fill and repair three client tests with Codex
 
@@ -478,6 +489,13 @@ a simulated rename. One live turn receives both files and the failed lookup.
 The harness accepts only a change to the shared submit locator, checks it
 against pre-tap and tap evidence and reruns the unchanged test in a temporary
 directory. No generated paths are used for file writes.
+
+Use `--regression` for a negative control. The submit selector still matches
+the same element, but tapping produces Rejected. The standalone runner must
+fail at the confirmation lookup after one click. Codex must observe the
+unexpected outcome and propose no edits. Each invocation uses a separate
+live turn. Add `--offline` to either command to check only the original pass
+and failure location without starting Codex.
 
 #### Run standalone client checks
 
