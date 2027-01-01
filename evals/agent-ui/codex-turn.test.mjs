@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {evidence} from './codex-turn.mjs';
+import {evidence, tapEvidence} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -36,4 +36,20 @@ await test('a changed outcome requires a positive identity check on the old sele
   for (const previousMatch of ['unknown', 'missing', 'different']) {
     assert.throws(() => regression(call('snapshot', {compareLocator: locator}, {target: {...match, previousMatch}})));
   }
+});
+
+await test('an ambiguous dispatch does not authorize a standalone locator', () => {
+  const ambiguous = call(
+    'actions',
+    {snapshot: 's1', steps: [{action: 'tap', ref: 0}]},
+    {
+      completed: 1,
+      tapLocators: [{locator, unique: false, sameElement: null}],
+    },
+  );
+  const calls = [check, ambiguous, after];
+  const observed = tapEvidence(calls, ([, label]) => label === 'Search');
+  assert.equal(observed.target.unique, false);
+  assert.deepEqual(observed.beforeTap, [check]);
+  assert.throws(() => verify(...calls));
 });

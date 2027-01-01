@@ -163,11 +163,15 @@ Two real Markor releases on the same Android image
 exercised a changed destination. The agent preserved the original expected
 outcome by leaving the test alone. These runs cover different risks.
 
+In the WebdriverIO accessibility spec, a Motion cell and button share
+both the display label and the identifier. The identifier alone cannot
+justify a repair. The evaluation checks the tapped row, verifies a unique
+type-scoped predicate with Appium and reruns the original assertion.
+
 Before proposing promotion, repeat the same tasks on independent images
 and apps, record setup failures separately from wrong repairs, and test
 that changes in the expected outcome leave the assertion intact. Include
-more release pairs and real client projects beyond Python. Review the
-privacy of captured labels and identifier fallbacks before enabling any
+more release pairs and additional client projects. Review the privacy of captured labels and identifier fallbacks before enabling any
 new default. Preserve the ability to run the resulting tests without MCP.
 
 The [device evaluations](https://github.com/appium/appium-mcp/blob/main/evals/agent-ui/AUTHORING.md#repeated-android-release-checks)

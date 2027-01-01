@@ -9,6 +9,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
+| Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
@@ -262,6 +263,38 @@ One Codex turn compares the old XPath, verifies the current accessibility
 identifier and taps the row. Only a first-lookup change passes the Python
 syntax check. A fresh session runs the repair on 27.0 without MCP.
 The new identifier is specific to the newer release. OS and app change together.
+
+## Repair an existing WebdriverIO spec
+
+Use the [iOS setup](#codex-authoring-on-ios-settings) with a uniquely named,
+disposable iPhone 16 simulator running iOS 26.5. This test enables Reduce
+Motion. Reserve WDA port 8100 for this simulator. Use a trusted local clone
+of [appium-xcuitest-driver](https://github.com/appium/appium-xcuitest-driver/tree/bd36d4f7f5c048db067ffb6c2a32a6eca21ca4f4)
+with that commit available and development dependencies installed
+(tested with WebdriverIO 10.1.0). The runner uses Git, tar and Node 24.
+
+```sh
+python3 -B evals/agent-ui/clients/wdio_project.py "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
+```
+
+The runner extracts the pinned revision to a temporary directory and
+links the clone's node_modules. It compiles the accessibility spec and
+its imports and runs only `should enable reduce motion` with Node's test
+runner. After the upstream test passes, it restores the Motion cell
+predicate from before [the iOS 26 fix](https://github.com/appium/appium-xcuitest-driver/commit/82575721d7b709fac417318e077388b2d7c2f3bf).
+That predicate must time out in the same test.
+
+One live Codex turn receives the broken public spec, timeout and access to
+the Accessibility screen through MCP. The Motion cell and button
+share a label and identifier. A label lookup has no unique target. The
+runner checks the tapped snapshot ref is the Motion cell, confirms the
+identifier is ambiguous and requires the Reduce Motion screen. Independently,
+Appium must resolve the type-scoped name and label predicates to the same
+single cell. The old predicate fails in WebdriverIO. MCP comparison does
+not accept iOS predicates.
+Only a predicate that restores the original file exactly can be compiled
+and rerun. The agent supplies the predicate and the harness applies it.
+This measures one constrained historical repair.
 
 ## Repair across Android Settings releases
 

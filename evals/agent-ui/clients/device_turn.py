@@ -9,4 +9,8 @@ def generate_test(script, session_id, url, previous=None):
     args = ["node", turn, session_id, url]
     if previous is not None:
         args.append(previous)
-    return json.loads(subprocess.check_output(args, text=True))
+    result = subprocess.run(args, stdout=subprocess.PIPE, text=True)
+    if result.returncode:
+        # CalledProcessError includes the session ID and test source in argv.
+        raise RuntimeError(f"{script} failed with exit code {result.returncode}")
+    return json.loads(result.stdout)

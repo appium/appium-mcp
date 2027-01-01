@@ -34,9 +34,11 @@ def opened(udid, port=8100):
 
 def require_simulator(udid):
     listing = subprocess.check_output(["xcrun", "simctl", "list", "devices", "booted", "-j"])
-    devices = json.loads(listing)["devices"]
-    if not __debug__ or not any(d["udid"] == udid for group in devices.values() for d in group):
-        raise ValueError("Use a booted disposable simulator and enable assertions")
+    for group in json.loads(listing)["devices"].values():
+        for device in group:
+            if __debug__ and device["udid"] == udid:
+                return device["name"]
+    raise ValueError("Use a booted disposable simulator and enable assertions")
 
 
 def evaluate(udid):

@@ -13,7 +13,7 @@ NEW = "com.apple.settings.general.about"
 
 
 def verify_build(udid, expected):
-    require_simulator(udid)
+    name = require_simulator(udid)
     app = subprocess.check_output(
         ["xcrun", "simctl", "get_app_container", udid, "com.apple.Preferences", "app"], text=True
     )
@@ -22,6 +22,7 @@ def verify_build(udid, expected):
     if version != expected:
         raise ValueError(f"Expected Settings {expected}, got {version}")
     print("Settings", version)
+    return name
 
 
 def open_general(driver, selector):
