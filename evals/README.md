@@ -979,3 +979,24 @@ Fresh Appium sessions run the generated test in English, reproduce the
 missing English locator in German and run the repair without MCP. This
 measures a locale change on one app build. It does not establish portability
 across releases or evaluate unrestricted code generation.
+
+### Codex authoring on iOS Settings
+
+Use a newly booted, disposable English iPhone simulator without accounts
+or personal data. The model receives Settings rows. Use the same build,
+Codex login and Appium Python client as the Android Settings check. Install
+the XCUITest driver, prepare WebDriverAgent and start a dedicated server
+with `appium server --address 127.0.0.1 --port 4579`. From the repo root run:
+
+```sh
+python3 -B evals/agent-ui/clients/ios_settings.py "$SIMULATOR_UDID"
+```
+
+This consumes two live Codex turns. The first opens General using the
+verified accessibility identifier and checks for About. The runner checks
+the Python syntax tree before executing it in a separate session. It
+then injects a missing identifier into the test and reproduces the lookup
+failure. A fresh turn compares the failed locator and repairs the test.
+The final standalone session must pass the same visibility assertion.
+This scenario uses a real app with an artificial test defect on one OS
+version. The runner relaunches Settings and leaves it on General.

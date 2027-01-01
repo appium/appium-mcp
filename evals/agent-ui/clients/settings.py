@@ -1,23 +1,21 @@
 """Opt-in Android Settings evaluation on a disposable API 36 emulator."""
-import json
 import re
 import subprocess
 import sys
 from contextlib import contextmanager
-from pathlib import Path
 
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 from selenium.common.exceptions import NoSuchElementException
 from selenium.webdriver.support.ui import WebDriverWait
 
+from device_turn import generate_test
 from generated import checked_function
 
 URL = "http://127.0.0.1:4578"
 SEARCH = "com.google.android.settings.intelligence"
 BAR = "com.android.settings:id/search_action_bar"
 FIELD = SEARCH + ":id/open_search_view_edit_text"
-TURN = Path(__file__).resolve().parents[1] / "settings-turn.mjs"
 
 
 def checked(source, label):
@@ -59,10 +57,7 @@ def evaluate(serial):
 
     def generate(previous=None):
         with opened(serial, shell) as driver:
-            args = ["node", TURN, driver.session_id, URL]
-            if previous:
-                args.append(previous)
-            return json.loads(subprocess.check_output(args, text=True))
+            return generate_test("settings-turn.mjs", driver.session_id, URL, previous)
 
     assert shell("getprop", "ro.kernel.qemu") == "1"
     assert shell("cmd", "locale", "get-app-locales", SEARCH).endswith("[]")
