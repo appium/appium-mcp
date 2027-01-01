@@ -875,3 +875,14 @@ on a disposable Android emulator with its secure `long_press_timeout` setting
 at 1,500 ms, then restore the initial value. At that threshold the 800 ms hold
 selected Route 3 as an ordinary tap. The 2,000 ms hold opened the pin dialog.
 [Final-build checks](mobile-workflows/results/hold-duration/checks.jsonl)
+
+### Android Settings authoring check
+
+Use a disposable English Android 16 Google APIs emulator with Settings Intelligence, adb on PATH and the embedded UiAutomator2 dependencies installed. From the repository root:
+
+```sh
+npm run build
+node evals/mobile-workflows/settings-authoring.mjs emulator-5576
+```
+
+Replace the serial with your emulator's. This check force-stops Settings Intelligence, restarts Settings, opens search, types `display` and clears the field. It can affect search history. It exercises registered Trace tools directly, checking the transition, native selector matches and ordered history without a model. Resource IDs and the Back label are specific to this image.
