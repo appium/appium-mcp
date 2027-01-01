@@ -11,6 +11,7 @@ export interface Control {
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
   nativeClass?: string;
+  rowTitle?: string;
   identifierSource?: 'resource-id' | 'name';
   /** Only an explicit native ID or an opt-in WDA placeholder. */
   editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
@@ -87,10 +88,10 @@ export function controlTarget(control: Control, ref: number) {
   return origin ? {ref, labelSource: origin.source, locator: candidate(control, origin)} : null;
 }
 
-export function targetLocator(controls: Control[], label: string, role?: string) {
+export function targetLocator(controls: Control[], label: string, role?: string, title?: string) {
   let ref = -1;
-  for (const [index, {row}] of controls.entries()) {
-    if (row[1] !== label || (role !== undefined && row[0] !== role)) {
+  for (const [index, {row, rowTitle}] of controls.entries()) {
+    if (row[1] !== label || (role !== undefined && row[0] !== role) || (title !== undefined && rowTitle !== title)) {
       continue;
     }
     if (ref !== -1) {
@@ -139,6 +140,7 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
 // The next watch may use an ordinary snapshot as its baseline. Keep label
 // states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
+  locatorTitle?: string;
   /** Check visible nodes and count label matches before selector deduplication. */
   sequence?: {pkg: string; blocked?: boolean; candidates: string[]};
   /** Exact status requested for this Android read only. */
@@ -240,9 +242,9 @@ function labelVisibility(attr: SourceNode['attr']) {
   return attr(key) === 'true' ? key : undefined;
 }
 
-function androidCaption(parent: Element) {
+function androidCaption(parent: Element, requestedTitle?: string) {
   const candidates: {text: string; predicate: string; title: boolean}[] = [];
-  function visit(element: Element, prefix: string) {
+  function visit(element: Element, prefix: string, remaining: number) {
     for (let child = element.firstChild; child; child = child.nextSibling) {
       if (child.nodeType !== child.ELEMENT_NODE) {
         continue;
@@ -256,8 +258,8 @@ function androidCaption(parent: Element) {
         continue;
       }
       const role = attr('class') || node.tagName;
-      if (!prefix && androidLayout.test(role)) {
-        visit(node, `*[${passive} and @class=${xpathLiteral(role)}]/`);
+      if (remaining && (androidLayout.test(role) || (requestedTitle && role === 'androidx.cardview.widget.CardView'))) {
+        visit(node, `${prefix}*[${passive} and @class=${xpathLiteral(role)}]/`, remaining - 1);
         continue;
       }
       const text = attr('text');
@@ -271,9 +273,12 @@ function androidCaption(parent: Element) {
       candidates.push({text, predicate, title});
     }
   }
-  visit(parent, '');
-  const choices = candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
-  return choices.length === 1 ? choices[0] : undefined;
+  visit(parent, '', requestedTitle ? 2 : 1);
+  const choices = !requestedTitle && candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
+  if (choices.length === 1 && (!requestedTitle || choices[0].text === requestedTitle)) {
+    return choices[0];
+  }
+  return undefined;
 }
 
 function allowsAndroidText(className: string, attr: SourceNode['attr']) {
@@ -428,15 +433,15 @@ function* xmlNodes(
         });
       }
     }
+    const rowTitle = allowText && !inWebView && attr('resource-id') ? evidence?.locatorTitle : undefined;
+    const needsCaption =
+      androidLayout.test(className) && !attr('text') && !attr('content-desc') && !attr('resource-id');
     const caption =
       allowText &&
       attr('clickable') === 'true' &&
-      androidLayout.test(className) &&
-      !attr('text') &&
-      !attr('content-desc') &&
-      !attr('resource-id') &&
+      (rowTitle || needsCaption) &&
       !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
-        ? androidCaption(element)
+        ? androidCaption(element, rowTitle)
         : undefined;
     const hint = inWebView ? webViewHint(className, attr) : undefined;
     // UiAutomator2 can clip a neighbouring WebView card to a few pixels
@@ -1031,6 +1036,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
       ? {
           nativeIdentifier: identifier,
           nativeClass,
+          ...(node.caption ? {rowTitle: node.caption.text} : {}),
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
       : {}),

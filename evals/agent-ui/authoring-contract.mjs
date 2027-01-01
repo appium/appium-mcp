@@ -26,7 +26,7 @@ async function discover(mode) {
   }
 }
 const shared = {
-  snapshot: ['locatorFor', 'locatorRole', 'verifyLocator', 'compareLocator'],
+  snapshot: ['locatorFor', 'locatorRole', 'locatorTitle', 'verifyLocator', 'compareLocator'],
   actions: ['includeLocator', 'includeGesture', 'watch', 'verifyLocator'],
   scroll: ['includeLocator'],
 };

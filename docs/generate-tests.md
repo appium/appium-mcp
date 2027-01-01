@@ -99,6 +99,13 @@ in the test. To try it through MCP, pass the returned snapshot and a single
 tap on `target.ref` with `includeLocator:"verified"`. Stop if the role is
 unclear, multiple rows still match, or the recheck fails.
 
+On Android, if the role repeats too, scope the lookup to a known child
+title. For example, to open the South card in a list of identical cards,
+use `{"locatorFor":"Open","locatorRole":"LinearLayout","locatorTitle":"South","verifyLocator":"identifier"}`.
+Require the same checks and tap only `target.ref`. Never infer the target
+from list order. If the app lacks a unique visible `android:id/title`,
+stop and request other evidence.
+
 ### Generate and rerun the test
 
 1. Read a neighboring test and its page objects. Follow the project's runner,

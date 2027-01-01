@@ -347,14 +347,22 @@ Verify both checks before reusing the selector. Placeholders can be localized.
 Edits still invalidate replay recordings.
 
 For duplicate labels, use `locatorRole` with one exact `locatorFor` and
-`verifyLocator:"identifier"` outside recording. Exactly one row must match
-both fields. The lookup combines iOS type and name or Android class and
+`verifyLocator:"identifier"` outside recording. Require a unique row after applying all requested fields. The lookup combines iOS type and name or Android class and
 resource ID. There is no fallback to a bare identifier. A successful check
 allows one `includeLocator:"verified"` tap on that ref in the current snapshot.
 The ref must resolve to the same element ID and the combined selector must
 still match only that element before dispatch. This cannot prevent a UI
 change during the click. Check the outcome separately. Other capture modes
 report evidence without requiring a match.
+
+If the label, role and resource ID repeat on Android, add `locatorTitle`
+with the exact visible text of a passive `android:id/title` TextView.
+The clickable row must have a resource ID. The reader checks direct children
+and up to two passive layout wrappers, including AndroidX CardView.
+The live XPath requires a single title under that row. A missing or
+ambiguous match never authorizes a verified tap. This is opt-in and
+Android only. The title is part of the returned selector, so use public,
+stable test data. Ordinary snapshots still omit indistinguishable refs.
 
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Label-based

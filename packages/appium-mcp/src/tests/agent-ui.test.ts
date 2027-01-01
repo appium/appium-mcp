@@ -5048,3 +5048,61 @@ describe('role-scoped native identifiers', () => {
     });
   });
 });
+
+describe('Android repeated row titles', () => {
+  const query = {locatorFor: 'Open', locatorRole: 'LinearLayout', locatorTitle: 'South', verifyLocator: 'identifier'};
+  const title = (text: string, attrs = '') =>
+    `<node class="android.widget.TextView" resource-id="android:id/title" text="${text}" displayed="true" ${attrs}/>`;
+  const row = (body: string) =>
+    `<node class="android.widget.LinearLayout" content-desc="Open" resource-id="app:id/card" clickable="true" displayed="true"><node class="android.widget.FrameLayout">${body}</node></node>`;
+  function setup(...items: string[]) {
+    const f = fixture();
+    f.driver.getPageSource.mockResolvedValue('<hierarchy>' + items.map(row).join('') + '</hierarchy>');
+    return f;
+  }
+
+  test('binds the named child to its own row in both lookups, independent of order', async () => {
+    for (const index of [0, 1]) {
+      const items = [title('North')];
+      items.splice(index, 0, title('South'));
+      const {driver, snapshot, call} = setup(...items);
+      const plain = await snapshot({...query, locatorTitle: undefined});
+      expect(JSON.parse(plain.content[0].text).target).toBeNull();
+      const page = JSON.parse((await snapshot(query)).content[0].text);
+      expect(page.target).toMatchObject({ref: index, unique: true, sameElement: true});
+      expect(page.target.locator.selector).toContain('android:id/title');
+      driver.findElements.mockClear();
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: index}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      expect(driver.findElements).toHaveBeenCalledTimes(2);
+      for (const [, selector] of driver.findElements.mock.calls) {
+        expect(selector).toContain('@text="South"');
+      }
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test.each([
+    ['duplicate rows', title('South'), title('South')],
+    ['duplicate titles', title('South') + title('North')],
+    ['missing', title('North')],
+    ['password', title('South', 'password="true"')],
+    ['clickable', title('South', 'clickable="true"')],
+    ['editable', title('South', 'editable="true"')],
+    ['hidden ancestor', '<node class="android.widget.LinearLayout" displayed="false">' + title('South') + '</node>'],
+  ])('does not fall back to an unscoped match for %s', async (_, ...bodies) => {
+    const {driver, snapshot} = setup(...bodies);
+    const page = JSON.parse((await snapshot(query)).content[0].text);
+    expect(page.target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+
+  test('requires a scoped Android request', async () => {
+    expect((await fixture().snapshot({...query, locatorRole: undefined})).isError).toBe(true);
+    expect((await fixture('XCUITest').snapshot(query)).isError).toBe(true);
+  });
+});

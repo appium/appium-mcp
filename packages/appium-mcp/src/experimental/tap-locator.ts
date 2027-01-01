@@ -34,9 +34,16 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
       return null;
     }
     if (platform === 'android' && identifierSource === 'resource-id') {
+      const title = control.rowTitle;
+      if (title !== undefined && !usableIdentifier(title)) {
+        return null;
+      }
+      const within = title
+        ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
+        : '';
       return {
         strategy: 'xpath',
-        selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}]`,
+        selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}${within}]`,
       };
     }
     if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {

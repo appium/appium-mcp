@@ -147,6 +147,7 @@ async function readUntilSettled(
 }
 
 interface ReadOptions {
+  locatorTitle?: string;
   watch?: LabelWatch;
   baseline?: Snapshot;
   /** Screen immediately before the last tap, independent of the client diff base. */
@@ -158,7 +159,10 @@ interface ReadOptions {
   projection?: AndroidSnapshotAttributes;
 }
 
-function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, watch, scroll}: ReadOptions) {
+function screenReader(
+  device: AgentDriver,
+  {untilLabel, inputRefs, projection, watch, scroll, locatorTitle}: ReadOptions,
+) {
   const {driver, xcuitest} = device;
   const tvos = xcuitest && String(device.capabilities?.platformName).toLowerCase() === 'tvos';
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs, tvos) : undefined;
@@ -179,7 +183,7 @@ function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, w
     }
     const staticText = new Set<string>();
     const requested = device.uiautomator2 && !scroll && !watch ? untilLabel : undefined;
-    const evidence: LabelEvidence = {requested, watchedLabel: watch?.label, filtered: new Map()};
+    const evidence: LabelEvidence = {locatorTitle, requested, watchedLabel: watch?.label, filtered: new Map()};
     const controls = xcuitest
       ? controlsFromWda(source, staticText, inputRefs, evidence)
       : controlsFromXml(source, staticText, projection, evidence);

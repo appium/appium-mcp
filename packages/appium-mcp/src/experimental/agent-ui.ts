@@ -75,6 +75,12 @@ const snapshotArgs = z.object({
     .max(96)
     .optional()
     .describe('Exact row role with one locatorFor and verifyLocator:"identifier". Check type and ID together.'),
+  locatorTitle: z
+    .string()
+    .min(1)
+    .max(96)
+    .optional()
+    .describe('Android only. With locatorRole, match a passive android:id/title inside the row by exact text.'),
   compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
   verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),
   webview: z
@@ -139,6 +145,7 @@ interface ObservationRequest {
   includeGesture?: boolean;
   includeLocator?: z.infer<typeof actionsArgs>['includeLocator'];
   locatorRole?: string;
+  locatorTitle?: string;
   scroll?: ScrollRequest;
   includeText?: boolean;
   verifyLocator?: z.infer<typeof locatorMode>;
@@ -347,6 +354,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
+    if (request.locatorTitle !== undefined && !request.locatorRole) {
+      return errorResult('locatorTitle requires locatorRole.');
+    }
     if (request.locatorRole !== undefined && request.verifyLocator !== 'identifier') {
       return errorResult('locatorRole requires verifyLocator:"identifier".');
     }
@@ -446,6 +456,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       }
       await checkScope();
       const device = observationDevice(session, desktop);
+      if (request.locatorTitle && nativePlatform(device) !== 'android') {
+        return errorResult('locatorTitle requires native Android.');
+      }
       if (request.verifyLocator && !nativePlatform(device)) {
         return errorResult('Locator verification requires native iOS or Android.');
       }
@@ -509,6 +522,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
         : undefined;
       const reading = await readObservation(device, checkScope, progress, {
+        locatorTitle: request.locatorTitle,
         watch: request.watch,
         baseline,
         scroll: scroll && {
@@ -665,7 +679,7 @@ async function verifyObservation(
 }
 
 function feedbackFields(
-  {includeText, locatorFor, locatorRole}: ObservationRequest,
+  {includeText, locatorFor, locatorRole, locatorTitle}: ObservationRequest,
   {screen, scrolls, gesture, anchorLocator, targetReached, observation}: Observation,
   baseline: Snapshot | undefined,
   projection: AndroidSnapshotAttributes | undefined,
@@ -680,7 +694,7 @@ function feedbackFields(
     ...(observation ?? {targetReached}),
     ...(targetReached && screen.matchedLabel ? {matchedLabel: screen.matchedLabel} : {}),
     ...status,
-    ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label, locatorRole)),
+    ...locatorFields(locatorFor, (label) => targetLocator(screen.controls, label, locatorRole, locatorTitle)),
     ...projection?.project(screen.controls, status.text),
   };
 }
