@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.28.1](https://github.com/appium/appium-mcp/compare/appium-mcp%403.28.0...appium-mcp%403.28.1) (2027-01-01)
+
+### Bug Fixes
+
+* **appium-mcp:** route appium_alert get_text through DriverAdapter ([#799](https://github.com/appium/appium-mcp/issues/799)) ([506cd40](https://github.com/appium/appium-mcp/commit/506cd401494e484398c06d8eab510c25185f1cdc))
+
+
 ## [3.28.0](https://github.com/appium/appium-mcp/compare/appium-mcp%403.27.3...appium-mcp%403.28.0) (2026-12-31)
 
 ### Features
