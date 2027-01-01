@@ -66,9 +66,11 @@ export function plan([mode, ...devices]) {
   const [first, second] = devices;
   const single = devices.length === 1;
   const pair = devices.length === 2 && first !== second;
-  if (single && simulator.test(first)) {
-    if (mode === '--ios') return {ios: deviceRun('ios_settings.py', devices)};
-    if (mode === '--calendar') return {calendar: deviceRun('calendar_repair.py', devices)};
+  if (mode === '--ios' && single && simulator.test(first)) {
+    return {ios: deviceRun('ios_settings.py', devices)};
+  }
+  if (mode === '--calendar' && single && simulator.test(first)) {
+    return {calendar: deviceRun('calendar_repair.py', devices)};
   }
   if (mode === '--files' && single && emulator.test(first)) {
     return {files: deviceRun('files_repair.py', devices)};
