@@ -5087,6 +5087,41 @@ describe('Android repeated row titles', () => {
     await call('appium_agent_recording', {action: 'start'});
     expect((await read()).locatorHint).toBeUndefined();
   });
+  test('verifies a passive Android title against its clickable parent for a label check and a tap', async () => {
+    const {snapshot, driver, call} = fixture();
+    const card = row(title('Apps')).replace('content-desc="Open" resource-id="app:id/card"', '');
+    driver.getPageSource.mockResolvedValue('<hierarchy>' + card + '</hierarchy>');
+    const read = async (verifyLocator: boolean | string) =>
+      JSON.parse((await snapshot({locatorFor: 'Apps', verifyLocator})).content[0].text);
+    expect((await read('identifier')).target.locator).toBeNull();
+    const page = await read(true);
+    expect(page.target).toMatchObject({unique: true, sameElement: true, labelSource: 'caption'});
+    expect(page.target.locator.selector).toContain('@clickable="true"');
+    expect(page.target.locator.selector).toContain('@resource-id="android:id/title"');
+    expect(page.target.locator.selector).toContain('@text="Apps"');
+    const result = await call('appium_agent_actions', {
+      snapshot: page.snapshot,
+      steps: [{action: 'tap', ref: page.target.ref}],
+      includeLocator: true,
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators[0]).toMatchObject({
+      locator: page.target.locator,
+      sameElement: true,
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not treat arbitrary child text as a reusable title', async () => {
+    const {snapshot, driver} = fixture();
+    const card = row(title('Label'))
+      .replace('content-desc="Open" resource-id="app:id/card"', '')
+      .replace('android:id/title', 'app:id/child');
+    driver.getPageSource.mockResolvedValue('<hierarchy>' + card + '</hierarchy>');
+    const page = JSON.parse((await snapshot({locatorFor: 'Label', verifyLocator: true})).content[0].text);
+    expect(page.target.locator).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+
   test('binds the named child to its own row in both lookups, independent of order', async () => {
     for (const index of [0, 1]) {
       const items = [title('North')];
