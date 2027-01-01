@@ -18,6 +18,7 @@ const commands = {
   elementClick: jest.fn(async (_id: string) => {}),
   execute: jest.fn(async () => {}),
   findElement: jest.fn<DriverAdapter['findElement']>(),
+  getAlertText: jest.fn<DriverAdapter['getAlertText']>(),
   getPageSource: jest.fn(async () => '<hierarchy/>'),
 };
 jest.unstable_mockModule('../../../drivers/adapter.js', () => ({adapterFor: () => commands}));
@@ -38,11 +39,12 @@ jest.unstable_mockModule('../../../locators/generate-all-locators.js', () => ({
 }));
 
 const {getDriver} = await import('../../../session-store.js');
-const {elementClick, findElement} = commands;
+const {elementClick, findElement, getAlertText} = commands;
 
 const mockGetDriver = getDriver as jest.MockedFunction<typeof getDriver>;
 const mockElementClick = elementClick as jest.MockedFunction<typeof elementClick>;
 const mockFindElement = findElement as jest.MockedFunction<typeof findElement>;
+const mockGetAlertText = getAlertText as jest.MockedFunction<typeof getAlertText>;
 
 // A remote WebDriver client resolves a missing element as this object instead
 // of throwing; the raw driver.findElement path would treat it as a real hit.
@@ -73,6 +75,7 @@ describe('appium_alert Android custom button', () => {
     } as any);
     mockElementClick.mockReset();
     mockFindElement.mockReset();
+    mockGetAlertText.mockReset();
   });
 
   test('does not click when findElement re-throws a swallowed remote error', async () => {
@@ -112,5 +115,25 @@ describe('appium_alert Android custom button', () => {
 
     expect(result.isError).toBeFalsy();
     expect(mockElementClick).toHaveBeenCalledWith('legacy-el-1');
+  });
+
+  test('routes action=get_text through adapterFor and surfaces alert errors', async () => {
+    mockGetDriver.mockReturnValue({
+      getAlertText: jest.fn(async () => ({error: 'no such alert', message: 'no such alert'})),
+    } as any);
+    mockGetAlertText.mockRejectedValueOnce(Object.assign(new Error('no such alert'), {name: 'no such alert'}));
+
+    const tool = await loadTool();
+    const failure = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(failure.isError).toBe(true);
+    expect(textFromResult(failure)).toContain('Failed alert action (action=get_text)');
+    expect(textFromResult(failure)).toContain('no such alert');
+
+    mockGetAlertText.mockResolvedValueOnce('Allow notifications?');
+    const success = await tool.execute({action: 'get_text'}, undefined);
+
+    expect(success.isError).toBeFalsy();
+    expect(textFromResult(success)).toBe('Alert text: "Allow notifications?"');
   });
 });

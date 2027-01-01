@@ -38,7 +38,7 @@ export default function alert(server: FastMCP): void {
 
       try {
         if (args.action === 'get_text') {
-          const text = await (driver as any).getAlertText();
+          const text = await adapterFor(driver).getAlertText();
           return textResult(text ? `Alert text: "${text}"` : 'Alert is present but has no text.');
         }
 
