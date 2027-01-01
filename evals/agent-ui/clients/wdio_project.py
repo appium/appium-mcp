@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from device_turn import generate_test
-from repository import export_revision, validate_edits
+from repository import export_revision, lookup_part, reject, validate_edits
 from ios_releases import verify_build
 from ios_settings import URL, opened
 
@@ -21,6 +21,22 @@ SCOPED = 'type == "XCUIElementTypeCell" AND name == "MOTION_TITLE"'
 CURRENT = OLD[:-1] + ", 'MOTION_TITLE'}"
 
 
+def check_lookup(expected, proposal):
+    template = "`${PREDICATE_SEARCH}:" + CURRENT + "`"
+    literal = template if template in expected else "'-ios predicate string'"
+    if expected.count(literal) != 1:
+        raise RuntimeError("Unexpected pinned locator")
+    start = expected.index(literal)
+    pair = lookup_part(expected, proposal, start, start + len(literal))
+    result = subprocess.run(
+        ["node", Path(__file__).resolve().parents[1] / "check-locator.mjs"],
+        input=json.dumps(pair), text=True, capture_output=True, timeout=10, check=True,
+    )
+    if result.stdout == "syntax":
+        reject("syntax")
+    return result.stdout == "accepted"
+
+
 def prepare(repo, root):
     export_revision(repo, REVISION, root)
     (root / "node_modules").symlink_to(repo / "node_modules", target_is_directory=True)
@@ -30,7 +46,7 @@ def prepare(repo, root):
 
 
 def run_spec(root, name, fault=None):
-    subprocess.run(["node_modules/.bin/tsc", "-p", "tsconfig.eval.json"], cwd=root, check=True)
+    subprocess.run(["node_modules/.bin/tsc", "-p", "tsconfig.eval.json"], cwd=root, check=True, capture_output=True)
     env = dict(os.environ, PLATFORM_VERSION="26.5", DEVICE_NAME=name,
                APPIUM_TEST_SERVER_HOST="127.0.0.1", APPIUM_TEST_SERVER_PORT="4579")
     result = subprocess.run(
@@ -83,8 +99,9 @@ def evaluate(repo, udid, multi):
             driver.implicitly_wait(0)
             print("Agent ready")
             proposal = generate_test("project", driver.session_id, URL, checkout=checkout)
-        assert proposal["locator"] == {"strategy": "-ios predicate string", "selector": SCOPED}
-        repaired = validate_edits(original, broken, proposal["edits"])
+        if proposal["locator"] != {"strategy": "-ios predicate string", "selector": SCOPED}:
+            reject("evidence")
+        repaired = validate_edits(original, broken, proposal["edits"], check_lookup)
         print("Repair accepted")
         # Compile and execute only validated source at the pinned project paths.
         for path, source in repaired.items():

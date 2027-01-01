@@ -17,10 +17,15 @@ export async function measure(count, tasks, report) {
       stats.attempts++;
       let failure;
       try {
-        await run();
+        const result = await run();
+        if (result?.stdout?.split('\n').includes('Equivalent lookup')) {
+          stats.equivalentPasses = (stats.equivalentPasses ?? 0) + 1;
+        }
         stats.passed++;
       } catch (error) {
         failure = failureStage(error);
+        const counts = (stats.failures ??= {});
+        counts[failure] = (counts[failure] ?? 0) + 1;
       }
       report({pair: round, scenario, passed: !failure, failure});
     }
@@ -41,6 +46,10 @@ const phases = new Map([
   ['Repair paths matched', 'patch-validation'],
   ['Repair accepted', 'standalone-rerun'],
 ]);
+
+for (const reason of ['format', 'paths', 'match', 'scope', 'bounds', 'syntax', 'value', 'lookup', 'evidence']) {
+  phases.set('Rejected ' + reason, 'rejected-' + reason);
+}
 
 function failureStage(error) {
   if (error?.killed) {
@@ -102,7 +111,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tasks = plan(process.argv.slice(3));
   const report = (value) => console.log(JSON.stringify(value));
   const summary = await measure(Number(process.argv[2]), tasks, report);
-  report({model: process.env.EVAL_CODEX_MODEL || 'CLI default', summary});
+  report({model: process.env.EVAL_CODEX_MODEL ? 'override' : 'CLI default', summary});
   if (Object.values(summary).some((stats) => stats.passed !== stats.attempts)) {
     process.exitCode = 1;
   }

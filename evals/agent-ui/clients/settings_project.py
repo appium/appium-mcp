@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 from android_device import URL, session, verify_release
 from device_turn import generate_test
-from repository import export_revision, validate_edits
+from repository import export_revision, lookup_part, reject, validate_edits
 
 REVISION = "d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512"
 CURRENT = '//*[@text="Apps"]'
@@ -28,12 +28,9 @@ def check_lookup(expected, proposal):
     ruby = "d.find_element :xpath" in expected
     start = expected.index("d.find_element" if ruby else "self.driver.find_element")
     end = expected.index(" }.click" if ruby else "\n", start)
-    prefix, call, suffix = expected[:start], expected[start:end], expected[end:]
-    if not proposal.startswith(prefix) or not proposal.endswith(suffix):
-        raise ValueError("Changes outside the lookup")
-    candidate = proposal[start:-len(suffix)]
-    if len(candidate) > 2048 or not candidate.isascii() or not candidate.isprintable() or "#" in candidate:
-        raise ValueError("Expected one bounded lookup")
+    call, candidate = lookup_part(expected, proposal, start, end)
+    if "#" in candidate:
+        reject("syntax")
     if ruby:
         result = subprocess.run(
             [os.environ.get("RUBY", "ruby"), Path(__file__).with_name("check_lookup.rb")],
@@ -42,15 +39,14 @@ def check_lookup(expected, proposal):
         if result.returncode != 0 and result.stdout != "mismatch":
             raise RuntimeError("Ruby parser failed. Check RUBY and Prism installation.")
         if result.returncode != 0:
-            raise ValueError("Ruby lookup syntax or value mismatch")
+            reject("lookup")
     else:
         try:
             actual = ast.parse(candidate, mode="eval")
         except SyntaxError:
-            raise ValueError("Invalid Python lookup") from None
+            reject("syntax")
         if ast.dump(actual) != ast.dump(ast.parse(call, mode="eval")):
-            raise ValueError("Python lookup syntax or value mismatch")
-    print("Same spelling" if proposal == expected else "Equivalent lookup")
+            reject("lookup")
     return True
 
 
@@ -106,7 +102,8 @@ def evaluate(repo, serial, language):
             assert not driver.find_elements("xpath", STALE)
             print("Agent ready")
             proposal = generate_test(language, driver.session_id, URL, checkout=checkout)
-        assert proposal["locator"] == {"strategy": "xpath", "selector": ROW}
+        if proposal["locator"] != {"strategy": "xpath", "selector": ROW}:
+            reject("evidence")
         expected = {path: source.replace(CURRENT, ROW)}
         repaired = validate_edits(expected, broken, proposal["edits"], check_lookup)
         print("Repair accepted")

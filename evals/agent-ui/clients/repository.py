@@ -1,7 +1,6 @@
 """Give the agent a clean tree and check its proposed edits before writing anything."""
 import os
 import subprocess
-from operator import eq
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -18,26 +17,43 @@ def export_revision(repo, revision, root, broken=None):
         os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
-def validate_edits(expected, broken, edits, equivalent=eq):
+def reject(reason):
+    # Only constant categories go to the rates runner, never the edit or path.
+    print("Rejected " + reason)
+    raise ValueError(reason) from None
+
+
+def lookup_part(expected, proposal, start, end):
+    prefix, call, suffix = expected[:start], expected[start:end], expected[end:]
+    if not proposal.startswith(prefix) or not proposal.endswith(suffix):
+        reject("scope")
+    candidate = proposal[start:len(proposal) - len(suffix)]
+    if not candidate or len(candidate) > 2048 or not candidate.isascii() or not candidate.isprintable():
+        reject("bounds")
+    return call, candidate
+
+
+def validate_edits(expected, broken, edits, equivalent):
     if expected.keys() != broken.keys():
         raise ValueError("Fixture paths disagree")
     if not isinstance(edits, list):
-        raise ValueError("Expected a list of edits")
-    paths = {e["path"] for e in edits if isinstance(e, dict) and isinstance(e.get("path"), str)}
+        reject("format")
+    for edit in edits:
+        if (not isinstance(edit, dict) or set(edit) != {"path", "before", "after"}
+                or not all(isinstance(value, str) for value in edit.values())):
+            reject("format")
+    paths = {edit["path"] for edit in edits}
     if paths != expected.keys():
-        raise ValueError("Missing or unexpected repair path")
+        reject("paths")
     print("Repair paths matched")
     repaired = broken.copy()
     for edit in edits:
-        if not isinstance(edit, dict) or set(edit) != {"path", "before", "after"}:
-            raise ValueError("Expected a replacement")
         path, before, after = edit["path"], edit["before"], edit["after"]
-        if not all(isinstance(value, str) for value in (path, before, after)) or path not in broken:
-            raise ValueError("Invalid edit or unexpected file")
         if not before or repaired[path].count(before) != 1:
-            raise ValueError("Expected one source match")
+            reject("match")
         repaired[path] = repaired[path].replace(before, after)
     for path, trusted in expected.items():
         if not equivalent(trusted, repaired[path]):
-            raise ValueError("Unapproved repair")
+            reject("value")
+    print("Same spelling" if repaired == expected else "Equivalent lookup")
     return repaired

@@ -253,7 +253,25 @@ The failure field reports the phase after the last completed checkpoint.
 For example, `reproduction-setup` means the baseline passed but the next
 screen was never confirmed. A system dialog can block Settings before
 the repair turn starts. `standalone-rerun` means a repair passed validation
-but its independent run failed. The summary omits device logs and prompts.
+but its independent run failed.
+
+Each scenario's optional `failures` map counts failures by their last known
+stage or a fixed rejection code. The sum equals attempts minus passes.
+The report excludes child output, raw errors, edits, session IDs and paths.
+Unknown markers do not introduce new categories. `equivalentPasses` counts
+successful reruns with a non-identical but approved spelling, when present.
+
+| Rejection | Meaning |
+| --- | --- |
+| `rejected-format` | Invalid JSON or malformed edit |
+| `rejected-paths` | Missing or extra file |
+| `rejected-match` | Missing, empty or ambiguous source match |
+| `rejected-scope` | Change outside the allowed expression |
+| `rejected-bounds` | Empty, oversized or non-printable/non-ASCII expression |
+| `rejected-syntax` | Invalid or disallowed syntax |
+| `rejected-value` | TypeScript selector or strategy value changed |
+| `rejected-lookup` | Android call or value mismatch |
+| `rejected-evidence` | Required live evidence failed validation |
 
 See the [measurement record](https://github.com/appium/appium-mcp/pull/828)
 for the Android 30- and 60-second runs and the iOS exercise. These small
@@ -358,8 +376,22 @@ The [repository discovery protocol](#discover-repairs-in-a-repository)
 requires a verified Motion cell tap among competing controls and the
 Reduce Motion screen. The runner checks the cell type and name against
 the live binding. WebdriverIO reproduces the failure because MCP comparison
-does not accept iOS predicates. After exact upstream restoration the
-runner recompiles and executes the test without MCP.
+does not accept iOS predicates.
+
+The runner keeps the surrounding files fixed and uses the TypeScript
+compiler API from this workspace to parse each changed expression.
+It accepts a static strategy string and a template with a single
+`PREDICATE_SEARCH` reference. Literal values must match the pinned values.
+Parentheses and equivalent quoting are allowed. Calls, additional
+substitutions, new statements and changed assertions are rejected.
+Each expression has the same single-line and length limits as the Android
+lookup. The runner compiles and executes the actual accepted proposal
+without MCP.
+
+For the separate two-file control, add the following to the task in a
+disposable copy. “Use double quotes for edited TypeScript string literals
+and preserve backticks for template literals.” Report its results separately
+from the ordinary prompt.
 
 ## Repair across Android Settings releases
 

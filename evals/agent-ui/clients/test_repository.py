@@ -1,4 +1,5 @@
 import unittest
+from operator import eq
 
 from repository import validate_edits
 
@@ -9,7 +10,7 @@ class ProjectRepairTest(unittest.TestCase):
         broken = {"spec": "legacy assert", "helper": "old"}
         spec = {"path": "spec", "before": "legacy", "after": "current"}
         helper = {"path": "helper", "before": "old", "after": "id"}
-        self.assertEqual(validate_edits(original, broken, [helper, spec]), original)
+        self.assertEqual(validate_edits(original, broken, [helper, spec], eq), original)
         for invalid in (
             None, [], [spec], [spec, helper, None],
             [spec, helper, dict(helper, path="../outside")],
@@ -18,11 +19,11 @@ class ProjectRepairTest(unittest.TestCase):
             [spec, dict(helper, after="id", extra=True)],
         ):
             with self.assertRaises(ValueError):
-                validate_edits(original, broken, invalid)
+                validate_edits(original, broken, invalid, eq)
         with self.assertRaises(ValueError):
-            validate_edits({"helper": "id id"}, {"helper": "old old"}, [helper])
+            validate_edits({"helper": "id id"}, {"helper": "old old"}, [helper], eq)
 
     def test_multiple_edits_in_one_file(self):
         edits = [{"path": "test", "before": old, "after": new}
                  for old, new in [("a", "x"), ("b", "y")]]
-        self.assertEqual(validate_edits({"test": "xy"}, {"test": "ab"}, edits), {"test": "xy"})
+        self.assertEqual(validate_edits({"test": "xy"}, {"test": "ab"}, edits, eq), {"test": "xy"})

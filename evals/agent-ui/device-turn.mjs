@@ -39,7 +39,15 @@ const scenarios = {
     }),
 };
 assert.ok(Object.hasOwn(scenarios, scenario), 'Unknown device scenario');
-console.log(JSON.stringify(await scenarios[scenario]()));
+try {
+  console.log(JSON.stringify(await scenarios[scenario]()));
+} catch (error) {
+  if (!checkout) {
+    throw error;
+  }
+  // Never let a parser or assertion dump a model answer or session data.
+  process.exitCode = error instanceof assert.AssertionError ? 2 : 1;
+}
 
 async function settingsRow({task, screen, prior, target, outcome}) {
   const prompt = [
@@ -81,6 +89,14 @@ async function calendar() {
   return {locator, code};
 }
 
+function parseEdits(code) {
+  try {
+    return JSON.parse(code);
+  } catch {
+    return null;
+  }
+}
+
 async function repositoryTurn(task, safety) {
   assert.ok(checkout);
   const prompt = [
@@ -103,7 +119,7 @@ async function settingsProject(language) {
     {strategy: 'xpath', selector: '//*[@text="Applications"]'},
     ([, label]) => label === 'Default apps',
   );
-  return {locator, edits: JSON.parse(turn.code)};
+  return {locator, edits: parseEdits(turn.code)};
 }
 
 async function project() {
@@ -114,7 +130,7 @@ async function project() {
   const {locator, rows, ref} = verifiedTap(turn, ([, label]) => label === 'Reduce Motion');
   assert.deepEqual(rows[ref].slice(0, 2), ['Cell', 'Motion']);
   assert.ok(rows.some(([role, label]) => role === 'Button' && label === 'Motion'));
-  return {locator, edits: JSON.parse(turn.code)};
+  return {locator, edits: parseEdits(turn.code)};
 }
 
 async function files() {

@@ -15,7 +15,7 @@ await test('counts failed turns in their own denominator and continues in order'
   };
   const summary = await measure(2, tasks, (event) => events.push(event));
   assert.deepEqual(summary, {
-    repair: {attempts: 2, passed: 1, rate: 0.5},
+    repair: {attempts: 2, passed: 1, rate: 0.5, failures: {unclassified: 1}},
     regression: {attempts: 2, passed: 2, rate: 1},
   });
   assert.deepEqual(
@@ -86,6 +86,35 @@ await test('reports the last checkpoint without forwarding child output', async 
     const events = [];
     const summary = await measure(1, {ios}, (event) => events.push(event));
     assert.deepEqual(events, [{pair: 1, scenario: 'ios', passed: false, failure}]);
-    assert.deepEqual(summary.ios, {attempts: 1, passed: 0, rate: 0});
+    assert.deepEqual(summary.ios, {attempts: 1, passed: 0, rate: 0, failures: {[failure]: 1}});
   }
+});
+
+await test('aggregates only known rejection codes and never echoes child logs', async () => {
+  const events = [];
+  const inputs = ['paths', 'syntax', 'paths', 'syntax private', 'private'];
+  const project = () => {
+    throw Object.assign(new Error('private'), {
+      stdout: 'Agent ready\nRejected ' + inputs.shift() + '\nprivate',
+      stderr: 'private',
+    });
+  };
+  const summary = await measure(5, {project}, (event) => events.push(event));
+  assert.deepEqual(summary.project.failures, {'rejected-paths': 2, 'rejected-syntax': 1, 'agent-or-validation': 2});
+  assert.equal(JSON.stringify({events, summary}).includes('private'), false);
+});
+
+await test('counts equivalent spelling only after the standalone rerun passes', async () => {
+  const output = {stdout: 'private\nEquivalent lookup\n'};
+  let attempts = 0;
+  const project = () => {
+    if (attempts++) {
+      throw output;
+    }
+    return output;
+  };
+  const summary = await measure(2, {project}, () => {});
+  assert.equal(summary.project.equivalentPasses, 1);
+  assert.equal(summary.project.passed, 1);
+  assert.equal(JSON.stringify(summary).includes('private'), false);
 });

@@ -1,0 +1,42 @@
+import io
+import unittest
+from contextlib import redirect_stdout
+
+from repository import validate_edits
+from wdio_project import CURRENT, OLD, STRATEGY, WRONG, check_lookup
+
+
+class WebdriverIORepairTest(unittest.TestCase):
+    def setUp(self):
+        template = "`${PREDICATE_SEARCH}:" + CURRENT + "`"
+        self.original = {"spec": f"lookup({template}); assert(ok);", "helper": STRATEGY}
+        self.broken = {"spec": self.original["spec"].replace(CURRENT, OLD), "helper": WRONG}
+        self.spec = {"path": "spec", "before": OLD, "after": CURRENT}
+        self.helper = {"path": "helper", "before": WRONG, "after": STRATEGY.replace("'", '"')}
+
+    def validate(self, *edits):
+        return validate_edits(self.original, self.broken, list(edits), check_lookup)
+
+    def test_returns_the_actual_validated_source(self):
+        repaired = self.validate(self.helper, self.spec)
+        self.assertEqual(repaired["spec"], self.original["spec"])
+        self.assertEqual(repaired["helper"], self.helper["after"])
+        self.assertNotEqual(repaired, self.original)
+
+    def test_rejects_before_execution_with_only_a_category(self):
+        for reason, edit in [
+            ("format", {"bad": "private"}),
+            ("paths", dict(self.spec, path="../private")),
+            ("match", dict(self.spec, before="private")),
+            ("scope", dict(self.spec, before="assert(ok)", after="private()")),
+            ("bounds", dict(self.spec, after="private\n")),
+            ("syntax", dict(self.spec, after="${private()}")),
+            ("value", dict(self.spec, after="private")),
+        ]:
+            output = io.StringIO()
+            with self.subTest(reason=reason), redirect_stdout(output):
+                with self.assertRaises(ValueError) as error:
+                    self.validate(edit, self.helper)
+                self.assertEqual(str(error.exception), reason)
+                self.assertEqual(output.getvalue().splitlines()[-1], "Rejected " + reason)
+                self.assertNotIn("private", output.getvalue())

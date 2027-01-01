@@ -3,6 +3,7 @@
   "type": "module",
   "dependencies": {
     "gpt-tokenizer": "3.4.0",
+    "typescript": "6.0.3",
     "xpath": "0.1.0"
   }
 }
