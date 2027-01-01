@@ -23,7 +23,7 @@ import {
 } from './agent-action.js';
 import {desktopObservation} from './desktop.js';
 import {enterIosText, IosTextEntryError, type TextEntry} from './ios-text.js';
-import {watch, type LabelWatch} from './label-watch.js';
+import {defaultWatchMs, watch, type LabelWatch} from './label-watch.js';
 import {screenText, snapshotResponse, type Screen, type Snapshot, type SnapshotFields} from './observation.js';
 import {
   possibleNavigation,
@@ -100,6 +100,9 @@ const snapshotArgs = z.object({
 const actionsArgs = z.object({
   ...snapshotScope,
   watch,
+  verifyLocator: locatorMode.describe(
+    'With watch.until, check the resulting control by label (true) or identifier after success.',
+  ),
   steps: z.array(actionStep).min(1).max(8),
   untilLabel: z
     .string()
@@ -337,7 +340,13 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
     }
-    if (request.verifyLocator && (typeof request.locatorFor !== 'string' || this.activeRecorder(session))) {
+    if (request.steps && request.verifyLocator && !request.watch?.until) {
+      return errorResult('Use verifyLocator with a watch condition.');
+    }
+    if (
+      request.verifyLocator &&
+      ((!request.steps && typeof request.locatorFor !== 'string') || this.activeRecorder(session))
+    ) {
       return errorResult('Verify one locatorFor label outside recording.');
     }
     const previous = this.snapshots.get(session);
@@ -494,18 +503,11 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         return textResult(report.render(baseline, screen, session));
       }
       const feedback = feedbackFields(request, reading, baseline, projection);
-      let verifiedTarget;
-      if (request.verifyLocator && feedback.target) {
-        const {ref} = feedback.target;
-        const checks = await checkLocator(
-          device,
-          screen.controls[ref],
-          ref,
-          checkScope,
-          request.verifyLocator === 'identifier',
-        );
+      const verification = request.verifyLocator
+        ? await verifyObservation(device, request, reading, feedback.target, checkScope)
+        : undefined;
+      if (verification) {
         await checkScope();
-        verifiedTarget = {...feedback.target, ...checks};
       }
       const result = publish(screen, baseline, {
         ...evidence,
@@ -513,7 +515,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...feedback,
-        ...(verifiedTarget ? {target: verifiedTarget} : {}),
+        ...verification,
       });
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
@@ -601,6 +603,36 @@ async function runLabelPath(
       break;
     }
   }
+}
+
+async function verifyObservation(
+  device: AgentDriver,
+  request: ObservationRequest,
+  {screen, observation}: Observation,
+  target: ReturnType<typeof targetLocator> | undefined,
+  checkScope: () => Promise<void>,
+) {
+  const condition = request.steps?.length ? request.watch : undefined;
+  const observed = observation?.transitions.at(-1)?.[1] ?? null;
+  if (condition) {
+    const actionable = observed === 'checked' || observed === 'unchecked' || observed === 'actionable';
+    target = observation?.targetReached && actionable ? targetLocator(screen.controls, condition.label) : null;
+  }
+  let verified = null;
+  if (target) {
+    const {ref} = target;
+    const checks = await checkLocator(
+      device,
+      screen.controls[ref],
+      ref,
+      checkScope,
+      request.verifyLocator === 'identifier',
+    );
+    verified = {...target, ...checks};
+  }
+  return condition
+    ? {condition: {until: condition.until, ms: condition.ms ?? defaultWatchMs, observed, target: verified}}
+    : {target: verified};
 }
 
 async function checkLocator(

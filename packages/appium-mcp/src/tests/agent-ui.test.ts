@@ -2742,6 +2742,43 @@ test.each([
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
+test('verifies the resulting control independently from the tapped ref', async () => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource
+    .mockResolvedValueOnce('<app><android.widget.Button text="Save"/></app>')
+    .mockResolvedValue('<app><android.widget.Button text="Done" resource-id="demo:id/done"/></app>');
+  const args = {snapshot: (await full()).snapshot, steps: [{action: 'tap', ref: 0}], verifyLocator: 'identifier'};
+  expect((await call('appium_agent_actions', args)).isError).toBe(true);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  const result = await call('appium_agent_actions', {...args, watch: {label: 'Done', until: 'appeared', ms: 0}});
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    targetReached: true,
+    condition: {
+      until: 'appeared',
+      ms: 0,
+      observed: 'actionable',
+      target: {locator: {strategy: 'id', selector: 'demo:id/done'}, unique: true, sameElement: true},
+    },
+  });
+  expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(2);
+});
+test.each(['gone', 'present'])('avoids post-action lookups for an absent target (%s)', async (until) => {
+  const {driver, full, call} = fixture();
+  driver.getPageSource.mockResolvedValueOnce(xml('Save')).mockResolvedValue(xml('Done'));
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [{action: 'tap', ref: 0}],
+    verifyLocator: true,
+    watch: {label: 'Save', until, ms: 0},
+  });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({
+    targetReached: until === 'gone',
+    condition: {until, observed: 'absent', target: null},
+  });
+  expect(driver.findElements).toHaveBeenCalledTimes(1);
+});
+
 test('watch records only state changes, keeps the final refs and ignores unrelated text', async () => {
   const {driver, snapshot, tap} = fixture();
   const view = (status: string) => `<app>${button('Save')}${androidLabel(status)}</app>`;

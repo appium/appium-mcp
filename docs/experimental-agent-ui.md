@@ -237,6 +237,17 @@ and duplicate controls from the rows but retain their label states for a
 later watch. Enabling a visible button or resolving a duplicate alone does
 not confirm `appeared`. Compare the reported state
 with the expected postcondition before deciding whether to continue.
+For test assertions, add `verifyLocator: true` (label) or
+`verifyLocator: "identifier"` to an action batch with `watch.until` outside
+recording. The returned `condition` contains the requested `until`, polling
+budget `ms`, last in-budget state `observed` (null if none) and `target`.
+A reached condition with a unique actionable row can supply a locator from
+the resulting screen. Check both `unique` and `sameElement` before use.
+A miss, disappearance or passive message yields no target. Use
+`targetReached` for the watch outcome. Locator checks run afterward and
+cannot establish that the condition remains true. Keep the original expected
+label from the request when writing the test.
+
 Use `watch` separately from `untilLabel` or WebView timelines.
 
 ### Drag between refs
