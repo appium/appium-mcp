@@ -3,17 +3,10 @@ from contextlib import contextmanager
 
 from android_device import URL, release_args, session, shell, verify_release
 from device_turn import generate_test
-from generated import checked_function, reproduce_missing
+from generated import checked_function, reproduce_missing, settings_source
 from settings import BAR, FIELD, PACKAGE, SEARCH
 
 OLD = '//*[@resource-id="com.android.settings:id/search_action_bar_title"]/..'
-
-
-def settings_source(strategy, selector):
-    return f"""def test_settings(driver):
-    driver.find_element("{strategy}", {selector!r}).click()
-    assert driver.find_element("id", {FIELD!r}).is_displayed()
-"""
 
 
 @contextmanager
@@ -28,7 +21,7 @@ def opened(serial):
 def evaluate(old, new, offline):
     verify_release(old, PACKAGE, 14, 34)
     verify_release(new, PACKAGE, 16, 36)
-    baseline = settings_source("xpath", OLD)
+    baseline = settings_source(("xpath", OLD), ("id", FIELD))
     original = checked_function(baseline, baseline, "test_settings")
     with opened(old) as driver:
         assert driver.find_element("xpath", OLD) == driver.find_element("id", BAR)
@@ -40,7 +33,7 @@ def evaluate(old, new, offline):
         if offline:
             return
         source = generate_test("release-turn.mjs", driver.session_id, URL, baseline)
-    expected = settings_source("id", BAR)
+    expected = settings_source(("id", BAR), ("id", FIELD))
     repaired = checked_function(source, expected, "test_settings")
     print("Repair accepted")
     for serial in (new, old):

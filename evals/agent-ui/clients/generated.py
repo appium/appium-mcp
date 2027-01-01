@@ -15,6 +15,14 @@ def test_submit(driver):
     return checked_function(source, expected, "test_submit")
 
 
+def settings_source(target, expected):
+    """Keep the standalone Settings assertion fixed across a locator repair."""
+    return f"""def test_settings(driver):
+    driver.find_element({target[0]!r}, {target[1]!r}).click()
+    assert driver.find_element({expected[0]!r}, {expected[1]!r}).is_displayed()
+"""
+
+
 def checked_function(source, expected, name):
     if not __debug__:
         raise RuntimeError("Python assertions must be enabled")

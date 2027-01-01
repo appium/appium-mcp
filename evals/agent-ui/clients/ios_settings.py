@@ -8,7 +8,7 @@ from appium import webdriver
 from appium.options.ios import XCUITestOptions
 
 from device_turn import generate_test
-from generated import checked_function, reproduce_missing
+from generated import checked_function, reproduce_missing, settings_source
 
 URL = "http://127.0.0.1:4579"
 GENERAL = "com.apple.settings.general"
@@ -16,18 +16,14 @@ STALE = "demo.stale.general"
 
 
 def checked(source, selector):
-    expected = f"""
-def test_settings(driver):
-    driver.find_element("accessibility id", {selector!r}).click()
-    assert driver.find_element("accessibility id", "About").is_displayed()
-"""
+    expected = settings_source(("accessibility id", selector), ("accessibility id", "About"))
     return checked_function(source, expected, "test_settings")
 
 
 @contextmanager
-def opened(udid):
+def opened(udid, port=8100):
     options = XCUITestOptions().load_capabilities({
-        "udid": udid, "bundleId": "com.apple.Preferences",
+        "udid": udid, "wdaLocalPort": port, "bundleId": "com.apple.Preferences",
         "noReset": True, "forceAppLaunch": True, "newCommandTimeout": 240,
     })
     with webdriver.Remote(URL, options=options) as driver:
@@ -36,11 +32,15 @@ def opened(udid):
         yield driver
 
 
-def evaluate(udid):
+def require_simulator(udid):
     listing = subprocess.check_output(["xcrun", "simctl", "list", "devices", "booted", "-j"])
     devices = json.loads(listing)["devices"]
     if not __debug__ or not any(d["udid"] == udid for group in devices.values() for d in group):
         raise ValueError("Use a booted disposable simulator and enable assertions")
+
+
+def evaluate(udid):
+    require_simulator(udid)
 
     def generate(previous=None):
         with opened(udid) as driver:

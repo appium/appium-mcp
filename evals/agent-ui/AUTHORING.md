@@ -8,6 +8,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | --- | --- | --- |
 | Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
+| Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
@@ -242,6 +243,25 @@ but its independent run failed. The summary omits device logs and prompts.
 See the [measurement record](https://github.com/appium/appium-mcp/pull/828)
 for the Android 30- and 60-second runs and the iOS exercise. These small
 samples measure the full workflow, including device availability.
+
+## Repair across iOS Settings releases
+
+Use the [iOS setup](#codex-authoring-on-ios-settings) with two booted,
+disposable English iPhone 16 simulators. Reserve WDA ports 8100 and 8110.
+The agent can see the About screen, so use empty simulators only.
+
+```sh
+python3 -B evals/agent-ui/clients/ios_releases.py "$IOS_26_5_UDID" "$IOS_27_0_UDID"
+```
+
+The runner checks the Settings bundle builds before opening either app.
+On iOS 26.5 (1353.5.5), the test taps the About cell by XPath and checks
+that Model Name is displayed. On iOS 27.0 (2027.0.10.401), About is a
+button. The old lookup must fail while the new row remains visible.
+One Codex turn compares the old XPath, verifies the current accessibility
+identifier and taps the row. Only a first-lookup change passes the Python
+syntax check. A fresh session runs the repair on 27.0 without MCP.
+The new identifier is specific to the newer release. OS and app change together.
 
 ## Repair across Android Settings releases
 

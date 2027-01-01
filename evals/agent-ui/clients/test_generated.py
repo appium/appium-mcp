@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from selenium.common.exceptions import NoSuchElementException
 
-from generated import checked, reproduce_missing
+from generated import checked, checked_function, reproduce_missing, settings_source
 
 SELECTOR = '//*[@text="Submit"]'
 SOURCE = """def test_submit(driver):
@@ -40,3 +40,10 @@ class GeneratedTest(unittest.TestCase):
         with self.assertRaises(AssertionError):
             reproduce_missing(*args)
         self.assertEqual(test.call_count, 2)
+
+    def test_settings_repair_preserves_destination(self):
+        for outcome in (("id", "search"), ("accessibility id", "Model Name")):
+            source = settings_source(("xpath", '//Cell[@name="About"]'), outcome)
+            checked_function(source, source, "test_settings")
+            with self.assertRaises(ValueError):
+                checked_function(source.replace(outcome[1], "other"), source, "test_settings")

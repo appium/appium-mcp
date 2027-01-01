@@ -155,9 +155,10 @@ when changing versions. The default catalog remains unchanged.
 | Gesture endpoints, anchors and watch conditions | Targeted dispatch and observation tests | Keep experimental until repeated device runs cover failure and recovery on both platforms. |
 | Trace history and replay | Bounded history, session-scoped controls and separate recording rules | Keep separate. Authoring retains selector data. Replay masks selectors and has its own versioned format. |
 
-Android Settings exercises a real selector change across OS releases.
-UiAutomator2 startup and system dialogs can interrupt these runs. The iOS
-Settings exercise injects a missing identifier on one OS version.
+Android and iOS Settings exercise real selector changes across OS releases.
+UiAutomator2 startup and system dialogs can interrupt these runs. On iOS, the
+About cell became a button between 26.5 and 27.0. A separate repeated
+check injects a missing identifier on a single build.
 Two real Markor releases on the same Android image
 exercised a changed destination. The agent preserved the original expected
 outcome by leaving the test alone. These runs cover different risks.
@@ -165,7 +166,7 @@ outcome by leaving the test alone. These runs cover different risks.
 Before proposing promotion, repeat the same tasks on independent images
 and apps, record setup failures separately from wrong repairs, and test
 that changes in the expected outcome leave the assertion intact. Include
-an iOS release pair and real client projects beyond Python. Review the
+more release pairs and real client projects beyond Python. Review the
 privacy of captured labels and identifier fallbacks before enabling any
 new default. Preserve the ability to run the resulting tests without MCP.
 
