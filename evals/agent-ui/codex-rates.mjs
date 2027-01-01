@@ -1,0 +1,84 @@
+import {execFile} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {promisify} from 'node:util';
+
+const execute = promisify(execFile);
+
+/** Count every attempt, including setup errors, in its own scenario. */
+export async function measure(count, tasks, report) {
+  if (!Number.isSafeInteger(count) || count < 1 || count > 20) {
+    throw new Error('Supply 1–20 rounds');
+  }
+  const summary = {};
+  for (let round = 1; round <= count; round++) {
+    for (const [scenario, run] of Object.entries(tasks)) {
+      const stats = (summary[scenario] ??= {attempts: 0, passed: 0});
+      stats.attempts++;
+      let failure;
+      try {
+        await run();
+        stats.passed++;
+      } catch (error) {
+        failure = failureStage(error);
+      }
+      report({pair: round, scenario, passed: !failure, failure});
+    }
+  }
+  for (const stats of Object.values(summary)) {
+    stats.rate = stats.passed / stats.attempts;
+  }
+  return summary;
+}
+
+// Only these checkpoints can reach reports. Child logs can contain prompts and UI text.
+const phases = new Map([
+  ['Baseline passed', 'reproduction-setup'],
+  ['Reproduction screen ready', 'failure-reproduction'],
+  ['Missing locator reproduced', 'agent-or-validation'],
+  ['Repair accepted', 'standalone-rerun'],
+]);
+
+function failureStage(error) {
+  if (error?.killed) {
+    return 'timeout';
+  }
+  const checkpoint = error?.stdout?.split('\n').findLast((line) => phases.has(line));
+  return phases.get(checkpoint) ?? 'unclassified';
+}
+
+function deviceRun(file, devices) {
+  const script = fileURLToPath(new URL('./clients/' + file, import.meta.url));
+  return () => execute(process.env.PYTHON || 'python3', ['-Bu', script, ...devices], {timeout: 600000});
+}
+
+/** Validate all arguments before scheduling any live turns. */
+export function plan([mode, ...devices]) {
+  if (mode === undefined) {
+    const page = fileURLToPath(new URL('./codex-page.mjs', import.meta.url));
+    const run = (...args) => execute(process.execPath, [page, ...args], {timeout: 300000});
+    return {repair: () => run(), regression: () => run('--regression')};
+  }
+  const simulator = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (mode === '--ios' && devices.length === 1 && simulator.test(devices[0])) {
+    return {ios: deviceRun('ios_settings.py', devices)};
+  }
+  if (
+    mode === '--settings' &&
+    devices.length === 2 &&
+    devices[0] !== devices[1] &&
+    devices.every((id) => /^emulator-\d+$/.test(id))
+  ) {
+    return {settings: deviceRun('settings_releases.py', devices)};
+  }
+  throw new Error('Usage: codex-rates.mjs COUNT [--settings OLD_SERIAL NEW_SERIAL | --ios SIMULATOR_UDID]');
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const tasks = plan(process.argv.slice(3));
+  const report = (value) => console.log(JSON.stringify(value));
+  const summary = await measure(Number(process.argv[2]), tasks, report);
+  report({model: process.env.EVAL_CODEX_MODEL || 'CLI default', summary});
+  if (Object.values(summary).some((stats) => stats.passed !== stats.attempts)) {
+    process.exitCode = 1;
+  }
+}
