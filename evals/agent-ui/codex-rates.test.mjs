@@ -45,7 +45,20 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan([])), ['repair', 'regression']);
   assert.deepEqual(Object.keys(plan(['--settings', 'emulator-1', 'emulator-2'])), ['settings']);
   assert.deepEqual(Object.keys(plan(['--ios', '00000000-0000-0000-0000-000000000001'])), ['ios']);
-  for (const args of [['--ios'], ['--ios', 'booted'], ['--settings', 'emulator-1', 'emulator-1'], ['--io']]) {
+  const udid = '00000000-0000-0000-0000-000000000001';
+  assert.deepEqual(Object.keys(plan(['--calendar', udid])), ['calendar']);
+  assert.deepEqual(Object.keys(plan(['--files', 'emulator-5574'])), ['files']);
+  assert.deepEqual(Object.keys(plan(['--project', process.cwd(), udid])), ['project']);
+  for (const args of [
+    ['--files', udid],
+    ['--calendar', 'booted'],
+    ['--project', 'relative', udid],
+    ['--project', process.cwd()],
+    ['--ios'],
+    ['--ios', 'booted'],
+    ['--settings', 'emulator-1', 'emulator-1'],
+    ['--io'],
+  ]) {
     assert.throws(() => plan(args), /Usage/);
   }
 });
@@ -56,6 +69,8 @@ await test('reports the last checkpoint without forwarding child output', async 
     throw Object.assign(new Error('private'), {stdout, stderr: 'private'});
   };
   for (const [checkpoint, failure] of [
+    ['Starting setup', 'setup'],
+    ['Agent ready', 'agent-or-validation'],
     ['Baseline passed', 'reproduction-setup'],
     ['Reproduction screen ready', 'failure-reproduction'],
     ['Missing locator reproduced', 'agent-or-validation'],

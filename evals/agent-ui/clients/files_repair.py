@@ -28,6 +28,7 @@ def downloads(serial):
 
 
 def evaluate(serial):
+    print("Starting setup")
     verify_release(serial, PACKAGE, "14-10541443", 340818080)
     with ExitStack() as cleanup:
         assert not shell(serial, "ls", "-A", "/sdcard/Download")
@@ -36,11 +37,13 @@ def evaluate(serial):
             shell(serial, "mkdir", path)
             cleanup.callback(shell, serial, "rmdir", path)
         with downloads(serial) as driver:
+            print("Agent ready")
             proposal = generate_test("files", driver.session_id, URL, settings_source(CARD, RESULT))
         locator = proposal["locator"]
         assert locator["strategy"] == "xpath"
         scoped = ("xpath", locator["selector"])
         repaired = checked_function(proposal["code"], settings_source(scoped, RESULT), "test_settings")
+        print("Repair accepted")
         with downloads(serial) as driver:
             assert len(driver.find_elements(*scoped)) == 1
             driver.implicitly_wait(5)

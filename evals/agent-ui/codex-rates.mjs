@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
@@ -32,6 +33,8 @@ export async function measure(count, tasks, report) {
 
 // Only these checkpoints can reach reports. Child logs can contain prompts and UI text.
 const phases = new Map([
+  ['Starting setup', 'setup'],
+  ['Agent ready', 'agent-or-validation'],
   ['Baseline passed', 'reproduction-setup'],
   ['Reproduction screen ready', 'failure-reproduction'],
   ['Missing locator reproduced', 'agent-or-validation'],
@@ -59,18 +62,26 @@ export function plan([mode, ...devices]) {
     return {repair: () => run(), regression: () => run('--regression')};
   }
   const simulator = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-  if (mode === '--ios' && devices.length === 1 && simulator.test(devices[0])) {
-    return {ios: deviceRun('ios_settings.py', devices)};
+  const emulator = /^emulator-\d+$/;
+  const [first, second] = devices;
+  const single = devices.length === 1;
+  const pair = devices.length === 2 && first !== second;
+  if (single && simulator.test(first)) {
+    if (mode === '--ios') return {ios: deviceRun('ios_settings.py', devices)};
+    if (mode === '--calendar') return {calendar: deviceRun('calendar_repair.py', devices)};
   }
-  if (
-    mode === '--settings' &&
-    devices.length === 2 &&
-    devices[0] !== devices[1] &&
-    devices.every((id) => /^emulator-\d+$/.test(id))
-  ) {
+  if (mode === '--files' && single && emulator.test(first)) {
+    return {files: deviceRun('files_repair.py', devices)};
+  }
+  if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
     return {settings: deviceRun('settings_releases.py', devices)};
   }
-  throw new Error('Usage: codex-rates.mjs COUNT [--settings OLD_SERIAL NEW_SERIAL | --ios SIMULATOR_UDID]');
+  if (mode === '--project' && pair && isAbsolute(first) && simulator.test(second)) {
+    return {project: deviceRun('wdio_project.py', devices)};
+  }
+  throw new Error(
+    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID]',
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

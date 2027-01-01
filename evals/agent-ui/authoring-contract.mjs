@@ -44,7 +44,9 @@ for (const mode of ['refs', 'focused', 'trace']) {
       schemas[name + '.' + field] = schema.properties[field];
     }
   }
-  const scoped = schemas['snapshot.locatorFor'].anyOf.find((option) => option.type === 'object');
+  const forms = schemas['snapshot.locatorFor'].anyOf;
+  assert.deepEqual(forms.map(({type}) => type).sort(), ['array', 'object', 'string']);
+  const scoped = forms.find((option) => option.type === 'object');
   assert.deepEqual(scoped.required, ['label', 'role']);
   assert.equal(scoped.properties.title.type, 'string');
   assert.equal(scoped.additionalProperties, false);

@@ -54,12 +54,15 @@ def new_event(udid):
 
 
 def evaluate(udid):
+    print("Starting setup")
     require_simulator(udid)
     with new_event(udid) as driver:
+        print("Agent ready")
         proposal = generate_test("calendar", driver.session_id, URL, settings_source(PICKER, MONTH))
     target = picker_in("end")
     assert proposal["locator"] == {"strategy": target[0], "selector": target[1]}
     repaired = checked_function(proposal["code"], settings_source(target, MONTH), "test_settings")
+    print("Repair accepted")
     with new_event(udid) as driver:
         driver.implicitly_wait(5)
         repaired(driver)

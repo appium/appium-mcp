@@ -232,7 +232,17 @@ require the tap to use the snapshot and ref from the verified lookup.
 For duplicate controls, use `locatorFor: {label, role, title?}` and
 `includeLocator: "verified"`. The client checks the outcome separately.
 
-The `pair` field is the round number. Both commands accept 1–20 rounds.
+To measure repeated repairs, prepare the disposable devices as described
+in the Files, Calendar and WebdriverIO sections. Use an absolute path for
+the pinned driver checkout. Each command runs one scenario sequentially.
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --files emulator-5574
+node evals/agent-ui/codex-rates.mjs 3 --calendar "$IOS_26_5_UDID"
+node evals/agent-ui/codex-rates.mjs 3 --project "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
+```
+
+The `pair` field is the round number. Each command accepts 1–20 rounds.
 There are no retries. Keep setup failures in the denominator. Record manual
 interventions and report runs on warmed devices separately.
 

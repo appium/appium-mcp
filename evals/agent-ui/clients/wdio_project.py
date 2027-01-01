@@ -49,6 +49,7 @@ def run_spec(root, name, broken=False):
 
 
 def evaluate(repo, udid):
+    print("Starting setup")
     name = verify_build(udid, "1353.5.5")
     with TemporaryDirectory() as folder:
         root = Path(folder)
@@ -57,20 +58,23 @@ def evaluate(repo, udid):
         original = path.read_text()
         assert original.count(CURRENT) == 1
         run_spec(root, name)
-        print("Upstream test passed")
+        print("Baseline passed")
         broken = original.replace(CURRENT, OLD)
         path.write_text(broken)
+        print("Reproduction screen ready")
         error = run_spec(root, name, broken=True)
-        print("Historical predicate timed out")
+        print("Missing locator reproduced")
         with opened(udid) as driver:
             driver.find_element("accessibility id", "com.apple.settings.accessibility").click()
             driver.implicitly_wait(0)
+            print("Agent ready")
             proposal = generate_test("project", driver.session_id, URL, error + "\n" + broken)
         assert proposal["locator"] == {"strategy": "-ios predicate string", "selector": SCOPED}
         repaired = broken.replace(OLD, proposal["predicate"])
         if repaired != original:
             raise ValueError("Repair must restore the exact upstream predicate")
         path.write_text(repaired)
+        print("Repair accepted")
         run_spec(root, name)
         print("Repaired WebdriverIO test passed")
 
