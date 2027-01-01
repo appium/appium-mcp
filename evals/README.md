@@ -982,6 +982,27 @@ missing English locator in German and run the repair without MCP. This
 measures a locale change on one app build. It does not establish portability
 across releases or evaluate unrestricted code generation.
 
+### Repeated Android release checks
+
+After the [two-emulator setup](#repair-across-android-settings-releases),
+run `node evals/agent-ui/codex-rates.mjs 3 --settings emulator-5574 emulator-5576`.
+Each round runs the complete Settings 14 → 16 repair scenario and consumes
+up to one live Codex turn. A pass requires the original success and missing
+lookup, verified repair and fresh runs on both releases. Use dedicated
+devices and avoid starting other emulators during measurement.
+
+Results use the same JSON lines and denominator as the page-object runs.
+The `pair` field is the round number. The runner reports the last known
+phase for failures without forwarding device logs or prompts. An unclassified
+failure can occur before the first checkpoint. A failed round is never
+retried or removed from the total.
+
+In one local three-round run with Codex CLI 0.180.0 (default model),
+two rounds passed end to end. The first failed during standalone session
+startup after the agent turn. UiAutomator2 did not start within 30 seconds.
+Additional emulators were starting concurrently in that round. The result
+is 2/3 for the full workflow. It cannot isolate the model's accuracy.
+
 ### Codex authoring on iOS Settings
 
 Use a newly booted, disposable English iPhone simulator without accounts

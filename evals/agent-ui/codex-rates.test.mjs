@@ -3,7 +3,7 @@ import {test} from 'node:test';
 
 import {measure} from './codex-rates.mjs';
 
-test('counts failed turns in their own denominator and continues in pairs', async () => {
+test('counts failed turns in their own denominator and continues in rounds', async () => {
   const events = [];
   const summary = await measure(
     2,
@@ -38,8 +38,29 @@ test('validates the run budget before starting a turn', async () => {
         () => calls++,
         () => {},
       ),
-      /pairs/,
+      /rounds/,
     );
   }
   assert.equal(calls, 0);
+});
+test('counts a release comparison once per round', async () => {
+  const summary = await measure(
+    3,
+    async () => {},
+    () => {},
+    ['settings'],
+  );
+  assert.deepEqual(summary, {settings: {attempts: 3, passed: 3, rate: 1}});
+});
+test('reports the failing phase without child output', async () => {
+  const events = [];
+  await measure(
+    1,
+    async () => {
+      throw Object.assign(new Error('private'), {stdout: 'private\nRepair accepted\n', stderr: 'private'});
+    },
+    (event) => events.push(event),
+    ['settings'],
+  );
+  assert.deepEqual(events, [{pair: 1, scenario: 'settings', passed: false, failure: 'standalone-rerun'}]);
 });

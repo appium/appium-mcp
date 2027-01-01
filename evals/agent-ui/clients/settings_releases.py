@@ -75,6 +75,7 @@ def evaluate(old, new, offline):
         source = generate_test("release-turn.mjs", driver.session_id, URL, baseline)
     expected = settings_source("id", BAR)
     repaired = checked_function(source, expected, "test_settings")
+    print("Repair accepted")
     for serial in (new, old):
         with opened(serial) as driver:
             repaired(driver)
