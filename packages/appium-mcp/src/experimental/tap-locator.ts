@@ -2,7 +2,7 @@ import {adapterFor} from '../drivers/adapter.js';
 import {xpathLiteral} from '../locators/locator-generation.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import {refResolver, type AgentDriver, type Binding, type NativeAction} from './agent-action.js';
-import {controlTarget, type Control} from './snapshot.js';
+import {controlTarget, iosLayoutStep, type Control} from './snapshot.js';
 
 /** Restrict capture to supported native platforms. */
 export function nativePlatform(device: AgentDriver) {
@@ -22,12 +22,46 @@ function usableIdentifier(value: string | undefined): value is string {
 }
 
 /** Use only the requested attribute. An iOS name may itself be a label. */
-function identifierLocator(device: AgentDriver, control: Control) {
+function identifierLocator(device: AgentDriver, control: Control, scoped = false) {
   const {nativeIdentifier: selector, identifierSource} = control;
   if (!usableIdentifier(selector) || control.inputKey) {
     return null;
   }
   const platform = nativePlatform(device);
+  if (scoped) {
+    const type = control.nativeClass;
+    if (!usableIdentifier(type)) {
+      return null;
+    }
+    if (platform === 'android' && identifierSource === 'resource-id') {
+      const title = control.rowTitle;
+      if (title !== undefined && !usableIdentifier(title)) {
+        return null;
+      }
+      const within = title
+        ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
+        : '';
+      return {
+        strategy: 'xpath',
+        selector: `//*[@class=${xpathLiteral(type)} and @resource-id=${xpathLiteral(selector)}${within}]`,
+      };
+    }
+    if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
+      if (control.iosScope) {
+        const {id, wrappers, type: container} = control.iosScope;
+        const path = `/${iosLayoutStep}`.repeat(wrappers);
+        if (!usableIdentifier(id)) {
+          return null;
+        }
+        return {
+          strategy: 'xpath',
+          selector: `//${container}[@name=${xpathLiteral(id)}]${path}/${type}[@name=${xpathLiteral(selector)}]`,
+        };
+      }
+      return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};
+    }
+    return null;
+  }
   if (platform === 'android' && identifierSource === 'resource-id') {
     return {strategy: 'id', selector};
   }
@@ -122,16 +156,29 @@ export function controlLocator(device: AgentDriver, control: Control, ref: numbe
   return identifier ? identifierLocator(device, control) : (actionTarget(device, control, ref)?.locator ?? null);
 }
 
+/** Private proof tied to the exact control from one live snapshot. */
+export interface VerifiedTarget {
+  id: string;
+  locator: NonNullable<LocatorEvidence['locator']>;
+}
+
 /** Compare both selectors with the same fresh binding. */
 export async function checkLocator(
   device: AgentDriver,
   control: Control,
   ref: number,
   checkScope: () => Promise<void>,
-  identifier: boolean,
-  previous?: NonNullable<LocatorEvidence['locator']>,
+  {
+    identifier,
+    previous,
+    proofs,
+  }: {
+    identifier: boolean;
+    previous?: NonNullable<LocatorEvidence['locator']>;
+    proofs?: WeakMap<Control, VerifiedTarget>;
+  },
 ) {
-  const locator = controlLocator(device, control, ref, identifier);
+  const locator = proofs ? identifierLocator(device, control, true) : controlLocator(device, control, ref, identifier);
   let id: string | undefined;
   if (locator || previous) {
     await checkScope();
@@ -144,6 +191,9 @@ export async function checkLocator(
   }
   const match = await compareTarget(device, locator, id);
   const checks = matchEvidence(locator, match);
+  if (match === 'same' && id && locator) {
+    proofs?.set(control, {id, locator});
+  }
   if (!previous) {
     return checks;
   }
@@ -161,12 +211,16 @@ export async function inspectAction(
   device: AgentDriver,
   action: NativeAction<Binding>,
   step: number,
-  mode: 'record' | 'identifier' | 'label',
+  mode: 'record' | 'identifier' | 'label' | VerifiedTarget,
   refreshed?: Control[],
 ) {
   const inspect = async ({control, ref, id}: Binding) => {
-    if (mode === 'identifier') {
-      const checks = await verifyTarget(device, identifierLocator(device, control), id);
+    if (mode === 'identifier' || typeof mode === 'object') {
+      const locator = mode === 'identifier' ? identifierLocator(device, control) : mode.locator;
+      const checks = await verifyTarget(device, locator, id);
+      if (typeof mode === 'object' && (id !== mode.id || !checks.sameElement)) {
+        throw new Error('Verified target changed. Request a new snapshot.');
+      }
       return {evidence: {step, ...checks}, target: undefined};
     }
     let target = actionTarget(device, control, ref, mode === 'record');
@@ -230,7 +284,7 @@ export class ActionCapture {
     private readonly device: AgentDriver,
     private readonly readControls: () => Promise<Control[]>,
     private readonly recorder?: ActionRecorder,
-    private readonly options: {gestures?: boolean; identifier?: boolean} = {},
+    private readonly options: {gestures?: boolean; identifier?: boolean; proof?: VerifiedTarget} = {},
   ) {}
   inspect = async (action: NativeAction<Binding>, step: number) => {
     if (!this.recorder && !this.options.gestures && action.action !== 'tap') {
@@ -244,7 +298,7 @@ export class ActionCapture {
       refreshed = await this.readControls().catch(() => []);
     }
     const candidateMode = this.options.identifier ? 'identifier' : 'label';
-    const mode = this.recorder ? 'record' : candidateMode;
+    const mode = this.options.proof ?? (this.recorder ? 'record' : candidateMode);
     this.pending.push(await inspectAction(this.device, action, step, mode, refreshed));
   };
   // Keep the callback independent of both the text argument and the previous row.

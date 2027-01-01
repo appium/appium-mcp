@@ -4963,3 +4963,255 @@ describe('native action recording', () => {
     expect(driver.elementClick).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('role-scoped native identifiers', () => {
+  const query = {locatorFor: {label: 'Motion', role: 'Cell'}};
+  function setup(second = 'Button') {
+    const f = fixture('XCUITest');
+    const motion = (role: string) => ({...wdaNode(role, 'Motion'), name: 'MOTION_TITLE'});
+    f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', [motion('Cell'), motion(second)]));
+    const read = async (args = query) => JSON.parse((await f.snapshot(args)).content[0].text);
+    const guarded = (snapshot: string, ref = 0) =>
+      f.call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref}], includeLocator: 'verified'});
+    return {...f, read, guarded};
+  }
+
+  test('only the verified row can be tapped and element IDs stay private', async () => {
+    const {driver, snapshot, read, guarded} = setup();
+    await expect(snapshot({locatorRole: 'Cell', locatorFor: 'Motion'})).rejects.toThrow();
+    expect((await snapshot({...query, verifyLocator: true})).isError).toBe(true);
+    expect(
+      JSON.parse((await snapshot({locatorFor: 'Motion', verifyLocator: 'identifier'})).content[0].text).target,
+    ).toBeNull();
+    expect((await guarded((await read()).snapshot, 1)).isError).toBe(true);
+    const page = await read();
+    const locator = {
+      strategy: '-ios predicate string',
+      selector: 'type == "XCUIElementTypeCell" AND name == "MOTION_TITLE"',
+    };
+    expect(page.target).toMatchObject({ref: 0, locator, unique: true, sameElement: true});
+    const result = await guarded(page.snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators).toEqual([
+      {step: 0, locator, unique: true, sameElement: true},
+    ]);
+    expect(JSON.stringify([page, result])).not.toContain('button-id');
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('same-role duplicates never authorize a tap', async () => {
+    const {driver, read, guarded} = setup('Cell');
+    const page = await read();
+    expect(page.target).toBeNull();
+    expect((await guarded(page.snapshot)).isError).toBe(true);
+    expect(driver.findElements).not.toHaveBeenCalled();
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+
+  test.each(['replaced', 'ambiguous', 'different', 'missing', 'unknown'])(
+    'blocks %s target before dispatch',
+    async (change) => {
+      const {driver, read, guarded} = setup();
+      const page = await read();
+      expect(page.target.sameElement).toBe(true);
+      const same = {ELEMENT: 'button-id'};
+      const other = {ELEMENT: 'other'};
+      driver.findElements.mockImplementation(async (strategy) => {
+        if (change === 'replaced') {
+          return [other];
+        }
+        if (strategy !== '-ios predicate string') {
+          return [same];
+        }
+        if (change === 'unknown') {
+          throw new Error('private');
+        }
+        if (change === 'ambiguous') {
+          return [same, other];
+        }
+        return change === 'different' ? [other] : [];
+      });
+      const result = await guarded(page.snapshot);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain('private');
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    },
+  );
+
+  test('Android retains the full class in the scoped selector', async () => {
+    const {driver, snapshot} = fixture();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy><node class="android.widget.Button" text="Motion" resource-id="sample:id/motion" clickable="true" displayed="true" enabled="true"/></hierarchy>',
+    );
+    const result = await snapshot({locatorFor: {...query.locatorFor, role: 'Button'}});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: 'xpath', selector: expect.stringContaining('android.widget.Button')},
+      sameElement: true,
+    });
+  });
+});
+
+describe('Android repeated row titles', () => {
+  const query = {locatorFor: {label: 'Open', role: 'LinearLayout', title: 'South'}};
+  const title = (text: string, attrs = '') =>
+    `<node class="android.widget.TextView" resource-id="android:id/title" text="${text}" displayed="true" ${attrs}/>`;
+  const row = (body: string) =>
+    `<node class="android.widget.LinearLayout" content-desc="Open" resource-id="app:id/card" clickable="true" displayed="true"><node class="android.widget.FrameLayout">${body}</node></node>`;
+  function setup(...items: string[]) {
+    const f = fixture();
+    f.driver.getPageSource.mockResolvedValue('<hierarchy>' + items.map(row).join('') + '</hierarchy>');
+    return f;
+  }
+
+  test('binds the named child to its own row in both lookups, independent of order', async () => {
+    for (const index of [0, 1]) {
+      const items = [title('North')];
+      items.splice(index, 0, title('South'));
+      const {driver, snapshot, call} = setup(...items);
+      const plain = await snapshot({locatorFor: {...query.locatorFor, title: undefined}});
+      expect(JSON.parse(plain.content[0].text).target).toBeNull();
+      const page = JSON.parse((await snapshot(query)).content[0].text);
+      expect(page.target).toMatchObject({ref: index, unique: true, sameElement: true});
+      expect(page.target.locator.selector).toContain('android:id/title');
+      driver.findElements.mockClear();
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: index}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      expect(driver.findElements).toHaveBeenCalledTimes(2);
+      for (const [, selector] of driver.findElements.mock.calls) {
+        expect(selector).toContain('@text="South"');
+      }
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test.each([
+    ['duplicate rows', title('South'), title('South')],
+    ['duplicate titles', title('South') + title('North')],
+    ['missing', title('North')],
+    ['password', title('South', 'password="true"')],
+    ['clickable', title('South', 'clickable="true"')],
+    ['editable', title('South', 'editable="true"')],
+    ['hidden ancestor', '<node class="android.widget.LinearLayout" displayed="false">' + title('South') + '</node>'],
+  ])('does not fall back to an unscoped match for %s', async (_, ...bodies) => {
+    const {driver, snapshot} = setup(...bodies);
+    const page = JSON.parse((await snapshot(query)).content[0].text);
+    expect(page.target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+
+  test('does not select the remaining row when two identical selectors are filtered', async () => {
+    const {driver, snapshot} = setup();
+    const card = row(title('South'));
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy>' + card + card + card.replace('app:id/card', 'app:id/other') + '</hierarchy>',
+    );
+    expect(JSON.parse((await snapshot(query)).content[0].text).target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test('requires a scoped request', async () => {
+    await expect(fixture().snapshot({locatorFor: {label: 'Open', title: 'South'}})).rejects.toThrow();
+  });
+});
+
+describe('iOS controls in named containers', () => {
+  const query = {locatorFor: {label: 'Pick', role: 'Button', title: 'Ends, 8 PM'}};
+  const pick = {...wdaNode('Button', 'Pick'), name: 'picker'};
+  const cell = (label: string, id: string, children: unknown[] = [pick]) => ({
+    ...wdaNode('Cell', label, children),
+    name: id,
+    rawIdentifier: id,
+  });
+  const wrap = (child: unknown) => wdaNode('Other', '', [child]);
+  const start = cell('Starts, 7 PM', 'start');
+  const end = cell(query.locatorFor.title, 'end');
+  function setup(...children: unknown[]) {
+    const f = fixture('XCUITest');
+    f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', children));
+    return f;
+  }
+  test('checks the exact live title but exports only identifiers regardless of order', async () => {
+    for (const children of [
+      [start, end],
+      [end, start],
+    ]) {
+      const {driver, snapshot, call} = setup(...children);
+      const plain = JSON.parse((await snapshot({locatorFor: {...query.locatorFor, title: undefined}})).content[0].text);
+      expect(plain.target).toBeNull();
+      const page = JSON.parse((await snapshot(query)).content[0].text);
+      expect(page.target).toMatchObject({
+        unique: true,
+        sameElement: true,
+        locator: {
+          strategy: 'xpath',
+          selector: '//XCUIElementTypeCell[@name="end"]/XCUIElementTypeButton[@name="picker"]',
+        },
+      });
+      expect(driver.findElements.mock.calls[0][1]).toContain(
+        'parent::XCUIElementTypeCell[@name="end" and @label="Ends, 8 PM"]',
+      );
+      driver.findElements.mockResolvedValueOnce([]);
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: page.target.ref}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBe(true);
+      expect(driver.findElements.mock.calls.every(([strategy]) => strategy === 'xpath')).toBe(true);
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    }
+  });
+  test.each(['Button', 'Switch', 'CheckBox', 'RadioButton', 'Link'])(
+    'only taps the nested %s inside the requested cell',
+    async (locatorRole) => {
+      const item = {...pick, type: locatorRole, value: '0'};
+      const nested = wrap(wrap(item));
+      const {driver, snapshot, call} = setup(cell('Start', 'start', [nested]), cell('', 'end', [nested]));
+      const page = JSON.parse(
+        (await snapshot({locatorFor: {label: 'Pick', role: locatorRole, title: 'end'}})).content[0].text,
+      );
+      const {selector} = page.target.locator;
+      expect(selector).toMatch(/^\/\/XCUIElementTypeCell\[@name="end"\]\//);
+      expect(selector.match(/XCUIElementTypeOther/g)).toHaveLength(2);
+      expect(selector.endsWith(`/XCUIElementType${locatorRole}[@name="picker"]`)).toBe(true);
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: page.target.ref}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      const binding = driver.findElements.mock.calls[2][1];
+      expect(binding).toContain('parent::XCUIElementTypeOther');
+      expect(binding.includes('@value="0"')).toBe(locatorRole === 'Switch');
+      expect(selector).not.toContain('@value="0"');
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each(['NavigationBar', 'Toolbar', 'SegmentedControl'])('limits a target to the identified %s', async (type) => {
+    const {snapshot} = setup({...end, type}, start);
+    const {target} = JSON.parse((await snapshot(query)).content[0].text);
+    expect(target.locator.selector).toBe(`//XCUIElementType${type}[@name="end"]/XCUIElementTypeButton[@name="picker"]`);
+  });
+  test.each([
+    ['missing title', start],
+    ['missing native ID', {...end, rawIdentifier: undefined}],
+    ['same title across containers', end, {...end, type: 'Toolbar', rawIdentifier: undefined}],
+    ['duplicate title', end, cell(query.locatorFor.title, 'other', [])],
+    ['duplicate buttons', cell(query.locatorFor.title, 'end', [pick, pick])],
+    ['hidden cell', {...end, isVisible: false}],
+    ['disabled cell', {...end, isEnabled: false}],
+    ['three wrappers', cell(query.locatorFor.title, 'end', [wrap(wrap(wrap(pick)))])],
+    ['different depths', cell(query.locatorFor.title, 'end', [pick, wrap(pick), wrap(pick)])],
+    ['named wrapper', cell(query.locatorFor.title, 'end', [{...wrap(pick), name: 'other'}])],
+    ['hidden wrapper', cell(query.locatorFor.title, 'end', [{...wrap(pick), isVisible: false}])],
+    ['interactive wrapper', cell(query.locatorFor.title, 'end', [wdaNode('Button', 'Another', [pick])])],
+    ['web content', wdaNode('WebView', '', [end])],
+    ['secure input', wdaNode('SecureTextField', '', [end])],
+  ])('refuses %s without a broader lookup', async (_, ...children) => {
+    const {driver, snapshot} = setup(...children);
+    expect(JSON.parse((await snapshot(query)).content[0].text).target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+});

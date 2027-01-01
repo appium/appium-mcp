@@ -91,6 +91,29 @@ If an option is absent, check the selector through the project client or
 an available find tool. A missing result or a null check leaves identity
 unconfirmed. Never persist snapshot refs or driver element IDs.
 
+When two controls share a label and identifier, identify the intended role
+from the existing test or task first. For example, request
+`{"locatorFor":{"label":"Motion","role":"Cell"}}`.
+Require both `unique` and `sameElement` to be true. Use the full predicate
+in the test. To try it through MCP, pass the returned snapshot and a single
+tap on `target.ref` with `includeLocator:"verified"`. Stop if the role is
+unclear, multiple rows still match, or the recheck fails.
+
+On Android, if the role repeats too, scope the lookup to a known child
+title. For example, to open the South card in a list of identical cards,
+use `{"locatorFor":{"label":"Open","role":"LinearLayout","title":"South"}}`.
+Require the same checks and tap only `target.ref`. Never infer the target
+from list order. If the app lacks a unique visible `android:id/title`,
+stop and request other evidence.
+
+For repeated iOS controls, identify the enclosing Cell, NavigationBar,
+Toolbar or SegmentedControl. Set `title` to its current label or its native
+name if unlabeled. For a switch, use `role:"Switch"` and check the new state
+after tapping. For Calendar, pass `label:"Date and Time Picker"`,
+`role:"Button"` and the full Ends row label as `title` inside `locatorFor`.
+Copy the verified XPath into the client test.
+Check that the end picker opened and the start picker remained closed.
+
 ### Generate and rerun the test
 
 1. Read a neighboring test and its page objects. Follow the project's runner,
