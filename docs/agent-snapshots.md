@@ -52,6 +52,22 @@ name may come from a label. Confirm stability across app versions. A missing
 identifier yields no candidate. To check the label instead, use `true`.
 The returned `labelSource` still describes the displayed row.
 
+To diagnose an existing test selector, add `compareLocator` to a verified
+snapshot. Only use public selectors from the test project. Example:
+
+```json
+{"locatorFor":"Reserve","verifyLocator":"identifier","compareLocator":{"strategy":"id","selector":"demo:id/book"}}
+```
+
+The old strategy can be `id`, `accessibility id` or `xpath` (1–512 selector
+characters). `target.previousMatch` reports `same`, `different`, `missing`,
+`ambiguous`, `unidentified` (one result without an ID) or `unknown` (lookup
+or binding unavailable). Missing or duplicate row labels have no target.
+Distinct selectors cost one extra lookup. The screen can change between
+reads. Only adopt a verified replacement after confirming the test intent.
+Keep the original assertion and rerun the test. Never repair on an unknown
+result alone.
+
 For several labels, `{"locatorFor":["08:30 Express","Reserve"]}` returns
 `targets` in request order from one observation. Supply 1–8 labels. Each entry
 includes the requested `label`. A missing or ambiguous match returns

@@ -4381,6 +4381,44 @@ describe('native action recording', () => {
       expect(driver.findElements).toHaveBeenCalledTimes(1);
     },
   );
+  test.each([
+    ['missing', []],
+    ['ambiguous', [{ELEMENT: 'x'}, {ELEMENT: 'y'}]],
+    ['different', [{ELEMENT: 'old'}]],
+    ['same', [{ELEMENT: 'button-id'}]],
+    ['unidentified', [{}]],
+  ] as const)('diagnoses a %s previous locator without touching the app', async (status, matches) => {
+    const {driver, snapshot} = setup();
+    driver.findElements.mockImplementation(async (_, selector) =>
+      selector === 'legacy' ? [...matches] : [{ELEMENT: 'button-id'}],
+    );
+    const result = await snapshot({
+      locatorFor: 'Next',
+      verifyLocator: true,
+      compareLocator: {strategy: 'id', selector: 'legacy'},
+    });
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      previousMatch: status,
+      unique: true,
+      sameElement: true,
+    });
+    expect(result.content[0].text).not.toMatch(/legacy|button-id/);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+  test('shares identical lookups and never treats lookup errors as missing locators', async () => {
+    const {driver, snapshot} = setup();
+    const compareLocator = {strategy: 'accessibility id', selector: 'Next'};
+    expect((await snapshot({locatorFor: 'Next', compareLocator})).isError).toBe(true);
+    driver.findElements.mockResolvedValueOnce([{ELEMENT: 'x'}]).mockRejectedValueOnce(new Error('private'));
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true, compareLocator});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      previousMatch: 'unknown',
+      unique: null,
+      sameElement: null,
+    });
+    expect(driver.findElements).toHaveBeenCalledTimes(2);
+    expect(result.content[0].text).not.toContain('private');
+  });
   test('checks a resource ID before and during a tap without changing label evidence or recording', async () => {
     const {driver, snapshot, call, start, full} = setup();
     driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));

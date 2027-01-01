@@ -49,7 +49,8 @@ import {
   actionTarget,
   identifierLocator,
   nativePlatform,
-  verifyTarget,
+  compareTarget,
+  matchEvidence,
   type ActionRecorder,
 } from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
@@ -63,6 +64,10 @@ export const locatorQuery = z
   .describe(
     'Exact label or 1–8 labels. String returns target, array returns targets in order. Verify uniqueness before use.',
   );
+const previousLocator = z.strictObject({
+  strategy: z.enum(['id', 'accessibility id', 'xpath']),
+  selector: z.string().min(1).max(512),
+});
 const snapshotArgs = z.object({
   ...scope,
   watch,
@@ -75,6 +80,9 @@ const snapshotArgs = z.object({
       'After actions return targetReached: false, pass the same row or status label. Recheck once after 2.5s if absent. No WebView.',
     ),
   locatorFor: locatorQuery,
+  compareLocator: previousLocator
+    .optional()
+    .describe('With verifyLocator: compare an existing test selector to the same native ref.'),
   verifyLocator: locatorMode.describe(
     'Check one locatorFor ref without acting. Use identifier for Android resource-id or iOS name.',
   ),
@@ -141,6 +149,7 @@ interface ObservationRequest {
   includeText?: boolean;
   verifyLocator?: z.infer<typeof locatorMode>;
   locatorFor?: z.infer<typeof locatorQuery>;
+  compareLocator?: z.infer<typeof previousLocator>;
   report?: {
     refs?: number[];
     projection?: AndroidSnapshotAttributes;
@@ -342,6 +351,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     }
     if (this.isObserving(session)) {
       return errorResult('Session busy. Wait for the pending operation.');
+    }
+    if (request.compareLocator && !request.verifyLocator) {
+      return errorResult('compareLocator requires verifyLocator.');
     }
     if (request.steps && request.verifyLocator && !request.watch?.until) {
       return errorResult('Use verifyLocator with a watch condition.');
@@ -638,6 +650,7 @@ async function verifyObservation(
       ref,
       checkScope,
       request.verifyLocator === 'identifier',
+      request.compareLocator,
     );
     verified = {...target, ...checks};
   }
@@ -652,10 +665,11 @@ async function checkLocator(
   ref: number,
   checkScope: () => Promise<void>,
   identifier: boolean,
+  previous?: z.infer<typeof previousLocator>,
 ) {
   const candidate = identifier ? identifierLocator(device, control) : actionTarget(device, control, ref)?.locator;
   let id: string | undefined;
-  if (candidate) {
+  if (candidate || previous) {
     try {
       id = await refResolver(device.driver)(control);
     } catch {
@@ -663,7 +677,17 @@ async function checkLocator(
     }
     await checkScope();
   }
-  return verifyTarget(device, candidate ?? null, id);
+  const locator = candidate ?? null;
+  const match = await compareTarget(device, locator, id);
+  const checks = matchEvidence(locator, match);
+  if (!previous) {
+    return checks;
+  }
+  if (previous.strategy === locator?.strategy && previous.selector === locator.selector) {
+    return {...checks, previousMatch: match};
+  }
+  await checkScope();
+  return {...checks, previousMatch: await compareTarget(device, previous, id)};
 }
 
 function feedbackFields(

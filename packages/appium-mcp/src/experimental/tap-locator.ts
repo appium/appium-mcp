@@ -70,30 +70,50 @@ export interface LocatorEvidence {
   sameElement: boolean | null;
 }
 
-/** Compare a unique candidate match with the already resolved target. */
-export async function verifyTarget(
+type Match = 'missing' | 'ambiguous' | 'same' | 'different' | 'unidentified' | 'unknown';
+
+/** Compare one lookup with an existing binding without returning IDs or driver errors. */
+export async function compareTarget(
   device: AgentDriver,
-  locator: ActionTarget['locator'] | null,
+  locator: LocatorEvidence['locator'],
   id: string | undefined,
-): Promise<LocatorEvidence> {
-  const unknown = {locator, unique: null, sameElement: null};
+): Promise<Match> {
   if (!locator || !id) {
-    return unknown;
+    return 'unknown';
   }
   try {
     const matches = await adapterFor(device.driver).findElements(locator.strategy, locator.selector);
     if (!Array.isArray(matches)) {
-      return unknown;
+      return 'unknown';
+    }
+    if (!matches.length) {
+      return 'missing';
     }
     if (matches.length !== 1) {
-      return {...unknown, unique: false};
+      return 'ambiguous';
     }
     const found = readWebElementId(matches[0]);
-    return {...unknown, unique: true, sameElement: found ? found === id : null};
+    if (!found) {
+      return 'unidentified';
+    }
+    return found === id ? 'same' : 'different';
   } catch {
-    // Optional evidence must never trigger a second dispatch or retain driver errors.
-    return unknown;
+    return 'unknown';
   }
+}
+
+export function matchEvidence(locator: LocatorEvidence['locator'], match: Match): LocatorEvidence {
+  const unique = match === 'unknown' ? null : match !== 'missing' && match !== 'ambiguous';
+  const sameElement = match === 'same' || match === 'different' ? match === 'same' : null;
+  return {locator, unique, sameElement};
+}
+
+export async function verifyTarget(
+  device: AgentDriver,
+  locator: LocatorEvidence['locator'],
+  id: string | undefined,
+): Promise<LocatorEvidence> {
+  return matchEvidence(locator, await compareTarget(device, locator, id));
 }
 
 /** Verify both endpoints against one screen, in dispatch order. */
