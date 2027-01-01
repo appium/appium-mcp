@@ -425,7 +425,7 @@ export async function performRefActions(
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
   inspection?: {
     inspect: (action: NativeAction<Binding>, step: number) => Promise<void>;
-    inspectEdit?: (action: 'clear' | 'type', step: number, resourceId: string | undefined, id: string) => Promise<void>;
+    inspectEdit?: (action: 'clear' | 'type', step: number, target: Control['editTarget'], id: string) => Promise<void>;
   },
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
@@ -446,7 +446,7 @@ export async function performRefActions(
     const id = await resolveBound(target);
     if (step.action === 'type' || step.action === 'clear') {
       if (inspectEdit) {
-        await inspectEdit(step.action, progress.completed, target.editResourceId, id);
+        await inspectEdit(step.action, progress.completed, target.editTarget, id);
       }
     } else if (inspect && step.action !== 'drag') {
       const binding = {control: target, ref: step.ref, id};

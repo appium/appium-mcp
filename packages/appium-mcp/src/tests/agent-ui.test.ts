@@ -3338,6 +3338,42 @@ test.each(['FOCUS_CHECK_FAILED', 'CLEAR_FAILED', 'READBACK_FAILED'])(
   },
 );
 
+test.each([
+  [
+    'TextField',
+    {label: 'Search', name: 'fallback', rawIdentifier: 'city.field'},
+    'identifier',
+    {strategy: 'accessibility id', selector: 'city.field'},
+  ],
+  ['SearchField', {placeholderValue: 'City'}, true, {strategy: 'xpath', selector: '//*[@placeholderValue="City"]'}],
+  ['TextField', {label: 'Search', name: 'fallback'}, 'identifier', null],
+  ['SearchField', {placeholderValue: 'City'}, 'identifier', null],
+  ['SecureTextField', {label: 'Password', rawIdentifier: 'secret.id'}, 'identifier', null],
+] as const)('checks only eligible iOS edit attributes for %s %j', async (type, attrs, includeLocator, locator) => {
+  const {driver, full, call} = fixture('XCUITest', new AgentFocusedPlugin({iosInputRefs: true}));
+  driver.executeScript.mockResolvedValue(
+    wdaNode('Application', '', [{...wdaNode(type, ''), ...attrs, value: 'private'}]),
+  );
+  const result = await call('appium_agent_actions', {
+    snapshot: (await full()).snapshot,
+    steps: [
+      {action: 'clear', ref: 0},
+      {action: 'type', ref: 0, text: 'typed'},
+    ],
+    includeLocator,
+  });
+  const {editLocators} = JSON.parse(result.content[0].text);
+  expect(editLocators).toEqual(
+    ['clear', 'type'].map((action, step) => ({
+      action,
+      step,
+      locator,
+      unique: locator ? true : null,
+      sameElement: locator ? true : null,
+    })),
+  );
+  expect(JSON.stringify(editLocators)).not.toMatch(/private|typed|fallback|secret/);
+});
 test('opt-in iOS input refs use unique placeholders without publishing values or secure hints', () => {
   const field = (type: string, placeholderValue: string) => ({
     ...wdaNode(type, ''),

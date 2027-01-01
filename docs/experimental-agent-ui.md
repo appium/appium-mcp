@@ -295,7 +295,15 @@ completed `clear` and `type` steps outside recording. Each entry has `step`,
 `action`, `locator`, `unique` and `sameElement`. A non-password EditText with
 a usable resource-id costs one extra lookup. The entry never uses the field
 value, hint or typed argument as a selector. Other response fields such as
-snapshot rows can still contain text. Use demo data. iOS edits are excluded.
+snapshot rows can still contain text. Use demo data.
+
+On iOS, use `"includeLocator":"identifier"` for the accessibility ID of a
+TextField or SearchField. Only WDA's explicit `rawIdentifier` qualifies.
+A missing ID, a display name alone or a secure field yields null checks.
+With [iosInputRefs](agent-host.md#optional-observations-in-an-embedded-host),
+`"includeLocator":true` can instead verify an otherwise unlabeled field by
+its placeholder XPath. Both modes use one extra lookup per eligible edit.
+Verify both checks before reusing the selector. Placeholders can be localized.
 Edits still invalidate replay recordings.
 
 Each `tapLocators` entry identifies a completed tap by zero-based step index.

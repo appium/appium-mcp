@@ -121,7 +121,7 @@ const actionsArgs = z.object({
       'After the batch, check for this exact row or status label. Re-read at most twice without replaying steps.',
     ),
   includeLocator: locatorMode.describe(
-    'Return tapLocators by label (true) or identifier (also Android editLocators). Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+    'Return tapLocators by label (true) or identifier. editLocators use native IDs or opt-in iOS placeholders. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
   ),
   includeGesture: z
     .boolean()

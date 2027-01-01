@@ -11,8 +11,8 @@ export interface Control {
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
   identifierSource?: 'resource-id' | 'name';
-  /** Non-password Android edit locator, independent of the field value. */
-  editResourceId?: string;
+  /** Only an explicit native ID or an opt-in WDA placeholder. */
+  editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
   inputKey?: boolean;
   selector: string;
   afterEditSelector?: string;
@@ -760,6 +760,9 @@ function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): Sourc
       attrs[key] = value;
     }
   }
+  if ((node.type === 'TextField' || node.type === 'SearchField') && typeof node.rawIdentifier === 'string') {
+    attrs.rawIdentifier = node.rawIdentifier;
+  }
   // A placeholder is a stable hint. Never promote editable values to labels.
   if (
     inputRefs &&
@@ -993,7 +996,20 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const row = controlRow(node, role, label);
   const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
-  const editResourceId = role === 'EditText' && !sensitive && attr('resource-id');
+  let editTarget: Control['editTarget'];
+  if (!sensitive && role === 'EditText') {
+    const value = attr('resource-id');
+    if (value) {
+      editTarget = {source: 'resource-id', value};
+    }
+  } else if (!sensitive && wdaDepth !== undefined && (role === 'TextField' || role === 'SearchField')) {
+    const value = attr('rawIdentifier');
+    if (value) {
+      editTarget = {source: 'rawIdentifier', value};
+    } else if (origin.source === 'placeholderValue') {
+      editTarget = {source: 'placeholderValue', value: origin.value};
+    }
+  }
   const identifier = safe && (attr('resource-id') || attr('name'));
   // Android can expose a spoken description instead of the digit printed on a key.
   const inputKey = attr('text-entry-key') === 'true' || /^\p{Nd}+$/u.test(attr('text')?.trim() ?? '');
@@ -1010,7 +1026,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
       : {}),
-    ...(editResourceId ? {editResourceId} : {}),
+    ...(editTarget ? {editTarget} : {}),
     ...(inputKey ? {inputKey: true} : {}),
     ...(node.nestedScroll ? {nestedScroll: true} : {}),
     ...(node.webViewEdgeSliver ? {webViewEdgeSliver: true} : {}),

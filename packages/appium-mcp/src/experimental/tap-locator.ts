@@ -1,4 +1,5 @@
 import {adapterFor} from '../drivers/adapter.js';
+import {xpathLiteral} from '../locators/locator-generation.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import type {AgentDriver, Binding, NativeAction} from './agent-action.js';
 import {controlTarget, type Control} from './snapshot.js';
@@ -192,11 +193,22 @@ export class ActionCapture {
     this.pending.push(await inspectAction(this.device, action, step, mode, refreshed));
   };
   // Keep the callback independent of both the text argument and the previous row.
-  inspectEdit = async (action: 'clear' | 'type', step: number, resourceId: string | undefined, id: string) => {
-    if (this.recorder || !this.options.identifier || nativePlatform(this.device) !== 'android') {
+  inspectEdit = async (action: 'clear' | 'type', step: number, target: Control['editTarget'], id: string) => {
+    const platform = nativePlatform(this.device);
+    if (this.recorder || !platform || (platform === 'android' && !this.options.identifier)) {
       return;
     }
-    const locator = usableIdentifier(resourceId) ? {strategy: 'id', selector: resourceId} : null;
+    let locator: LocatorEvidence['locator'] = null;
+    if (target && usableIdentifier(target.value)) {
+      const {source, value} = target;
+      if (platform === 'android' && source === 'resource-id') {
+        locator = {strategy: 'id', selector: value};
+      } else if (platform === 'ios' && this.options.identifier && source === 'rawIdentifier') {
+        locator = {strategy: 'accessibility id', selector: value};
+      } else if (platform === 'ios' && !this.options.identifier && source === 'placeholderValue') {
+        locator = {strategy: 'xpath', selector: `//*[@placeholderValue=${xpathLiteral(value)}]`};
+      }
+    }
     this.edits.push({action, step, ...(await verifyTarget(this.device, locator, id))});
   };
   finish(completed: number) {
