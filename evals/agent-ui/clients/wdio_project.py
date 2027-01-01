@@ -13,7 +13,7 @@ from ios_settings import URL, opened
 REVISION = "bd36d4f7f5c048db067ffb6c2a32a6eca21ca4f4"
 SPEC = Path("test/functional/device/accessibility-e2e.spec.ts")
 OLD = "type == 'XCUIElementTypeCell' AND name IN {'Reduce Motion', 'Motion'}"
-LABEL = 'type == "XCUIElementTypeCell" AND label == "Motion"'
+SCOPED = 'type == "XCUIElementTypeCell" AND name == "MOTION_TITLE"'
 CURRENT = OLD[:-1] + ", 'MOTION_TITLE'}"
 
 
@@ -64,12 +64,9 @@ def evaluate(repo, udid):
         print("Historical predicate timed out")
         with opened(udid) as driver:
             driver.find_element("accessibility id", "com.apple.settings.accessibility").click()
-            matches = driver.find_elements("-ios predicate string", CURRENT)
-            assert len(matches) == 1
-            assert matches == driver.find_elements("-ios predicate string", LABEL)
             driver.implicitly_wait(0)
             proposal = generate_test("project-turn.mjs", driver.session_id, URL, error + "\n" + broken)
-        assert proposal["locator"] == {"strategy": "accessibility id", "selector": "MOTION_TITLE"}
+        assert proposal["locator"] == {"strategy": "-ios predicate string", "selector": SCOPED}
         repaired = broken.replace(OLD, proposal["predicate"])
         if repaired != original:
             raise ValueError("Repair must restore the exact upstream predicate")

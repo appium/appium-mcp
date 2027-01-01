@@ -165,8 +165,9 @@ outcome by leaving the test alone. These runs cover different risks.
 
 In the WebdriverIO accessibility spec, a Motion cell and button share
 both the display label and the identifier. The identifier alone cannot
-justify a repair. The evaluation checks the tapped row, verifies a unique
-type-scoped predicate with Appium and reruns the original assertion.
+justify a repair. The agent requests a role-scoped identifier check
+and a verified tap. The evaluation checks the source rows, matching ref,
+predicate and destination, then reruns the original assertion in WebdriverIO.
 
 Before proposing promotion, repeat the same tasks on independent images
 and apps, record setup failures separately from wrong repairs, and test

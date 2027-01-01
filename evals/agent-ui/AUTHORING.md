@@ -286,12 +286,14 @@ That predicate must time out in the same test.
 
 One live Codex turn receives the broken public spec, timeout and access to
 the Accessibility screen through MCP. The Motion cell and button
-share a label and identifier. A label lookup has no unique target. The
-runner checks the tapped snapshot ref is the Motion cell, confirms the
-identifier is ambiguous and requires the Reduce Motion screen. Independently,
-Appium must resolve the type-scoped name and label predicates to the same
-single cell. The old predicate fails in WebdriverIO. MCP comparison does
-not accept iOS predicates.
+share a label and identifier. The agent must check the role and identifier
+together, then request one verified tap. The runner requires both Motion
+rows in the source snapshot, the Cell ref, a unique type-and-name selector
+matching the same element at both checks, and the Reduce Motion screen.
+The prompt names the MCP options and the repair format. It omits the new
+identifier. WebdriverIO reproduces the old predicate failure because MCP
+comparison does not accept iOS predicates.
+
 Only a predicate that restores the original file exactly can be compiled
 and rerun. The agent supplies the predicate and the harness applies it.
 This measures one constrained historical repair.

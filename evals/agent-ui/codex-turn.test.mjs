@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {evidence, tapEvidence} from './codex-turn.mjs';
+import {evidence} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -38,18 +38,19 @@ await test('a changed outcome requires a positive identity check on the old sele
   }
 });
 
-await test('an ambiguous dispatch does not authorize a standalone locator', () => {
-  const ambiguous = call(
-    'actions',
-    {snapshot: 's1', steps: [{action: 'tap', ref: 0}]},
-    {
-      completed: 1,
-      tapLocators: [{locator, unique: false, sameElement: null}],
-    },
-  );
-  const calls = [check, ambiguous, after];
-  const observed = tapEvidence(calls, ([, label]) => label === 'Search');
-  assert.equal(observed.target.unique, false);
-  assert.deepEqual(observed.beforeTap, [check]);
-  assert.throws(() => verify(...calls));
+await test('verified taps require the same snapshot, ref and unique selector', () => {
+  const before = call('snapshot', {}, {snapshot: 's1', target: {...match, ref: 1}});
+  const run = (snapshot, ref, target) => {
+    const action = call(
+      'actions',
+      {snapshot, includeLocator: 'verified', steps: [{action: 'tap', ref}]},
+      {completed: 1, tapLocators: [target]},
+    );
+    return evidence({calls: [before, action, after]}, undefined, ([, label]) => label === 'Search');
+  };
+  assert.deepEqual(run('s1', 1, match), locator);
+  assert.throws(() => run('s2', 1, match));
+  assert.throws(() => run('s1', 0, match));
+  assert.throws(() => run('s1', 1, {...match, unique: false, sameElement: null}));
+  assert.throws(() => run('s1', 1, {...match, locator: old}));
 });

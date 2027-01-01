@@ -87,13 +87,36 @@ export function evidence(
   outcome = ([role, text]) => role === 'Button' && text === 'Done',
   previousMatch = 'missing',
 ) {
-  const {target, beforeTap} = tapEvidence(calls, outcome);
+  for (const call of calls) {
+    assert.equal(call.server, 'appium');
+    assert.equal(call.status, 'completed');
+    assert.ok(!call.error);
+  }
+  const taps = calls.filter((c) => c.tool === 'appium_agent_actions');
+  assert.equal(taps.length, 1);
+  const [tap] = taps;
+  assert.equal(tap.arguments.steps?.length, 1);
+  assert.equal(tap.arguments.steps[0].action, 'tap');
+  const result = response(tap);
+  assert.equal(result.completed, 1);
+  assert.ok(
+    calls.slice(calls.indexOf(tap)).some((c) => response(c).rows?.some(outcome)),
+    'Missing result screen',
+  );
+  assert.equal(result.tapLocators.length, 1);
+  const [target] = result.tapLocators;
   assert.ok(target.unique && target.sameElement);
-  const checked = beforeTap.some((c) => {
+  const checked = calls.slice(0, calls.indexOf(tap)).some((c) => {
     if (c.tool !== 'appium_agent_snapshot') {
       return false;
     }
-    const {target: before} = response(c);
+    const {snapshot, target: before} = response(c);
+    if (
+      tap.arguments.includeLocator === 'verified' &&
+      (snapshot !== tap.arguments.snapshot || before?.ref !== tap.arguments.steps[0].ref)
+    ) {
+      return false;
+    }
     if (
       !before?.unique ||
       !before.sameElement ||
@@ -115,27 +138,4 @@ export function evidence(
 
 function response(call) {
   return JSON.parse(call.result.content[0].text);
-}
-
-/** Check the dispatched tap and destination before evaluating locator quality. */
-export function tapEvidence(calls, outcome) {
-  for (const call of calls) {
-    assert.equal(call.server, 'appium');
-    assert.equal(call.status, 'completed');
-    assert.ok(!call.error);
-  }
-  const taps = calls.filter((c) => c.tool === 'appium_agent_actions');
-  assert.equal(taps.length, 1);
-  const [tap] = taps;
-  assert.equal(tap.arguments.steps?.length, 1);
-  assert.equal(tap.arguments.steps[0].action, 'tap');
-  const result = response(tap);
-  assert.equal(result.completed, 1);
-  assert.ok(
-    calls.slice(calls.indexOf(tap)).some((c) => response(c).rows?.some(outcome)),
-    'Missing result screen',
-  );
-  assert.equal(result.tapLocators.length, 1);
-  const [target] = result.tapLocators;
-  return {target, tap: tap.arguments, beforeTap: calls.slice(0, calls.indexOf(tap))};
 }
