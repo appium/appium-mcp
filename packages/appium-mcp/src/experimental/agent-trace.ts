@@ -196,28 +196,10 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     return textResult(stringifyToolJson({...summary, disabled: evidence.snapshot.disabled.slice(0, 3), settled}));
   }
 
-  private capture(session: SessionInfo, args: RecordArgs) {
-    const {action, snapshot, atMs, commands = []} = args;
-    if (action === 'author' || action === 'finish') {
-      if (this.isObserving(session) || Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
-        return errorResult('Use author or finish alone on an idle session.');
-      }
-      const current = this.authoring.get(session);
-      if (action === 'author') {
-        if (current && !current.stopped) {
-          return errorResult('Finish the current authoring history first.');
-        }
-        this.authoring.set(session, new AuthoringHistory());
-        return textResult('Started');
-      }
-      if (!current) {
-        return errorResult('No authoring history.');
-      }
-      current.stop('finished');
-      return textResult(stringifyToolJson({stopped: current.stopped, steps: current.steps.length}));
-    }
+  private manageHistory(session: SessionInfo, action: 'author' | 'finish' | 'clear', args: RecordArgs) {
+    const hasExtraFields = Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId');
     if (action === 'clear') {
-      if (Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
+      if (hasExtraFields) {
         return errorResult('Clear accepts only action and sessionId.');
       }
       if (this.isObserving(session)) {
@@ -225,6 +207,29 @@ export default class AgentTracePlugin extends AgentUiPlugin {
       }
       this.clearEvidence(session);
       return textResult('Cleared');
+    }
+    if (this.isObserving(session) || hasExtraFields) {
+      return errorResult('Use author or finish alone on an idle session.');
+    }
+    const current = this.authoring.get(session);
+    if (action === 'author') {
+      if (current && !current.stopped) {
+        return errorResult('Finish the current authoring history first.');
+      }
+      this.authoring.set(session, new AuthoringHistory());
+      return textResult('Started');
+    }
+    if (!current) {
+      return errorResult('No authoring history.');
+    }
+    current.stop('finished');
+    return textResult(stringifyToolJson({stopped: current.stopped, steps: current.steps.length}));
+  }
+
+  private capture(session: SessionInfo, args: RecordArgs) {
+    const {action, snapshot, atMs, commands = []} = args;
+    if (action === 'author' || action === 'finish' || action === 'clear') {
+      return this.manageHistory(session, action, args);
     }
     const screen = this.latestSnapshot(session);
     if (!screen || screen.id !== snapshot || atMs === undefined) {

@@ -4441,6 +4441,22 @@ describe('native action recording', () => {
     expect(result.content[0].text).not.toMatch(/legacy|button-id/);
     expect(driver.elementClick).not.toHaveBeenCalled();
   });
+  test('checks the previous selector even when the control has no resource ID', async () => {
+    const {driver, snapshot} = setup();
+    driver.findElements.mockResolvedValue([{ELEMENT: 'button-id'}]);
+    const result = await snapshot({
+      locatorFor: 'Next',
+      verifyLocator: 'identifier',
+      compareLocator: {strategy: 'accessibility id', selector: 'Next'},
+    });
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: null,
+      unique: null,
+      sameElement: null,
+      previousMatch: 'same',
+    });
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
   test('shares identical lookups and never treats lookup errors as missing locators', async () => {
     const {driver, snapshot} = setup();
     const compareLocator = {strategy: 'accessibility id', selector: 'Next'};

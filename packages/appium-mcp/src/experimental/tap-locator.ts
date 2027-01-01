@@ -1,7 +1,7 @@
 import {adapterFor} from '../drivers/adapter.js';
 import {xpathLiteral} from '../locators/locator-generation.js';
 import {readWebElementId} from '../tools/tool-response.js';
-import type {AgentDriver, Binding, NativeAction} from './agent-action.js';
+import {refResolver, type AgentDriver, type Binding, type NativeAction} from './agent-action.js';
 import {controlTarget, type Control} from './snapshot.js';
 
 /** Restrict capture to supported native platforms. */
@@ -22,7 +22,7 @@ function usableIdentifier(value: string | undefined): value is string {
 }
 
 /** Use only the requested attribute. An iOS name may itself be a label. */
-export function identifierLocator(device: AgentDriver, control: Control) {
+function identifierLocator(device: AgentDriver, control: Control) {
   const {nativeIdentifier: selector, identifierSource} = control;
   if (!usableIdentifier(selector) || control.inputKey) {
     return null;
@@ -74,7 +74,7 @@ export interface LocatorEvidence {
 type Match = 'missing' | 'ambiguous' | 'same' | 'different' | 'unidentified' | 'unknown';
 
 /** Compare one lookup with an existing binding without returning IDs or driver errors. */
-export async function compareTarget(
+async function compareTarget(
   device: AgentDriver,
   locator: LocatorEvidence['locator'],
   id: string | undefined,
@@ -103,7 +103,7 @@ export async function compareTarget(
   }
 }
 
-export function matchEvidence(locator: LocatorEvidence['locator'], match: Match): LocatorEvidence {
+function matchEvidence(locator: LocatorEvidence['locator'], match: Match): LocatorEvidence {
   const unique = match === 'unknown' ? null : match !== 'missing' && match !== 'ambiguous';
   const sameElement = match === 'same' || match === 'different' ? match === 'same' : null;
   return {locator, unique, sameElement};
@@ -115,6 +115,45 @@ export async function verifyTarget(
   id: string | undefined,
 ): Promise<LocatorEvidence> {
   return matchEvidence(locator, await compareTarget(device, locator, id));
+}
+
+/** Use the same candidate policy for observed targets and scroll anchors. */
+export function controlLocator(device: AgentDriver, control: Control, ref: number, identifier: boolean) {
+  return identifier ? identifierLocator(device, control) : (actionTarget(device, control, ref)?.locator ?? null);
+}
+
+/** Compare both selectors with the same fresh binding. */
+export async function checkLocator(
+  device: AgentDriver,
+  control: Control,
+  ref: number,
+  checkScope: () => Promise<void>,
+  identifier: boolean,
+  previous?: NonNullable<LocatorEvidence['locator']>,
+) {
+  const locator = controlLocator(device, control, ref, identifier);
+  let id: string | undefined;
+  if (locator || previous) {
+    await checkScope();
+    try {
+      id = await refResolver(device.driver)(control);
+    } catch {
+      // A missing or stale binding cannot prove identity. Keep the fresh rows.
+    }
+    await checkScope();
+  }
+  const match = locator && id ? await compareTarget(device, locator, id) : 'unknown';
+  const checks = matchEvidence(locator, match);
+  if (!previous) {
+    return checks;
+  }
+  if (previous.strategy === locator?.strategy && previous.selector === locator.selector) {
+    return {...checks, previousMatch: match};
+  }
+  if (locator && id) {
+    await checkScope();
+  }
+  return {...checks, previousMatch: await compareTarget(device, previous, id)};
 }
 
 /** Verify both endpoints against one screen, in dispatch order. */
@@ -167,6 +206,22 @@ export interface ActionRecorder {
   invalidate(): void;
 }
 
+function editLocator(platform: 'android' | 'ios', target: Control['editTarget'], identifier = false) {
+  if (!target || !usableIdentifier(target.value)) {
+    return null;
+  }
+  const {source, value} = target;
+  if (platform === 'android') {
+    return source === 'resource-id' ? {strategy: 'id', selector: value} : null;
+  }
+  if (identifier) {
+    return source === 'rawIdentifier' ? {strategy: 'accessibility id', selector: value} : null;
+  }
+  return source === 'placeholderValue'
+    ? {strategy: 'xpath', selector: `//*[@placeholderValue=${xpathLiteral(value)}]`}
+    : null;
+}
+
 /** Keep evidence pending until the corresponding dispatch is acknowledged. */
 export class ActionCapture {
   private readonly edits: (LocatorEvidence & {step: number; action: 'clear' | 'type'})[] = [];
@@ -198,17 +253,7 @@ export class ActionCapture {
     if (this.recorder || !platform || (platform === 'android' && !this.options.identifier)) {
       return;
     }
-    let locator: LocatorEvidence['locator'] = null;
-    if (target && usableIdentifier(target.value)) {
-      const {source, value} = target;
-      if (platform === 'android' && source === 'resource-id') {
-        locator = {strategy: 'id', selector: value};
-      } else if (platform === 'ios' && this.options.identifier && source === 'rawIdentifier') {
-        locator = {strategy: 'accessibility id', selector: value};
-      } else if (platform === 'ios' && !this.options.identifier && source === 'placeholderValue') {
-        locator = {strategy: 'xpath', selector: `//*[@placeholderValue=${xpathLiteral(value)}]`};
-      }
-    }
+    const locator = editLocator(platform, target, this.options.identifier);
     this.edits.push({action, step, ...(await verifyTarget(this.device, locator, id))});
   };
   finish(completed: number) {

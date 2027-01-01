@@ -15,7 +15,6 @@ import {
   editsText,
   shortHoldMs,
   performRefActions,
-  refResolver,
   UnresolvedRefError,
   validateActionRefs,
   type AgentAction,
@@ -44,15 +43,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {
-  ActionCapture,
-  actionTarget,
-  identifierLocator,
-  nativePlatform,
-  compareTarget,
-  matchEvidence,
-  type ActionRecorder,
-} from './tap-locator.js';
+import {ActionCapture, checkLocator, nativePlatform, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -648,40 +639,6 @@ async function verifyObservation(
   return condition
     ? {condition: {until: condition.until, ms: condition.ms ?? defaultWatchMs, observed, target: verified}}
     : {target: verified};
-}
-
-async function checkLocator(
-  device: AgentDriver,
-  control: Control,
-  ref: number,
-  checkScope: () => Promise<void>,
-  identifier: boolean,
-  previous?: z.infer<typeof previousLocator>,
-) {
-  const candidate = identifier ? identifierLocator(device, control) : actionTarget(device, control, ref)?.locator;
-  let id: string | undefined;
-  if (candidate || previous) {
-    await checkScope();
-    try {
-      id = await refResolver(device.driver)(control);
-    } catch {
-      // A missing or stale binding cannot prove identity. Keep the fresh rows.
-    }
-    await checkScope();
-  }
-  const locator = candidate ?? null;
-  const match = locator && id ? await compareTarget(device, locator, id) : 'unknown';
-  const checks = matchEvidence(locator, match);
-  if (!previous) {
-    return checks;
-  }
-  if (previous.strategy === locator?.strategy && previous.selector === locator.selector) {
-    return {...checks, previousMatch: match};
-  }
-  if (locator && id) {
-    await checkScope();
-  }
-  return {...checks, previousMatch: await compareTarget(device, previous, id)};
 }
 
 function feedbackFields(
