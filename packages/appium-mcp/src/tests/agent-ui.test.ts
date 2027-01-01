@@ -5075,6 +5075,18 @@ describe('Android repeated row titles', () => {
     expect(JSON.stringify(page.locatorHint)).not.toContain('app:id/card');
     expect(driver.findElements).not.toHaveBeenCalled();
   });
+  test('duplicate hints stay out of recording, diffs and unrelated queries', async () => {
+    const {driver, call, snapshot} = fixture('UiAutomator2', new AgentRecordingPlugin());
+    const item = row(title('North')).replace('Open', 'app:id/card');
+    driver.getPageSource.mockResolvedValue(`<hierarchy>${item}${item}</hierarchy>`);
+    const read = async (options = {}) => JSON.parse((await snapshot(options)).content[0].text);
+    const page = await read();
+    expect(page.locatorHint.roles).toEqual(['LinearLayout']);
+    expect((await read({since: page.snapshot})).locatorHint).toBeUndefined();
+    expect((await read({locatorFor: 'unrelated'})).locatorHint).toBeUndefined();
+    await call('appium_agent_recording', {action: 'start'});
+    expect((await read()).locatorHint).toBeUndefined();
+  });
   test('binds the named child to its own row in both lookups, independent of order', async () => {
     for (const index of [0, 1]) {
       const items = [title('North')];
