@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import {evidence, runOnDevice} from './codex-turn.mjs';
+import {runOnDevice, verifiedTap} from './codex-turn.mjs';
 
 const [session, url, failure] = process.argv.slice(2);
 const prompt = [
@@ -12,13 +12,7 @@ const prompt = [
   'Return only the corrected cell predicate, starting with type == and ending with }. Preserve both existing names, formatting, and the cell type. Append the observed name as the last alternative. No markdown.',
 ].join('\n');
 const turn = await runOnDevice(session, url, prompt, true);
-const locator = evidence(turn, undefined, ([, label]) => label === 'Reduce Motion');
-const tap = turn.calls.find((call) => call.tool === 'appium_agent_actions');
-assert.equal(tap.arguments.includeLocator, 'verified');
-const screen = turn.calls
-  .filter((call) => call.tool === 'appium_agent_snapshot')
-  .map((call) => JSON.parse(call.result.content[0].text))
-  .find((page) => page.snapshot === tap.arguments.snapshot);
-assert.deepEqual(screen.rows[tap.arguments.steps[0].ref].slice(0, 2), ['Cell', 'Motion']);
-assert.ok(screen.rows.some(([role, label]) => role === 'Button' && label === 'Motion'));
+const {locator, rows, ref} = verifiedTap(turn, ([, label]) => label === 'Reduce Motion');
+assert.deepEqual(rows[ref].slice(0, 2), ['Cell', 'Motion']);
+assert.ok(rows.some(([role, label]) => role === 'Button' && label === 'Motion'));
 console.log(JSON.stringify({locator, predicate: turn.code}));

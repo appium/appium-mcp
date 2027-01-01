@@ -373,3 +373,25 @@ expands only the 9:00 AM alarm. The runner checks the proposed two-statement
 Python test against the expected syntax tree, runs it without MCP in a fresh
 session and collapses the alarm after each run. This measures a constrained
 repair when the role and ID alone cannot distinguish two controls.
+
+## Identical Android Files cards
+
+Use an English, disposable Android 14 Google APIs emulator with
+DocumentsUI 14-10541443, an empty Downloads directory, grid view and
+the dedicated UiAutomator2 server on port 4578. Never run this against
+personal files.
+
+```sh
+python3 -B evals/agent-ui/clients/files_repair.py emulator-5574
+```
+
+The runner creates two folders and a nested marker folder. It checks
+that McpAlpha comes first and McpZulu second. Both cards have the same
+role, resource ID and row label. Only the child titles differ. Codex
+receives the broken test, role, intended folder and verification options.
+It must compare the ambiguous ID, supply a title-scoped selector and
+use one verified tap. The evaluator checks the source rows, the selected
+ref and the destination breadcrumb. It also requires the nested marker
+on the device. A second Appium session runs the validated Python test
+without MCP. The harness removes only the empty directories it created.
+A different sort order or layout can fail setup before the agent runs.

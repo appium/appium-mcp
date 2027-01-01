@@ -139,3 +139,18 @@ export function evidence(
 function response(call) {
   return JSON.parse(call.result.content[0].text);
 }
+
+/** Require the exact pre-tap rows so device cases can check the competing controls. */
+export function verifiedTap(turn, outcome, ambiguousLocator) {
+  const locator = evidence(turn, ambiguousLocator, outcome, 'ambiguous');
+  const {calls} = turn;
+  const index = calls.findIndex((call) => call.tool === 'appium_agent_actions');
+  const tap = calls[index].arguments;
+  assert.equal(tap.includeLocator, 'verified');
+  const source = calls
+    .slice(0, index)
+    .map(response)
+    .find((page) => page.snapshot === tap.snapshot);
+  assert.ok(Array.isArray(source?.rows), 'Expected full rows for the verified snapshot');
+  return {locator, rows: source.rows, ref: tap.steps[0].ref, after: calls.slice(index + 1).map(response)};
+}

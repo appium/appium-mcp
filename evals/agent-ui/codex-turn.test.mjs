@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {evidence} from './codex-turn.mjs';
+import {evidence, verifiedTap} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -53,4 +53,27 @@ await test('verified taps require the same snapshot, ref and unique selector', (
   assert.throws(() => run('s1', 0, match));
   assert.throws(() => run('s1', 1, {...match, unique: false, sameElement: null}));
   assert.throws(() => run('s1', 1, {...match, locator: old}));
+});
+
+await test('device checks require full verified rows and preserve the competing ref', () => {
+  const rows = [
+    ['Card', 'Open'],
+    ['Card', 'Open'],
+  ];
+  const before = call(
+    'snapshot',
+    {compareLocator: old},
+    {snapshot: 's', rows, target: {...match, ref: 1, previousMatch: 'ambiguous'}},
+  );
+  const action = call(
+    'actions',
+    {snapshot: 's', includeLocator: 'verified', steps: [{action: 'tap', ref: 1}]},
+    {completed: 1, tapLocators: [match]},
+  );
+  const run = (input, tapCall, prior) =>
+    verifiedTap({calls: [input, tapCall, after]}, ([, label]) => label === 'Search', prior);
+  assert.deepEqual(run(before, action, old), {locator, rows, ref: 1, after: [{rows: [['LinearLayout', 'Search']]}]});
+  assert.equal(run(before, action).ref, 1);
+  assert.throws(() => run(before, tap));
+  assert.throws(() => run(call('snapshot', {}, {snapshot: 's', target: {...match, ref: 1}}), action));
 });
