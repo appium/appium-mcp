@@ -145,7 +145,7 @@ after selecting another session.
 
 Keep native test authoring experimental and opt-in. A project can use it
 today on a prepared test device with a pinned MCP version. Discover options
-with `tools/list` and rerun the [contract and behavior checks](https://github.com/appium/appium-mcp/blob/main/evals/README.md#native-test-authoring-and-repair)
+with `tools/list` and rerun the [contract and behavior checks](https://github.com/appium/appium-mcp/blob/main/evals/agent-ui/AUTHORING.md#native-test-authoring-and-repair)
 when changing versions. The default catalog remains unchanged.
 
 | Surface | Evidence available | Recommendation |
@@ -168,7 +168,7 @@ an iOS release pair and real client projects beyond Python. Review the
 privacy of captured labels and identifier fallbacks before enabling any
 new default. Preserve the ability to run the resulting tests without MCP.
 
-The [device evaluations](https://github.com/appium/appium-mcp/blob/main/evals/README.md#repeated-android-release-checks)
+The [device evaluations](https://github.com/appium/appium-mcp/blob/main/evals/agent-ui/AUTHORING.md#repeated-android-release-checks)
 exercise a small set of English screens. The scripted tasks constrain code
 shape and locator choice. They show how the selected tasks behaved.
 General reliability remains unmeasured. The agent owns source edits and

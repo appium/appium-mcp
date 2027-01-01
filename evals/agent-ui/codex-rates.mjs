@@ -48,34 +48,31 @@ function failureStage(error) {
   return 'unclassified';
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [, , , mode, old, current] = process.argv;
-  const settings = mode === '--settings';
-  if (
-    (settings &&
-      (!/^emulator-\d+$/.test(old) ||
-        !/^emulator-\d+$/.test(current) ||
-        old === current ||
-        process.argv.length !== 6)) ||
-    (!settings && mode !== undefined)
-  ) {
+function runPage(scenario) {
+  const args = scenario === 'repair' ? [page] : [page, '--regression'];
+  return execute(process.execPath, args, {timeout: 300000});
+}
+
+function plan(args) {
+  if (!args.length) {
+    return {run: runPage, scenarios: ['repair', 'regression']};
+  }
+  const [mode, old, current] = args;
+  const serial = /^emulator-\d+$/;
+  if (args.length !== 3 || mode !== '--settings' || !serial.test(old) || !serial.test(current) || old === current) {
     throw new Error('Usage: codex-rates.mjs COUNT [--settings OLD_SERIAL NEW_SERIAL]');
   }
+  const script = fileURLToPath(new URL('./clients/settings_releases.py', import.meta.url));
+  return {
+    run: () => execute(process.env.PYTHON || 'python3', ['-Bu', script, old, current], {timeout: 600000}),
+    scenarios: ['settings'],
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const {run, scenarios} = plan(process.argv.slice(3));
   const report = (value) => console.log(JSON.stringify(value));
-  const summary = await measure(
-    Number(process.argv[2]),
-    async (scenario) => {
-      if (settings) {
-        const script = fileURLToPath(new URL('./clients/settings_releases.py', import.meta.url));
-        await execute(process.env.PYTHON || 'python3', ['-Bu', script, old, current], {timeout: 600000});
-        return;
-      }
-      const args = scenario === 'repair' ? [page] : [page, '--regression'];
-      await execute(process.execPath, args, {timeout: 300000});
-    },
-    report,
-    settings ? ['settings'] : undefined,
-  );
+  const summary = await measure(Number(process.argv[2]), run, report, scenarios);
   report({model: process.env.EVAL_CODEX_MODEL || 'CLI default', summary});
   if (Object.values(summary).some((stats) => stats.passed !== stats.attempts)) {
     process.exitCode = 1;

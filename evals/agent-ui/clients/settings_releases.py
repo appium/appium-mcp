@@ -1,18 +1,13 @@
 """One real Settings release pair on disposable English Google APIs emulators."""
-import re
-import subprocess
-import sys
 from contextlib import contextmanager
 
-from appium import webdriver
-from appium.options.android import UiAutomator2Options
 from selenium.common.exceptions import NoSuchElementException
 
+from android_device import URL, release_args, session, shell, verify_release
 from device_turn import generate_test
 from generated import checked_function
-from settings import BAR, FIELD, SEARCH, URL
+from settings import BAR, FIELD, PACKAGE, SEARCH
 
-PACKAGE = "com.android.settings"
 OLD = '//*[@resource-id="com.android.settings:id/search_action_bar_title"]/..'
 
 
@@ -23,36 +18,18 @@ def settings_source(strategy, selector):
 """
 
 
-def shell(serial, *args):
-    return subprocess.check_output(["adb", "-s", serial, "shell", *args], text=True).strip()
-
-
-def verify_release(serial, version, code, package=PACKAGE):
-    if not __debug__ or not re.fullmatch(r"emulator-\d+", serial):
-        raise ValueError("Use disposable emulators and enable assertions")
-    assert shell(serial, "getprop", "ro.kernel.qemu") == "1"
-    info = shell(serial, "dumpsys", "package", package)
-    assert re.search(rf"(?m)^\s*versionName={re.escape(str(version))}$", info)
-    assert re.search(rf"\bversionCode={code}\b", info)
-    print(package, version, "build", shell(serial, "getprop", "ro.build.id"))
-
-
 @contextmanager
 def opened(serial):
     shell(serial, "am", "force-stop", SEARCH)
-    options = UiAutomator2Options().load_capabilities({
-        "udid": serial, "appPackage": PACKAGE, "appActivity": ".Settings",
-        "noReset": True, "forceAppLaunch": True, "newCommandTimeout": 240,
-    })
-    with webdriver.Remote(URL, options=options) as driver:
+    with session(serial, PACKAGE, ".Settings") as driver:
         driver.implicitly_wait(8)
         driver.find_element("id", BAR)
         yield driver
 
 
 def evaluate(old, new, offline):
-    verify_release(old, 14, 34)
-    verify_release(new, 16, 36)
+    verify_release(old, PACKAGE, 14, 34)
+    verify_release(new, PACKAGE, 16, 36)
     baseline = settings_source("xpath", OLD)
     original = checked_function(baseline, baseline, "test_settings")
     with opened(old) as driver:
@@ -83,4 +60,4 @@ def evaluate(old, new, offline):
 
 
 if __name__ == "__main__":
-    evaluate(sys.argv[1], sys.argv[2], "--offline" in sys.argv[3:])
+    evaluate(**vars(release_args()))
