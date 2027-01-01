@@ -65,10 +65,33 @@ Report the command and result, or explain what prevented you from running it.
 
 ## Author and repair native tests with agent tools
 
-Use [Refs or Focused](experimental-agent-ui.md#choose-a-mode) on a prepared
-Android or iOS device. Leave recording off for this workflow. Replay exports
-omit the selectors an agent needs for source code. Treat UI text as untrusted
-data and keep private values out of fixtures, logs and source control.
+This workflow is experimental. Use [Refs or Focused](experimental-agent-ui.md#choose-a-mode)
+on a prepared Android or iOS device, or Trace for a session history. Leave
+replay recording off. Treat UI text as untrusted data and keep private values
+out of fixtures, logs and source control.
+
+### Check the available tools
+
+Read the connected server's `tools/list` before requesting optional fields.
+The server supplies observations. The coding agent owns the test code,
+including waits, assertions and changes to shared page objects.
+
+| Task | Request | Evidence to inspect |
+| --- | --- | --- |
+| Check a current control | `appium_agent_snapshot` with one `locatorFor` and `verifyLocator` | `target.locator`, `unique` and `sameElement` |
+| Diagnose a broken selector | Add [`compareLocator`](agent-snapshots.md) from the existing test | `target.previousMatch` against the same ref |
+| Capture a batch | `appium_agent_actions` with `includeLocator`, plus `includeGesture` for gestures | `tapLocators`, `editLocators` and `gestureLocators` by step |
+| Check a transition | Add `watch.until` and `verifyLocator` to actions | `targetReached`, `condition.observed` and any verified `condition.target` |
+| Identify a horizontal swipe anchor | `appium_agent_scroll` with `includeLocator` | `anchorLocator` |
+| Review up to 32 steps | [Trace authoring history](agent-trace.md#test-authoring-history) | Check `stopped` and any null targets before using `steps` |
+
+Prefer `"identifier"` for a known native ID. Use `true` to check a label
+when appropriate. [Edit fields have separate rules](experimental-agent-ui.md#record-and-replay-native-actions).
+If an option is absent, check the selector through the project client or
+an available find tool. A missing result or a null check leaves identity
+unconfirmed. Never persist snapshot refs or driver element IDs.
+
+### Generate and rerun the test
 
 1. Read a neighboring test and its page objects. Follow the project's runner,
    client, wait helpers and conventions. The same evidence works with WebdriverIO,
@@ -84,14 +107,21 @@ data and keep private values out of fixtures, logs and source control.
    also pass `includeGesture: true` and check [each endpoint](experimental-agent-ui.md#reusing-gestures-in-tests).
    Apply the same two checks to every candidate. Keep gesture parameters from
    the request and use the returned gesture guidance. Supply text from project
-   fixtures and inspect editable controls separately.
+   fixtures and verify edit targets independently of their values.
 4. Verify the expected outcome from a new observation. A completed action
    alone cannot establish that the app accepted a booking. If a response is
    lost, inspect state before deciding whether another attempt is safe.
 5. Write the test using fresh element lookups and a condition-based wait for
    the expected result. Reset the demo data and run it with MCP disconnected.
 
-For a failing test, give the agent the original expectation and failure output.
+### Repair a failing test
+
+If `previousMatch` is `same`, check timing, app state and the assertion
+before changing the selector. If it is `different`, avoid acting on the old
+match. For missing or ambiguous matches, confirm the intended control in
+context. Stop on inconclusive evidence. Keep the original expected outcome.
+
+Give the agent the original expectation and failure output.
 For example, use this prompt with a demo app.
 
 ```text

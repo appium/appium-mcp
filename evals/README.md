@@ -414,10 +414,17 @@ With root dependencies installed, run the fixture from the repository root.
 ```sh
 npm run build -w appium-mcp
 npm ci --prefix evals/agent-ui
+node evals/agent-ui/authoring-contract.mjs
 node evals/agent-ui/authoring.mjs
 ```
 
-Two MCP stdio sessions use simulated Android screens. The second revision
+The contract check starts the default, Refs, Focused and Trace CLI catalogs
+over stdio. It compares optional authoring inputs and checks where history
+is available. Run this before changing the experimental API or promoting it
+to the default catalog. Also rerun the model and device checks below before
+claiming compatibility across clients and platforms.
+
+The second check uses two MCP stdio sessions with simulated Android screens. The second revision
 renames Submit to Send. The check requires the old label to disappear, the
 new locator to match the ref before and during the tap, and both versions to
 show Done. This exercises the evidence available to a coding agent. It does
