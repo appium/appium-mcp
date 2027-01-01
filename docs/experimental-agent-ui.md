@@ -345,9 +345,19 @@ its placeholder XPath. Both modes use one extra lookup per eligible edit.
 Verify both checks before reusing the selector. Placeholders can be localized.
 Edits still invalidate replay recordings.
 
+For duplicate labels, use `locatorRole` with one exact `locatorFor` and
+`verifyLocator:"identifier"` outside recording. Exactly one row must match
+both fields. The lookup combines iOS type and name or Android class and
+resource ID. There is no fallback to a bare identifier. A successful check
+allows one `includeLocator:"verified"` tap on that ref in the current snapshot.
+The ref must resolve to the same element ID and the combined selector must
+still match only that element before dispatch. This cannot prevent a UI
+change during the click. Check the outcome separately. Other capture modes
+report evidence without requiring a match.
+
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
-The candidate comes from the starting snapshot and ref. Unlike snapshot
-`locatorFor`, iOS predicates include the role to distinguish a Button from
+The candidate comes from the starting snapshot and ref. Label-based
+iOS predicates include the role to distinguish a Button from
 its StaticText. Each available candidate costs one additional `findElements`
 before dispatch. With capture off there is no extra lookup or result field.
 

@@ -4963,3 +4963,88 @@ describe('native action recording', () => {
     expect(driver.elementClick).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('role-scoped native identifiers', () => {
+  const query = {locatorFor: 'Motion', locatorRole: 'Cell', verifyLocator: 'identifier'};
+  function setup(second = 'Button') {
+    const f = fixture('XCUITest');
+    const motion = (role: string) => ({...wdaNode(role, 'Motion'), name: 'MOTION_TITLE'});
+    f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', [motion('Cell'), motion(second)]));
+    const read = async (args = query) => JSON.parse((await f.snapshot(args)).content[0].text);
+    const guarded = (snapshot: string, ref = 0) =>
+      f.call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref}], includeLocator: 'verified'});
+    return {...f, read, guarded};
+  }
+
+  test('only the verified row can be tapped and element IDs stay private', async () => {
+    const {driver, snapshot, read, guarded} = setup();
+    expect((await snapshot({locatorRole: 'Cell', locatorFor: 'Motion'})).isError).toBe(true);
+    expect(
+      JSON.parse((await snapshot({locatorFor: 'Motion', verifyLocator: 'identifier'})).content[0].text).target,
+    ).toBeNull();
+    expect((await guarded((await read()).snapshot, 1)).isError).toBe(true);
+    const page = await read();
+    const locator = {
+      strategy: '-ios predicate string',
+      selector: 'type == "XCUIElementTypeCell" AND name == "MOTION_TITLE"',
+    };
+    expect(page.target).toMatchObject({ref: 0, locator, unique: true, sameElement: true});
+    const result = await guarded(page.snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators).toEqual([
+      {step: 0, locator, unique: true, sameElement: true},
+    ]);
+    expect(JSON.stringify([page, result])).not.toContain('button-id');
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('same-role duplicates never authorize a tap', async () => {
+    const {driver, read, guarded} = setup('Cell');
+    const page = await read();
+    expect(page.target).toBeNull();
+    expect((await guarded(page.snapshot)).isError).toBe(true);
+    expect(driver.findElements).not.toHaveBeenCalled();
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+
+  test.each(['replaced', 'ambiguous', 'different', 'missing', 'unknown'])(
+    'blocks %s target before dispatch',
+    async (change) => {
+      const {driver, read, guarded} = setup();
+      const page = await read();
+      expect(page.target.sameElement).toBe(true);
+      const same = {ELEMENT: 'button-id'};
+      const other = {ELEMENT: 'other'};
+      driver.findElements.mockImplementation(async (strategy) => {
+        if (change === 'replaced') {
+          return [other];
+        }
+        if (strategy !== '-ios predicate string') {
+          return [same];
+        }
+        if (change === 'unknown') {
+          throw new Error('private');
+        }
+        if (change === 'ambiguous') {
+          return [same, other];
+        }
+        return change === 'different' ? [other] : [];
+      });
+      const result = await guarded(page.snapshot);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain('private');
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    },
+  );
+
+  test('Android retains the full class in the scoped selector', async () => {
+    const {driver, snapshot} = fixture();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy><node class="android.widget.Button" text="Motion" resource-id="sample:id/motion" clickable="true" displayed="true" enabled="true"/></hierarchy>',
+    );
+    const result = await snapshot({...query, locatorRole: 'Button'});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: 'xpath', selector: expect.stringContaining('android.widget.Button')},
+      sameElement: true,
+    });
+  });
+});

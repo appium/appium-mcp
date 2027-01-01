@@ -91,6 +91,14 @@ If an option is absent, check the selector through the project client or
 an available find tool. A missing result or a null check leaves identity
 unconfirmed. Never persist snapshot refs or driver element IDs.
 
+When two controls share a label and identifier, identify the intended role
+from the existing test or task first. For example, request
+`{"locatorFor":"Motion","locatorRole":"Cell","verifyLocator":"identifier"}`.
+Require both `unique` and `sameElement` to be true. Use the full predicate
+in the test. To try it through MCP, pass the returned snapshot and a single
+tap on `target.ref` with `includeLocator:"verified"`. Stop if the role is
+unclear, multiple rows still match, or the recheck fails.
+
 ### Generate and rerun the test
 
 1. Read a neighboring test and its page objects. Follow the project's runner,

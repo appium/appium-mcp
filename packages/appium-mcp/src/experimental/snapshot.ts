@@ -10,6 +10,7 @@ export interface Control {
   origin?: LabelOrigin;
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
+  nativeClass?: string;
   identifierSource?: 'resource-id' | 'name';
   /** Only an explicit native ID or an opt-in WDA placeholder. */
   editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
@@ -86,13 +87,18 @@ export function controlTarget(control: Control, ref: number) {
   return origin ? {ref, labelSource: origin.source, locator: candidate(control, origin)} : null;
 }
 
-export function targetLocator(controls: Control[], label: string) {
-  const ref = controls.findIndex(({row}) => row[1] === label);
-  const control = controls[ref];
-  if (!control?.origin || controls.some(({row}, i) => i !== ref && row[1] === label)) {
-    return null;
+export function targetLocator(controls: Control[], label: string, role?: string) {
+  let ref = -1;
+  for (const [index, {row}] of controls.entries()) {
+    if (row[1] !== label || (role !== undefined && row[0] !== role)) {
+      continue;
+    }
+    if (ref !== -1) {
+      return null;
+    }
+    ref = index;
   }
-  return controlTarget(control, ref);
+  return controls[ref]?.origin ? controlTarget(controls[ref], ref) : null;
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -981,7 +987,8 @@ function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: stri
 
 function controlFromNode(node: SourceNode): Control | undefined {
   const {tag, attr, wdaDepth, hint} = node;
-  const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
+  const nativeClass = attr('class') || attr('type') || tag;
+  const role = nativeClass.replace(/^(android\.widget\.|XCUIElementType)/, '');
   if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
     return;
   }
@@ -1023,6 +1030,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
     ...(identifier
       ? {
           nativeIdentifier: identifier,
+          nativeClass,
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
       : {}),
