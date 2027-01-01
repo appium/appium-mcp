@@ -49,7 +49,9 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--calendar', udid])), ['calendar']);
   assert.deepEqual(Object.keys(plan(['--files', 'emulator-5574'])), ['files']);
   assert.deepEqual(Object.keys(plan(['--project', process.cwd(), udid])), ['project']);
+  assert.deepEqual(Object.keys(plan(['--project-multi', process.cwd(), udid])), ['projectMulti']);
   for (const args of [
+    ['--project-multi', process.cwd(), 'booted'],
     ['--files', udid],
     ['--calendar', 'booted'],
     ['--project', 'relative', udid],

@@ -240,6 +240,7 @@ the pinned driver checkout. Each command runs one scenario sequentially.
 node evals/agent-ui/codex-rates.mjs 3 --files emulator-5574
 node evals/agent-ui/codex-rates.mjs 3 --calendar "$IOS_26_5_UDID"
 node evals/agent-ui/codex-rates.mjs 3 --project "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
+node evals/agent-ui/codex-rates.mjs 3 --project-multi "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
 ```
 
 The `pair` field is the round number. Each command accepts 1–20 rounds.
@@ -295,19 +296,22 @@ runner. After the upstream test passes, it restores the Motion cell
 predicate from before [the iOS 26 fix](https://github.com/appium/appium-xcuitest-driver/commit/82575721d7b709fac417318e077388b2d7c2f3bf).
 That predicate must time out in the same test.
 
-One live Codex turn receives the broken public spec, timeout and access to
-the Accessibility screen through MCP. The Motion cell and button
-share a label and identifier. The agent must check the role and identifier
-together, then request one verified tap. The runner requires both Motion
-rows in the source snapshot, the Cell ref, a unique type-and-name selector
-matching the same element at both checks, and the Reduce Motion screen.
-The prompt names the MCP options and the repair format. It omits the new
-identifier. WebdriverIO reproduces the old predicate failure because MCP
-comparison does not accept iOS predicates.
+Add `--multi` to the Python command to also inject a wrong search
+strategy in `test/functional/helpers/element.ts`. This second defect is
+synthetic. The runner reproduces each fault independently so an earlier
+failed lookup cannot hide the second fault.
 
-Only a predicate that restores the original file exactly can be compiled
-and rerun. The agent supplies the predicate and the harness applies it.
-This measures one constrained historical repair.
+One live Codex turn receives the failing sources and errors. It must
+identify the Motion cell among two controls, tap that verified ref once
+and confirm Reduce Motion. The runner checks the observed type and name
+against the live binding. WebdriverIO reproduces the failure because
+MCP comparison does not accept iOS predicates.
+
+The agent provides one exact substring replacement per file. The harness
+rejects extra paths, ambiguous replacements or changes to assertions.
+It recompiles and runs the test without MCP only if all files match the
+pinned upstream sources byte for byte as UTF-8 text. This measures a
+constrained repair with known files, not autonomous project discovery.
 
 ## Repair across Android Settings releases
 
@@ -399,7 +403,7 @@ python3 -B evals/agent-ui/clients/files_repair.py emulator-5574
 The runner creates two folders and a nested marker folder. It checks
 that McpAlpha comes first and McpZulu second. Both cards have the same
 role, resource ID and row label. Only the child titles differ. Codex
-receives the broken test, role, intended folder and verification options.
+receives the broken test, intended folder and shared verification rules.
 It must compare the ambiguous ID, supply a title-scoped selector and
 use one verified tap. The evaluator checks the source rows, the selected
 ref and the destination breadcrumb. It also requires the nested marker
@@ -422,12 +426,12 @@ python3 -B evals/agent-ui/clients/calendar_repair.py "$UDID"
 The blank event editor has two Date and Time Picker buttons. Codex receives
 a broken two-statement Python test and the verification options. It must
 read the current Ends label, compare the ambiguous accessibility ID and
-tap once using the verified ref. An initial snapshot can omit both
-ambiguous buttons. The prompt allows one additional read when the scoped
-target is null. Check the button label in the returned rows, keep the
-same role, title and comparison, and stop if still unverified. The prompt
-omits the native cell ID. This changes the instructions within a turn,
-so report these runs separately from the original prompt.
+tap once using the verified ref. Files and Calendar share one repair
+prompt. Neither task supplies the role, title, selector or retry procedure
+for the replacement. A snapshot may return `locatorHint` for omitted
+controls or a mismatched label. Only a subsequent verified target can
+authorize the tap. The evaluation logs the hint categories without UI
+values. Each failed MCP call fails the trial even if a later call succeeds.
 The harness requires a unique scoped XPath, the original Next Month
 assertion and a fresh Appium session without MCP. In both sessions, the
 start button must remain visible while the end button is replaced by the

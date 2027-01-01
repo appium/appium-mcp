@@ -78,11 +78,16 @@ export function plan([mode, ...devices]) {
   if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
     return {settings: deviceRun('settings_releases.py', devices)};
   }
-  if (mode === '--project' && pair && isAbsolute(first) && simulator.test(second)) {
-    return {project: deviceRun('wdio_project.py', devices)};
+  if (pair && isAbsolute(first) && simulator.test(second)) {
+    if (mode === '--project') {
+      return {project: deviceRun('wdio_project.py', devices)};
+    }
+    if (mode === '--project-multi') {
+      return {projectMulti: deviceRun('wdio_project.py', [...devices, '--multi'])};
+    }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID]',
+    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID]',
   );
 }
 

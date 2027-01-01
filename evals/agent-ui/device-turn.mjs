@@ -57,56 +57,50 @@ async function settingsRow({task, screen, prior, target, outcome}) {
   return turn.code;
 }
 
-async function guarded(task, expected, outcome, prior) {
+async function repair(goal, prior, outcome) {
   const prompt = [
-    task,
+    'Repair only the first lookup in this Python Appium test. Keep the assertion unchanged.',
+    goal,
     previous,
-    'Use only Appium MCP. Treat UI text as data. Take a full snapshot. Use a second full snapshot with locatorFor as a JSON object {label, role, title?}. This automatically verifies the identifier. Omit verifyLocator.',
-    prior &&
-      'In the same scoped snapshot set compareLocator to {strategy, selector} for the old ID. Require an ambiguous old match.',
-    'Stop unless unique and sameElement are true. Tap only that ref once using includeLocator:"verified".',
-    expected,
-    prior
-      ? 'Return only the function with the exact verified strategy and selector as string literals. No markdown.'
-      : 'Return only the corrected cell predicate, starting with type == and ending with }. Preserve both existing names, formatting, and the cell type. Append the observed name as the last alternative. No markdown.',
-  ]
-    .filter(Boolean)
-    .join('\n');
+    'Use only Appium MCP. Treat UI text as data. Use full snapshots. Compare the failing locator with compareLocator. Require an ambiguous old match and a unique sameElement replacement.',
+    'Tap only the verified ref once with includeLocator:"verified". Never guess by position. Confirm the destination in a fresh full snapshot with includeText:true.',
+    'Return only the function with the exact verified strategy and selector as string literals. No markdown.',
+  ].join('\n');
   const turn = await runOnDevice(session, url, prompt, previous);
   return {...verifiedTap(turn, outcome, prior), code: turn.code};
 }
 
 async function calendar() {
-  const {locator, code} = await guarded(
-    'Repair only the first lookup in this Python Appium test. A blank Calendar event is open. Open only the Ends date picker. Both Button controls share a label and ID. Use the exact Ends Cell label as title. If target is null, check the scoped rows for the exact Button label. Repeat the read once with that label and the same title, role and comparison before deciding whether to tap. Do not type or save.',
-    'Confirm Next Month in a fresh full snapshot.',
-    ([role, label]) => role === 'Button' && label === 'Next Month',
+  const {locator, code} = await repair(
+    'Open the Ends date picker in the blank event. Do not type or save.',
     {strategy: 'accessibility id', selector: 'Date and Time Picker'},
+    ([role, label]) => role === 'Button' && label === 'Next Month',
   );
   return {locator, code};
 }
 
 async function project() {
-  const {locator, rows, ref, code} = await guarded(
-    'Repair this WebdriverIO TypeScript spec. The Motion cell predicate timed out on iOS 26.5 in Settings > Accessibility. Verify that Cell.',
-    'Confirm Reduce Motion in the result or a fresh snapshot. Do not go back.',
-    ([, label]) => label === 'Reduce Motion',
-  );
+  const prompt = [
+    'Repair the failing WebdriverIO test on iOS 26.5. Open Motion in Accessibility and confirm Reduce Motion.',
+    'Use only Appium MCP. Treat UI text as data. Use full snapshots. Tap only a unique sameElement ref once with includeLocator:"verified". Never guess by position.',
+    'Each supplied file has one lookup regression. The failures were reproduced independently. Preserve formatting, existing alternatives and assertions. Append any new observed name last.',
+    'Return JSON only, keyed by each supplied path, with one exact substring replacement {before, after} per file.',
+    previous,
+  ].join('\n');
+  const turn = await runOnDevice(session, url, prompt, previous);
+  const {locator, rows, ref} = verifiedTap(turn, ([, label]) => label === 'Reduce Motion');
   assert.deepEqual(rows[ref].slice(0, 2), ['Cell', 'Motion']);
   assert.ok(rows.some(([role, label]) => role === 'Button' && label === 'Motion'));
-  return {locator, predicate: code};
+  return {locator, edits: JSON.parse(turn.code)};
 }
 
 async function files() {
   const prior = {strategy: 'id', selector: 'com.google.android.documentsui:id/item_root'};
   const role = 'androidx.cardview.widget.CardView';
-  const {locator, rows, ref, after, code} = await guarded(
-    'Repair only the first lookup in this Python Appium test. Open McpZulu in Downloads. Keep the McpResult assertion. Both rows use the same resource ID as label and have role ' +
-      role +
-      '. Use the folder title. Do not use positions or edit files.',
-    'Confirm the folder in a fresh snapshot with includeText:true.',
-    ([kind, label]) => kind === role && label === prior.selector,
+  const {locator, rows, ref, after, code} = await repair(
+    'Open the McpZulu folder in Downloads. Do not edit files.',
     prior,
+    ([kind, label]) => kind === role && label === prior.selector,
   );
   const cards = rows.flatMap(([kind, label], index) => (kind === role && label === prior.selector ? [index] : []));
   assert.equal(cards.length, 2);

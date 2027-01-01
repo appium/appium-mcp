@@ -70,6 +70,13 @@ export async function runCodex(args, prompt, previous) {
     const code = (await readFile(output, 'utf8')).trim();
     console.error(
       JSON.stringify({
+        hints: calls.flatMap((call) => {
+          if (call.tool !== 'appium_agent_snapshot' || call.status !== 'completed' || call.result?.isError) {
+            return [];
+          }
+          const reason = response(call).locatorHint?.reason;
+          return reason === 'omittedDuplicates' || reason === 'labelMismatch' ? [reason] : [];
+        }),
         phase: previous ? 'repair' : 'author',
         calls: calls.map((c) => (c.status === 'completed' ? c.tool : c.tool + ' (' + c.status + ')')),
         usage: events.find((e) => e.type === 'turn.completed').usage,
