@@ -354,3 +354,22 @@ receives onboarding rows on the newer app. It must verify that the original
 Next locator still identifies the control, observe View and return no edits.
 Changing the assertion to accept View fails this check. The runner leaves
 both apps in onboarding. This compares fresh installations, without migration.
+
+## Repeated Android Clock IDs
+
+Use the dedicated UiAutomator2 server on port 4578 and a disposable English
+Android 16 Google APIs emulator with Clock 7.5 (563137996). Open Alarm with
+the two stock alarms collapsed and off, 8:30 AM and 9:00 AM. Use a test
+device without personal data. A live agent can act on the open screen.
+
+```sh
+python3 -B evals/agent-ui/clients/clock_repair.py emulator-5576
+```
+
+Both expand buttons are ImageButtons with the same arrow ID. The harness
+checks the duplicate count without clicking the first match. Codex compares
+that ID with the intended row, verifies its distinct accessibility label and
+expands only the 9:00 AM alarm. The runner checks the proposed two-statement
+Python test against the expected syntax tree, runs it without MCP in a fresh
+session and collapses the alarm after each run. This measures a constrained
+repair when the role and ID alone cannot distinguish two controls.
