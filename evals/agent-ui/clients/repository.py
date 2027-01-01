@@ -1,8 +1,9 @@
 """Give the agent a clean tree and check its proposed edits before writing anything."""
 import os
 import subprocess
-from tempfile import TemporaryDirectory
+from operator import eq
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def export_revision(repo, revision, root, broken=None):
@@ -17,12 +18,15 @@ def export_revision(repo, revision, root, broken=None):
         os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
-def validate_edits(expected, broken, edits):
+def validate_edits(expected, broken, edits, equivalent=eq):
+    if expected.keys() != broken.keys():
+        raise ValueError("Fixture paths disagree")
     if not isinstance(edits, list):
         raise ValueError("Expected a list of edits")
     paths = {e["path"] for e in edits if isinstance(e, dict) and isinstance(e.get("path"), str)}
-    if paths == expected.keys():
-        print("Repair paths matched")
+    if paths != expected.keys():
+        raise ValueError("Missing or unexpected repair path")
+    print("Repair paths matched")
     repaired = broken.copy()
     for edit in edits:
         if not isinstance(edit, dict) or set(edit) != {"path", "before", "after"}:
@@ -33,6 +37,7 @@ def validate_edits(expected, broken, edits):
         if not before or repaired[path].count(before) != 1:
             raise ValueError("Expected one source match")
         repaired[path] = repaired[path].replace(before, after)
-    if repaired != expected:
-        raise ValueError("Repair must match the trusted source exactly")
+    for path, trusted in expected.items():
+        if not equivalent(trusted, repaired[path]):
+            raise ValueError("Unapproved repair")
     return repaired

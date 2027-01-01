@@ -1,5 +1,7 @@
 """Discover a regression in the Android Settings quickstarts of the Appium repository."""
 import argparse
+import ast
+import json
 import os
 import subprocess
 import sys
@@ -19,6 +21,37 @@ ROW = ('//*[@class="android.widget.LinearLayout" and @clickable="true"'
        ' and count(.//*[@resource-id="android:id/title"])=1'
        ' and .//*[@class="android.widget.TextView" and @displayed="true"'
        ' and @resource-id="android:id/title" and @text="Apps"]]')
+
+
+def check_lookup(expected, proposal):
+    """Allow a different spelling of the verified call, never a different operation."""
+    ruby = "d.find_element :xpath" in expected
+    start = expected.index("d.find_element" if ruby else "self.driver.find_element")
+    end = expected.index(" }.click" if ruby else "\n", start)
+    prefix, call, suffix = expected[:start], expected[start:end], expected[end:]
+    if not proposal.startswith(prefix) or not proposal.endswith(suffix):
+        raise ValueError("Changes outside the lookup")
+    candidate = proposal[start:-len(suffix)]
+    if len(candidate) > 2048 or not candidate.isascii() or not candidate.isprintable() or "#" in candidate:
+        raise ValueError("Expected one bounded lookup")
+    if ruby:
+        result = subprocess.run(
+            [os.environ.get("RUBY", "ruby"), Path(__file__).with_name("check_lookup.rb")],
+            input=json.dumps([call, candidate]), text=True, capture_output=True, timeout=10,
+        )
+        if result.returncode != 0 and result.stdout != "mismatch":
+            raise RuntimeError("Ruby parser failed. Check RUBY and Prism installation.")
+        if result.returncode != 0:
+            raise ValueError("Ruby lookup syntax or value mismatch")
+    else:
+        try:
+            actual = ast.parse(candidate, mode="eval")
+        except SyntaxError:
+            raise ValueError("Invalid Python lookup") from None
+        if ast.dump(actual) != ast.dump(ast.parse(call, mode="eval")):
+            raise ValueError("Python lookup syntax or value mismatch")
+    print("Same spelling" if proposal == expected else "Equivalent lookup")
+    return True
 
 
 def run_test(root, serial, language, source, broken=False):
@@ -75,7 +108,7 @@ def evaluate(repo, serial, language):
             proposal = generate_test(language, driver.session_id, URL, checkout=checkout)
         assert proposal["locator"] == {"strategy": "xpath", "selector": ROW}
         expected = {path: source.replace(CURRENT, ROW)}
-        repaired = validate_edits(expected, broken, proposal["edits"])
+        repaired = validate_edits(expected, broken, proposal["edits"], check_lookup)
         print("Repair accepted")
         run_test(root, serial, language, repaired[path])
         print("Repaired Settings test passed")

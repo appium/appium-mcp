@@ -289,8 +289,8 @@ Other samples in the tree may offer clues.
 
 Codex returns a JSON array of relative paths and exact substring edits.
 The evaluator applies them in memory. Each replacement must match once.
-It rejects extra paths or changes outside the trusted final text before
-running any candidate. A rejected alternative might still be functional.
+It requires the full set of expected paths. Each scenario checks the
+proposed edits before executing them. A rejected alternative might still be functional.
 Report path discovery, accepted patches and standalone passes separately.
 These are small, controlled regressions in existing projects.
 
@@ -298,7 +298,8 @@ These are small, controlled regressions in existing projects.
 
 Use a disposable English Android 14 Google APIs emulator, the local server
 from [Android setup](#codex-repair-on-android-settings) on port 4578,
-Appium Python Client and Ruby with appium_lib_core (tested with 13.1.0).
+Appium Python Client and Ruby with Prism and appium_lib_core (tested with
+Ruby 3.4.9, Prism 1.9.0 and appium_lib_core 13.1.0).
 Set `RUBY` to the Ruby executable if needed. Use the absolute path to a
 clone containing [this Appium revision](https://github.com/appium/appium/tree/d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512).
 
@@ -311,9 +312,22 @@ its text lookup by substituting Applications for Apps. This is synthetic.
 It runs the test via stdin with emulator connection settings and a check
 for Default apps after navigation. Only the broken Ruby lookup has a
 shorter wait. The agent must compare the stale selector, verify and tap
-the clickable row and observe the destination. Only a replacement using
-the exact verified parent XPath in the original test can run. The pinned
-sample's original XPath matches a child title.
+the clickable row and observe the destination. The pinned sample's original
+XPath matches a child title.
+
+The evaluator keeps the code surrounding the lookup fixed. It parses the
+proposed call with Ruby Prism or Python ast and compares its structure
+and literal values to a trusted lookup using the verified parent XPath.
+Ruby command syntax, parentheses and equivalent string delimiters such
+as `%q{...}` are supported. The lookup must fit on one printable ASCII
+line of up to 2,048 characters without comments. Additional actions,
+interpolation and changed selectors fail validation. The runner executes
+the accepted spelling and checks the destination independently.
+
+For a paired control, append `Use Ruby %q{...} for the XPath literal.`
+to the Ruby task in a throwaway copy. Keep this separate from unprompted
+trials. `Equivalent lookup` marks an accepted call that the previous
+exact-source comparison would have rejected.
 
 ## Repair an existing WebdriverIO spec
 
