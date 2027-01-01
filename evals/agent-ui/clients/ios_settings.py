@@ -6,10 +6,9 @@ from contextlib import contextmanager
 
 from appium import webdriver
 from appium.options.ios import XCUITestOptions
-from selenium.common.exceptions import NoSuchElementException
 
 from device_turn import generate_test
-from generated import checked_function
+from generated import checked_function, reproduce_missing
 
 URL = "http://127.0.0.1:4579"
 GENERAL = "com.apple.settings.general"
@@ -34,7 +33,6 @@ def opened(udid):
     with webdriver.Remote(URL, options=options) as driver:
         driver.implicitly_wait(5)
         driver.find_element("accessibility id", GENERAL)
-        driver.implicitly_wait(0)
         yield driver
 
 
@@ -46,30 +44,26 @@ def evaluate(udid):
 
     def generate(previous=None):
         with opened(udid) as driver:
+            driver.implicitly_wait(0)
             return generate_test("ios-turn.mjs", driver.session_id, URL, previous)
 
-    def run(source):
-        test = checked(source, GENERAL)
+    def run(test):
         with opened(udid) as driver:
-            driver.implicitly_wait(5)
             test(driver)
 
     source = generate()
-    run(source)
-    print("Generated test passed")
+    run(checked(source, GENERAL))
+    print("Baseline passed")
     broken = source.replace(GENERAL, STALE)
     test = checked(broken, STALE)
     with opened(udid) as driver:
-        try:
-            test(driver)
-        except NoSuchElementException:
-            assert driver.find_element("accessibility id", GENERAL).is_displayed()
-        else:
-            raise AssertionError("Expected the injected stale locator to fail")
-    print("Reproduced the injected missing locator")
-    run(generate(broken))
+        reproduce_missing(driver, test, ("accessibility id", STALE), ("accessibility id", GENERAL))
+    repaired = checked(generate(broken), GENERAL)
+    print("Repair accepted")
+    run(repaired)
     print("Repaired test passed")
 
 
 if __name__ == "__main__":
-    evaluate(sys.argv[1])
+    [udid] = sys.argv[1:]
+    evaluate(udid)

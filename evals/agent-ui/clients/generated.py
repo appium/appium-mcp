@@ -26,6 +26,20 @@ def checked_function(source, expected, name):
     return namespace[name]
 
 
+def reproduce_missing(driver, test, missing, visible):
+    """Require a stale first lookup while the intended screen remains visible."""
+    print("Reproduction screen ready")
+    driver.implicitly_wait(0)
+    assert not driver.find_elements(*missing)
+    try:
+        test(driver)
+    except NoSuchElementException:
+        assert driver.find_element(*visible).is_displayed()
+        print("Missing locator reproduced")
+        return
+    raise AssertionError("Expected the first lookup to fail")
+
+
 if __name__ == "__main__":
     url, selector, source = sys.argv[1:]
     test = checked(source, selector)

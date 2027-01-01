@@ -155,9 +155,10 @@ when changing versions. The default catalog remains unchanged.
 | Gesture endpoints, anchors and watch conditions | Targeted dispatch and observation tests | Keep experimental until repeated device runs cover failure and recovery on both platforms. |
 | Trace history and replay | Bounded history, session-scoped controls and separate recording rules | Keep separate. Authoring retains selector data. Replay masks selectors and has its own versioned format. |
 
-On Android Settings, two of three full repair rounds passed. One failed
-while starting UiAutomator2 for a standalone rerun. On iOS the missing
-locator was injected. Two real Markor releases on the same Android image
+Android Settings exercises a real selector change across OS releases.
+UiAutomator2 startup and system dialogs can interrupt these runs. The iOS
+Settings exercise injects a missing identifier on one OS version.
+Two real Markor releases on the same Android image
 exercised a changed destination. The agent preserved the original expected
 outcome by leaving the test alone. These runs cover different risks.
 

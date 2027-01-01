@@ -3,20 +3,20 @@ import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
 const execute = promisify(execFile);
-const page = fileURLToPath(new URL('./codex-page.mjs', import.meta.url));
 
-export async function measure(count, run, report, scenarios = ['repair', 'regression']) {
+/** Count every attempt, including setup errors, in its own scenario. */
+export async function measure(count, tasks, report) {
   if (!Number.isSafeInteger(count) || count < 1 || count > 20) {
     throw new Error('Supply 1–20 rounds');
   }
   const summary = {};
   for (let round = 1; round <= count; round++) {
-    for (const scenario of scenarios) {
+    for (const [scenario, run] of Object.entries(tasks)) {
       const stats = (summary[scenario] ??= {attempts: 0, passed: 0});
       stats.attempts++;
       let failure;
       try {
-        await run(scenario);
+        await run();
         stats.passed++;
       } catch (error) {
         failure = failureStage(error);
@@ -30,49 +30,53 @@ export async function measure(count, run, report, scenarios = ['repair', 'regres
   return summary;
 }
 
-// Emit only known checkpoints. Subprocess logs can include UI text and prompts.
+// Only these checkpoints can reach reports. Child logs can contain prompts and UI text.
+const phases = new Map([
+  ['Baseline passed', 'reproduction-setup'],
+  ['Reproduction screen ready', 'failure-reproduction'],
+  ['Missing locator reproduced', 'agent-or-validation'],
+  ['Repair accepted', 'standalone-rerun'],
+]);
+
 function failureStage(error) {
   if (error?.killed) {
     return 'timeout';
   }
-  const lines = error?.stdout?.split('\n') ?? [];
-  if (lines.includes('Repair accepted')) {
-    return 'standalone-rerun';
-  }
-  if (lines.includes('Original missed the old title on Settings 16')) {
-    return 'agent-or-validation';
-  }
-  if (lines.includes('Original passed on Settings 14')) {
-    return 'failure-reproduction';
-  }
-  return 'unclassified';
+  const checkpoint = error?.stdout?.split('\n').findLast((line) => phases.has(line));
+  return phases.get(checkpoint) ?? 'unclassified';
 }
 
-function runPage(scenario) {
-  const args = scenario === 'repair' ? [page] : [page, '--regression'];
-  return execute(process.execPath, args, {timeout: 300000});
+function deviceRun(file, devices) {
+  const script = fileURLToPath(new URL('./clients/' + file, import.meta.url));
+  return () => execute(process.env.PYTHON || 'python3', ['-Bu', script, ...devices], {timeout: 600000});
 }
 
-function plan(args) {
-  if (!args.length) {
-    return {run: runPage, scenarios: ['repair', 'regression']};
+/** Validate all arguments before scheduling any live turns. */
+export function plan([mode, ...devices]) {
+  if (mode === undefined) {
+    const page = fileURLToPath(new URL('./codex-page.mjs', import.meta.url));
+    const run = (...args) => execute(process.execPath, [page, ...args], {timeout: 300000});
+    return {repair: () => run(), regression: () => run('--regression')};
   }
-  const [mode, old, current] = args;
-  const serial = /^emulator-\d+$/;
-  if (args.length !== 3 || mode !== '--settings' || !serial.test(old) || !serial.test(current) || old === current) {
-    throw new Error('Usage: codex-rates.mjs COUNT [--settings OLD_SERIAL NEW_SERIAL]');
+  const simulator = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (mode === '--ios' && devices.length === 1 && simulator.test(devices[0])) {
+    return {ios: deviceRun('ios_settings.py', devices)};
   }
-  const script = fileURLToPath(new URL('./clients/settings_releases.py', import.meta.url));
-  return {
-    run: () => execute(process.env.PYTHON || 'python3', ['-Bu', script, old, current], {timeout: 600000}),
-    scenarios: ['settings'],
-  };
+  if (
+    mode === '--settings' &&
+    devices.length === 2 &&
+    devices[0] !== devices[1] &&
+    devices.every((id) => /^emulator-\d+$/.test(id))
+  ) {
+    return {settings: deviceRun('settings_releases.py', devices)};
+  }
+  throw new Error('Usage: codex-rates.mjs COUNT [--settings OLD_SERIAL NEW_SERIAL | --ios SIMULATOR_UDID]');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const {run, scenarios} = plan(process.argv.slice(3));
+  const tasks = plan(process.argv.slice(3));
   const report = (value) => console.log(JSON.stringify(value));
-  const summary = await measure(Number(process.argv[2]), run, report, scenarios);
+  const summary = await measure(Number(process.argv[2]), tasks, report);
   report({model: process.env.EVAL_CODEX_MODEL || 'CLI default', summary});
   if (Object.values(summary).some((stats) => stats.passed !== stats.attempts)) {
     process.exitCode = 1;

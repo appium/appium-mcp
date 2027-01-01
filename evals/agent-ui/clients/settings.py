@@ -3,12 +3,11 @@ import re
 import sys
 from contextlib import contextmanager
 
-from selenium.common.exceptions import NoSuchElementException
 from selenium.webdriver.support.ui import WebDriverWait
 
 from android_device import URL, session, shell, verify_emulator
 from device_turn import generate_test
-from generated import checked_function
+from generated import checked_function, reproduce_missing
 
 PACKAGE = "com.android.settings"
 SEARCH = "com.google.android.settings.intelligence"
@@ -61,15 +60,7 @@ def evaluate(serial):
         with opened(serial) as driver:
             driver.implicitly_wait(5)
             driver.find_element("accessibility id", "Zurück")
-            driver.implicitly_wait(0)
-            assert not driver.find_elements("accessibility id", "Back")
-            try:
-                original(driver)
-            except NoSuchElementException:
-                assert driver.find_element("id", FIELD).is_displayed()
-            else:
-                raise AssertionError("Expected the English lookup to fail")
-        print("Original failed on the German search screen")
+            reproduce_missing(driver, original, ("accessibility id", "Back"), ("id", FIELD))
         repaired = checked(generate(source), "Zurück")
         with opened(serial) as driver:
             driver.implicitly_wait(5)

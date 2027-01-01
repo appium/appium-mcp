@@ -185,28 +185,18 @@ across releases or evaluate unrestricted code generation.
 
 ## Repeated Android release checks
 
-Start both emulators before measuring. Avoid booting other devices during a run.
-The Android harness allows 60 seconds for UiAutomator2 startup. Keep session
-failures in the denominator and record any timeout changes when comparing runs.
-
 After the [two-emulator setup](#repair-across-android-settings-releases),
-run `node evals/agent-ui/codex-rates.mjs 3 --settings emulator-5574 emulator-5576`.
-Each round runs the complete Settings 14 → 16 repair scenario and consumes
-up to one live Codex turn. A pass requires the original success and missing
-lookup, verified repair and fresh runs on both releases. Use dedicated
-devices and avoid starting other emulators during measurement.
+let both devices finish booting. Check for system dialogs before starting.
+Avoid booting other devices during measurement.
 
-Results use the same JSON lines and denominator as the page-object runs.
-The `pair` field is the round number. The runner reports the last known
-phase for failures without forwarding device logs or prompts. An unclassified
-failure can occur before the first checkpoint. A failed round is never
-retried or removed from the total.
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --settings emulator-5574 emulator-5576
+```
 
-In one local three-round run with Codex CLI 0.180.0 (default model),
-two rounds passed end to end. The first failed during standalone session
-startup after the agent turn. UiAutomator2 did not start within 30 seconds.
-Additional emulators were starting concurrently in that round. The result
-is 2/3 for the full workflow. It cannot isolate the model's accuracy.
+Each round uses up to one Codex turn. A pass requires the original success,
+the expected lookup failure, a verified repair and fresh runs on both releases.
+The harness allows 60 seconds for UiAutomator2 startup. This limit covers
+instrumentation startup only. The entire session can take longer.
 
 ## Codex authoring on iOS Settings
 
@@ -228,6 +218,30 @@ failure. A fresh turn compares the failed locator and repairs the test.
 The final standalone session must pass the same visibility assertion.
 This scenario uses a real app with an artificial test defect on one OS
 version. The runner relaunches Settings and leaves it on General.
+
+For three independent generation and repair attempts on the same simulator,
+run the following command. Each round starts fresh Appium sessions and uses
+up to two live Codex turns. The failing selector is injected each time.
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --ios "$SIMULATOR_UDID"
+```
+
+## Interpret device results
+
+The `pair` field is the round number. Both commands accept 1–20 rounds.
+There are no retries. Keep setup failures in the denominator. Record manual
+interventions and report runs on warmed devices separately.
+
+The failure field reports the phase after the last completed checkpoint.
+For example, `reproduction-setup` means the baseline passed but the next
+screen was never confirmed. A system dialog can block Settings before
+the repair turn starts. `standalone-rerun` means a repair passed validation
+but its independent run failed. The summary omits device logs and prompts.
+
+See the [measurement record](https://github.com/appium/appium-mcp/pull/828)
+for the Android 30- and 60-second runs and the iOS exercise. These small
+samples measure the full workflow, including device availability.
 
 ## Repair across Android Settings releases
 

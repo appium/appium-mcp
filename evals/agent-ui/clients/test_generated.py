@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import Mock
 
-from generated import checked
+from selenium.common.exceptions import NoSuchElementException
+
+from generated import checked, reproduce_missing
 
 SELECTOR = '//*[@text="Submit"]'
 SOURCE = """def test_submit(driver):
@@ -22,3 +25,18 @@ class GeneratedTest(unittest.TestCase):
         ):
             with self.subTest(other=other), self.assertRaises(ValueError):
                 checked(other, SELECTOR)
+
+    def test_requires_missing_lookup_and_unchanged_screen(self):
+        driver = Mock()
+        driver.find_elements.return_value = []
+        test = Mock(side_effect=NoSuchElementException)
+        args = driver, test, ("id", "old"), ("id", "current")
+        reproduce_missing(*args)
+        driver.find_element.assert_called_once_with("id", "current")
+        driver.find_element.return_value.is_displayed.return_value = False
+        with self.assertRaises(AssertionError):
+            reproduce_missing(*args)
+        driver.find_elements.return_value = [Mock()]
+        with self.assertRaises(AssertionError):
+            reproduce_missing(*args)
+        self.assertEqual(test.call_count, 2)
