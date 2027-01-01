@@ -17,7 +17,7 @@ import {FastMCP} from 'fastmcp';
 
 import pkg from '../package.json' with {type: 'json'};
 import {createHttpOriginPolicy} from './http-security.js';
-import {log, configureStdioTransportLogging} from './logger.js';
+import {log, configureStdioTransportLogging, maskSecretsInLogs} from './logger.js';
 import {PluginManager} from './plugin.js';
 import type {AppiumMcpPlugin} from './plugin.js';
 import {installPolicy, type AppiumMcpPolicy} from './policy.js';
@@ -28,7 +28,7 @@ import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
-import {maskSecretsInLogs, withSecretMasking} from './utils/secret-masking.js';
+import {withSecretMasking} from './utils/secret-masking.js';
 import {loadSecretsFromEnv, secretNames} from './utils/secrets.js';
 import type {MaskText} from './utils/sensitive.js';
 

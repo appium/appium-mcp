@@ -19,7 +19,7 @@ import {WEB_ELEMENT_TREE, webElementsToDOM} from '../../locators/source-parsing.
 import {LOCATOR_GENERATOR_URI} from '../../resources/locator-generator.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createLocatorGeneratorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
-import {maskSecrets} from '../../utils/secret-masking.js';
+import {maskSecrets, stringifyToolJson} from '../../utils/secret-masking.js';
 import {maskJson} from '../../utils/sensitive.js';
 import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
@@ -97,7 +97,7 @@ export default function generateLocators(server: FastMCP): void {
         });
 
         const textResponse = textResult(
-          JSON.stringify({
+          stringifyToolJson({
             interactableElements: elementsWithLocators,
             message: 'Page source retrieved successfully',
             instruction: `These are the locators for the current page. Use this to generate code for the current page.

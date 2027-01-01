@@ -1,4 +1,4 @@
-// oxlint-disable-next-line no-restricted-imports -- configure existing WDIO loggers for stdio transport
+// oxlint-disable-next-line no-restricted-imports -- configure existing WDIO loggers for stdio transport and secret masking
 import wdioLogger from '@wdio/logger';
 
 import {QUIET_WEBDRIVER_LOG_LEVEL} from './webdriver-client-options.js';
@@ -18,4 +18,14 @@ export function quietExistingWdioLoggers(): void {
   const level = getStdioWdioLogLevel();
   process.env.WDIO_LOG_LEVEL = level;
   wdioLogger.setLogLevelsConfig({}, level);
+}
+
+/** Apply secret patterns before host filters can split a value. Preserve host order. */
+export function prependWebdriverMaskingPatterns(patterns: RegExp[]): void {
+  const webdriver = wdioLogger('webdriver');
+  const active = webdriver.maskingPatterns ?? [];
+  if (patterns.every((pattern, i) => active[i] === pattern)) {
+    return;
+  }
+  webdriver.maskingPatterns = [...patterns, ...active.filter((pattern) => !patterns.includes(pattern))];
 }

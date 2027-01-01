@@ -14,12 +14,14 @@ import webdriver from 'webdriver';
 import {setValue} from '../command.js';
 import AgentFocusedPlugin from '../experimental/agent-focused.js';
 import {clip} from '../experimental/failure-snapshot.js';
+import {maskSecretsInLogs} from '../logger.js';
 import type {AppiumMcpCore, McpRegistry} from '../plugin.js';
 import {safeDeleteSession, setSession} from '../session-store.js';
 import getPageSource from '../tools/interactions/get-page-source.js';
 import generateLocators from '../tools/test-generation/locators.js';
-import {maskSecrets, maskSecretsInLogs, withSecretMasking} from '../utils/secret-masking.js';
+import {maskSecrets, stringifyToolJson, withSecretMasking} from '../utils/secret-masking.js';
 import {loadSecretsFromEnv, resetSecrets, resolveSecret, secretNames, secretProblem} from '../utils/secrets.js';
+import {withToolLogMask} from '../utils/sensitive.js';
 
 const PASSWORD = `p"a,s'<w&o\\ é1`;
 const PLACEHOLDER = '{{secret:PASSWORD}}';
@@ -160,6 +162,100 @@ describe('placeholders', () => {
   });
 });
 
+describe('tool JSON serialization', () => {
+  test('masks raw values before escaping and preserves native serialization', async () => {
+    await load('PASSWORD=abc123');
+    const toJSON = jest.fn(() => ['abc123', 'pass"word', undefined, 7, false]);
+    const input = {abc123: {toJSON}, unused: undefined};
+    const host = (text: string) => text.replaceAll('abc', 'partial').replaceAll('pass"word', 'safe');
+    const output = withToolLogMask(withSecretMasking(host), () => stringifyToolJson(input, 2));
+    expect(output).toBe(JSON.stringify({abc123: ['[secret:PASSWORD]', 'safe', null, 7, false]}, null, 2));
+    expect(toJSON).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([undefined, 2])('keeps masked driver key arrays valid with indent %s', async (space) => {
+    await load('PASSWORD=`' + PASSWORD + '`');
+    const input = {keys: ['before', ...Array.from(PASSWORD), 'after'], other: ['a', 'b']};
+    const expected = {keys: ['before', '[secret:PASSWORD]', 'after'], other: ['a', 'b']};
+    const serialized = JSON.stringify(input, null, space);
+    expect(JSON.parse(maskSecrets(serialized))).toEqual(expected);
+    const result = stringifyToolJson(input, space);
+    expect(JSON.parse(result)).toEqual(expected);
+    expect(maskSecrets(result)).toBe(result);
+  });
+
+  test.each([5, 6, 7])('distinguishes %i comma keys from JSON separators', async (count) => {
+    await load('PASSWORD=,,,,,,');
+    const keys = Array<string>(count).fill(',');
+    const input = ['before,', ...keys, ',after'];
+    const expected = ['before,', ...(count < 6 ? keys : ['[secret:PASSWORD]', ...keys.slice(6)]), ',after'];
+    const json = JSON.stringify(input);
+    expect(JSON.parse(maskSecrets(json))).toEqual(expected);
+    expect(JSON.parse(stringifyToolJson(input))).toEqual(expected);
+    const host = withSecretMasking((text) => text.replace('before', 'start'));
+    const result = withToolLogMask(host, () => stringifyToolJson(input));
+    expect(JSON.parse(result)).toEqual(['start,', ...expected.slice(1)]);
+  });
+
+  test('preserves JSON separators that look like a literal secret', async () => {
+    await load('PASSWORD=`abc","def`');
+    const input = ['abc', 'def', 'abc","def'];
+    expect(JSON.parse(maskSecrets(JSON.stringify(input)))).toEqual(['abc', 'def', '[secret:PASSWORD]']);
+  });
+
+  test('masks driver keys before a host filter can split the sequence', async () => {
+    await load('PASSWORD=abc123');
+    const host = (text: string) => (text === 'b' ? '#' : text);
+    const toJSON = jest.fn(() => ({keys: Array.from('abc123'), other: ['b']}));
+    const result = withToolLogMask(withSecretMasking(host), () => stringifyToolJson({toJSON}, 2));
+    expect(JSON.parse(result)).toEqual({keys: ['[secret:PASSWORD]'], other: ['#']});
+    expect(toJSON).toHaveBeenCalledTimes(1);
+  });
+
+  test('preserves raw numeric IDs when both filters are active', async () => {
+    await load('PASSWORD=abc123');
+    const id = (JSON as JSON & {rawJSON(source: string): unknown}).rawJSON('9007199254740993');
+    const mask = withSecretMasking((text) => text.replace('private', 'hidden'));
+    const result = withToolLogMask(mask, () => stringifyToolJson({id, label: 'private', keys: Array.from('abc123')}));
+    expect(result).toBe('{"id":9007199254740993,"label":"hidden","keys":["[secret:PASSWORD]"]}');
+  });
+
+  test('does not start matching driver keys at a quote inside an array item', async () => {
+    await load('PASSWORD=abc123');
+    const input = ['prefix"a', 'b', 'c', '1', '2', '3'];
+    const json = JSON.stringify(input);
+    expect(maskSecrets(json)).toBe(json);
+    expect(stringifyToolJson(input)).toBe(json);
+  });
+
+  test('filters boxed strings before JSON.stringify unboxes them', () => {
+    const input = {label: Object('pass"word')};
+    const host = (text: string) => text.replaceAll('pass"word', 'safe');
+    expect(withToolLogMask(host, () => stringifyToolJson(input))).toBe('{"label":"safe"}');
+  });
+
+  test('keeps host filters local to concurrent calls', async () => {
+    const input = {text: 'pass"word'};
+    const run = (label: string) =>
+      withToolLogMask(
+        (text) => text.replaceAll(input.text, label),
+        async () => {
+          await Promise.resolve();
+          return stringifyToolJson(input);
+        },
+      );
+    expect(await Promise.all([run('A'), run('B')])).toEqual(['{"text":"A"}', '{"text":"B"}']);
+    expect(stringifyToolJson(input)).toBe(JSON.stringify(input));
+  });
+
+  test('does not expose a rejected value or the filter error', () => {
+    const reject = (text: string): string => {
+      throw new Error(text);
+    };
+    expect(withToolLogMask(reject, () => stringifyToolJson({value: 'private'}))).toBe('{"value":"[REDACTED]"}');
+  });
+});
+
 describe('masking', () => {
   const xml = PASSWORD.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   test.each([
@@ -179,9 +275,58 @@ describe('masking', () => {
     expect(maskSecrets(`<${encoded}|${encoded}>`)).toBe('<[secret:PASSWORD]|[secret:PASSWORD]>');
   });
 
+  test.each([
+    ['JSON', String.raw`token1\uD83d\uDe0a`],
+    ['XML', 'token1&#x01f60A;'],
+    ['URL', 'token1%f0%9F%98%8a'],
+  ])('matches mixed-case hex digits in %s without ignoring literal case', async (_format, encoded) => {
+    await load('PASSWORD=token1😊');
+    expect(maskSecrets(encoded)).toBe('[secret:PASSWORD]');
+    expect(maskSecrets('Token1😊')).toBe('Token1😊');
+  });
+
   test('removes the whole entity at the end of a value', async () => {
     await load('PASSWORD=abcde1&');
     expect(maskSecrets('text="abcde1&amp;"')).toBe('text="[secret:PASSWORD]"');
+  });
+
+  test.each([String.raw`"abc12\u005C\\end"`, String.raw`"abc12\\\u005cend"`])(
+    'masks consecutive backslashes with mixed JSON escapes in %s',
+    async (encoded) => {
+      await load(String.raw`PASSWORD=abc12\\end`);
+      expect(JSON.parse(encoded)).toBe(resolveSecret(PLACEHOLDER));
+      expect(JSON.parse(maskSecrets(encoded))).toBe('[secret:PASSWORD]');
+    },
+  );
+
+  test.each(['abc12&#92;&#x005C;end', String.raw`abc12\%5Cend`])('masks mixed backslash forms in %s', async (text) => {
+    await load(String.raw`PASSWORD=abc12\\end`);
+    expect(maskSecrets(text)).toBe('[secret:PASSWORD]');
+  });
+
+  test.each([
+    ['abc123&', 'abc123&amp;', ''],
+    ['abc123&', 'abc123&#x26;', ''],
+    ['/abc123', '/abc%3123', '\\'],
+  ])('masks both literal %s and encoded %s in the same JSON result', async (value, encoded, prefix) => {
+    await load(`PASSWORD=${value}`);
+    const input = JSON.stringify({path: '\\' + value, other: prefix + encoded});
+    expect(JSON.parse(maskSecrets(input))).toEqual({path: '\\[secret:PASSWORD]', other: prefix + '[secret:PASSWORD]'});
+  });
+
+  test('keeps longer encoded matches ahead of shorter literals in JSON', async () => {
+    await load('SHORT=abc123\nLONG=abc123/end');
+    const input = JSON.stringify({path: '\\abc123%2Fend', other: 'abc123'});
+    expect(JSON.parse(maskSecrets(input))).toEqual({path: '\\[secret:LONG]', other: '[secret:SHORT]'});
+  });
+
+  test.each([
+    String.raw`{"n":9007199254740993,"path":"\\abc123"}`,
+    String.raw`{"n":1,"n":2,"path":"\\abc123"}`,
+    String.raw`[driver] \\abc123`,
+  ])('preserves surrounding text when JSON cannot round-trip: %s', async (text) => {
+    await load('PASSWORD=abc123');
+    expect(maskSecrets(text)).toBe(text.replace('abc123', '[secret:PASSWORD]'));
   });
 
   test('gives up quickly on a near match with many backslashes', async () => {
@@ -307,6 +452,16 @@ describe('logs', () => {
     expect(output.join('')).not.toMatch(/Dummy/);
   });
 
+  test('reuses both logging filters when a second server starts', async () => {
+    await load('PASSWORD=NewDummy,791');
+    maskSecretsInLogs();
+    const listeners = appium.listeners('log');
+    const patterns = wdioLogger('webdriver').maskingPatterns;
+    maskSecretsInLogs();
+    expect(appium.listeners('log')).toEqual(listeners);
+    expect(wdioLogger('webdriver').maskingPatterns).toBe(patterns);
+  });
+
   test('hide the secrets again when a server starts after the host reset its filters', async () => {
     await load('LONG=abcde1-ghiJKL\nSHORT=abcde1');
     maskSecretsInLogs();
@@ -317,7 +472,7 @@ describe('logs', () => {
     maskSecretsInLogs();
     // WebDriverAgent receives one array item per character.
     logger.getLogger('driver').info('abcde1-ghiJKL abcde1', JSON.stringify('abcde1'.split('')));
-    expect(appium.record.at(-1)?.message).toBe('[secret:LONG] [secret:SHORT] [[secret:SHORT]]');
+    expect(appium.record.at(-1)?.message).toBe('[secret:LONG] [secret:SHORT] ["[secret:SHORT]"]');
     wdioLogger('webdriver').info('other abcde1-ghiJKL abcde1');
     expect(output.at(-1)).toMatch(/: \*\*MASKED\*\* \*\*MASKED\*\* \*\*MASKED\*\*$/);
   });

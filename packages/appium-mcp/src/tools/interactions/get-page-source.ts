@@ -7,7 +7,7 @@ import {webElementsToDOM, webPageSourceScript} from '../../locators/source-parsi
 import {PAGE_SOURCE_INSPECTOR_URI} from '../../resources/page-source-inspector.js';
 import {clientSupportsMcpApps, isMcpAppsEnabled} from '../../ui/mcp-apps.js';
 import {createUIResource, createPageSourceInspectorUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
-import {maskSecrets} from '../../utils/secret-masking.js';
+import {maskSecrets, stringifyToolJson} from '../../utils/secret-masking.js';
 import {maskJson} from '../../utils/sensitive.js';
 import {rethrowUnlessUnsupported} from '../../utils/webdriver-errors.js';
 import {sourceContext} from '../source-context.js';
@@ -78,7 +78,7 @@ export default function getPageSource(server: FastMCP): void {
         const pageSource = maskSecrets(rawSource);
 
         if (args.saveToFile === true) {
-          return textResult(JSON.stringify(await savePageSourceToFile(pageSource, args, web?.document)));
+          return textResult(stringifyToolJson(await savePageSourceToFile(pageSource, args, web?.document)));
         }
 
         const textResponse = textResult('Page source retrieved successfully: \n' + '```xml ' + pageSource + '```');

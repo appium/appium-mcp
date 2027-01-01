@@ -45,7 +45,9 @@ and separate driver sessions for clients that need different credentials or perm
 Keep these limits in mind:
 
 * Screenshots and screen recordings are not masked.
-* A value that the app, a tool or a driver log shortens, splits or reformats is not recognized.
+* Masking recognizes WebDriverAgent-style JSON arrays with one string per character.
+  A matching sequence becomes a single masked string in the array. Other ways of shortening,
+  splitting or reformatting a value can prevent masking.
 * Masking applies to string values in structured results. Object keys remain visible, so avoid
   using secrets as keys.
 * Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
