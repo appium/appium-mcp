@@ -373,6 +373,14 @@ Set `includeGesture: true` on `appium_agent_actions` when generating a test.
 {"snapshot":"<snapshot ID>","steps":[{"action":"drag","ref":0,"toRef":1}],"includeGesture":true}
 ```
 
+For test authoring outside recording, also set `includeLocator: true`.
+The response adds `gestureLocators` for completed native gestures, keyed by
+zero-based `step`, `action` and `endpoint` (`target` and, for drag, `destination`).
+Each eligible endpoint costs one extra lookup. Use a selector only when
+`unique` and `sameElement` are both true. A partial failure can include
+evidence for confirmed steps. Recording omits this array. Tap evidence
+stays in `tapLocators`. Selectors may contain private text.
+
 A successful full or diff response includes a `gestures` object with one description per requested gesture kind. For example, `gestures.drag` explains how to calculate both touch points from fresh element rectangles and how long to hold and move. Keep the step order, target locators and pinch scale from your test. Resolve each target again before using a formula and check the app's resulting state.
 
 Drag and pinch use W3C touch actions. Double tap uses W3C except on XCUITest. Long press uses a native command. On UiAutomator2 its description also gives a W3C alternative to try separately. Recognition can differ by device and app. XCUITest descriptions for double tap and long press give the native command only.

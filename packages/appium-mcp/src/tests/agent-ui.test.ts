@@ -4016,8 +4016,8 @@ describe('native action recording', () => {
       width: 300,
       height: 300,
     }));
-    const run = async (steps: object[], includeLocator = false) =>
-      f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator});
+    const run = async (steps: object[], includeLocator = false, includeGesture = false) =>
+      f.call('appium_agent_actions', {snapshot: (await f.full()).snapshot, steps, includeLocator, includeGesture});
     return {...f, run};
   }
   async function capture(steps: object[], f = gestures()) {
@@ -4067,6 +4067,39 @@ describe('native action recording', () => {
     await run([mixed[0], drag]);
     expect(driver.getPageSource).toHaveBeenCalledTimes(3);
     expect(await finish()).toMatchObject({complete: false, steps: [{action: 'double_tap', target: step.target}]});
+  });
+  test('reports verified gesture endpoints by completed step only on joint opt-in', async () => {
+    const {run, driver, start} = gestures();
+    const read = async (both: boolean) => JSON.parse((await run(mixed, both, true)).content[0].text);
+    expect((await read(false)).gestureLocators).toBeUndefined();
+    const reads = driver.getPageSource.mock.calls.length;
+    const result = await read(true);
+    const endpoint = (step: number, action: string, destination = false) => ({
+      step,
+      action,
+      endpoint: destination ? 'destination' : 'target',
+      locator: {strategy: 'accessibility id', selector: destination || step === 1 ? 'Drop' : 'Next'},
+      unique: true,
+      sameElement: true,
+    });
+    expect(result.gestureLocators).toEqual([
+      endpoint(0, 'double_tap'),
+      endpoint(1, 'long_press'),
+      endpoint(2, 'drag'),
+      endpoint(2, 'drag', true),
+      endpoint(3, 'pinch_zoom'),
+    ]);
+    expect(result.tapLocators).toMatchObject([{step: 4}]);
+    expect(driver.getPageSource).toHaveBeenCalledTimes(2 * reads);
+    await start();
+    expect((await read(true)).gestureLocators).toBeUndefined();
+  });
+  test('omits gesture evidence when the dispatch outcome is unknown', async () => {
+    const {run, driver} = gestures();
+    driver.performActions.mockRejectedValueOnce(new Error('lost'));
+    const result = await run([drag], true, true);
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).not.toContain('gestureLocators');
   });
   test('keeps ordinary gesture batches free of evidence reads even with includeLocator', async () => {
     for (const include of [false, true]) {

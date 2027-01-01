@@ -47,7 +47,7 @@ export function actionTarget(device: AgentDriver, control: Control, ref: number,
 /** A live locator candidate before verification. */
 export type ActionTarget = NonNullable<ReturnType<typeof actionTarget>>;
 /** Lookup evidence for one resolved target. Null checks are unknown. */
-export interface TapEvidence {
+interface LocatorEvidence {
   step: number;
   locator: ActionTarget['locator'] | null;
   unique: boolean | null;
@@ -60,7 +60,7 @@ async function verifyTarget(
   step: number,
   target: ActionTarget | undefined,
   id: string,
-): Promise<TapEvidence> {
+): Promise<LocatorEvidence> {
   const locator = target?.locator ?? null;
   const unknown = {step, locator, unique: null, sameElement: null};
   if (!locator) {
@@ -107,16 +107,18 @@ export async function inspectAction(
     return {evidence, target: evidence.sameElement ? target : undefined};
   };
   const {target, evidence} = await inspect(action.target);
+  const endpoints = [{...evidence, endpoint: 'target'}];
   let verified: NativeAction<ActionTarget> | undefined;
   if (action.action === 'drag') {
     const destination = await inspect(action.destination);
+    endpoints.push({...destination.evidence, endpoint: 'destination'});
     if (target && destination.target) {
       verified = {action: 'drag', target, destination: destination.target};
     }
   } else if (target) {
     verified = {...action, target};
   }
-  return {step, tap: action.action === 'tap' ? evidence : undefined, verified};
+  return {step, action: action.action, endpoints, verified};
 }
 
 /** Accept only confirmed actions in the current session. */
@@ -133,9 +135,10 @@ export class ActionCapture {
     private readonly device: AgentDriver,
     private readonly readControls: () => Promise<Control[]>,
     private readonly recorder?: ActionRecorder,
+    private readonly includeGestures = false,
   ) {}
   inspect = async (action: NativeAction<Binding>, step: number) => {
-    if (!this.recorder && action.action !== 'tap') {
+    if (!this.recorder && !this.includeGestures && action.action !== 'tap') {
       return;
     }
     // Never fall back to stale state when the refresh fails.
@@ -148,13 +151,18 @@ export class ActionCapture {
     this.pending.push(await inspectAction(this.device, action, step, !!this.recorder, refreshed));
   };
   finish(completed: number) {
-    const tapLocators: TapEvidence[] = [];
-    for (const {step, tap, verified} of this.pending) {
+    const tapLocators: LocatorEvidence[] = [];
+    const gestureLocators = [];
+    for (const {step, action, endpoints, verified} of this.pending) {
       if (step >= completed) {
         break;
       }
-      if (tap) {
+      if (action === 'tap') {
+        const {step, locator, unique, sameElement} = endpoints[0];
+        const tap = {step, locator, unique, sameElement};
         tapLocators.push(this.recorder ? {...tap, locator: null} : tap);
+      } else if (this.includeGestures && !this.recorder) {
+        gestureLocators.push(...endpoints.map((endpoint) => ({action, ...endpoint})));
       }
       if (verified) {
         this.recorder?.append(verified);
@@ -162,6 +170,9 @@ export class ActionCapture {
         this.recorder?.invalidate();
       }
     }
-    return tapLocators;
+    return {
+      ...(tapLocators.length ? {tapLocators} : {}),
+      ...(gestureLocators.length ? {gestureLocators} : {}),
+    };
   }
 }

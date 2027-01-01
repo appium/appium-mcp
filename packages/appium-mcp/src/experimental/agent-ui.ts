@@ -40,7 +40,7 @@ import {
   controlsFromXml,
   type Control,
 } from './snapshot.js';
-import {ActionCapture, type TapEvidence, type ActionRecorder} from './tap-locator.js';
+import {ActionCapture, type ActionRecorder} from './tap-locator.js';
 import {WebviewTimeline} from './webview-timeline.js';
 
 const scope = {sessionId: z.string().optional()};
@@ -98,7 +98,9 @@ const actionsArgs = z.object({
   includeLocator: z
     .boolean()
     .optional()
-    .describe('Return tapLocators for completed native taps. Recording hides selectors.'),
+    .describe(
+      'Return tapLocators. Add includeGesture for gestureLocators outside recording. Recording hides selectors.',
+    ),
   includeGesture: z
     .boolean()
     .optional()
@@ -396,8 +398,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       this.snapshots.set(session, {id, windowHandle: scope.windowHandle, ...screen});
       return result;
     };
-    let tapLocators: TapEvidence[] | undefined;
-    const fields = () => (tapLocators?.length ? {tapLocators} : {});
+    let evidence: ReturnType<ActionCapture['finish']> = {};
     const progress: ActionProgress = {completed: 0, stage: 'No action dispatched'};
     try {
       if (desktop && (entry || scroll || steps.some((step) => step.action !== 'tap'))) {
@@ -434,6 +435,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
                   return screen.controls;
                 },
                 recorder,
+                request.includeGesture,
               )
             : undefined;
         try {
@@ -447,7 +449,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
             capture?.inspect,
           );
         } finally {
-          tapLocators = capture?.finish(progress.completed);
+          evidence = capture?.finish(progress.completed) ?? {};
         }
       }
       const projection = device.uiautomator2
@@ -471,7 +473,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         return textResult(report.render(baseline, screen, session));
       }
       const result = publish(screen, baseline, {
-        ...fields(),
+        ...evidence,
         ...(entry ? {readback} : {}),
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
@@ -487,7 +489,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () =>
-        errorResult(`${message} Request a full snapshot.${tapLocators?.length ? ' ' + JSON.stringify(fields()) : ''}`);
+        errorResult(
+          `${message} Request a full snapshot.${evidence.tapLocators || evidence.gestureLocators ? ' ' + JSON.stringify(evidence) : ''}`,
+        );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
       if (!lookup || !progress.completed || !baseline || steps.some(editsText)) {
@@ -497,7 +501,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       if (!screen || !isCurrent()) {
         return fallback();
       }
-      const fresh = publish(screen, undefined, {...screenText(screen, baseline), ...fields()});
+      const fresh = publish(screen, undefined, {...screenText(screen, baseline), ...evidence});
       const hint =
         lookup.reason === 'missing' && possibleNavigation(baseline, screen) ? ' Possible screen transition.' : '';
       return errorResult(`${message}${hint} Use fresh refs, skip confirmed steps. ${fresh}`);
