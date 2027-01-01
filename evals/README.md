@@ -470,6 +470,15 @@ miss the old selector with zero clicks, then pass with the same assertion.
 This tests evidence translation and escaping on the simulated screens.
 It does not measure free-form generation of client projects.
 
+#### Repair a Python page object
+
+Run `node evals/agent-ui/codex-page.mjs` with the same Codex login and
+Python Selenium setup. The harness runs a two-file project before and after
+a simulated rename. One live turn receives both files and the failed lookup.
+The harness accepts only a change to the shared submit locator, checks it
+against pre-tap and tap evidence and reruns the unchanged test in a temporary
+directory. No generated paths are used for file writes.
+
 #### Run standalone client checks
 
 To exercise the selectors after both MCP servers have closed, run
