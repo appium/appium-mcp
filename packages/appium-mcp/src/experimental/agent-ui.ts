@@ -81,7 +81,7 @@ const snapshotArgs = z.object({
     .max(96)
     .optional()
     .describe(
-      'With locatorRole, exact parent Cell label for an iOS button or passive android:id/title text inside an Android row.',
+      'With locatorRole, exact iOS Cell, NavigationBar, Toolbar or SegmentedControl title (name if unlabeled) or passive android:id/title text inside an Android row.',
     ),
   compareLocator: previousLocator.optional().describe('With verifyLocator, compare an old selector to this ref.'),
   verifyLocator: locatorMode.describe('Check one locatorFor without acting. identifier uses resource-id or iOS name.'),

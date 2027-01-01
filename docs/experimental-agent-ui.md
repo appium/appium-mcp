@@ -364,13 +364,19 @@ ambiguous match never authorizes a verified tap. This is opt-in and
 Android only. The title is part of the returned selector, so use public,
 stable test data. Ordinary snapshots still omit indistinguishable refs.
 
-On iOS, use `locatorTitle` for a Button directly inside a native Cell.
-Copy the exact Cell label from the current rows. Require a unique Cell
-with an explicit identifier matching its WDA name. The live ref includes
-the label and identifier. The reusable XPath uses the Cell and Button
-names, so a time embedded in a Calendar row label stays out of the test.
-An unscoped class-chain shortcut could bind the wrong button and is skipped.
-A missing or ambiguous title cannot authorize a verified tap.
+On iOS, `locatorTitle` matches a visible Cell, NavigationBar, Toolbar
+or SegmentedControl by exact label, falling back to its name only when
+unlabeled. Require one matching container with an explicit native ID
+equal to its name. Supported targets are Button, Switch, CheckBox,
+RadioButton and Link. The target may be a direct child or sit under
+up to two visible, enabled, anonymous Other elements. The lookup stops
+at named wrappers, other controls, inputs and WebViews.
+
+The live ref checks the label, ID and exact path. The reusable XPath
+omits the container label so dates and times can change. Both lookups
+use the observed wrapper depth. An unscoped class chain could bind a
+different control and is skipped. Verify the outcome separately. For
+example, check the switch state after a tap before taking another action.
 
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
 The candidate comes from the starting snapshot and ref. Label-based

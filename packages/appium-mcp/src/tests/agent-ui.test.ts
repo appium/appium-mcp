@@ -5106,7 +5106,7 @@ describe('Android repeated row titles', () => {
   });
 });
 
-describe('iOS buttons in titled cells', () => {
+describe('iOS controls in named containers', () => {
   const query = {locatorFor: 'Pick', locatorRole: 'Button', locatorTitle: 'Ends, 8 PM', verifyLocator: 'identifier'};
   const pick = {...wdaNode('Button', 'Pick'), name: 'picker'};
   const cell = (label: string, id: string, children: unknown[] = [pick]) => ({
@@ -5114,6 +5114,7 @@ describe('iOS buttons in titled cells', () => {
     name: id,
     rawIdentifier: id,
   });
+  const wrap = (child: unknown) => wdaNode('Other', '', [child]);
   const start = cell('Starts, 7 PM', 'start');
   const end = cell(query.locatorTitle, 'end');
   function setup(...children: unknown[]) {
@@ -5152,14 +5153,48 @@ describe('iOS buttons in titled cells', () => {
       expect(driver.elementClick).not.toHaveBeenCalled();
     }
   });
+  test.each(['Button', 'Switch', 'CheckBox', 'RadioButton', 'Link'])(
+    'only taps the nested %s inside the requested cell',
+    async (locatorRole) => {
+      const item = {...pick, type: locatorRole, value: '0'};
+      const nested = wrap(wrap(item));
+      const {driver, snapshot, call} = setup(cell('Start', 'start', [nested]), cell('', 'end', [nested]));
+      const page = JSON.parse((await snapshot({...query, locatorRole, locatorTitle: 'end'})).content[0].text);
+      const {selector} = page.target.locator;
+      expect(selector).toMatch(/^\/\/XCUIElementTypeCell\[@name="end"\]\//);
+      expect(selector.match(/XCUIElementTypeOther/g)).toHaveLength(2);
+      expect(selector.endsWith(`/XCUIElementType${locatorRole}[@name="picker"]`)).toBe(true);
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: page.target.ref}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      const binding = driver.findElements.mock.calls[2][1];
+      expect(binding).toContain('parent::XCUIElementTypeOther');
+      expect(binding.includes('@value="0"')).toBe(locatorRole === 'Switch');
+      expect(selector).not.toContain('@value="0"');
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each(['NavigationBar', 'Toolbar', 'SegmentedControl'])('limits a target to the identified %s', async (type) => {
+    const {snapshot} = setup({...end, type}, start);
+    const {target} = JSON.parse((await snapshot(query)).content[0].text);
+    expect(target.locator.selector).toBe(`//XCUIElementType${type}[@name="end"]/XCUIElementTypeButton[@name="picker"]`);
+  });
   test.each([
     ['missing title', start],
     ['missing native ID', {...end, rawIdentifier: undefined}],
+    ['same title across containers', end, {...end, type: 'Toolbar', rawIdentifier: undefined}],
     ['duplicate title', end, cell(query.locatorTitle, 'other', [])],
     ['duplicate buttons', cell(query.locatorTitle, 'end', [pick, pick])],
     ['hidden cell', {...end, isVisible: false}],
     ['disabled cell', {...end, isEnabled: false}],
-    ['nested control', cell(query.locatorTitle, 'end', [wdaNode('Other', '', [pick])])],
+    ['three wrappers', cell(query.locatorTitle, 'end', [wrap(wrap(wrap(pick)))])],
+    ['different depths', cell(query.locatorTitle, 'end', [pick, wrap(pick), wrap(pick)])],
+    ['named wrapper', cell(query.locatorTitle, 'end', [{...wrap(pick), name: 'other'}])],
+    ['hidden wrapper', cell(query.locatorTitle, 'end', [{...wrap(pick), isVisible: false}])],
+    ['interactive wrapper', cell(query.locatorTitle, 'end', [wdaNode('Button', 'Another', [pick])])],
     ['web content', wdaNode('WebView', '', [end])],
     ['secure input', wdaNode('SecureTextField', '', [end])],
   ])('refuses %s without a broader lookup', async (_, ...children) => {

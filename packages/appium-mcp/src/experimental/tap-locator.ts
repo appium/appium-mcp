@@ -2,7 +2,7 @@ import {adapterFor} from '../drivers/adapter.js';
 import {xpathLiteral} from '../locators/locator-generation.js';
 import {readWebElementId} from '../tools/tool-response.js';
 import {refResolver, type AgentDriver, type Binding, type NativeAction} from './agent-action.js';
-import {controlTarget, type Control} from './snapshot.js';
+import {controlTarget, iosLayoutStep, type Control} from './snapshot.js';
 
 /** Restrict capture to supported native platforms. */
 export function nativePlatform(device: AgentDriver) {
@@ -47,14 +47,15 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
       };
     }
     if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
-      if (control.rowTitle !== undefined) {
-        const cell = control.iosCellId;
-        if (!usableIdentifier(cell)) {
+      if (control.iosScope) {
+        const {id, wrappers, type: container} = control.iosScope;
+        const path = `/${iosLayoutStep}`.repeat(wrappers);
+        if (!usableIdentifier(id)) {
           return null;
         }
         return {
           strategy: 'xpath',
-          selector: `//XCUIElementTypeCell[@name=${xpathLiteral(cell)}]/${type}[@name=${xpathLiteral(selector)}]`,
+          selector: `//${container}[@name=${xpathLiteral(id)}]${path}/${type}[@name=${xpathLiteral(selector)}]`,
         };
       }
       return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};

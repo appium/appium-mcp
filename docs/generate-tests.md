@@ -106,8 +106,10 @@ Require the same checks and tap only `target.ref`. Never infer the target
 from list order. If the app lacks a unique visible `android:id/title`,
 stop and request other evidence.
 
-For repeated iOS buttons, take the current parent Cell label from a full
-snapshot. For Calendar’s end picker, use `locatorFor:"Date and Time Picker"`,
+For repeated iOS controls, identify the enclosing Cell, NavigationBar,
+Toolbar or SegmentedControl. Use its current label as `locatorTitle`,
+or its native name if unlabeled. For example, use `locatorRole:"Switch"`
+for a switch and check its new state after tapping. For Calendar’s end picker, use `locatorFor:"Date and Time Picker"`,
 `locatorRole:"Button"`, `verifyLocator:"identifier"` and the full Ends row
 label as `locatorTitle`. Copy the verified XPath into the client test.
 Check that the end picker opened and the start picker remained closed.

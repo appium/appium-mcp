@@ -12,7 +12,7 @@ export interface Control {
   nativeIdentifier?: string;
   nativeClass?: string;
   rowTitle?: string;
-  iosCellId?: string;
+  iosScope?: IosScope;
   identifierSource?: 'resource-id' | 'name';
   /** Only an explicit native ID or an opt-in WDA placeholder. */
   editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
@@ -100,11 +100,7 @@ export function targetLocator(controls: Control[], label: string, role?: string,
     }
     ref = index;
   }
-  const control = controls[ref];
-  if (control?.iosCellId && controls.filter(({row}) => row[0] === 'Cell' && row[1] === title).length !== 1) {
-    return null;
-  }
-  return control?.origin ? controlTarget(control, ref) : null;
+  return controls[ref]?.origin ? controlTarget(controls[ref], ref) : null;
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -113,7 +109,8 @@ const containerXPath = iosContainers.map((type) => `self::XCUIElementType${type}
 const containerPredicate = iosContainers.map((type) => `type == "XCUIElementType${type}"`).join(' OR ');
 const iosInputs = ['TextField', 'SecureTextField', 'SearchField'];
 export const editableRoles = new Set([...iosInputs, 'EditText']);
-const iosRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', ...iosInputs, 'Cell', 'Link']);
+const iosTapRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', 'Link']);
+const iosRoles = new Set([...iosTapRoles, ...iosInputs, 'Cell']);
 const interactiveRoles = new Set([...iosRoles, 'ImageButton', 'EditText']);
 // Shorten common display roles only. The locator still uses the full class.
 const compactRoles = new Map([
@@ -204,7 +201,7 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
-  cell?: {title: string; id: string};
+  scope?: IosScope;
   focused?: boolean;
   nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
@@ -707,8 +704,22 @@ function isWdaNode(value: unknown): value is WdaNode {
   return wdaItem(value) && 'type' in value && typeof value.type === 'string';
 }
 
+const iosScopeRoles = new Set(['Cell', 'NavigationBar', 'Toolbar', 'SegmentedControl']);
+
+interface IosScope {
+  type: string;
+  hasLabel: boolean;
+  title: string;
+  id: string;
+  wrappers: number;
+}
+
+// Only cross the observed layout nodes, never an arbitrary descendant axis.
+export const iosLayoutStep =
+  "XCUIElementTypeOther[@visible='true' and @enabled='true' and not(string(@name)) and not(string(@label)) and not(string(@value))]";
+
 interface WdaVisit {
-  cell?: SourceNode['cell'];
+  scope?: IosScope;
   node: unknown;
   depth: number;
   allowText: boolean;
@@ -766,7 +777,7 @@ function wdaLayout(
     !interactiveRoles.has(node.type) &&
     node.type !== 'Keyboard' &&
     node.type !== 'TextView';
-  return {frame, nativeFrame, webRect, passWebHost, heading, allowChildText};
+  return {frame, nativeFrame, webRect, passWebHost, heading, allowChildText, anonymousLayout};
 }
 
 function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): SourceNode {
@@ -805,14 +816,14 @@ function* wdaNodes(
   source: unknown,
   staticText?: Set<string>,
   inputRefs = false,
-  locatorTitle?: string,
+  requested?: {title: string; matches: number},
 ): Generator<SourceNode> {
   const recovered = new WeakSet<object>();
   const pending: WdaVisit[] = [
     {
       node: source,
       depth: 0,
-      allowText: staticText !== undefined || locatorTitle !== undefined,
+      allowText: staticText !== undefined || requested !== undefined,
       inWebView: false,
       webHost: false,
     },
@@ -834,6 +845,27 @@ function* wdaNodes(
     ) {
       addStaticText(staticText, node.label);
     }
+    // Count candidate containers before row filtering, including empty and unidentified ones.
+    const web = inWebView || node.type === 'WebView';
+    let scope: IosScope | undefined;
+    if (
+      requested &&
+      allowText &&
+      !web &&
+      iosScopeRoles.has(node.type) &&
+      (node.label || node.name) === requested.title
+    ) {
+      requested.matches++;
+      if (typeof node.rawIdentifier === 'string' && node.rawIdentifier && node.rawIdentifier === node.name) {
+        scope = {
+          title: requested.title,
+          id: node.rawIdentifier,
+          type: 'XCUIElementType' + node.type,
+          hasLabel: !!node.label,
+          wrappers: 0,
+        };
+      }
+    }
     if (node.children !== undefined) {
       if (!Array.isArray(node.children)) {
         throw new Error('Invalid WDA JSON source children');
@@ -849,24 +881,14 @@ function* wdaNodes(
           webFormLabels(recovered, child, frame);
         }
       }
-      const web = inWebView || node.type === 'WebView';
-      // Match the observed label, but keep volatile row text out of the reusable selector.
-      const cell =
-        locatorTitle &&
-        allowText &&
-        !web &&
-        node.type === 'Cell' &&
-        node.label === locatorTitle &&
-        typeof node.rawIdentifier === 'string' &&
-        node.rawIdentifier &&
-        node.rawIdentifier === node.name
-          ? {title: locatorTitle, id: node.rawIdentifier}
-          : undefined;
+      if (visit.scope && visit.scope.wrappers < 2 && layout.anonymousLayout && visible && !node.rawIdentifier) {
+        scope = {...visit.scope, wrappers: visit.scope.wrappers + 1};
+      }
       for (let i = node.children.length - 1; i >= 0; i--) {
         const child: unknown = node.children[i];
         pending.push({
           node: child,
-          cell,
+          scope,
           depth: depth + 1,
           allowText:
             allowChildText ||
@@ -881,8 +903,8 @@ function* wdaNodes(
     // Children and static labels are handled above. Only projected roles need selectors.
     if (interactiveRoles.has(node.type)) {
       const control = wdaControlNode(node, depth, inputRefs);
-      if (visit.cell && node.type === 'Button' && node.name) {
-        control.cell = visit.cell;
+      if (visit.scope && iosTapRoles.has(node.type) && node.name) {
+        control.scope = visit.scope;
       }
       yield control;
     }
@@ -895,12 +917,10 @@ export function controlsFromWda(
   inputRefs = false,
   evidence?: LabelEvidence,
 ): Control[] {
-  return collectControls(
-    wdaNodes(source, staticText, inputRefs, evidence?.locatorTitle),
-    staticText,
-    undefined,
-    evidence,
-  );
+  const requested = evidence?.locatorTitle ? {title: evidence.locatorTitle, matches: 0} : undefined;
+  const nodes = wdaNodes(source, staticText, inputRefs, requested);
+  const controls = collectControls(nodes, staticText, undefined, evidence);
+  return requested && requested.matches > 1 ? controls.filter((c) => !c.iosScope) : controls;
 }
 
 export function controlsFromXml(
@@ -967,17 +987,22 @@ function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: bool
 }
 
 function controlSelectors(
-  {tag, attr, hint, caption, wdaDepth, cell}: SourceNode,
+  {tag, attr, hint, caption, wdaDepth, scope}: SourceNode,
   role: string,
   label: string,
   useText: boolean,
 ) {
   const keys = useText ? identityWithText : identityAttributes;
   const predicates = [`name()=${xpathLiteral(tag)}`];
-  if (cell) {
-    predicates.push(
-      `parent::XCUIElementTypeCell[@name=${xpathLiteral(cell.id)} and @label=${xpathLiteral(cell.title)}]`,
-    );
+  if (scope) {
+    const path = `parent::${iosLayoutStep}/`.repeat(scope.wrappers);
+    const labelCheck = scope.hasLabel ? `@label=${xpathLiteral(scope.title)}` : 'not(string(@label))';
+    predicates.push(`${path}parent::${scope.type}[@name=${xpathLiteral(scope.id)} and ${labelCheck}]`);
+    // A stale tap could undo a toggle that has already reached its desired state.
+    const value = role === 'Switch' && attr('value');
+    if (value) {
+      predicates.push(`@value=${xpathLiteral(value)}`);
+    }
   }
   if (hint) {
     predicates.push(`@hint=${xpathLiteral(hint)}`);
@@ -1047,7 +1072,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const row = controlRow(node, role, label);
   // The unscoped class chain can resolve a different row after a UI change.
   const iosClassChain =
-    wdaDepth && !node.cell ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+    wdaDepth && !node.scope ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
   let editTarget: Control['editTarget'];
   if (!sensitive && role === 'EditText') {
@@ -1077,7 +1102,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
       ? {
           nativeIdentifier: identifier,
           nativeClass,
-          ...(node.cell ? {rowTitle: node.cell.title, iosCellId: node.cell.id} : {}),
+          ...(node.scope ? {rowTitle: node.scope.title, iosScope: node.scope} : {}),
           ...(node.caption ? {rowTitle: node.caption.text} : {}),
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
@@ -1096,6 +1121,8 @@ function collectControls(
   evidence?: LabelEvidence,
 ): Control[] {
   const controls: Control[] = [];
+  // Repeated scoped rows must remain ambiguous even if their wrapper depths differ.
+  const keyFor = ({iosScope, row, selector}: Control) => (iosScope ? JSON.stringify([row[0], row[1]]) : selector);
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
   for (const node of nodes) {
@@ -1104,20 +1131,21 @@ function collectControls(
       continue;
     }
     evidence?.sequence?.candidates.push(control.origin?.value ?? control.row[1]);
-    const {selector} = control;
-    if (seen.has(selector)) {
-      ambiguous.add(selector);
+    const key = keyFor(control);
+    if (seen.has(key)) {
+      ambiguous.add(key);
     }
-    seen.add(selector);
+    seen.add(key);
     if (attributes && node.attr('password') !== 'true' && control.row[0] !== 'SecureTextField') {
       attributes.record(control, node.attr);
     }
     controls.push(control);
   }
-  const unique = controls.filter(({selector, row, origin}) => {
-    if (!ambiguous.has(selector)) {
+  const unique = controls.filter((control) => {
+    if (!ambiguous.has(keyFor(control))) {
       return true;
     }
+    const {row, origin} = control;
     const label = row[1];
     // Do not retain an unrequested input value as baseline evidence.
     if (evidence && label.length <= maxStaticTextLength && (origin || label === evidence.watchedLabel)) {
