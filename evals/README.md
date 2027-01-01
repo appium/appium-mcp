@@ -412,6 +412,8 @@ measurements from the input and output tokens reported for whole Codex turns.
 | Question | Evaluation | Screen |
 | --- | --- | --- |
 | Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
+| Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
+| Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
 | Can it change only the page object and leave a changed outcome alone? | [Python project and negative control](#repair-a-python-page-object) | Simulated Android |
 
@@ -1000,3 +1002,33 @@ failure. A fresh turn compares the failed locator and repairs the test.
 The final standalone session must pass the same visibility assertion.
 This scenario uses a real app with an artificial test defect on one OS
 version. The runner relaunches Settings and leaves it on General.
+
+### Repair across Android Settings releases
+
+Use two disposable, booted English Google APIs emulators, one API 34 and
+one API 36. Use the [Android Settings setup](#codex-repair-on-android-settings)
+and the dedicated UiAutomator2 server on port 4578. Both images need Settings
+Intelligence. The runner restarts Settings and force-stops search on both
+emulators. Use clean images without personal data. Pass the older serial first.
+
+```sh
+python3 -B evals/agent-ui/clients/settings_releases.py emulator-5574 emulator-5576
+```
+
+This consumes one live Codex turn. Add `--offline` to run just the baseline
+and failure reproduction without a model. The runner checks the installed
+Settings package versions before opening either app.
+
+| Settings | Google APIs build used | Search title resource ID suffix |
+| --- | --- | --- |
+| 14 (34) | UE1A.230829.050 | `search_action_bar_title` |
+| 16 (36) | BE2A.250530.026.F3 | `search_bar_title` |
+
+The starting Python test is a purpose-built example that finds the
+clickable parent through the old title. On Settings 14 both lookups
+must resolve to the same element. On 16 the old XPath must fail while
+the new title and the parent are present. Codex receives the failing
+test and uses MCP on 16. The harness requires a verified parent ID and
+an unchanged assertion on the search input. Fresh Appium sessions run
+the repair on 16 and then 14. These are separate system images, so OS
+and app versions vary together. This does not test an in-place upgrade.
