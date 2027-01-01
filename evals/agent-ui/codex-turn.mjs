@@ -12,12 +12,12 @@ delete env.OPENAI_API_KEY;
 delete env.CODEX_API_KEY;
 
 /** Attach to a session owned by the device evaluation. */
-export function runOnDevice(session, url, prompt, previous) {
+export function runOnDevice(session, url, prompt, previous, checkout) {
   const server = fileURLToPath(new URL('./settings-session.mjs', import.meta.url));
-  return runCodex([server, session, url], prompt, previous);
+  return runCodex([server, session, url], prompt, previous, checkout);
 }
 
-export async function runCodex(args, prompt, previous) {
+export async function runCodex(args, prompt, previous, checkout) {
   const cwd = await mkdtemp(join(tmpdir(), 'mcp-author-'));
 
   try {
@@ -33,7 +33,7 @@ export async function runCodex(args, prompt, previous) {
         '--sandbox',
         'read-only',
         '-C',
-        cwd,
+        checkout ?? cwd,
         ...(env.EVAL_CODEX_MODEL ? ['--model', env.EVAL_CODEX_MODEL] : []),
         '-c',
         'forced_login_method="chatgpt"',
@@ -51,7 +51,7 @@ export async function runCodex(args, prompt, previous) {
         output,
         prompt,
       ],
-      {cwd, env, timeout: 180000, maxBuffer: 4 * 1024 * 1024},
+      {cwd:checkout ?? cwd, env, timeout: checkout ? 300000 : 180000, maxBuffer: 4 * 1024 * 1024},
     );
     turn.child.stdin.end();
     const {stdout} = await turn.catch(({code}) => {
@@ -67,9 +67,11 @@ export async function runCodex(args, prompt, previous) {
     const calls = events
       .filter((e) => e.type === 'item.completed' && e.item.type === 'mcp_tool_call')
       .map((e) => e.item);
+    const commands = events.filter(e => e.type === 'item.completed' && e.item.type === 'command_execution' && e.item.exit_code === 0).length;
     const code = (await readFile(output, 'utf8')).trim();
     console.error(
       JSON.stringify({
+        commands: checkout ? commands : undefined,
         hints: calls.flatMap((call) => {
           if (call.tool !== 'appium_agent_snapshot' || call.status !== 'completed' || call.result?.isError) {
             return [];
@@ -82,6 +84,7 @@ export async function runCodex(args, prompt, previous) {
         usage: events.find((e) => e.type === 'turn.completed').usage,
       }),
     );
+    if (checkout) {assert.ok(commands, 'No successful repository inspection command');}
     return {code, calls};
   } finally {
     await rm(cwd, {recursive: true, force: true});

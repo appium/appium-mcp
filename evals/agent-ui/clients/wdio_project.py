@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from device_turn import generate_test
+from repository import export_revision, validate_edits
 from ios_releases import verify_build
 from ios_settings import URL, opened
 
@@ -21,10 +22,7 @@ CURRENT = OLD[:-1] + ", 'MOTION_TITLE'}"
 
 
 def prepare(repo, root):
-    # Use only tracked files from the pinned revision, never the user's working tree.
-    archive = root / "source.tar"
-    subprocess.run(["git", "-C", repo, "archive", "-o", archive, REVISION], check=True)
-    subprocess.run(["tar", "-xf", archive], cwd=root, check=True)
+    export_revision(repo, REVISION, root)
     (root / "node_modules").symlink_to(repo / "node_modules", target_is_directory=True)
     config = {"extends": "./tsconfig.json", "include": [str(SPEC)],
               "compilerOptions": {"composite": False, "rootDir": "."}}
@@ -56,24 +54,6 @@ def run_spec(root, name, fault=None):
     raise AssertionError(f"Expected the injected lookup failure in {fault}")
 
 
-def validate_edits(original, broken, edits):
-    """Only accept one unambiguous replacement per expected file, restoring upstream exactly."""
-    if not isinstance(edits, dict) or set(edits) != set(original):
-        raise ValueError("Unexpected file set")
-    repaired = {}
-    for path, source in broken.items():
-        edit = edits[path]
-        if not isinstance(edit, dict) or set(edit) != {"before", "after"}:
-            raise ValueError("Expected a replacement")
-        before, after = edit["before"], edit["after"]
-        if not isinstance(before, str) or not isinstance(after, str) or source.count(before) != 1:
-            raise ValueError("Expected one source match")
-        repaired[path] = source.replace(before, after)
-        if repaired[path] != original[path]:
-            raise ValueError("Repair must restore the upstream source")
-    return repaired
-
-
 def evaluate(repo, udid, multi):
     print("Starting setup")
     name = verify_build(udid, "1353.5.5")
@@ -86,7 +66,7 @@ def evaluate(repo, udid, multi):
         original = {str(path): (root / path).read_text() for path in faults}
         run_spec(root, name)
         print("Baseline passed")
-        broken, errors = {}, []
+        broken = {}
         print("Reproduction screen ready")
         for path, (current, stale) in faults.items():
             # Prove that either fault alone breaks the same test.
@@ -94,14 +74,15 @@ def evaluate(repo, udid, multi):
             assert source.count(current) == 1
             broken[str(path)] = source.replace(current, stale)
             (root / path).write_text(broken[str(path)])
-            errors.append(run_spec(root, name, path))
+            run_spec(root, name, path)
             (root / path).write_text(source)
         print("Missing locator reproduced")
-        with opened(udid) as driver:
+        with TemporaryDirectory() as checkout, opened(udid) as driver:
+            export_revision(repo, REVISION, Path(checkout), broken)
             driver.find_element("accessibility id", "com.apple.settings.accessibility").click()
             driver.implicitly_wait(0)
             print("Agent ready")
-            proposal = generate_test("project", driver.session_id, URL, json.dumps({"errors": errors, "files": broken}))
+            proposal = generate_test("project", driver.session_id, URL, checkout=checkout)
         assert proposal["locator"] == {"strategy": "-ios predicate string", "selector": SCOPED}
         repaired = validate_edits(original, broken, proposal["edits"])
         print("Repair accepted")

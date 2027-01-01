@@ -4,10 +4,12 @@ import subprocess
 from pathlib import Path
 
 
-def generate_test(scenario, session_id, url, previous=None):
+def generate_test(scenario, session_id, url, previous=None, *, checkout=None):
     turn = Path(__file__).resolve().parents[1] / "device-turn.mjs"
     args = ["node", turn, scenario, session_id, url]
-    if previous is not None:
+    if checkout is not None:
+        args.extend(["", checkout])
+    elif previous is not None:
         args.append(previous)
     result = subprocess.run(args, stdout=subprocess.PIPE, text=True)
     if result.returncode:

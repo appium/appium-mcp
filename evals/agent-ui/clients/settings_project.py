@@ -1,0 +1,80 @@
+"""Discover a regression in the Android Settings quickstarts of the Appium repository."""
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from android_device import URL, session, verify_emulator
+from device_turn import generate_test
+from repository import export_revision, validate_edits
+
+REVISION = "d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512"
+CURRENT = '//*[@text="Apps"]'
+STALE = '//*[@text="Applications"]'
+
+
+def run_test(root, serial, language, source, broken=False):
+    # Bind the original test to our disposable emulator. Keep the outcome check
+    # and connection overrides out of the checkout shown to the agent.
+    source = source.replace("http://localhost:4723", URL)
+    if language == "python":
+        command = sys.executable
+        source = source.replace("language='en',", f"udid='{serial}', noReset=True,")
+        source = source.replace("locale='US'", "forceAppLaunch=True")
+        source = source.replace("el.click()", """el.click()
+        self.driver.implicitly_wait(5)
+        self.assertTrue(self.driver.find_element(AppiumBy.XPATH, '//*[@text="Default apps"]').is_displayed())""")
+    else:
+        command = os.environ.get("RUBY", "ruby")
+        source = source.replace("language: 'en',", f"udid: '{serial}', noReset: true,")
+        source = source.replace("locale: 'US'", "forceAppLaunch: true")
+        source = source.replace("}.click", """}.click
+    assert(@driver.wait { |d| d.find_element(:xpath, '//*[@text="Default apps"]').displayed? })""")
+    assert serial in source and 'Default apps' in source and 'forceAppLaunch' in source
+    result = subprocess.run([command, "-"], input=source, cwd=root, capture_output=True, text=True, timeout=150)
+    output = result.stdout + result.stderr
+    if broken:
+        assert result.returncode != 0 and ("NoSuchElement" in output or "TimeoutError" in output)
+    else:
+        assert result.returncode == 0 and ("Ran 1 test" in output or "1 tests, 1 assertions" in output)
+
+
+def evaluate(repo, serial, language):
+    print("Starting setup")
+    verify_emulator(serial)
+    ext = "py" if language == "python" else "rb"
+    path = f"packages/appium/sample-code/quickstarts/{ext}/test.{ext}"
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        export_revision(repo, REVISION, root)
+        source = (root / path).read_text()
+        assert source.count(CURRENT) == 1
+        run_test(root, serial, language, source)
+        print("Baseline passed")
+        broken = {path: source.replace(CURRENT, STALE)}
+        print("Reproduction screen ready")
+        run_test(root, serial, language, broken[path], broken=True)
+        print("Missing locator reproduced")
+        with TemporaryDirectory() as checkout, session(serial, "com.android.settings", ".Settings") as driver:
+            export_revision(repo, REVISION, Path(checkout), broken)
+            driver.implicitly_wait(5)
+            assert driver.find_element("xpath", CURRENT).is_displayed()
+            driver.implicitly_wait(0)
+            assert not driver.find_elements("xpath", STALE)
+            print("Agent ready")
+            edits = generate_test(language, driver.session_id, URL, checkout=checkout)
+        repaired = validate_edits({path: source}, broken, edits)
+        print("Repair accepted")
+        run_test(root, serial, language, repaired[path])
+        print("Repaired Settings test passed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("repo", type=Path)
+    parser.add_argument("serial")
+    parser.add_argument("language", choices=["python", "ruby"])
+    args = parser.parse_args()
+    evaluate(args.repo.resolve(), args.serial, args.language)
