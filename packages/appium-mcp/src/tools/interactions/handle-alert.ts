@@ -38,7 +38,11 @@ export default function alert(server: FastMCP): void {
 
       try {
         if (args.action === 'get_text') {
-          const text = await (driver as any).getAlertText();
+          const text = await adapterFor(driver).getAlertText();
+          // XCUITest returns null when a WebView has no JavaScript dialog.
+          if (text === null) {
+            throw new Error('no such alert');
+          }
           return textResult(text ? `Alert text: "${text}"` : 'Alert is present but has no text.');
         }
 

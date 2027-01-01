@@ -1,6 +1,6 @@
 import webdriver, {type Client} from 'webdriver';
 
-import {redactUrlCredentials} from './sensitive.js';
+import {sanitizeUrlForDisplay} from './sensitive.js';
 import {remoteClientOptions} from './webdriver-client-options.js';
 
 export interface RemoteAttachOptions {
@@ -31,7 +31,7 @@ export function getPortFromUrl(url: URL): number {
  * direct connect, but does not control redirects or BiDi connections.
  */
 export function validateRemoteServerUrl(remoteServerUrl: string, regexRule?: string): void {
-  const invalidUrl = (): Error => new Error(`Invalid remoteServerUrl: ${redactUrlCredentials(remoteServerUrl)}.`);
+  const invalidUrl = (): Error => new Error(`Invalid remoteServerUrl: ${sanitizeUrlForDisplay(remoteServerUrl)}.`);
 
   let parsed: URL;
   try {

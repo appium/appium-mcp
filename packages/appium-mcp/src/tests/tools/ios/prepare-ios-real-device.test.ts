@@ -30,7 +30,7 @@ jest.unstable_mockModule('../../../logger.js', () => ({
 jest.unstable_mockModule('../../../session/resolve.js', () => ({resolveSessionDriver: jest.fn()}));
 
 const cp = jest.fn<typeof copyDirectory>();
-jest.unstable_mockModule('node:fs/promises', () => ({cp}));
+jest.unstable_mockModule('node:fs/promises', () => ({cp, readFile: jest.fn()}));
 
 const toArchive = jest.fn<typeof zip.toArchive>();
 const downloadWda = jest.fn<(...args: unknown[]) => Promise<string>>();

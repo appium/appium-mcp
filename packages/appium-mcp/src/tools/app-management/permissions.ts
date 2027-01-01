@@ -3,6 +3,7 @@ import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
 import {getPlatformName, PLATFORM} from '../../session-store.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 import {resolveAppId} from './resolve-app-id.js';
 
@@ -92,7 +93,7 @@ export default function mobilePermissions(server: FastMCP): void {
               params.appPackage = appId;
             }
             const raw = await commands.execute('mobile: getPermissions', params);
-            return textResult(JSON.stringify(raw, null, 2));
+            return textResult(stringifyToolJson(raw, 2));
           }
           if (platform === PLATFORM.ios) {
             if (!appId) {

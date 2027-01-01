@@ -73,6 +73,7 @@ jest.unstable_mockModule('appium-xcuitest-driver', () => ({
   XCUITestDriver: class XCUITestDriver extends MockEmbeddedDriver {},
 }));
 jest.unstable_mockModule('webdriver', () => ({
+  CommandRuntimeOptions: class {},
   default: {
     newSession: mockNewSession,
     attachToSession: mockAttachToSession,
@@ -664,6 +665,30 @@ describe('appium_session_management tool', () => {
       expect(result.content[0].text).toBe('sessionId is required for attach action');
     });
 
+    test('redacts spaced credentials in attach failure tool response', async () => {
+      const tool = await getToolExecute();
+      mockFetch.mockResolvedValue({
+        ok: false,
+        status: 404,
+      } as Response);
+
+      const result = await tool.execute(
+        {
+          action: 'attach',
+          remoteServerUrl: 'https://alice:demo pass@hub.test/wd/hub',
+          sessionId: 'missing-session',
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBe(true);
+      const message = result.content[0].text;
+      expect(message).toContain('https://[REDACTED]@hub.test/wd/hub');
+      expect(message).not.toContain('alice');
+      expect(message).not.toContain('demo pass');
+      expect(message).not.toContain('demo%20pass');
+    });
+
     test('fetches capabilities from server before creating client and makes one request when /appium/capabilities succeeds', async () => {
       const tool = await getToolExecute();
       mockListSessions.mockReturnValue([{sessionId: 'borrowed', isActive: true, ownership: 'attached'}] as any);
@@ -1025,6 +1050,27 @@ describe('appium_session_management tool', () => {
       expect(result.content[0].text).toContain('Invalid capabilities JSON');
       expect(mockSetSession).not.toHaveBeenCalled();
     });
+
+    test('redacts spaced credentials in create failure tool response', async () => {
+      const tool = await getToolExecute();
+      mockNewSession.mockRejectedValueOnce(new Error('driver rejected session creation'));
+
+      const result = await tool.execute(
+        {
+          action: 'create',
+          platform: 'general',
+          remoteServerUrl: 'https://alice:demo pass@hub.test/wd/hub',
+        },
+        undefined,
+      );
+
+      expect(result.isError).toBe(true);
+      const message = result.content[0].text;
+      expect(message).toContain('remoteServerUrl="https://[REDACTED]@hub.test/wd/hub"');
+      expect(message).not.toContain('alice');
+      expect(message).not.toContain('demo pass');
+      expect(message).not.toContain('demo%20pass');
+    });
   });
 
   describe('capabilities parsing', () => {
@@ -1262,7 +1308,7 @@ describe('getPortFromUrl', () => {
   });
 });
 
-const {resolveTarget} = await import('../../../session/create.js');
+const {createSession, resolveTarget} = await import('../../../session/create.js');
 describe('resolveTarget', () => {
   test('returns error when local create platform mismatches select_device', () => {
     mockSelectedDevicePlatform = 'ios';
@@ -1295,18 +1341,34 @@ describe('resolveTarget', () => {
   });
 });
 
+describe('createSession URL validation', () => {
+  test.each([
+    ['https://alice:demo pass@hub.test/wd/hub?debug=1', 'https://[REDACTED]@hub.test/wd/hub?debug=1'],
+    ['not-a-url https://alice:secret@hub.test', '[REDACTED_URL]'],
+  ])('omits credentials from the entire error for %s', async (remoteServerUrl, display) => {
+    const result = createSession({platform: 'general', remoteServerUrl});
+    await expect(result).rejects.toThrow(`Invalid remoteServerUrl: ${display}.`);
+    await expect(result).rejects.not.toThrow(/alice|demo|secret/);
+  });
+});
+
 describe('validateRemoteServerUrl', () => {
   test.each(['http://localhost:4723', 'https://example.com'])('accepts valid URL: %s', (url) =>
     expect(() => validateRemoteServerUrl(url)).not.toThrow(),
   );
 
-  test.each(['invalid-url', 'ftp://example.com'])('rejects invalid URL: %s', (url) =>
-    expect(() => validateRemoteServerUrl(url)).toThrow(`Invalid remoteServerUrl: ${url}.`),
+  test.each([
+    ['invalid-url', '[REDACTED_URL]'],
+    ['not-a-url https://alice:secret@hub.test', '[REDACTED_URL]'],
+    ['https://alice:demo pass@hub.test/wd/hub?debug=1', 'https://[REDACTED]@hub.test/wd/hub?debug=1'],
+    ['ftp://example.com', 'ftp://example.com/'],
+  ])('rejects invalid URL: %s', (url, expectedDisplay) =>
+    expect(() => validateRemoteServerUrl(url)).toThrow(`Invalid remoteServerUrl: ${expectedDisplay}.`),
   );
 
   test('custom regex cannot allow a non-HTTP protocol', () => {
     expect(() => validateRemoteServerUrl('ftp://localhost:4723', '^.+//localhost:4723(/.*)?$')).toThrow(
-      'Invalid remoteServerUrl: ftp://localhost:4723.',
+      'Invalid remoteServerUrl: ftp://localhost:4723/.',
     );
   });
 
@@ -1316,14 +1378,20 @@ describe('validateRemoteServerUrl', () => {
   );
 
   test('redacts URL credentials in validation errors', () => {
-    expect(() => validateRemoteServerUrl('ftp://alice:secret@example.com')).toThrow(
-      'Invalid remoteServerUrl: ftp://[REDACTED]@example.com.',
-    );
+    let caught: Error | undefined;
+    try {
+      validateRemoteServerUrl('ftp://alice:secret@example.com');
+    } catch (error) {
+      caught = error as Error;
+    }
+    expect(caught?.message).toBe('Invalid remoteServerUrl: ftp://[REDACTED]@example.com/.');
+    expect(caught?.message).not.toContain('alice');
+    expect(caught?.message).not.toContain('secret');
   });
 
   test('rejects URL not matching custom regex', () => {
     expect(() => validateRemoteServerUrl('http://localhost:5000', '^https?://localhost:4723(/.*)?$')).toThrow(
-      'Invalid remoteServerUrl: http://localhost:5000.',
+      'Invalid remoteServerUrl: http://localhost:5000/.',
     );
   });
 });

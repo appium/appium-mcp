@@ -77,6 +77,14 @@ page source, prompts and credentials out of logs and examples.
 
 ---
 
+## JSON tool responses
+
+Use `stringifyToolJson(value)` from `src/utils/secret-masking.ts` for built-in
+tool results and evidence. It filters string values before JSON escaping and
+before plugin hooks receive the result. Pass `2` as the second argument for
+indented output. Keep driver requests, persisted state and internal comparisons
+separate from response formatting. See [tool text filtering](plugins.md#filtering-tool-text).
+
 ## Server logging
 
 Use the shared [server logger](https://github.com/appium/appium-mcp/blob/main/packages/appium-mcp/src/logger.ts) for diagnostics.
@@ -94,6 +102,18 @@ Pass objects and errors as separate arguments so filtering runs before formattin
 Pre-serializing with `JSON.stringify` can hide matches behind escape sequences.
 Log only the fields needed for diagnosis. The text filter is optional, so omit
 credentials, prompts, page source and screenshots even when filtering is enabled.
+
+Call `sanitizeUrlForDisplay()` **before** interpolating a known URL into a
+diagnostic. It uses the URL parser to remove userinfo, including passwords with
+raw spaces. Omit sensitive paths, query parameters and fragments separately.
+
+The fallback for log and error text masks through the last `@` in a URL
+authority and recognizes common JSON separators. It also handles spaces in
+`user:password` before the first `@`, such as `alice:123 pass word@hub.test`.
+A path, query or fragment after the host helps identify credentials containing
+both `@` and spaces. In ambiguous text, numeric prefixes can resemble ports
+and a password suffix after an `@` can remain visible.
+Percent-encode credentials and separate log fields with whitespace.
 
 Run `npm run lint` from the repository root. Oxlint checks server source for
 `console`, direct stdout or stderr access, `log.unwrap()` and direct logger imports.

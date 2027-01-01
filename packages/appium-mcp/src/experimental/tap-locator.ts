@@ -56,10 +56,9 @@ interface LocatorEvidence {
 /** Compare a unique candidate match with the already resolved target. */
 export async function verifyTarget(
   device: AgentDriver,
-  target: ActionTarget | undefined,
+  locator: ActionTarget['locator'] | null,
   id: string | undefined,
 ): Promise<LocatorEvidence> {
-  const locator = target?.locator ?? null;
   const unknown = {locator, unique: null, sameElement: null};
   if (!locator || !id) {
     return unknown;
@@ -101,22 +100,22 @@ export async function inspectAction(
       );
       target = matches.length === 1 ? actionTarget(device, matches[0], ref, true) : undefined;
     }
-    const evidence = {step, ...(await verifyTarget(device, target, id))};
+    const evidence = {step, ...(await verifyTarget(device, target?.locator ?? null, id))};
     return {evidence, target: evidence.sameElement ? target : undefined};
   };
   const {target, evidence} = await inspect(action.target);
-  const endpoints = [{...evidence, endpoint: 'target'}];
+  let destinationEvidence: typeof evidence | undefined;
   let verified: NativeAction<ActionTarget> | undefined;
   if (action.action === 'drag') {
     const destination = await inspect(action.destination);
-    endpoints.push({...destination.evidence, endpoint: 'destination'});
+    destinationEvidence = destination.evidence;
     if (target && destination.target) {
       verified = {action: 'drag', target, destination: destination.target};
     }
   } else if (target) {
     verified = {...action, target};
   }
-  return {step, action: action.action, endpoints, verified};
+  return {step, action: action.action, evidence, destinationEvidence, verified};
 }
 
 /** Accept only confirmed actions in the current session. */
@@ -151,16 +150,17 @@ export class ActionCapture {
   finish(completed: number) {
     const tapLocators: (LocatorEvidence & {step: number})[] = [];
     const gestureLocators = [];
-    for (const {step, action, endpoints, verified} of this.pending) {
+    for (const {step, action, evidence, destinationEvidence, verified} of this.pending) {
       if (step >= completed) {
         break;
       }
       if (action === 'tap') {
-        const {step, locator, unique, sameElement} = endpoints[0];
-        const tap = {step, locator, unique, sameElement};
-        tapLocators.push(this.recorder ? {...tap, locator: null} : tap);
+        tapLocators.push(this.recorder ? {...evidence, locator: null} : evidence);
       } else if (this.includeGestures && !this.recorder) {
-        gestureLocators.push(...endpoints.map((endpoint) => ({action, ...endpoint})));
+        gestureLocators.push({action, endpoint: 'target', ...evidence});
+        if (destinationEvidence) {
+          gestureLocators.push({action, endpoint: 'destination', ...destinationEvidence});
+        }
       }
       if (verified) {
         this.recorder?.append(verified);

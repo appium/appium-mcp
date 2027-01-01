@@ -2,6 +2,7 @@ import type {ContentResult, FastMCP} from 'fastmcp';
 import {z} from 'zod';
 
 import {adapterFor} from '../../drivers/adapter.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {resolveDriver, textResult, errorResult, toolErrorMessage} from '../tool-response.js';
 
 const schema = z.object({
@@ -73,5 +74,5 @@ async function handleIsShown(sessionId?: string): Promise<ContentResult> {
   const {driver} = resolved;
 
   const keyboardShown = await adapterFor(driver).execute('mobile: isKeyboardShown', {});
-  return textResult(JSON.stringify({keyboardShown}, null, 2));
+  return textResult(stringifyToolJson({keyboardShown}, 2));
 }
