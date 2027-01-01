@@ -27,14 +27,14 @@ def shell(serial, *args):
     return subprocess.check_output(["adb", "-s", serial, "shell", *args], text=True).strip()
 
 
-def verify_release(serial, version, code):
+def verify_release(serial, version, code, package=PACKAGE):
     if not __debug__ or not re.fullmatch(r"emulator-\d+", serial):
         raise ValueError("Use disposable emulators and enable assertions")
     assert shell(serial, "getprop", "ro.kernel.qemu") == "1"
-    info = shell(serial, "dumpsys", "package", PACKAGE)
-    assert re.search(rf"(?m)^\s*versionName={version}$", info)
+    info = shell(serial, "dumpsys", "package", package)
+    assert re.search(rf"(?m)^\s*versionName={re.escape(str(version))}$", info)
     assert re.search(rf"\bversionCode={code}\b", info)
-    print("Settings", version, "build", shell(serial, "getprop", "ro.build.id"))
+    print(package, version, "build", shell(serial, "getprop", "ro.build.id"))
 
 
 @contextmanager

@@ -413,6 +413,7 @@ measurements from the input and output tokens reported for whole Codex turns.
 | --- | --- | --- |
 | Can an agent repair a locale-sensitive locator and rerun the generated test? | [Android Settings](#codex-repair-on-android-settings) | Android emulator |
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
+| Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
 | Can it change only the page object and leave a changed outcome alone? | [Python project and negative control](#repair-a-python-page-object) | Simulated Android |
@@ -1053,3 +1054,30 @@ test and uses MCP on 16. The harness requires a verified parent ID and
 an unchanged assertion on the search input. Fresh Appium sessions run
 the repair on 16 and then 14. These are separate system images, so OS
 and app versions vary together. This does not test an in-place upgrade.
+
+### Markor release comparison
+
+Use two disposable English Android 16 Google APIs emulators with the
+same system image. Install the official default release APK of
+[Markor 2.10.3](https://github.com/gsantner/markor/releases/tag/v2.10.3)
+on the first and [Markor 2026.10.0](https://github.com/gsantner/markor/releases/tag/v2026.10.0)
+on the second. Verify both APK signatures and compare the signer certificates
+before installing. Open both apps once, dismiss the Android full-screen tip
+if present and leave onboarding on Main View. No account, storage permission
+or personal notes are needed.
+
+With the [Android Settings setup](#codex-repair-on-android-settings) and
+UiAutomator2 on port 4578, run the following from the repository root.
+
+```sh
+python3 -B evals/agent-ui/clients/markor.py emulator-5578 emulator-5580
+```
+
+The runner checks emulator status, matching system fingerprints and package
+versions before starting Markor. It opens the first slide and taps Next
+on each device. The title after the tap changed from Editor to View.
+Add `--offline` to stop after this comparison. Otherwise one live Codex turn
+receives onboarding rows on the newer app. It must verify that the original
+Next locator still identifies the control, observe View and return no edits.
+Changing the assertion to accept View fails this check. The runner leaves
+both apps in onboarding. This compares fresh installations, without migration.
