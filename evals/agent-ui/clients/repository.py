@@ -17,11 +17,12 @@ def export_revision(repo, revision, root, broken=None):
         os.utime(file, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
-def validate_edits(original, broken, edits):
+def validate_edits(expected, broken, edits):
     if not isinstance(edits, list):
         raise ValueError("Expected a list of edits")
     paths = {e["path"] for e in edits if isinstance(e, dict) and isinstance(e.get("path"), str)}
-    print("Discovery", len(paths & original.keys()), "expected", len(original), "extra", len(paths - original.keys()))
+    if paths == expected.keys():
+        print("Repair paths matched")
     repaired = broken.copy()
     for edit in edits:
         if not isinstance(edit, dict) or set(edit) != {"path", "before", "after"}:
@@ -32,7 +33,6 @@ def validate_edits(original, broken, edits):
         if not before or repaired[path].count(before) != 1:
             raise ValueError("Expected one source match")
         repaired[path] = repaired[path].replace(before, after)
-    if repaired != original:
-        print("Unrestored", [path for path in original if repaired[path] != original[path]])
-        raise ValueError("Repair must restore upstream exactly")
+    if repaired != expected:
+        raise ValueError("Repair must match the trusted source exactly")
     return repaired

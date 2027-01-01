@@ -38,6 +38,7 @@ const phases = new Map([
   ['Baseline passed', 'reproduction-setup'],
   ['Reproduction screen ready', 'failure-reproduction'],
   ['Missing locator reproduced', 'agent-or-validation'],
+  ['Repair paths matched', 'patch-validation'],
   ['Repair accepted', 'standalone-rerun'],
 ]);
 
@@ -78,6 +79,12 @@ export function plan([mode, ...devices]) {
   if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
     return {settings: deviceRun('settings_releases.py', devices)};
   }
+  if (mode === '--quickstarts' && pair && isAbsolute(first) && emulator.test(second)) {
+    return {
+      python: deviceRun('settings_project.py', [...devices, 'python']),
+      ruby: deviceRun('settings_project.py', [...devices, 'ruby']),
+    };
+  }
   if (pair && isAbsolute(first) && simulator.test(second)) {
     if (mode === '--project') {
       return {project: deviceRun('wdio_project.py', devices)};
@@ -87,7 +94,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID]',
+    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 

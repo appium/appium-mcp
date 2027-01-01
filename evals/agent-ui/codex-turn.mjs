@@ -51,7 +51,7 @@ export async function runCodex(args, prompt, previous, checkout) {
         output,
         prompt,
       ],
-      {cwd:checkout ?? cwd, env, timeout: checkout ? 300000 : 180000, maxBuffer: 4 * 1024 * 1024},
+      {cwd: checkout ?? cwd, env, timeout: checkout ? 300000 : 180000, maxBuffer: 4 * 1024 * 1024},
     );
     turn.child.stdin.end();
     const {stdout} = await turn.catch(({code}) => {
@@ -67,7 +67,9 @@ export async function runCodex(args, prompt, previous, checkout) {
     const calls = events
       .filter((e) => e.type === 'item.completed' && e.item.type === 'mcp_tool_call')
       .map((e) => e.item);
-    const commands = events.filter(e => e.type === 'item.completed' && e.item.type === 'command_execution' && e.item.exit_code === 0).length;
+    const commands = events.filter(
+      (e) => e.type === 'item.completed' && e.item.type === 'command_execution' && e.item.exit_code === 0,
+    ).length;
     const code = (await readFile(output, 'utf8')).trim();
     console.error(
       JSON.stringify({
@@ -84,7 +86,9 @@ export async function runCodex(args, prompt, previous, checkout) {
         usage: events.find((e) => e.type === 'turn.completed').usage,
       }),
     );
-    if (checkout) {assert.ok(commands, 'No successful repository inspection command');}
+    if (checkout) {
+      assert.ok(commands, 'No successful repository inspection command');
+    }
     return {code, calls};
   } finally {
     await rm(cwd, {recursive: true, force: true});

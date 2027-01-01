@@ -10,6 +10,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
 | Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
+| Can it find the failing quickstart in the Appium repo? | [Python and Ruby](#repair-the-appium-quickstarts) | Android 14 emulator |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
@@ -234,11 +235,12 @@ For duplicate controls, use `locatorFor: {label, role, title?}` and
 
 To measure repeated repairs, prepare the disposable devices as described
 in the Files, Calendar and WebdriverIO sections. Use an absolute path for
-the pinned driver checkout. Each command runs one scenario sequentially.
+the pinned checkout. Quickstarts run Python then Ruby each round.
 
 ```sh
 node evals/agent-ui/codex-rates.mjs 3 --files emulator-5574
 node evals/agent-ui/codex-rates.mjs 3 --calendar "$IOS_26_5_UDID"
+node evals/agent-ui/codex-rates.mjs 3 --quickstarts "$APPIUM_DIR" emulator-5574
 node evals/agent-ui/codex-rates.mjs 3 --project "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
 node evals/agent-ui/codex-rates.mjs 3 --project-multi "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
 ```
@@ -276,6 +278,43 @@ identifier and taps the row. Only a first-lookup change passes the Python
 syntax check. A fresh session runs the repair on 27.0 without MCP.
 The new identifier is specific to the newer release. OS and app change together.
 
+## Discover repairs in a repository
+
+Use trusted, public source trees. Each trial starts with a fresh Git archive
+of a pinned revision including the injected regression. The agent can read
+the tree and use Appium MCP. It gets a test name, a goal and evidence
+requirements. The prompt omits paths, source excerpts, stack traces and
+edit counts. The archive excludes Git history and local build products.
+Other samples in the tree may offer clues.
+
+Codex returns a JSON array of relative paths and exact substring edits.
+The evaluator applies them in memory. Each replacement must match once.
+It rejects extra paths or changes outside the trusted final text before
+running any candidate. A rejected alternative might still be functional.
+Report path discovery, accepted patches and standalone passes separately.
+These are small, controlled regressions in existing projects.
+
+## Repair the Appium quickstarts
+
+Use a disposable English Android 14 Google APIs emulator, the local server
+from [Android setup](#codex-repair-on-android-settings) on port 4578,
+Appium Python Client and Ruby with appium_lib_core (tested with 13.1.0).
+Set `RUBY` to the Ruby executable if needed. Use the absolute path to a
+clone containing [this Appium revision](https://github.com/appium/appium/tree/d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512).
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --quickstarts "$APPIUM_DIR" emulator-5574
+```
+
+The runner exercises each language's original test_find_apps and breaks
+its text lookup by substituting Applications for Apps. This is synthetic.
+It runs the test via stdin with emulator connection settings and a check
+for Default apps after navigation. Only the broken Ruby lookup has a
+shorter wait. The agent must compare the stale selector, verify and tap
+the clickable row and observe the destination. Only a replacement using
+the exact verified parent XPath in the original test can run. The pinned
+sample's original XPath matches a child title.
+
 ## Repair an existing WebdriverIO spec
 
 Use the [iOS setup](#codex-authoring-on-ios-settings) with a uniquely named,
@@ -301,17 +340,12 @@ strategy in `test/functional/helpers/element.ts`. This second defect is
 synthetic. The runner reproduces each fault independently so an earlier
 failed lookup cannot hide the second fault.
 
-One live Codex turn receives the failing sources and errors. It must
-identify the Motion cell among two controls, tap that verified ref once
-and confirm Reduce Motion. The runner checks the observed type and name
-against the live binding. WebdriverIO reproduces the failure because
-MCP comparison does not accept iOS predicates.
-
-The agent provides one exact substring replacement per file. The harness
-rejects extra paths, ambiguous replacements or changes to assertions.
-It recompiles and runs the test without MCP only if all files match the
-pinned upstream sources byte for byte as UTF-8 text. This measures a
-constrained repair with known files, not autonomous project discovery.
+The [repository discovery protocol](#discover-repairs-in-a-repository)
+requires a verified Motion cell tap among competing controls and the
+Reduce Motion screen. The runner checks the cell type and name against
+the live binding. WebdriverIO reproduces the failure because MCP comparison
+does not accept iOS predicates. After exact upstream restoration the
+runner recompiles and executes the test without MCP.
 
 ## Repair across Android Settings releases
 

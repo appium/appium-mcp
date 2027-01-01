@@ -48,6 +48,9 @@ await test('selects one device workflow or both simulated controls', () => {
   const udid = '00000000-0000-0000-0000-000000000001';
   assert.deepEqual(Object.keys(plan(['--calendar', udid])), ['calendar']);
   assert.deepEqual(Object.keys(plan(['--files', 'emulator-5574'])), ['files']);
+  assert.deepEqual(Object.keys(plan(['--quickstarts', process.cwd(), 'emulator-5554'])), ['python', 'ruby']);
+  assert.throws(() => plan(['--quickstarts', process.cwd(), udid]));
+  assert.throws(() => plan(['--quickstarts', 'relative', 'emulator-5554']));
   assert.deepEqual(Object.keys(plan(['--project', process.cwd(), udid])), ['project']);
   assert.deepEqual(Object.keys(plan(['--project-multi', process.cwd(), udid])), ['projectMulti']);
   for (const args of [
@@ -76,6 +79,7 @@ await test('reports the last checkpoint without forwarding child output', async 
     ['Baseline passed', 'reproduction-setup'],
     ['Reproduction screen ready', 'failure-reproduction'],
     ['Missing locator reproduced', 'agent-or-validation'],
+    ['Repair paths matched', 'patch-validation'],
     ['Repair accepted', 'standalone-rerun'],
   ]) {
     stdout += checkpoint + '\n';

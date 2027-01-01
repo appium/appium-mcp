@@ -6,13 +6,19 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from android_device import URL, session, verify_emulator
+from android_device import URL, session, verify_release
 from device_turn import generate_test
 from repository import export_revision, validate_edits
 
 REVISION = "d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512"
 CURRENT = '//*[@text="Apps"]'
 STALE = '//*[@text="Applications"]'
+
+# Allow only the known row locator, even if the model returns executable source.
+ROW = ('//*[@class="android.widget.LinearLayout" and @clickable="true"'
+       ' and count(.//*[@resource-id="android:id/title"])=1'
+       ' and .//*[@class="android.widget.TextView" and @displayed="true"'
+       ' and @resource-id="android:id/title" and @text="Apps"]]')
 
 
 def run_test(root, serial, language, source, broken=False):
@@ -30,6 +36,8 @@ def run_test(root, serial, language, source, broken=False):
         command = os.environ.get("RUBY", "ruby")
         source = source.replace("language: 'en',", f"udid: '{serial}', noReset: true,")
         source = source.replace("locale: 'US'", "forceAppLaunch: true")
+        if broken:
+            source = source.replace("@driver.wait {", "@driver.wait(timeout: 5) {")
         source = source.replace("}.click", """}.click
     assert(@driver.wait { |d| d.find_element(:xpath, '//*[@text="Default apps"]').displayed? })""")
     assert serial in source and 'Default apps' in source and 'forceAppLaunch' in source
@@ -43,7 +51,7 @@ def run_test(root, serial, language, source, broken=False):
 
 def evaluate(repo, serial, language):
     print("Starting setup")
-    verify_emulator(serial)
+    verify_release(serial, "com.android.settings", 14, 34)
     ext = "py" if language == "python" else "rb"
     path = f"packages/appium/sample-code/quickstarts/{ext}/test.{ext}"
     with TemporaryDirectory() as folder:
@@ -64,8 +72,10 @@ def evaluate(repo, serial, language):
             driver.implicitly_wait(0)
             assert not driver.find_elements("xpath", STALE)
             print("Agent ready")
-            edits = generate_test(language, driver.session_id, URL, checkout=checkout)
-        repaired = validate_edits({path: source}, broken, edits)
+            proposal = generate_test(language, driver.session_id, URL, checkout=checkout)
+        assert proposal["locator"] == {"strategy": "xpath", "selector": ROW}
+        expected = {path: source.replace(CURRENT, ROW)}
+        repaired = validate_edits(expected, broken, proposal["edits"])
         print("Repair accepted")
         run_test(root, serial, language, repaired[path])
         print("Repaired Settings test passed")

@@ -48,9 +48,9 @@ def run_spec(root, name, fault=None):
         if "error:" not in line:
             continue
         if fault == SPEC and OLD in line and "still not existing" in line:
-            return line.strip()
+            return
         if fault == HELPER and "chain" in line.lower() and "Accessibility" in line:
-            return line.strip()
+            return
     raise AssertionError(f"Expected the injected lookup failure in {fault}")
 
 
