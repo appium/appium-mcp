@@ -10,6 +10,7 @@ import {AgentUiPlugin} from '../experimental/agent-ui.js';
 import {watchLabel} from '../experimental/label-watch.js';
 import {controlsFromWda, controlsFromXml} from '../experimental/snapshot.js';
 import type {AppiumMcpCore, McpRegistry, ToolCallContext, ToolCallResult} from '../plugin.js';
+import {withToolLogMask} from '../utils/sensitive.js';
 
 const button = (label: string) => `<XCUIElementTypeButton name="${label}" enabled="true"/>`;
 const xml = (...labels: string[]) => '<app>' + labels.map(button).join('') + '</app>';
@@ -4094,6 +4095,17 @@ describe('native action recording', () => {
     await start();
     expect((await read(true)).gestureLocators).toBeUndefined();
   });
+  test('masks both confirmed drag endpoints when the next action fails', async () => {
+    const {run, driver} = gestures();
+    driver.elementClick.mockRejectedValueOnce(new Error('lost'));
+    const result = await withToolLogMask(
+      (value) => (['Next', 'Drop'].includes(value) ? 'MASKED' : value),
+      () => run([drag, mixed[4]], true, true),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text.match(/"selector":"MASKED"/g)).toHaveLength(2);
+    expect(result.content[0].text).not.toContain('tapLocators');
+  });
   test('omits gesture evidence when the dispatch outcome is unknown', async () => {
     const {run, driver} = gestures();
     driver.performActions.mockRejectedValueOnce(new Error('lost'));
@@ -4230,6 +4242,17 @@ describe('native action recording', () => {
     await start();
     expect((await read()).isError).toBe(true);
   });
+  test('stops before the candidate lookup if the session changes during ref resolution', async () => {
+    const {driver, sessions, snapshot} = setup();
+    driver.findElements.mockImplementationOnce(async () => {
+      sessions.delete('a');
+      return [{ELEMENT: 'original'}];
+    });
+    const result = await snapshot({locatorFor: 'Next', verifyLocator: true});
+    expect(result.isError).toBe(true);
+    expect(driver.findElements).toHaveBeenCalledTimes(1);
+    expect(result.content[0].text).not.toContain('selector');
+  });
   test('checks a role-qualified iOS predicate against the resolved ref', async () => {
     const {driver, snapshot} = fixture('XCUITest');
     driver.executeScript.mockResolvedValue(wdaNode('Application', '', [wdaNode('Button', 'Next')]));
@@ -4324,6 +4347,26 @@ describe('native action recording', () => {
     expect(result.content[0].text).toContain('tapLocators');
     expect(driver.elementClick).toHaveBeenCalledTimes(reason === 'lookup' ? 1 : 2);
     expect(await finish()).toEqual(incomplete);
+  });
+  test('masks confirmed selectors on partial dispatch failure', async () => {
+    const {driver, full, call} = setup();
+    const {snapshot} = await full();
+    driver.elementClick.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('lost'));
+    const result = await withToolLogMask(
+      (text) => (text === 'Next' ? 'MASKED' : text),
+      () =>
+        call('appium_agent_actions', {
+          snapshot,
+          steps: [
+            {action: 'tap', ref: 0},
+            {action: 'tap', ref: 0},
+          ],
+          includeLocator: true,
+        }),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('"selector":"MASKED"');
+    expect(result.content[0].text).not.toContain('"selector":"Next"');
   });
   test('stale snapshot invalidates a prefix without dispatch', async () => {
     const {driver, start, full, tap, finish} = setup();

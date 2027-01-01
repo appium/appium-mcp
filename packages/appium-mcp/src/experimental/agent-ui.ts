@@ -8,6 +8,7 @@ import type {AppiumMcpCore, AppiumMcpPlugin, McpRegistry, ToolCallContext} from 
 import {isAndroidUiautomator2DriverSession, isXCUITestDriverSession, type SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult, toolErrorMessage} from '../tools/tool-response.js';
 import {readBooleanEnv} from '../utils/env.js';
+import {stringifyToolJson} from '../utils/secret-masking.js';
 import {
   actionStep,
   describeRefGestures,
@@ -352,7 +353,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     return this.withObservation(core, session, async (isCurrent) => {
       if (request.webview) {
         const result = await this.timeline.capture(session, request.webview, isCurrent);
-        return textResult(JSON.stringify(result));
+        return textResult(stringifyToolJson(result));
       }
       return await this.observeScreen(session, request, previous, anchor, isCurrent);
     });
@@ -482,11 +483,12 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         return textResult(report.render(baseline, screen, session));
       }
       const feedback = feedbackFields(request, reading, baseline, projection);
+      let verifiedTarget;
       if (request.verifyLocator && feedback.target) {
         const {ref} = feedback.target;
         const checks = await checkLocator(device, screen.controls[ref], ref, checkScope);
         await checkScope();
-        Object.assign(feedback.target, checks);
+        verifiedTarget = {...feedback.target, ...checks};
       }
       const result = publish(screen, baseline, {
         ...evidence,
@@ -494,6 +496,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         ...(steps.length || request.labels ? {completed: progress.completed} : {}),
         ...(request.includeGesture ? {gestures: describeRefGestures(steps, device, this.refLongPressMs)} : {}),
         ...feedback,
+        ...(verifiedTarget ? {target: verifiedTarget} : {}),
       });
       notify(navigationEvent(request, reading, projection));
       return textResult(result);
@@ -506,7 +509,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       const message = failureMessage(err, progress, request.labels?.length ?? steps.length);
       const fallback = () =>
         errorResult(
-          `${message} Request a full snapshot.${evidence.tapLocators || evidence.gestureLocators ? ' ' + JSON.stringify(evidence) : ''}`,
+          `${message} Request a full snapshot.${evidence.tapLocators || evidence.gestureLocators ? ' ' + stringifyToolJson(evidence) : ''}`,
         );
       // Only a lookup after a confirmed step can return fresh refs. Never inspect
       // an edit batch or replay a gesture with an uncertain outcome.
@@ -594,7 +597,7 @@ async function checkLocator(device: AgentDriver, control: Control, ref: number, 
     }
     await checkScope();
   }
-  return verifyTarget(device, candidate, id);
+  return verifyTarget(device, candidate?.locator ?? null, id);
 }
 
 function feedbackFields(

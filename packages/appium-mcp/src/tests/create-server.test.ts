@@ -1,4 +1,8 @@
-import {afterEach, describe, expect, jest, test} from '@jest/globals';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+import {afterEach, beforeEach, describe, expect, jest, test} from '@jest/globals';
 import {z} from 'zod';
 
 import type {AppiumMcpPlugin, ToolCallContext, ToolCallResult} from '../plugin.js';
@@ -149,6 +153,7 @@ await jest.unstable_mockModule('../session-store', () => ({
   safeDeleteAllSessions,
 }));
 
+const {maskSecretsInLogs} = await import('../logger.js');
 const configureStdioTransportLogging = jest.fn();
 
 await jest.unstable_mockModule('../logger', () => ({
@@ -159,10 +164,17 @@ await jest.unstable_mockModule('../logger', () => ({
     error: jest.fn(),
   },
   configureStdioTransportLogging,
+  maskSecretsInLogs,
 }));
 
 const {createAppiumMcpServer} = await import('../create-server.js');
 const {log} = await import('../logger.js');
+const {getDriver} = await import('../session-store.js');
+const {default: findElements} = await import('../tools/interactions/find-elements.js');
+const {default: wdioLogger} = await import('@wdio/logger');
+const {default: getText} = await import('../tools/interactions/get-text.js');
+const {default: setValue} = await import('../tools/interactions/set-value.js');
+const {resetSecrets} = await import('../utils/secrets.js');
 
 afterEach(() => {
   registeredServers.length = 0;
@@ -174,6 +186,205 @@ afterEach(() => {
   jest.mocked(log.warn).mockReset();
   configureStdioTransportLogging.mockReset();
   delete process.env.APPIUM_MCP_ON_CLIENT_DISCONNECT;
+});
+
+describe('createAppiumMcpServer secrets', () => {
+  const plugin: AppiumMcpPlugin = {
+    name: 'secrets',
+    version: '1',
+    register(registry) {
+      registry.addTool({
+        name: 'failing_tool',
+        description: 'Fail',
+        execute: async () => {
+          throw new Error('rejected builtin result');
+        },
+      });
+    },
+    async afterCall(_ctx, result) {
+      return {...result, content: [...result.content, {type: 'text', text: 'after builtin result'}]};
+    },
+  };
+  const start = async () => (await createAppiumMcpServer({plugins: [plugin]})) as unknown as MockFastMCP;
+  const run = (server: MockFastMCP, name: string) => server.tools.find((tool) => tool.name === name)?.execute({}, {});
+
+  let directory: string;
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'mcp-secrets-'));
+  });
+
+  afterEach(async () => {
+    delete process.env.APPIUM_MCP_SECRETS_FILE;
+    resetSecrets();
+    await rm(directory, {recursive: true, force: true});
+  });
+
+  async function configure(content: string) {
+    process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'secrets.env');
+    await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, content);
+  }
+
+  test('masks results, text added by plugins and thrown errors', async () => {
+    await configure('PASSWORD=builtin result');
+    const server = await start();
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD]'}, {text: 'after [secret:PASSWORD]'}],
+    });
+    const error = (await run(server, 'failing_tool')?.catch((err: unknown) => err)) as Error;
+    expect(error.message).toBe('rejected [secret:PASSWORD]');
+    expect(error.stack).not.toContain('rejected builtin result');
+    expect(error.cause).toBeUndefined();
+    const {instructions} = server.options as {instructions: string};
+    expect(instructions).toContain('pass {{secret:NAME}} as the entire text. Available: PASSWORD.');
+    expect(instructions).not.toContain('builtin result');
+    // The next server restores the log masking after the host replaced its patterns.
+    const logsMasked = () => wdioLogger('webdriver').maskingPatterns?.some((p) => !'builtin result'.replace(p, ''));
+    expect(logsMasked()).toBe(true);
+    wdioLogger.setMaskingPatterns({webdriver: '/host/g'});
+    expect(logsMasked()).toBe(false);
+    await start();
+    expect(logsMasked()).toBe(true);
+  });
+
+  test('runs the filter of the host after the secrets', async () => {
+    await configure('PASSWORD=builtin result');
+    const maskToolText = (text: string) => text.replaceAll('after', 'host');
+    const server = (await createAppiumMcpServer({plugins: [plugin], maskToolText})) as unknown as MockFastMCP;
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD]'}, {text: 'host [secret:PASSWORD]'}],
+    });
+  });
+
+  test('masks attributes before a plugin receives the built-in JSON result', async () => {
+    await configure('PASSWORD=/abc123');
+    const field = {ELEMENT: 'field', text: '\\/abc123'};
+    jest.mocked(getDriver).mockReturnValueOnce({findElements: async () => [field]} as never);
+    const seen: unknown[] = [];
+    const observer: AppiumMcpPlugin = {
+      name: 'observer',
+      version: '1',
+      async afterCall(_ctx, result) {
+        const [block] = result.content;
+        if (block.type === 'text') {
+          seen.push(JSON.parse(block.text));
+        }
+      },
+    };
+    const server = (await createAppiumMcpServer({plugins: [observer]})) as unknown as MockFastMCP;
+    findElements(server as never);
+    const tool = server.tools.find(({name}) => name === 'appium_find_elements');
+    await tool?.execute({strategy: 'id', selector: 'password'}, {});
+    expect(seen).toEqual([{elements: [{elementId: 'field', attributes: {text: '\\[secret:PASSWORD]'}}]}]);
+    expect(field.text).toBe('\\/abc123');
+  });
+
+  test.each([
+    [`pass"word\\'&<1`, '', ''],
+    ['/abc123', '\\', ''],
+    ['\\abc123', '\\', ''],
+    ['"abc123', '\\', ''],
+    ['abc123\\\\', '', '\\\\next'],
+    ['abc123\\', '', 'u005c.txt'],
+  ])('masks %s in appium_find_elements without changing adjacent text', async (value, prefix, suffix) => {
+    await configure('QA_PASSWORD=`' + value + '`');
+    const field = {
+      'element-6066-11e4-a52e-4f735466cecf': 'field',
+      text: prefix + value + suffix,
+      'content-desc': 'Login',
+    };
+    jest.mocked(getDriver).mockReturnValueOnce({findElements: async () => [field]} as never);
+    const server = (await createAppiumMcpServer()) as unknown as MockFastMCP;
+    findElements(server as never);
+    const tool = server.tools.find(({name}) => name === 'appium_find_elements');
+    const result = (await tool?.execute({strategy: 'id', selector: 'password'}, {})) as {content: {text: string}[]};
+    // Parse the text first: searching the raw text misses an escaped password.
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      elements: [
+        {elementId: 'field', attributes: {text: prefix + '[secret:QA_PASSWORD]' + suffix, 'content-desc': 'Login'}},
+      ],
+    });
+  });
+
+  test.each([
+    ['Abc123xyz', String.raw`{"value":"\u0041bc123xyz"}`],
+    ['Abc/123xyz', String.raw`{"value":"Abc\/123xyz"}`],
+  ])('masks escaped JSON from a custom tool for %s', async (password, text) => {
+    await configure(`PASSWORD=${password}`);
+    const custom: AppiumMcpPlugin = {
+      name: 'custom',
+      version: '1',
+      register(registry) {
+        registry.addTool({
+          name: 'custom_tool',
+          description: 'Return JSON',
+          execute: async () => ({content: [{type: 'text', text}]}),
+        });
+      },
+    };
+    const server = (await createAppiumMcpServer({plugins: [custom]})) as unknown as MockFastMCP;
+    const result = (await run(server, 'custom_tool')) as {content: {text: string}[]};
+    expect(JSON.parse(result.content[0].text)).toEqual({value: '[secret:PASSWORD]'});
+  });
+
+  test('both servers type and mask the secrets of the process', async () => {
+    let typed = '';
+    const driver = {
+      elementSendKeys: async (_id: string, text: string) => {
+        typed = text;
+      },
+      getElementText: async () => typed,
+    };
+    await configure('QA_PASSWORD=NewDummy791');
+    const servers = [await createAppiumMcpServer(), await createAppiumMcpServer()] as unknown as MockFastMCP[];
+    const call = async (server: MockFastMCP, name: string, args: object) => {
+      jest.mocked(getDriver).mockReturnValueOnce(driver as never);
+      return JSON.stringify(await server.tools.find((tool) => tool.name === name)?.execute(args as never, {}));
+    };
+    for (const server of servers) {
+      setValue(server as never);
+      getText(server as never);
+    }
+    for (const typing of servers) {
+      typed = '';
+      await call(typing, 'appium_set_value', {elementUUID: 'field', text: '{{secret:QA_PASSWORD}}'});
+      expect(typed).toBe('NewDummy791');
+      for (const reading of servers) {
+        const text = await call(reading, 'appium_get_text', {elementUUID: 'field'});
+        expect(text).toContain('[secret:QA_PASSWORD]');
+        expect(text).not.toContain('NewDummy791');
+      }
+    }
+  });
+
+  test.each([
+    ['other secrets', 'QA_PASSWORD=other-value1'],
+    ['no secrets', ''],
+  ])('does not start a second server with %s', async (_name, file) => {
+    await configure('PASSWORD=builtin result');
+    const first = await start();
+    delete process.env.APPIUM_MCP_SECRETS_FILE;
+    if (file) {
+      process.env.APPIUM_MCP_SECRETS_FILE = join(directory, 'other.env');
+      await writeFile(process.env.APPIUM_MCP_SECRETS_FILE, file);
+    }
+    await expect(start()).rejects.toThrow('cannot change while the process runs');
+    expect(registeredServers).toHaveLength(1);
+    expect(await run(first, 'builtin_tool')).toMatchObject({
+      content: [{text: '[secret:PASSWORD]'}, {text: 'after [secret:PASSWORD]'}],
+    });
+    // The first configuration still starts servers.
+    await configure('PASSWORD=builtin result');
+    await start();
+  });
+
+  test('changes nothing when no file is configured', async () => {
+    const server = await start();
+    expect(await run(server, 'builtin_tool')).toMatchObject({
+      content: [{text: 'builtin result'}, {text: 'after builtin result'}],
+    });
+    expect((server.options as {instructions: string}).instructions).not.toContain('secret');
+  });
 });
 
 describe('createAppiumMcpServer plugin lifecycle', () => {

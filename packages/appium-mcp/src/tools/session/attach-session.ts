@@ -1,6 +1,6 @@
 import {listSessions} from '../../session-store.js';
 import {type AttachRequest, attachSession} from '../../session/attach.js';
-import {redactUrlCredentials} from '../../utils/sensitive.js';
+import {sanitizeUrlForDisplay} from '../../utils/sensitive.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';
 
 export async function attachSessionAction(args: AttachRequest) {
@@ -14,7 +14,7 @@ export async function attachSessionAction(args: AttachRequest) {
 
     if (status === 'unavailable') {
       return errorResult(
-        `Failed to fetch capabilities for session ${args.sessionId} from ${redactUrlCredentials(args.remoteServerUrl)}. ` +
+        `Failed to fetch capabilities for session ${args.sessionId} from ${sanitizeUrlForDisplay(args.remoteServerUrl)}. ` +
           `The server may be unreachable or the session may no longer exist.`,
       );
     }

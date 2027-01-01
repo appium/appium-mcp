@@ -17,7 +17,7 @@ import {FastMCP} from 'fastmcp';
 
 import pkg from '../package.json' with {type: 'json'};
 import {createHttpOriginPolicy} from './http-security.js';
-import {log, configureStdioTransportLogging} from './logger.js';
+import {log, configureStdioTransportLogging, maskSecretsInLogs} from './logger.js';
 import {PluginManager} from './plugin.js';
 import type {AppiumMcpPlugin} from './plugin.js';
 import {installPolicy, type AppiumMcpPolicy} from './policy.js';
@@ -28,6 +28,8 @@ import {installTelemetryWrappers} from './telemetry/wrapOperations.js';
 import registerTools from './tools/index.js';
 import {DEFAULT_HTTP_STREAM_OPTIONS, TRANSPORT_TYPES} from './transport.js';
 import {validateConnectionPolicyEnv} from './utils/env.js';
+import {withSecretMasking} from './utils/secret-masking.js';
+import {loadSecretsFromEnv, secretNames} from './utils/secrets.js';
 import type {MaskText} from './utils/sensitive.js';
 
 const SERVER_VERSION = pkg.version as `${number}.${number}.${number}`;
@@ -36,12 +38,15 @@ const DEFAULT_INTERACTION_INSTRUCTIONS =
   '- Use appium_gesture for taps and drags; when something is off-screen, use action=scroll_to_element instead of spamming appium_find_element alone.';
 
 function serverInstructions(interaction = DEFAULT_INTERACTION_INSTRUCTIONS, additional?: string) {
+  const secrets = secretNames();
   return [
     'Appium mobile automation through MCP. Defaults that avoid broken flows:',
     '- Use an active driver session. To create one locally, use select_device if available, then appium_session_management (action=create). Attach to a remote session when the user supplies a server URL.',
     '- Call only tools this server actually registers (appium_find_element, appium_gesture, appium_session_management, etc.); do not invent tool names or aliases.',
     '- Prefer stable locators: accessibility id and id before long xpath; use xpath only when nothing else works.',
     interaction,
+    secrets.length > 0 &&
+      `- To type a secret, pass {{secret:NAME}} as the entire text. Available: ${secrets.join(', ')}.`,
     '- For local install, doctor, or smoke tests, use appium_skills if registered.',
     additional,
   ]
@@ -162,6 +167,9 @@ function captureCatalog(server: FastMCP, plugins: AppiumMcpPlugin[]) {
  */
 export async function createAppiumMcpServer(options: CreateAppiumMcpServerOptions = {}): Promise<FastMCP> {
   validateConnectionPolicyEnv();
+  await loadSecretsFromEnv();
+  maskSecretsInLogs();
+  const maskToolText = withSecretMasking(options.maskToolText);
   const {
     plugins = [],
     serverName = 'MCP Appium',
@@ -197,8 +205,8 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   // 1. Install plugin hooks BEFORE registering any tools so that every built-in
   //    and plugin tool is wrapped with beforeCall / afterCall.
   // -------------------------------------------------------------------------
-  const manager = new PluginManager(server, options.maskToolText);
-  if (plugins.length > 0 || options.maskToolText) {
+  const manager = new PluginManager(server, maskToolText);
+  if (plugins.length > 0 || maskToolText) {
     manager.register(plugins);
     server.options.instructions = serverInstructions(manager.interactionInstructions, additionalInstructions);
   }
@@ -207,7 +215,7 @@ export async function createAppiumMcpServer(options: CreateAppiumMcpServerOption
   // 2. Register built-in Appium MCP resources and tools.
   // -------------------------------------------------------------------------
   registerResources(server);
-  registerTools(server, options.localTasks, options.maskToolText);
+  registerTools(server, options.localTasks, maskToolText);
 
   // -------------------------------------------------------------------------
   // 3. Register plugin capabilities after built-ins. FastMCP replaces tools by

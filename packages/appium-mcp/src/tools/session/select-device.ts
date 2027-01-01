@@ -9,6 +9,7 @@ import {IOSManager} from '../../devicemanager/ios-manager.js';
 import {log} from '../../logger.js';
 import {SelectedLocalDevice, selectLocalDevice} from '../../session/device-selection.js';
 import {createUIResource, createDevicePickerUI, addUIResourceToResponse} from '../../ui/mcp-ui-utils.js';
+import {stringifyToolJson} from '../../utils/secret-masking.js';
 import {errorResult, textResult, toolErrorMessage} from '../tool-response.js';
 
 type DevicesOk = {ok: true; devices: any[]};
@@ -99,7 +100,7 @@ function selectAndroidDevice(deviceUdid: string, devices: any[]): ContentResult 
  */
 function formatAndroidSelectionResponse(deviceUdid: string): ContentResult {
   return textResult(
-    JSON.stringify(
+    stringifyToolJson(
       {
         message: `✅ Device selected: ${deviceUdid}`,
         instructions: '🚀 You can now create a session by calling appium_session_management with action=create and:',
@@ -108,7 +109,6 @@ function formatAndroidSelectionResponse(deviceUdid: string): ContentResult {
           'appium:udid': deviceUdid,
         },
       },
-      null,
       2,
     ),
   );
@@ -183,7 +183,7 @@ function selectIOSDevice(
  */
 function formatIOSSelectionResponse(deviceName: string, deviceUdid: string): ContentResult {
   return textResult(
-    JSON.stringify(
+    stringifyToolJson(
       {
         message: `✅ Device selected: ${deviceName} (${deviceUdid})`,
         instructions:
@@ -193,7 +193,6 @@ function formatIOSSelectionResponse(deviceName: string, deviceUdid: string): Con
           'appium:udid': deviceUdid,
         },
       },
-      null,
       2,
     ),
   );

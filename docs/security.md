@@ -1,10 +1,67 @@
-# HTTP and remote server security
+# Secrets, HTTP and remote server security
 
 [Documentation](README.md) · [Quick start](getting-started.md#installation)
 
 HTTP transport settings govern incoming MCP connections. The remote server policy governs outgoing WebDriver connections. Configure each independently.
 
-[HTTP transport security](#http-transport-security) · [Remote server security and trust model](#remote-server-security-and-trust-model)
+[Passwords and secrets](#type-passwords-without-showing-them-to-the-model) · [HTTP transport security](#http-transport-security) · [Remote server security and trust model](#remote-server-security-and-trust-model)
+
+## Type passwords without showing them to the model
+
+Text passed to a typing tool is part of the model's conversation. To keep a password out of it,
+put the value in a dotenv file and set `APPIUM_MCP_SECRETS_FILE` to its path.
+
+```dotenv
+QA_PASSWORD="correct horse battery"
+```
+
+Put the value in double quotes, single quotes or backticks, whichever it does not contain.
+A quote cannot be escaped with a backslash, and `\n` in double quotes becomes a line break.
+An ambiguous value fails startup.
+
+The server instructions list the available names, never the values. The model types a placeholder
+as the entire text, for example with `appium_set_value`:
+
+```json
+{"elementUUID": "<element ID>", "text": "{{secret:QA_PASSWORD}}"}
+```
+
+The same placeholder works in `type` steps of `appium_agent_actions` and in `appium_agent_type`,
+which accepts only non-secure iOS fields. Other tools treat it as ordinary text.
+The server replaces it immediately before the driver command. If the value later appears in a tool
+result or error, for example in a page source, it is shown as `[secret:QA_PASSWORD]`. The Appium
+and WebdriverIO loggers in this process mask it too, in addition to any filters set by the host.
+
+An unknown name, or a placeholder mixed with other text, is rejected before anything is typed.
+Without `APPIUM_MCP_SECRETS_FILE`, a placeholder is ordinary text.
+
+The file is read once, when the first server in the process is created. Later changes to it are
+ignored until the process restarts. All servers in that process share its sessions and its logs, so
+they also share the secrets: each of them can type the same placeholders and masks the same values.
+Every client of that process must be trusted to use these credentials. Creating another server with
+a different file, or with a different choice of using a file at all, fails. Use separate processes
+and separate driver sessions for clients that need different credentials or permissions.
+
+Keep these limits in mind:
+
+* Screenshots and screen recordings are not masked.
+* Masking recognizes WebDriverAgent-style JSON arrays with one string per character.
+  A matching sequence becomes a single masked string in the array. Other ways of shortening,
+  splitting or reformatting a value can prevent masking.
+* Masking applies to string values in structured results. Object keys remain visible, so avoid
+  using secrets as keys.
+* Values need at least 6 characters and cannot be a plain word such as `password`. Masking them
+  would also change unrelated numbers and element names.
+* A filter of the Appium logger that matches a part of a value hides only that part in the logs.
+* If the host later replaces the WebdriverIO masking patterns or removes the listeners of the
+  Appium logger, secrets are no longer masked in logs until another server is created.
+* `w3cActions: true` rejects secrets, because driver logs show each key separately.
+* A remote Appium server receives the real value. It is asked to hide typed values in its own logs,
+  but later page sources may still show them there.
+* Restart the process after changing the file. Keep the file out of version control.
+
+This protects against accidental disclosure. A model that controls the app can still type a secret
+into the wrong field or read it from a screenshot. Use test accounts.
 
 ## HTTP transport security
 

@@ -27,6 +27,7 @@ async function observe(renamed) {
     const {snapshot, target} = await check(label);
     assert.equal(target.unique, true);
     assert.equal(target.sameElement, true);
+    assert.equal((await call('fixture_reset')).clicked, false);
     assert.ok(target.locator.selector.includes(label));
     const result = await call('appium_agent_actions', {
       snapshot,
