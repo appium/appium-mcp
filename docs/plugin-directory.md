@@ -5,6 +5,12 @@ Plugins run in the server process. Review the code and permissions before loadin
 
 ## Maintained by Appium
 
+### Experimental Chrome DevTools Protocol
+
+Use [CDP with Appium](experimental-cdp.md) to inspect and click elements in local
+Chrome sessions and export Appium and CDP actions together as one WebdriverIO module.
+Load it explicitly with `--plugin appium-mcp/experimental/cdp`.
+
 ### Documentation and skills
 
 [**@appium/mcp-documentation**](https://www.npmjs.com/package/@appium/mcp-documentation)

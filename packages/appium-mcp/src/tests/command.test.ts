@@ -2,6 +2,8 @@ import {afterEach, beforeEach, describe, test, expect, jest} from '@jest/globals
 
 jest.unstable_mockModule('../drivers/identity', () => ({
   getPlatformName: jest.fn(),
+  identifyDriver: jest.fn((driver) => driver),
+  isChromiumSession: jest.fn(() => false),
   isAndroidUiautomator2DriverSession: jest.fn(() => false),
   isRemoteDriverSession: jest.fn(() => true),
   isXCUITestDriverSession: jest.fn(() => false),

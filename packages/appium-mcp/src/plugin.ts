@@ -16,6 +16,7 @@ import {
 import type {ContentResult, FastMCP, FastMCPSessionAuth, Tool, ToolParameters} from 'fastmcp';
 import {z} from 'zod';
 
+import {runWithToolAdapter} from './drivers/observation.js';
 import {log} from './logger.js';
 import {installPolicy} from './policy.js';
 import {getDriver, getSessionId, getSessionInfo, listSessions} from './session-store.js';
@@ -393,7 +394,7 @@ export class PluginManager {
           }
         }
 
-        const rawResult = await toolDef.execute(args, mcpCtx);
+        const rawResult = await runWithToolAdapter(toolCtx, () => toolDef.execute(args, mcpCtx));
         const output = normalizeToolResult(rawResult, toolDef.outputSchema !== undefined);
 
         for (const plugin of this.pluginMap.values()) {

@@ -30,6 +30,9 @@ export function withChromedriver(driver: AndroidUiautomator2Driver, native: Driv
 
   return {
     ...native,
+    getChromeCapabilities: () => driver.mobileGetChromeCapabilities(),
+    getChromeWindowHandle: () => proxy('/window', 'GET'),
+    navigateBrowser: (url) => proxy('/url', 'POST', {url}),
     executeWebScript: (script) => proxy('/execute/sync', 'POST', {script, args: []}),
     getPageSource: () => (driver.isWebContext() ? proxy('/source', 'GET') : native.getPageSource()),
     getScreenshot: (id) =>

@@ -1,3 +1,4 @@
+import {chromiumAdapter} from './embedded/chromium.js';
 import {uiautomator2Adapter} from './embedded/uiautomator2.js';
 import {xcuitestAdapter} from './embedded/xcuitest.js';
 import {
@@ -6,7 +7,9 @@ import {
   isAndroidUiautomator2DriverSession,
   isXCUITestDriverSession,
   isRemoteDriverSession,
+  isChromiumSession,
 } from './identity.js';
+import {toolAdapter} from './observation.js';
 import {remoteAdapter} from './remote/adapter.js';
 import {sessionCommandSucceeded} from './remote/errors.js';
 import type {DriverInstance, DriverAdapter, InstalledApp} from './types.js';
@@ -15,15 +18,20 @@ import type {DriverInstance, DriverAdapter, InstalledApp} from './types.js';
 const adapters = new WeakMap<DriverInstance, DriverAdapter>();
 
 export function adapterFor(driver: DriverInstance): DriverAdapter {
-  const cached = adapters.get(driver);
+  const cached = toolAdapter(driver) ?? adapters.get(driver);
   if (cached) {
     return cached;
   }
-  const adapter = isAndroidUiautomator2DriverSession(driver)
-    ? uiautomator2Adapter(driver)
-    : isXCUITestDriverSession(driver)
-      ? xcuitestAdapter(driver)
-      : remoteAdapter(driver);
+  let adapter: DriverAdapter;
+  if (isAndroidUiautomator2DriverSession(driver)) {
+    adapter = uiautomator2Adapter(driver);
+  } else if (isXCUITestDriverSession(driver)) {
+    adapter = xcuitestAdapter(driver);
+  } else if (isChromiumSession(driver)) {
+    adapter = chromiumAdapter(driver);
+  } else {
+    adapter = remoteAdapter(driver);
+  }
   adapters.set(driver, adapter);
   return adapter;
 }

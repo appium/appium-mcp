@@ -1,6 +1,6 @@
-import {createDriver, type DriverOptions} from '../drivers/factory.js';
+import {createDriver, startChromium, type DriverOptions} from '../drivers/factory.js';
 import {log} from '../logger.js';
-import {setSession, type DriverInstance} from '../session-store.js';
+import {setSession, setCurrentContext, type DriverInstance} from '../session-store.js';
 import {resolveSessionCapabilities} from '../utils/embedded-capability-policy.js';
 import {redactForLogging, sanitizeUrlForDisplay, toolErrorMessage} from '../utils/sensitive.js';
 import {validateRemoteServerUrl} from '../utils/url.js';
@@ -22,6 +22,18 @@ export interface CreateSessionRequest {
 }
 
 export class SessionInputError extends Error {}
+
+export async function createChromiumSession() {
+  const {driver, sessionId, capabilities} = await startChromium();
+  try {
+    await setSession(driver, sessionId, capabilities);
+    setCurrentContext('CHROMIUM', sessionId, driver);
+    return sessionId;
+  } catch (error) {
+    await driver.deleteSession(sessionId);
+    throw error;
+  }
+}
 
 export function resolveTarget(platform: CreateSessionRequest['platform'], remoteServerUrl?: string) {
   if (remoteServerUrl) {

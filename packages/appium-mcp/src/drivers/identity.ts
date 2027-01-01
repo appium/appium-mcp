@@ -1,3 +1,4 @@
+import type {ChromiumDriver} from 'appium-chromium-driver';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {Client} from 'webdriver';
@@ -33,6 +34,10 @@ function driverKind(driver: NullableDriverInstance): DriverKind | undefined {
     default:
       return 'remote';
   }
+}
+
+export function isChromiumSession(driver: NullableDriverInstance): driver is ChromiumDriver {
+  return driverKind(driver) === 'chromium';
 }
 
 export function isRemoteDriverSession(driver: NullableDriverInstance): driver is Client {

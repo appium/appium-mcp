@@ -1,15 +1,16 @@
 import type {ActionSequence, Element as AppiumElement, Rect, StringRecord} from '@appium/types';
+import type {ChromiumDriver} from 'appium-chromium-driver';
 import type {AndroidUiautomator2Driver} from 'appium-uiautomator2-driver';
 import type {XCUITestDriver} from 'appium-xcuitest-driver';
 import type {Client} from 'webdriver';
 
 export type EmbeddedDriver = AndroidUiautomator2Driver | XCUITestDriver;
 
-export type DriverInstance = Client | EmbeddedDriver;
+export type DriverInstance = Client | EmbeddedDriver | ChromiumDriver;
 
 export type NullableDriverInstance = DriverInstance | null;
 
-export type DriverKind = 'uiautomator2' | 'xcuitest' | 'remote';
+export type DriverKind = 'uiautomator2' | 'xcuitest' | 'remote' | 'chromium';
 
 /**
  * iOS-specific options for startRecordingScreen.
@@ -99,6 +100,9 @@ export interface DriverAdapter extends CommonCommands, DeviceCommands {
   readonly kind: DriverKind;
   executeWebScript?(script: string): Promise<unknown>;
   getWindowHandle?(): Promise<string>;
+  getChromeCapabilities?(): Promise<unknown>;
+  navigateBrowser?(url: string): Promise<unknown>;
+  getChromeWindowHandle?(): Promise<string>;
   getAppiumExtensions?(): Promise<unknown>;
   updateSessionDriverSettings(settings: StringRecord<unknown>): Promise<void>;
   setContext(name?: string): Promise<void>;

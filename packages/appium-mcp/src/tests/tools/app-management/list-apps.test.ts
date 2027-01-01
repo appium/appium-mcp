@@ -5,6 +5,8 @@ const mockExec = jest.fn<(...args: any[]) => Promise<{stdout: string}>>();
 const mockTextResult = jest.fn();
 
 jest.unstable_mockModule('../../../drivers/identity', () => ({
+  identifyDriver: jest.fn((driver) => driver),
+  isChromiumSession: jest.fn(() => false),
   getPlatformName: jest.fn(() => 'iOS'),
   isRemoteDriverSession: jest.fn(() => false),
   isAndroidUiautomator2DriverSession: jest.fn(() => false),

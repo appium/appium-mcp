@@ -94,6 +94,7 @@ jest.unstable_mockModule('../../../session-store', () => ({
   listPersistedSessions: jest.fn(() => []),
   removePersistedSession: jest.fn(),
   setSession: jest.fn(),
+  setCurrentContext: jest.fn(),
   getDriver: jest.fn(),
   getSessionOwnership: jest.fn(),
   getSessionInfo: jest.fn(),
