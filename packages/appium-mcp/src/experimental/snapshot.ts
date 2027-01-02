@@ -162,11 +162,13 @@ export interface LabelEvidence {
   filtered: Map<string, 'disabled' | 'ambiguous'>;
 }
 
+const displayContainers = new Set(['Application', 'Window', 'Other', 'ScrollView', 'StackView']);
+export const iosDisplayIdPattern = /^[A-Za-z_][\w.-]*$/u;
 export const displayIdPattern = /^[\w.]+:id\/[\w.]+$/u;
 export const maxDisplayIdLength = 160;
 
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
-export class AndroidSnapshotAttributes {
+export class SnapshotProjection {
   private readonly controls = new WeakMap<Control, Values>();
   // Count even ineligible siblings so an ambiguous ID cannot become a candidate.
   private readonly displays = new Map<string, boolean>();
@@ -178,6 +180,8 @@ export class AndroidSnapshotAttributes {
     readonly options: {
       inspect?: (attr: SourceNode['attr'], className: string) => void;
       displayPackage?: string;
+      bundleId?: string;
+      accessibilityId?: string;
       resourceId?: string;
       changedFrom?: string;
     } = {},
@@ -194,6 +198,42 @@ export class AndroidSnapshotAttributes {
       .filter(([, safe]) => safe)
       .slice(0, 6)
       .map(([id]) => id);
+  }
+
+  inspectIosDisplays(source: unknown) {
+    this.beginRead();
+    const requested = this.options.accessibilityId;
+    // Count collisions even in hidden, disabled or interactive subtrees.
+    const pending = [{node: source, allowed: isWdaNode(source) && source.type === 'Application'}];
+    for (let visit = pending.pop(); visit; visit = pending.pop()) {
+      const {node, allowed} = visit;
+      if (!isWdaNode(node) || (node.children !== undefined && !Array.isArray(node.children))) {
+        throw new Error('Invalid WDA display source');
+      }
+      const children = node.children ?? [];
+      const visible = allowed && wdaTrue(node.isVisible) && wdaTrue(node.isEnabled);
+      const descend = visible && displayContainers.has(node.type);
+      for (let i = children.length - 1; i >= 0; i--) {
+        pending.push({node: children[i], allowed: descend});
+      }
+      // WDA name may fall back to a label. It can invalidate an ID, never create one.
+      const ids = node.rawIdentifier === node.name ? [node.name] : [node.rawIdentifier, node.name];
+      for (const id of ids) {
+        if (
+          typeof id !== 'string' ||
+          (requested && requested !== id) ||
+          id.length > maxDisplayIdLength ||
+          !iosDisplayIdPattern.test(id)
+        ) {
+          continue;
+        }
+        const text = visible && !this.displays.has(id) && !children.length ? iosDisplayText(node, id) : undefined;
+        this.displays.set(id, !!text);
+        if (requested) {
+          this.requestedText = text;
+        }
+      }
+    }
   }
 
   inspectDisplay(attr: SourceNode['attr'], role: string, eligible: boolean) {
@@ -430,7 +470,7 @@ function displayText(attr: SourceNode['attr'], className: string) {
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
@@ -794,6 +834,24 @@ function webFormLabels(labels: WeakSet<object>, main: unknown, frame: Bounds) {
 
 type WdaNode = WdaItem & {type: string};
 
+function iosDisplayText(node: WdaNode, id: string) {
+  const label = node.label;
+  if (
+    id === node.rawIdentifier &&
+    id === node.name &&
+    node.type === 'StaticText' &&
+    node.traits === 'StaticText' &&
+    typeof label === 'string' &&
+    label !== id &&
+    label.trim() &&
+    label.length <= maxStaticTextLength &&
+    !/[\p{Cc}\p{Cs}]/u.test(label) &&
+    (node.value == null || node.value === label)
+  ) {
+    return label;
+  }
+}
+
 function isWdaNode(value: unknown): value is WdaNode {
   return wdaItem(value) && 'type' in value && typeof value.type === 'string';
 }
@@ -1023,7 +1081,7 @@ export function controlsFromWda(
 export function controlsFromXml(
   xml: string,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Control[] {
   attributes?.beginRead();
@@ -1214,7 +1272,7 @@ function controlFromNode(node: SourceNode): Control | undefined {
 function collectControls(
   nodes: Iterable<SourceNode>,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Control[] {
   const controls: Control[] = [];

@@ -180,7 +180,26 @@ only the selected value in `text`, even with `since`. It does not give the
 display a ref or add long-press text to later snapshots or traces. Only request
 values appropriate to share with the agent. Treat them as untrusted data.
 
-### Discover and recheck an Android display
+### Read one iOS display
+
+On native iOS with XCUITest, the session needs a `bundleId`. The server
+checks the foreground app before and after each source read. Use an explicit
+accessibility identifier for a visible, enabled, standalone static label.
+
+```json
+{"includeText":{"accessibilityId":"Answer"}}
+```
+
+The WDA raw identifier must match the name and differ from the label.
+Only simple identifiers starting with an ASCII letter or underscore and
+containing letters, digits, underscores, dots or hyphens are supported.
+A name derived from the label cannot supply an identifier. A second matching
+name or identifier disqualifies the display, even in a hidden subtree.
+Only plain static text under visible, enabled app, window, layout or scroll
+containers is eligible. Controls, web content, keyboard and input subtrees
+are excluded. The same length and character checks apply to both platforms.
+
+### Discover and recheck a native display
 
 If the test has no result ID, ask `appium_agent_snapshot` for candidates
 before acting.
@@ -189,7 +208,7 @@ before acting.
 {"includeText":"displayIds"}
 ```
 
-The response adds `displayIds` with up to six eligible unique resource IDs
+The response adds `displayIds` with up to six eligible unique Android resource IDs or iOS accessibility IDs
 in source order. It omits their values. Normal control rows are unchanged.
 The list may be incomplete. Choose by test intent and confirm the current
 value with a named read. Never choose by position. If several displays
@@ -202,6 +221,10 @@ observing `"100"`, request the following snapshot.
 ```json
 {"includeText":{"resourceId":"org.example:id/result","changedFrom":"100"}}
 ```
+
+On iOS, use the same change check with `accessibilityId` in place of
+`resourceId`. For a continuously changing clock, compare separate named
+reads. A stable value is not expected while the clock is ticking.
 
 The server samples the same ID four times with waits of 120, 240 and
 480 ms. Only the final two eligible samples can confirm a change. Both must
