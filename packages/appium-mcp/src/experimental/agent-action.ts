@@ -545,5 +545,5 @@ export async function performRefActions(
 }
 
 export function unknownOutcome(action: string, detail = '') {
-  return `${action} outcome unknown${detail}. Do not repeat the action. Check the intended result and stop if uncertain`;
+  return `${action} outcome unknown${detail}. Do not repeat the action. Read the intended result explicitly (use a named display if needed) and stop if uncertain`;
 }
