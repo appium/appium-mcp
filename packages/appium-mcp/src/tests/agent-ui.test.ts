@@ -3114,6 +3114,53 @@ function displayFixture() {
   return client;
 }
 
+test('display discovery exposes only unique app IDs and no values, even past the response limit', async () => {
+  const {driver, snapshot} = displayFixture();
+  const candidate = (id: string) => display.replace(resultId, 'org.example:id/' + id);
+  driver.getPageSource.mockResolvedValue(`<app>
+    ${display}
+    ${candidate('secret').replace('password="false"', 'password="true"')}
+    ${candidate('external').replaceAll('org.example', 'other')}
+    ${candidate('invalid-id')}
+    ${candidate('first')}
+    ${candidate('second')}
+    ${candidate('third')}
+    ${candidate('fourth')}
+    ${candidate('fifth')}
+    ${candidate('sixth')}
+    ${candidate('seventh')}
+    ${display}
+  </app>`);
+  const result = JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text);
+  expect(result).toEqual({
+    rows: [],
+    snapshot: expect.any(String),
+    displayIds: ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].map((name) => 'org.example:id/' + name),
+  });
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.findElements).not.toHaveBeenCalled();
+});
+
+test.each([
+  {values: ['100', '100', '0×', '0×'], expected: ['0×']},
+  {values: ['0×', '0×'], expected: ['0×']},
+  {values: ['100', '100', '100', '100'], expected: []},
+  {values: ['0×', '', '0×', '100'], expected: []},
+  {values: ['1', '2', '3', '4'], expected: []},
+])('re-reads the display without repeating an action for $values', async ({values, expected}) => {
+  const {driver, snapshot} = displayFixture();
+  for (const value of values) {
+    driver.getPageSource.mockResolvedValueOnce(`<app>${display.replace('100×', value)}</app>`);
+  }
+  const result = JSON.parse(
+    (await snapshot({includeText: {resourceId: resultId, changedFrom: '100'}})).content[0].text,
+  );
+  expect(result.text).toEqual(expected);
+  expect(driver.getPageSource).toHaveBeenCalledTimes(values.length);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
 test('a named Android display is read once, without becoming a ref or ordinary status', async () => {
   const {driver, snapshot} = displayFixture();
   driver.getPageSource.mockResolvedValue(`<app>${androidLabel('Other')}${display}</app>`);
@@ -3166,6 +3213,11 @@ test('scoped text never falls back to a general read in unsupported contexts', a
   }
   expect((await snapshot({includeText: {resourceId: 'other:id/display'}})).isError).toBe(true);
   expect((await snapshot({...resultRead, webview: 'start'})).isError).toBe(true);
+  expect((await snapshot({includeText: 'displayIds', webview: 'start'})).isError).toBe(true);
+  expect(
+    (await snapshot({includeText: {...resultRead.includeText, changedFrom: '100'}, untilLabel: 'Done'})).isError,
+  ).toBe(true);
+  await expect(snapshot({includeText: {resourceId: resultId, changedFrom: ''}})).rejects.toThrow();
   expect(driver.getPageSource).not.toHaveBeenCalled();
   expect((await fixture().snapshot(resultRead)).isError).toBe(true);
   expect((await fixture('XCUITest').snapshot(resultRead)).isError).toBe(true);

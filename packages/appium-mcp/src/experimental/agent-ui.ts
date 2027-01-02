@@ -36,6 +36,8 @@ import {
 } from './screen-reader.js';
 import {
   androidAttributeNames,
+  displayIdPattern,
+  maxDisplayIdLength,
   AndroidSnapshotAttributes,
   locatorFields,
   targetLocator,
@@ -89,17 +91,16 @@ const snapshotArgs = z.strictObject({
     ),
   includeText: z
     .boolean()
+    .or(z.literal('displayIds'))
     .or(
       z.strictObject({
-        resourceId: z
-          .string()
-          .max(160)
-          .regex(/^[\w.]+:id\/[\w.]+$/u),
+        resourceId: z.string().max(maxDisplayIdLength).regex(displayIdPattern),
+        changedFrom: z.string().min(1).max(96).optional(),
       }),
     )
     .optional()
     .describe(
-      'True: up to three status labels. Native UiAutomator2: {resourceId} reads just one read-only TextView by full app ID, even if long-clickable. text is empty if unverified.',
+      'True: up to three status labels. Native UiAutomator2: "displayIds" lists candidate IDs without values. Read one with {resourceId}. After a tap add changedFrom with its prior text to wait for a stable change. Empty text means unverified.',
     ),
   attributes: z
     .array(z.enum(androidAttributeNames))
@@ -210,8 +211,12 @@ function validateObservation(
   if (watch && (untilLabel || webview)) {
     return 'Use watch without untilLabel or a WebView timeline.';
   }
-  if (webview && typeof includeText === 'object') {
-    return 'A resource ID requires a native snapshot.';
+  const display = typeof includeText === 'object' ? includeText : undefined;
+  if (webview && (display || includeText === 'displayIds')) {
+    return 'A display read requires a native snapshot.';
+  }
+  if ((includeText === 'displayIds' || display?.changedFrom) && (watch || untilLabel)) {
+    return 'Use display discovery and change checks without watch or untilLabel.';
   }
   if (webview) {
     if (untilLabel !== undefined) {
@@ -522,13 +527,14 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
           evidence = capture?.finish(progress.completed) ?? {};
         }
       }
-      const resourceId = typeof request.includeText === 'object' ? request.includeText.resourceId : undefined;
-      if (resourceId && !resourceId.startsWith(androidPackage(device) + ':id/')) {
+      const display = typeof request.includeText === 'object' ? request.includeText : undefined;
+      const displayPackage = display || request.includeText === 'displayIds' ? androidPackage(device) : undefined;
+      if (display && !display.resourceId.startsWith(displayPackage + ':id/')) {
         return errorResult('Use a full resource ID from the session app.');
       }
       let projection = device.uiautomator2 ? report?.projection : undefined;
-      if (device.uiautomator2 && (attributes || resourceId)) {
-        projection = new AndroidSnapshotAttributes(attributes ?? [], {resourceId});
+      if (device.uiautomator2 && (attributes || displayPackage)) {
+        projection = new AndroidSnapshotAttributes(attributes ?? [], {displayPackage, ...display});
       }
       const reading = await readObservation(device, checkScope, progress, {
         locatorTitle: request.scope?.title,
@@ -740,8 +746,10 @@ function feedbackFields(
 ) {
   // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
   const feedback = scrolls !== undefined ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
-  let status: {text?: string[]} = {};
-  if (typeof includeText === 'object') {
+  let status: {text?: string[]; displayIds?: string[]} = {};
+  if (includeText === 'displayIds') {
+    status.displayIds = projection?.displayIds;
+  } else if (typeof includeText === 'object') {
     status.text = projection?.requestedText ? [projection.requestedText] : [];
   } else if (feedback || includeText) {
     status = screenText(screen, includeText ? undefined : baseline);
