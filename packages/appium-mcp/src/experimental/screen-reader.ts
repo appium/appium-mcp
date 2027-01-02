@@ -5,17 +5,26 @@ import {z} from 'zod';
 
 import {adapterFor} from '../drivers/adapter.js';
 import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers/swipe-scroll.js';
-import {prepareHorizontalSwipe, type AgentAction, type AgentDriver} from './agent-action.js';
+import {unknownOutcome, prepareHorizontalSwipe, type AgentAction, type AgentDriver} from './agent-action.js';
 import {watchLabel, type LabelWatch} from './label-watch.js';
 import {screenText, type Screen, type Snapshot} from './observation.js';
 import {
   controlsFromWda,
   controlsFromXml,
   wdaSourceExclusions,
-  type AndroidSnapshotAttributes,
+  type SnapshotProjection,
   type Control,
   type LabelEvidence,
 } from './snapshot.js';
+import {controlLocator, verifyTarget} from './tap-locator.js';
+
+export const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
+async function checkActiveApp(driver: AgentDriver['driver'], bundleId: string) {
+  const app = await adapterFor(driver).execute('mobile: activeAppInfo', {});
+  if (!app || typeof app !== 'object' || !('bundleId' in app) || app.bundleId !== bundleId) {
+    throw new Error('Cannot confirm the active iOS app for display observation');
+  }
+}
 
 const actionLabelWaits = [180, 360];
 const snapshotLabelWaits = [2500];
@@ -28,6 +37,7 @@ export const scrollOptions = z.object({
     .nonnegative()
     .optional()
     .describe('Left/right: swipe within the visible bounds of a wide card ref.'),
+  includeLocator: locatorMode.describe('Check anchorLocator by label (true) or identifier before the first swipe.'),
   includeGesture: z
     .boolean()
     .optional()
@@ -46,6 +56,9 @@ export type ScrollRequest = z.infer<typeof scrollOptions>;
 export function validateScroll(scroll: ScrollRequest, anchor: Control | undefined) {
   if (scroll.anchorRef !== undefined && (!anchor || (scroll.direction !== 'left' && scroll.direction !== 'right'))) {
     return 'Use a current anchorRef with left or right scrolling.';
+  }
+  if (scroll.includeLocator && !anchor) {
+    return 'includeLocator requires a horizontal anchorRef.';
   }
   if (scroll.includeGesture && !anchor) {
     return 'includeGesture requires anchorRef for a horizontal swipe.';
@@ -106,9 +119,11 @@ function hasActionLabel(screen: Screen, label: string) {
 async function readUntilSettled(
   readScreen: () => Promise<Screen>,
   checkScope: () => Promise<void>,
-  {baseline, beforeTap = baseline, untilLabel, lastAction}: ReadOptions,
+  {baseline, beforeTap = baseline, untilLabel, lastAction, projection}: ReadOptions,
   uiautomator2: boolean,
 ) {
+  const prior = projection?.options.changedFrom;
+  const start = prior === undefined ? 0 : performance.now();
   let screen = await readScreen();
   // A specific label replaces the UiAutomator2 tap heuristic. Never replay steps.
   const readAgain = async (wait: number) => {
@@ -116,6 +131,18 @@ async function readUntilSettled(
     await checkScope();
     return readScreen();
   };
+  if (projection && prior !== undefined) {
+    // Include driver time in the early waits. Keep the full final confirmation gap.
+    for (const offset of [120, 360]) {
+      await readAgain(Math.max(0, start + offset - performance.now()));
+    }
+    const previous = projection.requestedText;
+    screen = await readAgain(480);
+    if (previous === prior || previous !== projection.requestedText) {
+      projection.requestedText = undefined;
+    }
+    return {screen};
+  }
   // tvOS can expose destination rows before focus settles. Only repeat the read.
   if (lastAction === 'tap' && !untilLabel) {
     for (const wait of actionLabelWaits) {
@@ -141,6 +168,7 @@ async function readUntilSettled(
 }
 
 interface ReadOptions {
+  locatorTitle?: string;
   watch?: LabelWatch;
   baseline?: Snapshot;
   /** Screen immediately before the last tap, independent of the client diff base. */
@@ -149,10 +177,13 @@ interface ReadOptions {
   untilLabel?: string;
   lastAction?: AgentAction['action'];
   inputRefs: boolean;
-  projection?: AndroidSnapshotAttributes;
+  projection?: SnapshotProjection;
 }
 
-function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, watch, scroll}: ReadOptions) {
+function screenReader(
+  device: AgentDriver,
+  {untilLabel, inputRefs, projection, watch, scroll, locatorTitle}: ReadOptions,
+) {
   const {driver, xcuitest} = device;
   const tvos = xcuitest && String(device.capabilities?.platformName).toLowerCase() === 'tvos';
   const excludedAttributes = xcuitest ? wdaSourceExclusions(inputRefs, tvos) : undefined;
@@ -164,16 +195,24 @@ function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, w
     if (device.desktop) {
       return device.desktop.read();
     }
+    const bundleId = projection?.options.bundleId;
+    if (bundleId) {
+      await checkActiveApp(driver, bundleId);
+    }
     const source = xcuitest
       ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
       : await adapterFor(driver).getPageSource();
+    if (bundleId && projection) {
+      await checkActiveApp(driver, bundleId);
+      projection.inspectIosDisplays(source);
+    }
     if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
       unchanged++;
       return lastRead.screen;
     }
     const staticText = new Set<string>();
     const requested = device.uiautomator2 && !scroll && !watch ? untilLabel : undefined;
-    const evidence: LabelEvidence = {requested, watchedLabel: watch?.label, filtered: new Map()};
+    const evidence: LabelEvidence = {locatorTitle, requested, watchedLabel: watch?.label, filtered: new Map()};
     const controls = xcuitest
       ? controlsFromWda(source, staticText, inputRefs, evidence)
       : controlsFromXml(source, staticText, projection, evidence);
@@ -183,7 +222,9 @@ function screenReader(device: AgentDriver, {untilLabel, inputRefs, projection, w
       controls,
       staticText,
       matchedLabel,
-      evidence: evidence.filtered.size ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel} : undefined,
+      evidence: evidence.filtered.size
+        ? {filtered: evidence.filtered, watchedLabel: evidence.watchedLabel, repeatedRoles: evidence.repeatedRoles}
+        : undefined,
     };
     if (tvos) {
       const ref = controls.findIndex((control) => control.focused);
@@ -208,6 +249,7 @@ export interface Observation {
   scrolls?: number;
   targetReached?: boolean;
   gesture?: string;
+  anchorLocator?: Awaited<ReturnType<typeof verifyTarget>>;
   observation?: Awaited<ReturnType<typeof watchLabel>>['observation'];
 }
 
@@ -232,6 +274,7 @@ export async function readObservation(
   let screen: Screen = scroll.untilLabel ? await readScreen() : {controls: []};
   let scrolls = 0;
   let gesture: string | undefined;
+  let anchorLocator: Observation['anchorLocator'];
   // The original card can leave the viewport after the first swipe.
   let swipe: Awaited<ReturnType<typeof prepareHorizontalSwipe>> | undefined;
   const limit = scroll.untilLabel ? 4 : 1;
@@ -239,12 +282,17 @@ export async function readObservation(
     await checkScope();
     if (scroll.anchor && !swipe && (scroll.direction === 'left' || scroll.direction === 'right')) {
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
+      if (scroll.includeLocator) {
+        await checkScope();
+        const candidate = controlLocator(device, scroll.anchor, scroll.includeLocator);
+        anchorLocator = await verifyTarget(device, candidate, swipe.id);
+      }
       if (scroll.includeGesture) {
         gesture = swipe.describe();
       }
       await checkScope();
     }
-    progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+    progress.stage = unknownOutcome('Scroll', ` after ${scrolls} confirmed scrolls`);
     if (swipe) {
       await swipe.perform();
       await delay(300);
@@ -265,5 +313,5 @@ export async function readObservation(
   }
   // A scroll reports only a miss. An explicit action label reports either outcome.
   const missed = scroll.untilLabel && !hasScrollTarget(screen, scroll);
-  return {screen, scrolls, gesture, targetReached: missed ? false : undefined};
+  return {screen, scrolls, gesture, anchorLocator, targetReached: missed ? false : undefined};
 }

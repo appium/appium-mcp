@@ -19,16 +19,19 @@ import type {DesktopObservation} from './desktop.js';
 import {editableRoles, type Control} from './snapshot.js';
 
 const ref = z.number().int().nonnegative();
+/** Effective duration when short holds are enabled. */
+export const shortHoldMs = 800;
+/** Shared validation for live and recorded pinch scales. */
+export const pinchScale = z
+  .number()
+  .positive()
+  .refine((value) => value !== 1);
 export const actionStep = z.union([
   z.strictObject({action: z.enum(['tap', 'double_tap', 'clear', 'long_press']), ref}),
   z.strictObject({
     action: z.literal('pinch_zoom'),
     ref,
-    scale: z
-      .number()
-      .positive()
-      .refine((value) => value !== 1)
-      .describe('>1 zoom in, 0 < scale < 1 zoom out.'),
+    scale: pinchScale.describe('>1 zoom in, 0 < scale < 1 zoom out.'),
   }),
   z.strictObject({
     action: z.literal('drag'),
@@ -87,7 +90,8 @@ export class UnresolvedRefError extends Error {
   }
 }
 
-function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
+/** Resolve a current control using the same lookup path as ref actions. */
+export function refResolver(driver: DriverInstance, desktop?: DesktopObservation) {
   const uniqueId = async (strategy: string, selector: string) => {
     const matches = await adapterFor(driver).findElements(strategy, selector);
     // A class chain is only a hint. Diagnose the authoritative XPath lookup.
@@ -214,10 +218,11 @@ export async function prepareHorizontalSwipe(
   }
   const describe = () => describeSwipe(inset, scale, nestedSwipe);
   if (!nestedSwipe) {
-    return {describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
+    return {id, describe, perform: () => performW3CDrag(driver, {startX, startY: y, endX, endY: y}, swipeMs, 0)};
   }
   const actions = nestedSwipeActions(startX, endX, y, rect.x + rect.width, density);
   return {
+    id,
     describe,
     perform: () =>
       commands.performActions([{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions}]),
@@ -396,6 +401,20 @@ async function dragCoordinates(driver: DriverInstance, id: string, destination: 
   return {startX: from.x, startY: from.y, endX: to.x, endY: to.y};
 }
 
+/** Only the parameters used by the dispatch path, with explicit endpoint roles. */
+export type NativeAction<T> =
+  | {action: 'tap' | 'double_tap'; target: T}
+  | {action: 'long_press'; target: T; durationMs: number}
+  | {action: 'pinch_zoom'; target: T; scale: number}
+  | {action: 'drag'; target: T; destination: T};
+
+/** A ref and its actual dispatch binding, valid only during inspection. */
+export interface Binding {
+  control: Control;
+  id: string;
+}
+
+/** Resolve each bound ref and optionally inspect its target before the final scope check. */
 export async function performRefActions(
   device: AgentDriver,
   steps: AgentAction[],
@@ -403,12 +422,17 @@ export async function performRefActions(
   checkScope: () => Promise<void>,
   progress: {stage: string; completed: number},
   refLongPressMs = DEFAULT_LONG_PRESS_DURATION_MS,
+  inspection?: {
+    inspect: (action: NativeAction<Binding>, step: number) => Promise<void>;
+    inspectEdit?: (action: 'clear' | 'type', step: number, target: Control['editTarget'], id: string) => Promise<void>;
+  },
 ) {
   const {driver, xcuitest, uiautomator2, desktop} = device;
   if (!xcuitest && !uiautomator2 && steps.some((step) => step.action === 'long_press')) {
     throw new Error('Long press requires XCUITest or UiAutomator2');
   }
 
+  const {inspect, inspectEdit} = inspection ?? {};
   const desktopTap = await desktop?.prepareTap();
   const {resolveBound, edited} = await bindActionRefs(device, steps, controls);
   for (const step of steps) {
@@ -419,16 +443,41 @@ export async function performRefActions(
       await checkScope();
     }
     const id = await resolveBound(target);
+    if (step.action === 'type' || step.action === 'clear') {
+      if (inspectEdit) {
+        await inspectEdit(step.action, progress.completed, target.editTarget, id);
+      }
+    } else if (inspect && step.action !== 'drag') {
+      const binding = {control: target, id};
+      const {action} = step;
+      if (action === 'long_press') {
+        await inspect({action, target: binding, durationMs: refLongPressMs}, progress.completed);
+      } else if (action === 'pinch_zoom') {
+        await inspect({action, target: binding, scale: step.scale}, progress.completed);
+      } else {
+        await inspect({action, target: binding}, progress.completed);
+      }
+    }
     await checkScope();
     if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
-      progress.stage = `${name} outcome unknown`;
+      progress.stage = unknownOutcome(name);
     }
     switch (step.action) {
       case 'drag': {
         const destination = await resolveBound(controls[step.toRef]);
+        if (inspect) {
+          await inspect(
+            {
+              action: 'drag',
+              target: {control: target, id},
+              destination: {control: controls[step.toRef], id: destination},
+            },
+            progress.completed,
+          );
+        }
         const coordinates = await dragCoordinates(driver, id, destination);
         await checkScope();
-        progress.stage = 'Drag outcome unknown';
+        progress.stage = unknownOutcome('Drag');
         await performW3CDrag(driver, coordinates, DRAG_MOVE_MS, DRAG_HOLD_MS);
         break;
       }
@@ -442,7 +491,7 @@ export async function performRefActions(
         }
         const pinch = buildPinchActions(center, step.scale);
         await checkScope();
-        progress.stage = `${name} outcome unknown`;
+        progress.stage = unknownOutcome(name);
         await commands.performActions(pinch);
         break;
       }
@@ -492,4 +541,8 @@ export async function performRefActions(
     progress.completed++;
     progress.stage = `${name} completed, observation failed`;
   }
+}
+
+export function unknownOutcome(action: string, detail = '') {
+  return `${action} outcome unknown${detail}. Do not repeat the action. Read the intended result explicitly (use a named display if needed) and stop if uncertain`;
 }

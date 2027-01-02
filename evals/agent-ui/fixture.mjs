@@ -6,10 +6,14 @@ import {configureStdioTransportLogging, createAppiumMcpServer} from '../../packa
 import {AgentUiPlugin} from '../../packages/appium-mcp/dist/experimental/agent-ui.js';
 import {setSession} from '../../packages/appium-mcp/dist/session-store.js';
 import {matrixFixture} from './matrix-fixture.mjs';
+import {buttonXml} from './screen.mjs';
 
 configureStdioTransportLogging();
 let commands = 0;
 let clicked = false;
+const authoring = process.argv.includes('--authoring');
+const submitLabel = authoring && process.argv.includes('--renamed') ? 'Send' : 'Submit';
+const resultLabel = authoring && process.argv.includes('--regression') ? 'Rejected' : 'Done';
 const batchMode = process.argv.includes('--batch');
 let applied = false;
 const formMode = process.argv.includes('--form');
@@ -21,7 +25,7 @@ function source() {
     (_, i) =>
       `<android.widget.TextView class="android.widget.TextView" resource-id="demo:id/label${i}" text="Item ${i}" clickable="false" displayed="true" enabled="true"/>`,
   );
-  const button = `<android.widget.Button class="android.widget.Button" resource-id="demo:id/submit" text="${clicked ? 'Done' : 'Submit'}" clickable="true" enabled="true" displayed="true"/>`;
+  const button = buttonXml(submitLabel, clicked, resultLabel);
   const apply = batchMode
     ? `<android.widget.Button resource-id="demo:id/apply" text="${applied ? 'Applied' : 'Apply'}" clickable="true" enabled="true"/>`
     : '';
@@ -48,6 +52,9 @@ const driver = {
   },
   async findElements(strategy, selector) {
     commands++;
+    if (authoring && strategy === 'id') {
+      return selector === 'demo:id/submit' ? [{ELEMENT: elementId}] : [];
+    }
     if (strategy !== 'xpath') {
       throw new Error('Expected XPath');
     }
@@ -103,7 +110,10 @@ const metrics = {
 };
 const matrix = process.argv.includes('--matrix');
 const fixture = matrix ? matrixFixture() : {driver, metrics};
-await setSession(fixture.driver, 'fixture', {platformName: 'Android'});
+await setSession(fixture.driver, 'fixture', {
+  platformName: 'Android',
+  ...(authoring ? {'appium:automationName': 'UiAutomator2'} : {}),
+});
 const server = await createAppiumMcpServer({
   plugins: [new AgentUiPlugin(), fixture.metrics],
 });

@@ -7,6 +7,7 @@ import type {SessionInfo} from '../session-store.js';
 import {errorResult, noActiveDriverSessionResult, textResult} from '../tools/tool-response.js';
 import {stringifyToolJson} from '../utils/secret-masking.js';
 import {AgentUiPlugin, locatorQuery} from './agent-ui.js';
+import {AuthoringHistory} from './authoring-history.js';
 import {clip, FailureAttributes, row} from './failure-snapshot.js';
 import {sameRow, screenText, type Screen, type Snapshot} from './observation.js';
 import {locatorFields, type Control} from './snapshot.js';
@@ -32,9 +33,12 @@ function serial(commands: Command[], from = 0, until = Infinity) {
 }
 
 const scope = z.object({sessionId: z.string().optional()});
+const historyArgs = scope.extend({
+  authoring: z.boolean().optional().describe('Read authoring steps instead of runner samples.'),
+});
 const record = scope
   .extend({
-    action: z.enum(['start', 'mark', 'settle', 'clear']),
+    action: z.enum(['start', 'mark', 'settle', 'clear', 'author', 'finish']),
     id: z.string().min(1).optional().describe('Settle only: saved failure ID.'),
     snapshot: z.string().min(1).optional().describe('Latest snapshot ID for start, mark or settle.'),
     atMs: elapsed.optional().describe('Elapsed time when the snapshot returned, on the runner command clock.'),
@@ -156,6 +160,7 @@ function resumeHistory(history: History | undefined, screen: Snapshot, args: Rec
 
 /** Opt-in runner integration. Keep the regular compact tool catalog unchanged. */
 export default class AgentTracePlugin extends AgentUiPlugin {
+  protected override readonly authoring = new WeakMap<SessionInfo, AuthoringHistory>();
   private readonly failures = new WeakMap<SessionInfo, SavedFailure>();
   private readonly histories = new WeakMap<SessionInfo, History>();
 
@@ -165,6 +170,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
   }
 
   private clearEvidence(session: SessionInfo) {
+    this.authoring.delete(session);
     this.histories.delete(session);
     this.failures.delete(session);
   }
@@ -190,10 +196,10 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     return textResult(stringifyToolJson({...summary, disabled: evidence.snapshot.disabled.slice(0, 3), settled}));
   }
 
-  private capture(session: SessionInfo, args: RecordArgs) {
-    const {action, snapshot, atMs, commands = []} = args;
+  private manageHistory(session: SessionInfo, action: 'author' | 'finish' | 'clear', args: RecordArgs) {
+    const hasExtraFields = Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId');
     if (action === 'clear') {
-      if (Object.keys(args).some((key) => key !== 'action' && key !== 'sessionId')) {
+      if (hasExtraFields) {
         return errorResult('Clear accepts only action and sessionId.');
       }
       if (this.isObserving(session)) {
@@ -201,6 +207,29 @@ export default class AgentTracePlugin extends AgentUiPlugin {
       }
       this.clearEvidence(session);
       return textResult('Cleared');
+    }
+    if (this.isObserving(session) || hasExtraFields) {
+      return errorResult('Use author or finish alone on an idle session.');
+    }
+    const current = this.authoring.get(session);
+    if (action === 'author') {
+      if (current && !current.stopped) {
+        return errorResult('Finish the current authoring history first.');
+      }
+      this.authoring.set(session, new AuthoringHistory());
+      return textResult('Started');
+    }
+    if (!current) {
+      return errorResult('No authoring history.');
+    }
+    current.stop('finished');
+    return textResult(stringifyToolJson({stopped: current.stopped, steps: current.steps.length}));
+  }
+
+  private capture(session: SessionInfo, args: RecordArgs) {
+    const {action, snapshot, atMs, commands = []} = args;
+    if (action === 'author' || action === 'finish' || action === 'clear') {
+      return this.manageHistory(session, action, args);
     }
     const screen = this.latestSnapshot(session);
     if (!screen || screen.id !== snapshot || atMs === undefined) {
@@ -288,7 +317,7 @@ export default class AgentTracePlugin extends AgentUiPlugin {
     registry.addTool({
       name: 'appium_agent_record',
       description:
-        'Runner only. Start or mark history, attach a settled snapshot to a saved failure, or clear both. No driver calls. Never send raw arguments.',
+        'Runner: start, mark or settle. For test authoring use author then finish to retain operations and verified selectors. Clear discards both histories and failures.',
       parameters: record,
       annotations: {readOnlyHint: false, idempotentHint: false},
       execute: async (input) => {
@@ -303,13 +332,23 @@ export default class AgentTracePlugin extends AgentUiPlugin {
       name: 'appium_agent_history',
       description:
         'Read recorded runner actions and UI samples in order, including passing tests. Each sample follows its commands. Rows correspond to positions in refs, not element identities. Transitions between samples may be unseen.',
-      parameters: scope,
+      parameters: historyArgs,
       annotations: {readOnlyHint: true},
       execute: async (input) => {
-        const {sessionId} = scope.parse(input);
+        const {sessionId, authoring} = historyArgs.parse(input);
         const session = core.getSessionInfo(sessionId);
         if (!session || session.isDeletingSession) {
           return noActiveDriverSessionResult(sessionId);
+        }
+        if (authoring) {
+          const current = this.authoring.get(session);
+          return textResult(
+            stringifyToolJson({
+              steps: current?.steps ?? [],
+              stopped: current?.stopped ?? null,
+              active: !!current && !current.stopped,
+            }),
+          );
         }
         const history = this.histories.get(session);
         return textResult(stringifyToolJson({refs: history?.refs ?? [], samples: history?.samples ?? []}));
