@@ -112,12 +112,7 @@ export async function runCodex(args, prompt, previous, {checkout, schema, snapsh
   }
 }
 
-export function evidence(
-  {calls},
-  previous,
-  outcome = ([role, text]) => role === 'Button' && text === 'Done',
-  previousMatch = 'missing',
-) {
+function singleTap(calls) {
   for (const call of calls) {
     assert.equal(call.server, 'appium');
     assert.equal(call.status, 'completed');
@@ -130,6 +125,16 @@ export function evidence(
   assert.equal(tap.arguments.steps[0].action, 'tap');
   const result = response(tap);
   assert.equal(result.completed, 1);
+  return {tap, result};
+}
+
+export function evidence(
+  {calls},
+  previous,
+  outcome = ([role, text]) => role === 'Button' && text === 'Done',
+  previousMatch = 'missing',
+) {
+  const {tap, result} = singleTap(calls);
   assert.ok(
     calls.slice(calls.indexOf(tap)).some((c) => response(c).rows?.some(outcome)),
     'Missing result screen',
@@ -200,6 +205,55 @@ export function verifiedSwitch(turn, page, label) {
     }
   }
   assert.fail('Expected a verified switch after navigation');
+}
+
+/** Bind the single action to a real control and check the live result independently of the code. */
+export function verifySum({calls}, ios) {
+  const {tap} = singleTap(calls);
+  const {steps, snapshot} = tap.arguments;
+  assert.ok(snapshot && Number.isInteger(steps[0].ref));
+  const index = calls.indexOf(tap);
+  // A named read can replace the pre-tap snapshot with a compact diff.
+  let current;
+  for (const call of calls.slice(0, index)) {
+    const page = response(call);
+    assert.ok(page.snapshot);
+    if (Array.isArray(page.rows)) {
+      current = page;
+      continue;
+    }
+    assert.ok(current && page.base === current.snapshot);
+    assert.ok(Number.isSafeInteger(page.length) && page.length >= 0 && Array.isArray(page.updates));
+    const rows = current.rows.slice(0, page.length);
+    for (const [ref, row] of page.updates) {
+      assert.ok(Number.isInteger(ref) && ref >= 0 && ref < page.length);
+      rows[ref] = row;
+    }
+    assert.equal(rows.length, page.length);
+    current = {snapshot: page.snapshot, rows};
+  }
+  assert.equal(current?.snapshot, snapshot);
+  assert.deepEqual(current.rows[steps[0].ref]?.slice(0, 2), ios ? ['Button', 'Compute Sum'] : ['TextView', '=']);
+  const id = ios ? 'Answer' : 'org.fossify.math:id/result';
+  assert.ok(displaySamples({calls}, id, index).includes('5'));
+}
+
+/** Only count named observations after discovery. Ignore empty change checks. */
+export function displaySamples({calls}, id, after = -1) {
+  const discovery = calls.findIndex(
+    (call) => call.arguments.includeText === 'displayIds' && response(call).displayIds?.includes(id),
+  );
+  if (discovery < 0) {
+    return [];
+  }
+  return calls.slice(Math.max(discovery, after) + 1).flatMap((call) => {
+    const option = call.arguments.includeText;
+    if ((option?.resourceId ?? option?.accessibilityId) !== id) {
+      return [];
+    }
+    const {text} = response(call);
+    return Array.isArray(text) && text.length === 1 ? text : [];
+  });
 }
 
 /** Require discovery, an observed baseline and a fresh change on the same ID. */

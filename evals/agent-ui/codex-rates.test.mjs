@@ -48,6 +48,11 @@ await test('selects one device workflow or both simulated controls', () => {
   const udid = '00000000-0000-0000-0000-000000000001';
   assert.deepEqual(Object.keys(plan(['--history', process.cwd(), udid])), ['transparency', 'passing', 'motion']);
   assert.deepEqual(Object.keys(plan(['--client-history', process.cwd(), 'emulator-1'])), ['pythonClient']);
+  for (const device of [udid, 'emulator-1']) {
+    assert.deepEqual(Object.keys(plan(['--sum', device])), ['author', 'repair']);
+  }
+  assert.deepEqual(Object.keys(plan(['--live-timer', udid])), ['timer']);
+  assert.deepEqual(Object.keys(plan(['--live-clock', 'emulator-1'])), ['clock']);
   assert.deepEqual(Object.keys(plan(['--calendar-display', udid])), ['calendarDisplay']);
   assert.deepEqual(Object.keys(plan(['--calculator-multiple', 'emulator-1'])), ['multiple']);
   assert.deepEqual(Object.keys(plan(['--calculator-clear', 'emulator-1'])), ['unchanged']);
@@ -69,6 +74,9 @@ await test('selects one device workflow or both simulated controls', () => {
     ['--client-history', 'relative', 'emulator-1'],
     ['--calculator', 'emulator-1', 'emulator-1'],
     ['--calculator', 'emulator-1', 'physical'],
+    ['--live-clock', udid],
+    ['--live-timer', 'emulator-1'],
+    ['--sum', 'physical'],
     ['--markor', 'emulator-1', 'emulator-1'],
     ['--history', 'relative', udid],
     ['--project-multi', process.cwd(), 'booted'],

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {displayAfterTap, evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
+import {displaySamples, verifySum, displayAfterTap, evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -158,5 +158,41 @@ await test('requires discovery, a measured prior value and a stable change on th
     read('1'),
   ]) {
     assert.equal(display(discover, baseline, tap, invalid), null);
+  }
+});
+
+await test('requires named samples from the same discovered display in observation order', () => {
+  const ids = call('snapshot', {includeText: 'displayIds'}, {displayIds: ['timerLabel']});
+  const read = (value, accessibilityId = 'timerLabel') =>
+    call('snapshot', {includeText: {accessibilityId}}, {text: [value]});
+  const generic = call('snapshot', {includeText: true}, {text: ['0']});
+  const values = displaySamples(
+    {calls: [read('1'), ids, read('4'), generic, read('8', 'other'), read('3')]},
+    'timerLabel',
+  );
+  assert.deepEqual(values, ['4', '3']);
+  assert.deepEqual(displaySamples({calls: [generic, read('1')]}, 'timerLabel'), []);
+});
+
+await test('a generated sum needs one matching button and result evidence after the tap', () => {
+  for (const ios of [true, false]) {
+    const id = ios ? 'Answer' : 'org.fossify.math:id/result';
+    const row = ios ? ['Button', 'Compute Sum'] : ['TextView', '='];
+    const screen = call('snapshot', {includeText: 'displayIds'}, {snapshot: 's1', rows: [row], displayIds: [id]});
+    const result = call('snapshot', {includeText: ios ? {accessibilityId: id} : {resourceId: id}}, {text: ['5']});
+    const verify = (...calls) => verifySum({calls}, ios);
+    verify(screen, tap, result);
+    const diff = (overrides = {}) =>
+      call('snapshot', {since: 's1'}, {snapshot: 's2', base: 's1', length: 1, updates: [], ...overrides});
+    const updated = {...tap, arguments: {...tap.arguments, snapshot: 's2'}};
+    verify(screen, diff(), updated, result);
+    assert.throws(() => verify(screen, diff(), tap, result));
+    assert.throws(() => verify(screen, diff({base: 'other'}), updated, result));
+    assert.throws(() => verify(screen, diff({length: 0}), updated, result));
+    assert.throws(() => verify(screen, diff({updates: [[0, ['Button', 'Other']]]}), updated, result));
+    assert.throws(() => verify(screen, result, tap));
+    assert.throws(() => verify(screen, tap, tap, result));
+    assert.throws(() => verify(screen, tap, {...result, status: 'failed'}));
+    assert.throws(() => verify(screen, tap, call('snapshot', {includeText: true}, {text: ['5']})));
   }
 });

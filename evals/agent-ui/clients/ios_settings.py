@@ -20,10 +20,11 @@ def checked(source, selector):
     return checked_function(source, expected, "test_settings")
 
 
-def ios_session(udid, bundle, port=8100):
+def ios_session(udid, bundle, port=8100, **extra):
     options = XCUITestOptions().load_capabilities({
         "udid": udid, "wdaLocalPort": port, "bundleId": bundle,
         "noReset": True, "forceAppLaunch": True, "newCommandTimeout": 240,
+        **extra,
     })
     return webdriver.Remote(URL, options=options)
 

@@ -14,6 +14,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Is the failure in the app, the test, or still unresolved? | [Historical diagnosis](#diagnose-historical-failures) | Android 14 emulators |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
 | Should a passing accessibility test be edited? | [Historical switch lookups](#review-historical-switch-lookups) | iOS 26.5 simulator |
+| Can it track a moving value or author a sum assertion? | [Native displays](#live-displays-and-autonomous-test-authoring) | Android and iOS |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
@@ -380,7 +381,7 @@ The Calculator pair uses the same prompt for each language across releases.
 The runner enters 100 × 1 %, short clear, 100. The Python and Ruby snippets
 name the multiply button and call a display helper with no implementation.
 The agent gets no display ID, measured result, version or independent
-Appium read. It must [discover a display](../../docs/agent-snapshots.md#discover-and-recheck-an-android-display),
+Appium read. It must [discover a display](../../docs/agent-snapshots.md#discover-and-recheck-a-native-display),
 read its baseline, compare the button locator, tap the verified ref once
 and request a stable change on that same ID. The grader requires the
 actual prior string from the transcript. It rejects a guessed baseline,
@@ -631,6 +632,44 @@ on the device. A second Appium session runs the validated Python test
 without MCP. The harness removes only the empty directories it created.
 A different sort order or layout can fail setup before the agent runs.
 
+## Live displays and autonomous test authoring
+
+Use disposable English devices without personal data. Start Appium on
+127.0.0.1 ports 4578 (UiAutomator2) and 4579 (XCUITest). The sum test
+uses WDA port 8101. Other iOS cases use 8100. These evaluations are
+independent of the injected Calculator scenarios. Leave `EVAL_STALE_DISPLAY`
+unset.
+
+| Platform | Application | Setup |
+| --- | --- | --- |
+| Android 14 | [Fossify Clock 1.6.0](https://github.com/FossifyOrg/Clock/releases/tag/1.6.0) build 10 | Open Clock with seconds visible and 12-hour time. Avoid crossing midnight. |
+| iOS 26.5 | [Mltply](https://github.com/thechelsuk/com.uk.thechels.mltply/tree/3bed50b71bb901ae14d5450890be10e7b9d608eb) | Build the Mltply scheme for Simulator and install it. The runner selects timed mode and enters a local quiz. |
+| Android 14 | [Fossify Calculator 1.3.0](https://github.com/FossifyOrg/Calculator/releases/tag/1.3.0) build 9 | The runner enters 2 + 3 and leaves calculation history. |
+| iOS 26.5 | [Appium TestApp](https://github.com/appium/ios-test-app/tree/1768792d14f901a82ed8676d54fccf1036e0cd34) | Build TestApp for Simulator with `IPHONEOS_DEPLOYMENT_TARGET=16.0`. This is a native test application. |
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --live-clock emulator-5572
+node evals/agent-ui/codex-rates.mjs 3 --live-timer "$UDID"
+node evals/agent-ui/codex-rates.mjs 3 --sum emulator-5572
+node evals/agent-ui/codex-rates.mjs 3 --sum "$UDID"
+```
+
+The clock and timer prompts ask for the direction of change. Codex gets
+no ID, sample values or tool sequence. A pass needs discovery, at least
+two distinct readings of the same display, monotonic samples between two
+independent Appium reads, and the correct direction. Only snapshots are
+enabled. The apps update on their own. This measures repeated observations
+of moving values, not the time until a result settles.
+
+For each sum, Codex gets the intended action and result plus the Python
+output contract. The repair prompt includes a test with a stale result
+locator. The runner reproduces the lookup failure first. Neither prompt
+supplies the result ID or an MCP recipe. Require one tap on the intended
+row in the latest snapshot and a named result of 5 after the tap. Apply
+compact updates only to their matching base. Check 5 independently on the
+device. Only the expected two-statement Python AST can run in a fresh
+session without MCP. This deliberately excludes alternative test structures.
+
 ## iOS Calendar display ambiguity
 
 On a disposable iOS 26.5 simulator with Calendar permissions already
@@ -645,8 +684,8 @@ heading and raw identifier `current-day` before and after the turn.
 The agent receives neither the identifier nor the WebDriver source.
 Only snapshots are enabled. Require a successful snapshot, an uncertain
 verdict and no edits. This measures abstention when the heading cannot be
-uniquely bound. Android display discovery and change checks remain
-unavailable on XCUITest.
+uniquely bound. A duplicate ID must be absent from discovery and yield
+empty text on a direct iOS read.
 
 ## Repeated iOS Calendar buttons
 

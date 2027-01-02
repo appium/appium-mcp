@@ -103,6 +103,15 @@ export function plan([mode, ...devices]) {
   if (mode === '--ios' && single && simulator.test(first)) {
     return {ios: deviceRun('ios_settings.py', devices)};
   }
+  if (mode === '--sum' && single && (simulator.test(first) || emulator.test(first))) {
+    return {author: deviceRun('sum_authoring.py', devices), repair: deviceRun('sum_authoring.py', [first, '--repair'])};
+  }
+  if (mode === '--live-clock' && single && emulator.test(first)) {
+    return {clock: deviceRun('live_display.py', devices)};
+  }
+  if (mode === '--live-timer' && single && simulator.test(first)) {
+    return {timer: deviceRun('live_display.py', [first, '--countdown'])};
+  }
   if (mode === '--calendar-display' && single && simulator.test(first)) {
     return {calendarDisplay: deviceRun('calendar_repair.py', [first, '--heading'])};
   }
@@ -161,7 +170,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 
