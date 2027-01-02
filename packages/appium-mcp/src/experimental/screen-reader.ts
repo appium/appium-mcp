@@ -124,15 +124,15 @@ async function readUntilSettled(
   };
   const prior = projection?.options.changedFrom;
   if (projection && prior !== undefined) {
-    // A transient or missing sample must not confirm the next one.
+    // Two early reads can agree on an intermediate value. Confirm only at the end.
+    let previous;
     for (const wait of [120, 240, 480]) {
-      const previous = projection.requestedText;
+      previous = projection.requestedText;
       screen = await readAgain(wait);
-      if (previous && previous !== prior && previous === projection.requestedText) {
-        return {screen};
-      }
     }
-    projection.requestedText = undefined;
+    if (previous === prior || previous !== projection.requestedText) {
+      projection.requestedText = undefined;
+    }
     return {screen};
   }
   // tvOS can expose destination rows before focus settles. Only repeat the read.

@@ -203,9 +203,10 @@ observing `"100"`, request the following snapshot.
 {"includeText":{"resourceId":"org.example:id/result","changedFrom":"100"}}
 ```
 
-The server samples the same ID up to four times with waits of 120, 240 and
-480 ms. It returns the first changed value seen in two consecutive eligible
-reads. It never repeats the action. An unchanged, missing or unstable value
+The server samples the same ID four times with waits of 120, 240 and
+480 ms. Only the final two eligible samples can confirm a change. Both must
+agree and differ from the baseline. An early match can be temporary, and
+updates after the observation window remain possible. It never repeats the action. An unchanged, missing or unstable value
 at the limit yields `"text":[]` and a `displayHint` explaining that the outcome
 is unknown. Reissue the read with the original baseline
 if needed. Do not infer success or failure from an empty result.
