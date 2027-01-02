@@ -3143,7 +3143,11 @@ test('display discovery exposes only unique app IDs and no values, even past the
 
 test.each([
   {values: ['100', '100', '0×', '0×'], expected: ['0×']},
-  {values: ['0×', '0×'], expected: ['0×']},
+  {values: ['0×', '0×', '0×', '0×'], expected: ['0×']},
+  {values: ['1', '1', '0×', '0×'], expected: ['0×']},
+  {values: ['1', '1', '1', '0×'], expected: []},
+  {values: ['1', '1', '100', '100'], expected: []},
+  {values: ['1', '1', '', '0×'], expected: []},
   {values: ['100', '100', '100', '100'], expected: []},
   {values: ['0×', '', '0×', '100'], expected: []},
   {values: ['1', '2', '3', '4'], expected: []},
