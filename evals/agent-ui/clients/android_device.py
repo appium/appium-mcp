@@ -6,11 +6,14 @@ import subprocess
 URL = "http://127.0.0.1:4578"
 
 
-def release_args(argv=None):
+def release_args(argv=None, *, reference=False):
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("old")
     parser.add_argument("new")
-    parser.add_argument("--offline", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--offline", action="store_true")
+    if reference:
+        mode.add_argument("--reference", action="store_true")
     args = parser.parse_args(argv)
     if args.old == args.new:
         parser.error("Use two distinct emulators")

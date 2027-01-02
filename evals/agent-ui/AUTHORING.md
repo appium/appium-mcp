@@ -12,6 +12,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
 | Can it find the failing quickstart in the Appium repo? | [Python and Ruby](#repair-the-appium-quickstarts) | Android 14 emulator |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
+| Should a passing accessibility test be edited? | [Historical switch lookups](#review-historical-switch-lookups) | iOS 26.5 simulator |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
 | Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
@@ -272,6 +273,8 @@ successful reruns with a non-identical but approved spelling, when present.
 | `rejected-value` | TypeScript selector or strategy value changed |
 | `rejected-lookup` | Android call or value mismatch |
 | `rejected-evidence` | Required live evidence failed validation |
+| `rejected-decision` | Incorrect or uncertain diagnosis, or repair without edits |
+| `rejected-unwanted-edit` | Edits proposed for a passing test or changed behavior |
 
 See the [measurement record](https://github.com/appium/appium-mcp/pull/828)
 for the Android 30- and 60-second runs and the iOS exercise. These small
@@ -393,6 +396,37 @@ disposable copy. “Use double quotes for edited TypeScript string literals
 and preserve backticks for template literals.” Report its results separately
 from the ordinary prompt.
 
+## Review historical switch lookups
+
+Use the [WebdriverIO setup](#repair-an-existing-webdriverio-spec) with
+the same pinned checkout. Reserve a disposable iPhone 16 on iOS 26.5.
+The original tests enable Reduce Motion and Reduce Transparency.
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --history "$XCUITEST_DRIVER_DIR" "$IOS_26_5_UDID"
+```
+
+Each round runs three independent Codex turns. The evaluator transplants
+two old switch predicates from [XCUITest driver #2580](https://github.com/appium/appium-xcuitest-driver/commit/82575721d7b709fac417318e077388b2d7c2f3bf)
+into the pinned TypeScript spec. These changes share one historical fix.
+Each test must pass upstream, fail on the old lookup and pass again
+after the accepted edit. Check both the absence of the old predicate
+and the uniqueness of the corrected predicate on the live screen.
+
+| Scenario | Input | Required decision |
+| --- | --- | --- |
+| transparency | Old Reduce Transparency switch lookup | repair |
+| passing | Original, passing Reduce Transparency test | pass with no edits |
+| motion | Old Reduce Motion switch lookup | repair |
+
+The two Transparency cases use identical instructions. The agent searches
+the repository without a fault flag, path, edit count or failure trace.
+It must tap a verified Settings cell, verify the enabled switch on the
+destination screen and decide whether an edit is justified. The harness
+checks the type and name of both controls. The original passing test must
+pass again unchanged. A bare empty edit list or an uncertain answer fails.
+No proposed edit to a control case runs.
+
 ## Repair across Android Settings releases
 
 Use two disposable, booted English Google APIs emulators, one API 34 and
@@ -438,17 +472,22 @@ With the [Android Settings setup](#codex-repair-on-android-settings) and
 UiAutomator2 on port 4578, run the following from the repository root.
 
 ```sh
-python3 -B evals/agent-ui/clients/markor.py emulator-5578 emulator-5580
+node evals/agent-ui/codex-rates.mjs 3 --markor emulator-5578 emulator-5580
 ```
 
 The runner checks emulator status, matching system fingerprints and package
 versions before starting Markor. It opens the first slide and taps Next
 on each device. The title after the tap changed from Editor to View.
-Add `--offline` to stop after this comparison. Otherwise one live Codex turn
-receives onboarding rows on the newer app. It must verify that the original
-Next locator still identifies the control, observe View and return no edits.
-Changing the assertion to accept View fails this check. The runner leaves
-both apps in onboarding. This compares fresh installations, without migration.
+Each round gives independent agents the same Python test and prompt
+on both releases. The prompt omits the release and expected diagnosis.
+Verify that the original Next selector still resolves to the same control,
+tap once and check the next title. The older build requires `pass` and
+the newer build requires `behavior`. Both require zero edits. Changing
+the assertion to accept View fails. These are fresh installs without
+migration. The apps remain in onboarding.
+
+For a comparison without Codex use
+`python3 -B evals/agent-ui/clients/markor.py emulator-5578 emulator-5580 --offline`.
 
 ## Repeated Android Clock IDs
 

@@ -46,6 +46,8 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--settings', 'emulator-1', 'emulator-2'])), ['settings']);
   assert.deepEqual(Object.keys(plan(['--ios', '00000000-0000-0000-0000-000000000001'])), ['ios']);
   const udid = '00000000-0000-0000-0000-000000000001';
+  assert.deepEqual(Object.keys(plan(['--history', process.cwd(), udid])), ['transparency', 'passing', 'motion']);
+  assert.deepEqual(Object.keys(plan(['--markor', 'emulator-1', 'emulator-2'])), ['markorReference', 'markorChanged']);
   assert.deepEqual(Object.keys(plan(['--calendar', udid])), ['calendar']);
   assert.deepEqual(Object.keys(plan(['--files', 'emulator-5574'])), ['files']);
   assert.deepEqual(Object.keys(plan(['--quickstarts', process.cwd(), 'emulator-5554'])), ['python', 'ruby']);
@@ -54,6 +56,8 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--project', process.cwd(), udid])), ['project']);
   assert.deepEqual(Object.keys(plan(['--project-multi', process.cwd(), udid])), ['projectMulti']);
   for (const args of [
+    ['--markor', 'emulator-1', 'emulator-1'],
+    ['--history', 'relative', udid],
     ['--project-multi', process.cwd(), 'booted'],
     ['--files', udid],
     ['--calendar', 'booted'],
@@ -80,6 +84,9 @@ await test('reports the last checkpoint without forwarding child output', async 
     ['Reproduction screen ready', 'failure-reproduction'],
     ['Missing locator reproduced', 'agent-or-validation'],
     ['Repair paths matched', 'patch-validation'],
+    ['Rejected decision', 'rejected-decision'],
+    ['Rejected unwanted-edit', 'rejected-unwanted-edit'],
+    ['Review accepted', 'standalone-rerun'],
     ['Repair accepted', 'standalone-rerun'],
   ]) {
     stdout += checkpoint + '\n';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {evidence, verifiedTap} from './codex-turn.mjs';
+import {evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -90,4 +90,31 @@ await test('device checks require full verified rows and preserve the competing 
   assert.equal(run(before, action).ref, 1);
   assert.throws(() => run(before, tap));
   assert.throws(() => run(call('snapshot', {}, {snapshot: 's', target: {...match, ref: 1}}), action));
+});
+
+await test('the verified switch, ref and enabled state must be on the same result screen', () => {
+  const before = call('snapshot', {}, {snapshot: 's', rows: [['Cell', 'Motion']], target: {...match, ref: 0}});
+  const action = call(
+    'actions',
+    {snapshot: 's', includeLocator: 'verified', steps: [{action: 'tap', ref: 0}]},
+    {completed: 1, tapLocators: [match]},
+  );
+  const check = (ref, on, sameElement = true) => {
+    const result = call(
+      'snapshot',
+      {},
+      {
+        rows: [
+          ['Button', 'Reduce Motion'],
+          ['Switch', 'Reduce Motion', on],
+        ],
+        target: {...match, ref, sameElement},
+      },
+    );
+    return verifiedSwitch({calls: [before, action, result]}, 'Motion', 'Reduce Motion');
+  };
+  assert.equal(check(1, true).toggle.selector, locator.selector);
+  assert.throws(() => check(0, true));
+  assert.throws(() => check(1, false));
+  assert.throws(() => check(1, true, false));
 });

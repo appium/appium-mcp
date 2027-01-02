@@ -13,9 +13,10 @@ def generate_test(scenario, session_id, url, previous=None, *, checkout=None):
         args.extend(["", checkout])
     elif previous is not None:
         args.append(previous)
+    diagnostic = checkout is not None or scenario == 'markor'
     result = subprocess.run(args, stdout=subprocess.PIPE, text=True,
-                            stderr=subprocess.DEVNULL if checkout else None)
-    if checkout and result.returncode == 2:
+                            stderr=subprocess.DEVNULL if diagnostic else None)
+    if diagnostic and result.returncode == 2:
         reject("evidence")
     if result.returncode:
         # CalledProcessError includes the session ID and test source in argv.

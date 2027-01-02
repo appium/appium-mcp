@@ -1,7 +1,7 @@
 import unittest
 from operator import eq
 
-from repository import validate_edits
+from repository import decision, validate_edits
 
 
 class ProjectRepairTest(unittest.TestCase):
@@ -27,3 +27,17 @@ class ProjectRepairTest(unittest.TestCase):
         edits = [{"path": "test", "before": old, "after": new}
                  for old, new in [("a", "x"), ("b", "y")]]
         self.assertEqual(validate_edits({"test": "xy"}, {"test": "ab"}, edits, eq), {"test": "xy"})
+
+    def test_no_edit_requires_the_correct_diagnosis(self):
+        for expected in ("behavior", "pass"):
+            self.assertEqual(decision({"decision": expected, "edits": []}, expected), [])
+            for wrong in ("repair", "uncertain", "pass" if expected == "behavior" else "behavior"):
+                with self.assertRaisesRegex(ValueError, "decision"):
+                    decision({"decision": wrong, "edits": []}, expected)
+            with self.assertRaisesRegex(ValueError, "unwanted-edit"):
+                decision({"decision": expected, "edits": [{"after": "weaken assertion"}]}, expected)
+        for invalid in (None, [], {}, {"decision": "pass", "edits": None}):
+            with self.assertRaisesRegex(ValueError, "format"):
+                decision(invalid, "pass")
+        with self.assertRaisesRegex(ValueError, "decision"):
+            decision({"decision": "repair", "edits": []}, "repair")

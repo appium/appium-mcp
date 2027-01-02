@@ -10,6 +10,9 @@ class AndroidDeviceTest(unittest.TestCase):
         pair = ["emulator-1", "emulator-2"]
         self.assertTrue(release_args(pair + ["--offline"]).offline)
         self.assertFalse(release_args(pair).offline)
+        self.assertTrue(release_args(pair + ["--reference"], reference=True).reference)
+        with self.assertRaises(SystemExit):
+            release_args(pair + ["--reference", "--offline"], reference=True)
         for args in (pair + ["--offlin"], pair + ["extra"], [pair[0]] * 2):
             with self.subTest(args=args), self.assertRaises(SystemExit):
                 release_args(args)

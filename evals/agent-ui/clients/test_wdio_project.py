@@ -3,7 +3,7 @@ import unittest
 from contextlib import redirect_stdout
 
 from repository import validate_edits
-from wdio_project import CURRENT, OLD, STRATEGY, WRONG, check_lookup
+from wdio_project import CURRENT, OLD, STRATEGY, WRONG, check_lookup, switch_predicates
 
 
 class WebdriverIORepairTest(unittest.TestCase):
@@ -40,3 +40,12 @@ class WebdriverIORepairTest(unittest.TestCase):
                 self.assertEqual(str(error.exception), reason)
                 self.assertEqual(output.getvalue().splitlines()[-1], "Rejected " + reason)
                 self.assertNotIn("private", output.getvalue())
+
+    def test_switch_repairs_are_confined_to_the_expected_predicate(self):
+        for setting in ("motion", "transparency"):
+            current, old = switch_predicates(setting)
+            source = "lookup(`$" + "{PREDICATE_SEARCH}:" + current + "`); assert(on)"
+            self.assertTrue(check_lookup(source, source, current))
+            self.assertFalse(check_lookup(source, source.replace(current, old), current))
+            with self.assertRaisesRegex(ValueError, "scope"):
+                check_lookup(source, source.replace("assert(on)", "assert(true)"), current)

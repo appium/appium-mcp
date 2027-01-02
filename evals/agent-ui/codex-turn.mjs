@@ -170,3 +170,17 @@ export function verifiedTap(turn, outcome, ambiguousLocator) {
   assert.ok(Array.isArray(source?.rows), 'Expected full rows for the verified snapshot');
   return {locator, rows: source.rows, ref: tap.steps[0].ref, after: calls.slice(index + 1).map(response)};
 }
+
+/** Bind the asserted state to the post-navigation switch, never a same-label button. */
+export function verifiedSwitch(turn, page, label) {
+  const enabled = ([role, text, on]) => role === 'Switch' && text === label && on === true;
+  const {locator, rows, ref, after} = verifiedTap(turn, enabled);
+  assert.deepEqual(rows[ref].slice(0, 2), ['Cell', page]);
+  for (const {target, rows} of after) {
+    const row = rows?.[target?.ref];
+    if (target?.unique && target.sameElement && Number.isInteger(target.ref) && row && enabled(row)) {
+      return {locator, toggle: target.locator};
+    }
+  }
+  assert.fail('Expected a verified switch after navigation');
+}

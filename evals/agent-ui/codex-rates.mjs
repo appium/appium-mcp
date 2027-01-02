@@ -44,10 +44,23 @@ const phases = new Map([
   ['Reproduction screen ready', 'failure-reproduction'],
   ['Missing locator reproduced', 'agent-or-validation'],
   ['Repair paths matched', 'patch-validation'],
+  ['Review accepted', 'standalone-rerun'],
   ['Repair accepted', 'standalone-rerun'],
 ]);
 
-for (const reason of ['format', 'paths', 'match', 'scope', 'bounds', 'syntax', 'value', 'lookup', 'evidence']) {
+for (const reason of [
+  'format',
+  'paths',
+  'match',
+  'scope',
+  'bounds',
+  'syntax',
+  'value',
+  'lookup',
+  'evidence',
+  'decision',
+  'unwanted-edit',
+]) {
   phases.set('Rejected ' + reason, 'rejected-' + reason);
 }
 
@@ -85,6 +98,12 @@ export function plan([mode, ...devices]) {
   if (mode === '--files' && single && emulator.test(first)) {
     return {files: deviceRun('files_repair.py', devices)};
   }
+  if (mode === '--markor' && pair && devices.every((id) => emulator.test(id))) {
+    return {
+      markorReference: deviceRun('markor.py', [...devices, '--reference']),
+      markorChanged: deviceRun('markor.py', devices),
+    };
+  }
   if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
     return {settings: deviceRun('settings_releases.py', devices)};
   }
@@ -95,6 +114,14 @@ export function plan([mode, ...devices]) {
     };
   }
   if (pair && isAbsolute(first) && simulator.test(second)) {
+    if (mode === '--history') {
+      return Object.fromEntries(
+        ['transparency', 'passing', 'motion'].map((name) => [
+          name,
+          deviceRun('wdio_project.py', [...devices, '--history', name]),
+        ]),
+      );
+    }
     if (mode === '--project') {
       return {project: deviceRun('wdio_project.py', devices)};
     }
@@ -103,7 +130,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 
