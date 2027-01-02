@@ -165,18 +165,27 @@ export interface LabelEvidence {
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
 export class AndroidSnapshotAttributes {
   private readonly controls = new WeakMap<Control, Values>();
+  // Undefined until the first match. A second match permanently invalidates this read.
+  requestedText?: string | null;
   private readonly labels = new Map<string, Values | undefined>();
 
   constructor(
     private readonly keys: readonly AndroidAttribute[],
-    readonly inspect?: (attr: SourceNode['attr'], className: string) => void,
+    readonly options: {
+      inspect?: (attr: SourceNode['attr'], className: string) => void;
+      resourceId?: string;
+    } = {},
   ) {}
 
   beginRead() {
     this.labels.clear();
+    this.requestedText = undefined;
   }
 
   record(target: Control | string, attr: SourceNode['attr']) {
+    if (!this.keys.length) {
+      return;
+    }
     const values: Values = {};
     for (const key of this.keys) {
       const value = attr(key);
@@ -197,6 +206,9 @@ export class AndroidSnapshotAttributes {
   }
 
   project(controls: Control[], text?: string[]) {
+    if (!this.keys.length) {
+      return undefined;
+    }
     const indexed = (values: (Values | undefined)[]) =>
       Object.fromEntries(values.flatMap((v, i) => (v && Object.keys(v).length ? [[i, v]] : [])));
     return {
@@ -295,13 +307,13 @@ function androidCaption(parent: Element, inWebView: boolean, requestedTitle?: st
   return undefined;
 }
 
-function allowsAndroidText(className: string, attr: SourceNode['attr']) {
+function allowsAndroidText(className: string, attr: SourceNode['attr'], allowLongPress = false) {
   const role = className.replace(/^android\.widget\./u, '');
   // Controls can contain TextViews for their captions, input contents or IME candidates.
   return (
     !interactiveRoles.has(role) &&
     !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
-    !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
+    !unsafeCaptionFlags.some((key) => (!allowLongPress || key !== 'long-clickable') && attr(key) === 'true') &&
     !className.startsWith('android.inputmethodservice.') &&
     !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '')
   );
@@ -355,6 +367,29 @@ function matchPassiveDescription(attr: SourceNode['attr'], requested: string) {
   }
 }
 
+// Read a named display only for this response. Never promote it to a ref or retained status.
+function displayText(attr: SourceNode['attr'], className: string) {
+  const text = attr('text');
+  if (
+    className === 'android.widget.TextView' &&
+    labelVisibility(attr) &&
+    attr('enabled') === 'true' &&
+    attr('password') === 'false' &&
+    attr('clickable') === 'false' &&
+    attr('focusable') === 'false' &&
+    attr('checkable') === 'false' &&
+    !attr('hint') &&
+    !attr('input-type') &&
+    allowsAndroidText(className, attr, true) &&
+    text?.trim() &&
+    text.length <= maxStaticTextLength &&
+    !/[\p{Cc}\p{Cs}]/u.test(text)
+  ) {
+    return text;
+  }
+  return null;
+}
+
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
@@ -368,6 +403,7 @@ function* xmlNodes(
   const pending: {
     element: Element;
     allowText: boolean;
+    inputAncestor?: boolean;
     inWebView: boolean;
     viewport?: Bounds;
     scrollDepth: number;
@@ -402,7 +438,18 @@ function* xmlNodes(
       continue;
     }
     const childViewport = webScroller && visible ? visible : viewport;
-    attributes?.inspect?.(attr, className);
+    attributes?.options.inspect?.(attr, className);
+    if (attributes?.options.resourceId && attr('resource-id') === attributes.options.resourceId) {
+      const unique = attributes.requestedText === undefined;
+      const ownApp = attributes.options.resourceId.split(':')[0] === attr('package');
+      attributes.requestedText =
+        unique && ownApp && allowText && !node.inputAncestor && !inWebView && !element.firstChild && !isScroller
+          ? displayText(attr, className)
+          : null;
+      if (attributes.requestedText) {
+        attributes.record(attributes.requestedText, attr);
+      }
+    }
     if (attr('enabled') === 'false') {
       const label = evidence && disabledButton(attr, className);
       if (evidence && label) {
@@ -432,15 +479,18 @@ function* xmlNodes(
         (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
     ) {
       const label = addStaticText(staticText, attr('text') ?? '');
-      if (label) {
-        attributes?.record(label, attr);
+      if (label && attributes && !attributes.options.resourceId) {
+        attributes.record(label, attr);
       }
     }
+    const inputAncestor =
+      node.inputAncestor || !!(attributes?.options.resourceId && (attr('hint') || attr('input-type')));
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({
           element: child as Element,
           allowText: allowChildText,
+          inputAncestor,
           inWebView: childInWebView,
           viewport: childViewport,
           scrollDepth,

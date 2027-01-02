@@ -3102,6 +3102,75 @@ test('explicit compact status reads use the same projection and suppress input c
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
+const resultId = 'org.example:id/display';
+const resultRead = {includeText: {resourceId: resultId}};
+const display = `<node class="android.widget.TextView" package="org.example" resource-id="${resultId}" text="100×"
+  displayed="true" enabled="true" long-clickable="true" clickable="false" focusable="false"
+  checkable="false" password="false"/>`;
+
+function displayFixture() {
+  const client = fixture();
+  Object.assign(client.core.getSessionInfo()?.metadata ?? {}, {capabilities: {'appium:appPackage': 'org.example'}});
+  return client;
+}
+
+test('a named Android display is read once, without becoming a ref or ordinary status', async () => {
+  const {driver, snapshot} = displayFixture();
+  driver.getPageSource.mockResolvedValue(`<app>${androidLabel('Other')}${display}</app>`);
+  const result = JSON.parse((await snapshot({...resultRead, attributes: ['resource-id']})).content[0].text);
+  expect(result).toMatchObject({rows: [], text: ['100×'], textAttributes: {0: {'resource-id': resultId}}});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  driver.getPageSource.mockResolvedValue(`<app>${display.replace('100×', '0×')}</app>`);
+  const next = JSON.parse((await snapshot({...resultRead, since: result.snapshot})).content[0].text);
+  expect(next.text).toEqual(['0×']);
+  expect(next.textAttributes).toBeUndefined();
+  for (const args of [{includeText: true}, {}]) {
+    expect(JSON.parse((await snapshot(args)).content[0].text).text).toBeUndefined();
+  }
+});
+
+test('a display needs unique, visible, non-input evidence in the session package', async () => {
+  const {driver, snapshot} = displayFixture();
+  for (const xml of [
+    display + display,
+    display + display.replace('password="false"', 'password="true"'),
+    display.replace('org.example"', 'other"'),
+    display.replace('displayed="true"', ''),
+    display.replace('password="false"', ''),
+    display.replace('TextView', 'EditText'),
+    display.replace('100×', 'x'.repeat(97)),
+    display.replace('100×', 'a&#10;b'),
+    ...['password', 'focusable', 'checkable', 'clickable'].map((key) =>
+      display.replace(`${key}="false"`, `${key}="true"`),
+    ),
+    ...['hint="secret"', 'input-type="1"', 'editable="true"', 'text-entry-key="true"', 'showing-hint="true"'].map(
+      (flag) => display.replace('/>', ` ${flag}/>`),
+    ),
+    ...['android.widget.EditText', 'android.webkit.WebView', 'android.inputmethodservice.KeyboardView'].map(
+      (role) => `<node class="${role}">${display}</node>`,
+    ),
+    `<node input-type="1">${display}</node>`,
+    `<node clickable="true">${display}</node>`,
+  ]) {
+    driver.getPageSource.mockResolvedValue(`<app>${androidLabel('Other')}${xml}</app>`);
+    const result = JSON.parse((await snapshot(resultRead)).content[0].text);
+    expect(result.text).toEqual([]);
+  }
+});
+
+test('scoped text never falls back to a general read in unsupported contexts', async () => {
+  const {driver, snapshot} = displayFixture();
+  for (const resourceId of ['', 'display', 'org.example:id/', 'org.example:id/*']) {
+    await expect(snapshot({includeText: {resourceId}})).rejects.toThrow();
+  }
+  expect((await snapshot({includeText: {resourceId: 'other:id/display'}})).isError).toBe(true);
+  expect((await snapshot({...resultRead, webview: 'start'})).isError).toBe(true);
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+  expect((await fixture().snapshot(resultRead)).isError).toBe(true);
+  expect((await fixture('XCUITest').snapshot(resultRead)).isError).toBe(true);
+});
+
 test('compact Android projects only requested attributes from the same read, even for unchanged rows', async () => {
   const {driver, snapshot} = fixture();
   const source = (id: string) => `<app>

@@ -89,8 +89,18 @@ const snapshotArgs = z.strictObject({
     ),
   includeText: z
     .boolean()
+    .or(
+      z.strictObject({
+        resourceId: z
+          .string()
+          .max(160)
+          .regex(/^[\w.]+:id\/[\w.]+$/u),
+      }),
+    )
     .optional()
-    .describe('Native: include up to three status labels. WebView always includes text.'),
+    .describe(
+      'True: up to three status labels. Native UiAutomator2: {resourceId} reads just one read-only TextView by full app ID, even if long-clickable. text is empty if unverified.',
+    ),
   attributes: z
     .array(z.enum(androidAttributeNames))
     .min(1)
@@ -192,13 +202,16 @@ function changesScreen(tool: string, {action, settings}: ToolCallContext['args']
 }
 
 function validateObservation(
-  {webview, base, report, scroll, locatorFor, untilLabel, watch, steps = []}: ObservationRequest,
+  {webview, base, report, scroll, locatorFor, untilLabel, watch, includeText, steps = []}: ObservationRequest,
   previous: Snapshot | undefined,
   anchor: Control | undefined,
 ) {
   const controls = previous?.controls ?? [];
   if (watch && (untilLabel || webview)) {
     return 'Use watch without untilLabel or a WebView timeline.';
+  }
+  if (webview && typeof includeText === 'object') {
+    return 'A resource ID requires a native snapshot.';
   }
   if (webview) {
     if (untilLabel !== undefined) {
@@ -509,9 +522,14 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
           evidence = capture?.finish(progress.completed) ?? {};
         }
       }
-      const projection = device.uiautomator2
-        ? (report?.projection ?? (attributes && new AndroidSnapshotAttributes(attributes)))
-        : undefined;
+      const resourceId = typeof request.includeText === 'object' ? request.includeText.resourceId : undefined;
+      if (resourceId && !resourceId.startsWith(androidPackage(device) + ':id/')) {
+        return errorResult('Use a full resource ID from the session app.');
+      }
+      let projection = device.uiautomator2 ? report?.projection : undefined;
+      if (device.uiautomator2 && (attributes || resourceId)) {
+        projection = new AndroidSnapshotAttributes(attributes ?? [], {resourceId});
+      }
       const reading = await readObservation(device, checkScope, progress, {
         locatorTitle: request.scope?.title,
         watch: request.watch,
@@ -593,16 +611,21 @@ interface ActionProgress {
 
 const labelReadDelays = [0, 120, 300, 600];
 
+function androidPackage(device: AgentDriver) {
+  const pkg = device.capabilities?.['appium:appPackage'] ?? device.capabilities?.appPackage;
+  if (!device.uiautomator2 || device.desktop || typeof pkg !== 'string' || !pkg) {
+    throw new Error('Requires native UiAutomator2 with appPackage');
+  }
+  return pkg;
+}
+
 async function runLabelPath(
   device: AgentDriver,
   labels: string[],
   checkScope: () => Promise<void>,
   progress: ActionProgress,
 ) {
-  const pkg = device.capabilities?.['appium:appPackage'] ?? device.capabilities?.appPackage;
-  if (!device.uiautomator2 || device.desktop || typeof pkg !== 'string' || !pkg) {
-    throw new Error('Requires native UiAutomator2 with appPackage');
-  }
+  const pkg = androidPackage(device);
   const used = new Set<string>();
   for (const label of labels) {
     const matches = (value: string) => value === label || value.split(/\r?\n|, /u, 1)[0] === label;
@@ -717,7 +740,12 @@ function feedbackFields(
 ) {
   // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
   const feedback = scrolls !== undefined ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
-  const status = feedback || includeText ? screenText(screen, includeText ? undefined : baseline) : {};
+  let status: {text?: string[]} = {};
+  if (typeof includeText === 'object') {
+    status.text = projection?.requestedText ? [projection.requestedText] : [];
+  } else if (feedback || includeText) {
+    status = screenText(screen, includeText ? undefined : baseline);
+  }
   return {
     scrolls,
     gesture,
