@@ -28,13 +28,12 @@ async function run() {
     await driver.$('id=BUTTON_ID').click();
     assert.equal(await driver.$('id=RESULT_ID').getText(), '5');
   } catch (error) {
-    if (!error.message.includes('old_sum') || (await driver.$('id=org.fossify.math:id/result').getText()) !== '5')
+    if (!error.message.includes('old_sum') || (await driver.$('id=org.fossify.math:id/result').getText()) !== '5') {
       throw error;
+    }
     process.exitCode = 42;
   } finally {
     await driver.deleteSession();
   }
 }
-run().catch(() => {
-  process.exitCode = 1;
-});
+void run();
