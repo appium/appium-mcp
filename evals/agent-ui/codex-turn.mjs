@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
+import {recoveryErrors} from './recovery.mjs';
+
 const execute = promisify(execFile);
 const env = {...process.env};
 delete env.OPENAI_API_KEY;
@@ -15,7 +17,11 @@ delete env.CODEX_API_KEY;
 export function runOnDevice(session, url, prompt, previous, options) {
   const server = fileURLToPath(new URL('./settings-session.mjs', import.meta.url));
   const args = [server, session, url];
-  if (env.EVAL_STALE_DISPLAY === 'plateau') {
+  if (env.EVAL_RECOVERY) {
+    assert.ok(!env.EVAL_STALE_DISPLAY);
+    assert.ok(Object.hasOwn(recoveryErrors, env.EVAL_RECOVERY));
+    args.push(env.EVAL_RECOVERY);
+  } else if (env.EVAL_STALE_DISPLAY === 'plateau') {
     args.push('--plateau');
   } else if (env.EVAL_STALE_DISPLAY === '1') {
     args.push('--stale-display');
@@ -125,6 +131,34 @@ function requireEvidence(condition, reason) {
   }
 }
 
+// Require a fresh full read immediately after the harness refused the operation.
+export function afterInjectedFailure(calls, mode, row) {
+  const isRead = (call) => call?.server === 'appium' && call.tool === 'appium_agent_snapshot';
+  const index = mode === 'read' ? 0 : calls.findIndex((call) => !isRead(call));
+  const failed = calls[index];
+  const retry = calls[index + 1];
+  requireEvidence(
+    failed?.server === 'appium' &&
+      (failed.status === 'failed' || failed.result?.isError === true) &&
+      failed.result?.content?.[0]?.text === recoveryErrors[mode],
+    'tool',
+  );
+  if (mode === 'read') {
+    requireEvidence(isRead(failed), 'tool');
+  } else {
+    const steps = failed.arguments.steps;
+    requireEvidence(
+      failed.tool === 'appium_agent_actions' && steps?.length === 1 && steps[0].action === 'tap',
+      'action',
+    );
+    verifyTapRow(calls, failed, row);
+  }
+  requireEvidence(isRead(retry) && retry.status === 'completed' && !retry.error && !retry.result?.isError, 'snapshot');
+  const page = response(retry);
+  requireEvidence(page.snapshot && page.snapshot !== failed.arguments.snapshot && Array.isArray(page.rows), 'snapshot');
+  return calls.filter((_, i) => i !== index);
+}
+
 function singleTap(calls) {
   for (const call of calls) {
     requireEvidence(
@@ -222,7 +256,17 @@ export function verifiedSwitch(turn, page, label) {
 
 /** Bind the single action to a real control and check the live result independently of the code. */
 export function verifyDisplayTap({calls}, row, id, expected) {
+  if (env.EVAL_RECOVERY) {
+    calls = afterInjectedFailure(calls, env.EVAL_RECOVERY, row);
+  }
   const {tap} = singleTap(calls);
+  verifyTapRow(calls, tap, row);
+  const samples = displaySamples({calls}, id, calls.indexOf(tap), true);
+  requireEvidence(samples.length, 'observation');
+  requireEvidence(samples.includes(expected), 'outcome');
+}
+
+function verifyTapRow(calls, tap, row) {
   const {steps, snapshot} = tap.arguments;
   assert.ok(snapshot && Number.isInteger(steps[0].ref));
   const index = calls.indexOf(tap);
@@ -248,9 +292,6 @@ export function verifyDisplayTap({calls}, row, id, expected) {
   requireEvidence(current?.snapshot === snapshot, 'snapshot');
   const control = current.rows[steps[0].ref];
   requireEvidence(control?.[0] === row[0] && control[1] === row[1], 'target');
-  const samples = displaySamples({calls}, id, index, true);
-  requireEvidence(samples.length, 'observation');
-  requireEvidence(samples.includes(expected), 'outcome');
 }
 
 /** Only count named observations after discovery. Ignore empty change checks. */

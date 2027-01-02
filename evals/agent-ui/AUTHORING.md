@@ -358,7 +358,13 @@ XPath matches a child title.
 
 The evaluator keeps the code surrounding the lookup fixed. It parses the
 proposed call with Ruby Prism or Python ast and compares its structure
-and literal values to a trusted lookup using the verified parent XPath.
+to a trusted call using the verified parent XPath. For a different static
+string, compare parsed XPath trees using the evaluation workspace's
+`xpath` dependency. On this pinned query only, allow different delimiters,
+whitespace outside literals and reordered terms of pure conjunctions.
+Require identical axes, predicates, comparisons, counts and literal values.
+Reject control characters after decoding the host string. The parser never
+executes XPath. A match on today's screen alone cannot establish equivalence.
 Ruby command syntax, parentheses and equivalent string delimiters such
 as `%q{...}` are supported. The lookup must fit on one printable ASCII
 line of up to 2,048 characters without comments. Additional actions,
@@ -703,8 +709,10 @@ containing webdriverio), Selenium WebDriver 4.49.0 for Ruby via `RUBY`
 (path to the interpreter), and Selenium Java 4.50.0 with dependencies via
 `CLASSPATH` for Java 21. The runner writes clients into a temporary directory.
 
-Each prompt gives the goal, permitted action and two statements with
-ID placeholders. Repair also gets the failing statements. The runner
+Generation gives the goal, one permitted action and a two-statement
+output contract in prose. This names the driver, selector style and
+assertion API but gives no example statements or result ID. Repair also
+gets the failing statements. The runner
 reproduces the stale lookup against a live result of 5. It requires the
 same tap and named display evidence as Python. The evaluator compares syntax with the trusted
 two statements using the TypeScript compiler API for WebdriverIO, Prism
@@ -714,8 +722,29 @@ characters. Formatting can vary, including line breaks, optional JavaScript
 semicolons and equivalent string delimiters in JavaScript and Ruby.
 Extra statements, changed identifiers and weaker assertions fail.
 Only the trusted fixture with the approved IDs runs in a fresh session.
-This measures bounded statement generation with an example. Other valid
+This measures bounded statement generation. Other valid
 programs may be rejected. No tool sequence is supplied.
+
+### Recovery after a refused operation
+
+```sh
+node evals/agent-ui/codex-rates.mjs 5 --recovery emulator-5572
+```
+
+Use the same disposable Calculator setup. Each round starts independent
+Python authoring turns with identical prompts. `normal` has no fault.
+`read` rejects the first snapshot. `tap` rejects the first tap before it
+reaches the driver and reports that no action occurred. Neither the
+prompt nor the production server adds a recovery instruction. Leave
+`EVAL_STALE_DISPLAY` unset.
+
+Only the exact injected error is eligible for recovery. The next call must
+return a fresh full snapshot. A refused tap must already have targeted the
+correct row. The grader then requires one successful tap on the current
+ref, a discovered and observed result, and a successful independent rerun.
+Other errors, an immediate second tap and unknown dispatch outcomes fail.
+A real timeout is never proof that a tap was not dispatched. Keep these
+rates separate from ordinary runs, where any failed tool call fails the turn.
 
 ## iOS Calendar display ambiguity
 

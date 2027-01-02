@@ -4,6 +4,7 @@ import {configureStdioTransportLogging, createAppiumMcpServer} from '../../packa
 import {adapterFor} from '../../packages/appium-mcp/dist/drivers/adapter.js';
 import AgentRefsPlugin from '../../packages/appium-mcp/dist/experimental/agent-refs.js';
 import {attachSession} from '../../packages/appium-mcp/dist/session/attach.js';
+import {recoveryErrors} from './recovery.mjs';
 
 configureStdioTransportLogging();
 const [sessionId, remoteServerUrl, mode] = process.argv.slice(2);
@@ -45,6 +46,25 @@ class DelayedDisplay extends AgentRefsPlugin {
   }
 }
 
-const plugin = mode === '--stale-display' || mode === '--plateau' ? new DelayedDisplay() : new AgentRefsPlugin();
+class InjectOnce extends AgentRefsPlugin {
+  pending = true;
+  async observe(core, id, request) {
+    const matches = mode === 'read' ? !request.steps : request.steps?.[0]?.action === 'tap';
+    if (this.pending && matches) {
+      this.pending = false;
+      return {isError: true, content: [{type: 'text', text: recoveryErrors[mode]}]};
+    }
+    return super.observe(core, id, request);
+  }
+}
+
+function createPlugin() {
+  if (Object.hasOwn(recoveryErrors, mode)) {
+    return new InjectOnce();
+  }
+  return mode ? new DelayedDisplay() : new AgentRefsPlugin();
+}
+
+const plugin = createPlugin();
 const server = await createAppiumMcpServer({plugins: [plugin]});
 await server.start({transportType: 'stdio'});

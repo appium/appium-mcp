@@ -11,7 +11,11 @@ from repository import reject
 def check_syntax(language, expected, proposal):
     if not isinstance(proposal, str) or not proposal.isascii() or len(proposal) > 2048:
         reject("bounds")
+    # Escaped controls can survive host-language parsing. The XPath lexer stops at NUL.
+    if language == "xpath" and not proposal.isprintable():
+        reject("bounds")
     command, file = {
+        "xpath": ("node", "check-xpath.mjs"),
         "ruby": (os.environ.get("RUBY", "ruby"), "check_lookup.rb"),
         "wdio": ("node", "check-statements.mjs"),
         "java": ("java", "CheckStatements.java"),
@@ -27,3 +31,5 @@ def check_syntax(language, expected, proposal):
         if result.stdout in {"syntax", "scope", "receiver", "strategy", "dynamic", "value", "lookup"}:
             reject(result.stdout)
         raise RuntimeError(f"{language} parser failed")
+    if language == "ruby" and result.stdout:
+        check_syntax("xpath", *json.loads(result.stdout))

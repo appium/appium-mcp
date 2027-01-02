@@ -50,8 +50,7 @@ def evaluate(device, language, repair):
         print("Missing locator reproduced")
     with prepared(device, "androidSum") as driver:
         print("Agent ready")
-        template = statements(language)
-        result = generate_test("nativeClient", driver.session_id, URL, json.dumps([language, template, old]))
+        result = generate_test("nativeClient", driver.session_id, URL, json.dumps([language, old]))
         if driver.find_element("id", ANSWER).text != "5":
             reject("outcome")
         print("Display matched")

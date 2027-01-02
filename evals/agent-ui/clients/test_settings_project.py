@@ -56,6 +56,26 @@ class LookupTest(unittest.TestCase):
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
                 check_lookup(source, candidate)
 
+    @unittest.skipUnless(has_prism(), "Requires Ruby and Prism")
+    def test_row_equivalence_preserves_identity_and_call_shape(self):
+        reordered = ROW.replace('@class="android.widget.LinearLayout" and @clickable="true"',
+                                '@clickable = "true" and @class = "android.widget.LinearLayout"')
+        for source in (f"el = self.driver.find_element(by=AppiumBy.XPATH, value='{ROW}')\n",
+                       "@driver.wait { |d| d.find_element :xpath, '" + ROW + "' }.click"):
+            self.assertTrue(check_lookup(source, source.replace(ROW, reordered)))
+            quoted = reordered.replace('"', "'")
+            self.assertTrue(check_lookup(source, source.replace("'" + ROW + "'", '"' + quoted + '"')))
+            for invalid in (ROW.replace(" and ", " or ", 1), ROW.replace("=1", ">0"),
+                            ROW.replace(".//*", "//*"), ROW.replace("Apps", "Apps "),
+                            ROW.replace("Apps", "Other"), ROW + "[1]", ROW + " | //*",
+                            ROW.replace(' and @displayed="true"', ''), ROW[:-1]):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    check_lookup(source, source.replace(ROW, invalid))
+        with self.assertRaisesRegex(ValueError, "^bounds$"):
+            check_lookup(source, source.replace("'" + ROW + "'", '%Q{' + reordered + r'\x00ignored}'))
+        with self.assertRaises(ValueError):
+            check_lookup(source, source.replace("d.find_element", "d&.find_element").replace(ROW, reordered))
+
     def test_client_repair_preserves_imports_program_and_capabilities(self):
         source = """import unittest
 from appium import webdriver

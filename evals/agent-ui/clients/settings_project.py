@@ -39,8 +39,18 @@ def check_lookup(expected, proposal):
             actual = ast.parse(candidate, mode="eval")
         except SyntaxError:
             reject("syntax")
-        if ast.dump(actual) != ast.dump(ast.parse(call, mode="eval")):
+        trusted = ast.parse(call, mode="eval")
+        if not isinstance(actual.body, ast.Call):
             reject("lookup")
+        values = [kw.value for kw in actual.body.keywords if kw.arg == "value"]
+        if len(values) != 1 or not isinstance(values[0], ast.Constant):
+            reject("lookup")
+        value = values[0].value
+        values[0].value = ROW
+        if ast.dump(actual) != ast.dump(trusted):
+            reject("lookup")
+        if value != ROW:
+            check_syntax("xpath", ROW, value)
     return True
 
 

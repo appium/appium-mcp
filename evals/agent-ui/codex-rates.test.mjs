@@ -47,6 +47,7 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--ios', '00000000-0000-0000-0000-000000000001'])), ['ios']);
   const udid = '00000000-0000-0000-0000-000000000001';
   assert.deepEqual(Object.keys(plan(['--mltply', udid])), ['author', 'repair']);
+  assert.deepEqual(Object.keys(plan(['--recovery', 'emulator-1'])), ['normal', 'read', 'tap']);
   for (const language of ['wdio', 'ruby', 'java']) {
     assert.deepEqual(Object.keys(plan(['--native-client', 'emulator-1', language])), ['author', 'repair']);
   }
@@ -81,6 +82,7 @@ await test('selects one device workflow or both simulated controls', () => {
     ['--live-clock', udid],
     ['--live-timer', 'emulator-1'],
     ['--sum', 'physical'],
+    ['--recovery', 'physical'],
     ['--mltply', 'emulator-1'],
     ['--native-client', 'emulator-1', 'shell'],
     ['--native-client', 'emulator-1'],

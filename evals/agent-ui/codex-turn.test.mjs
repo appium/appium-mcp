@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
 import {
+  afterInjectedFailure,
   displaySamples,
   verifyDisplayTap,
   displayAfterTap,
@@ -209,4 +210,53 @@ await test('a generated sum needs one matching button and result evidence after 
     assert.throws(() => verify(screen, tap, {...result, status: 'failed'}), {message: 'tool'});
     assert.throws(() => verify(screen, tap, call('snapshot', {includeText: true}, {text: ['5']})));
   }
+});
+
+await test('only the injected read followed by fresh full rows permits recovery', () => {
+  const afterReadError = (calls) => afterInjectedFailure(calls, 'read');
+  const error = call('snapshot', {}, {});
+  error.result = {isError: true, content: [{type: 'text', text: 'Temporary snapshot failure. No action was taken.'}]};
+  const fresh = call('snapshot', {}, {snapshot: 'new', rows: []});
+  assert.deepEqual(afterReadError([error, fresh, tap]), [fresh, tap]);
+  // Codex CLI 0.180 reports a failed item with content but no MCP isError field.
+  const cli = {...error, status: 'failed', result: {content: error.result.content}};
+  assert.deepEqual(afterReadError([cli, fresh, tap]), [fresh, tap]);
+  assert.throws(() => afterReadError([{...cli, status: 'completed'}, fresh, tap]));
+  assert.throws(() => afterReadError([{...cli, result: null}, fresh, tap]));
+  for (const calls of [
+    [],
+    [error],
+    [error, tap, fresh],
+    [error, error, fresh],
+    [{...error, tool: tap.tool}, fresh],
+    [{...error, server: 'other'}, fresh],
+    [{...error, result: {...error.result, content: [{text: 'private'}]}}, fresh],
+    [error, call('snapshot', {}, {snapshot: 'next', base: 'unseen', updates: []})],
+  ]) {
+    assert.throws(() => afterReadError(calls));
+  }
+  assert.throws(() => verify(...afterReadError([error, fresh, check, tap, {...tap, status: 'failed'}, after])));
+});
+
+await test('a refused tap needs a new snapshot before any retry', () => {
+  const row = ['Button', '='];
+  const before = call('snapshot', {}, {snapshot: 's1', rows: [row]});
+  const fresh = call('snapshot', {}, {snapshot: 's2', rows: [row]});
+  const refused = {
+    ...tap,
+    result: {
+      isError: true,
+      content: [{text: 'Tap rejected before dispatch. No action was taken. The snapshot is stale.'}],
+    },
+  };
+  const recover = (...calls) => afterInjectedFailure(calls, 'tap', row);
+  assert.deepEqual(recover(before, refused, fresh), [before, fresh]);
+  assert.throws(() => recover(before, refused, before));
+  assert.throws(() => recover(before, refused, tap));
+  assert.throws(() =>
+    recover(before, {...refused, result: {isError: true, content: [{text: 'Outcome unknown'}]}}, fresh),
+  );
+  assert.throws(() =>
+    recover(before, {...refused, arguments: {...tap.arguments, steps: [{action: 'tap', ref: 1}]}}, fresh),
+  );
 });

@@ -93,9 +93,13 @@ function failureStage(error) {
   return phases.get(checkpoint) ?? 'unclassified';
 }
 
-function deviceRun(file, devices) {
+function deviceRun(file, devices, recovery = '') {
   const script = fileURLToPath(new URL('./clients/' + file, import.meta.url));
-  return () => execute(process.env.PYTHON || 'python3', ['-Bu', script, ...devices], {timeout: 600000});
+  return () =>
+    execute(process.env.PYTHON || 'python3', ['-Bu', script, ...devices], {
+      timeout: 600000,
+      env: {...process.env, EVAL_RECOVERY: recovery},
+    });
 }
 
 /** Validate all arguments before scheduling any live turns. */
@@ -112,6 +116,10 @@ export function plan([mode, ...devices]) {
   const pair = devices.length === 2 && first !== second;
   if (mode === '--ios' && single && simulator.test(first)) {
     return {ios: deviceRun('ios_settings.py', devices)};
+  }
+  if (mode === '--recovery' && single && emulator.test(first)) {
+    const author = (fault) => deviceRun('display_authoring.py', devices, fault);
+    return {normal: author(), read: author('read'), tap: author('tap')};
   }
   const sum = mode === '--sum' && (simulator.test(first) || emulator.test(first));
   if (single && (sum || (mode === '--mltply' && simulator.test(first)))) {
@@ -191,7 +199,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --mltply UDID | --native-client SERIAL LANGUAGE | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --recovery SERIAL | --mltply UDID | --native-client SERIAL LANGUAGE | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 
@@ -199,7 +207,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const tasks = plan(process.argv.slice(3));
   const report = (value) => console.log(JSON.stringify(value));
   const summary = await measure(Number(process.argv[2]), tasks, report);
-  report({model: process.env.EVAL_CODEX_MODEL ? 'override' : 'CLI default', summary});
+  report({
+    model: process.env.EVAL_CODEX_MODEL ? 'override' : 'CLI default',
+    summary,
+  });
   if (Object.values(summary).some((stats) => stats.passed !== stats.attempts)) {
     process.exitCode = 1;
   }
