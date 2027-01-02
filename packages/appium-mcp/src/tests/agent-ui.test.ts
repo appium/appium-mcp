@@ -1352,7 +1352,9 @@ test('unsupported XML, missing invoke support and uncertain outcomes never trigg
   expect((await act((await full()).snapshot)).isError).toBe(true);
   expect(driver.executeScript).not.toHaveBeenCalled();
   driver.executeScript.mockRejectedValueOnce(new Error('connection lost'));
-  expect((await act((await full()).snapshot)).content[0].text).toContain('Tap outcome unknown');
+  expect((await act((await full()).snapshot)).content[0].text).toMatch(
+    /Tap outcome unknown.*Do not repeat.*stop if uncertain/,
+  );
   expect(driver.executeScript).toHaveBeenCalledTimes(1);
   expect(driver.elementClick).not.toHaveBeenCalled();
 });

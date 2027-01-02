@@ -177,8 +177,12 @@ export async function verifyTarget(
 }
 
 /** Use the same candidate policy for observed targets and scroll anchors. */
-export function controlLocator(device: AgentDriver, control: Control, identifier: boolean) {
-  return identifier ? identifierLocator(device, control) : (actionTarget(device, control)?.locator ?? null);
+type LocatorMode = 'identifier' | 'label' | 'scoped';
+
+export function controlLocator(device: AgentDriver, control: Control, mode: LocatorMode) {
+  return mode !== 'label'
+    ? identifierLocator(device, control, mode === 'scoped')
+    : (actionTarget(device, control)?.locator ?? null);
 }
 
 /** Private proof tied to the exact control from one live snapshot. */
@@ -193,18 +197,16 @@ export async function checkLocator(
   control: Control,
   checkScope: () => Promise<void>,
   {
-    identifier,
+    mode,
     previous,
-    scoped,
     proofs,
   }: {
-    identifier: boolean;
+    mode: LocatorMode;
     previous?: NonNullable<LocatorEvidence['locator']>;
-    scoped: boolean;
     proofs: WeakMap<Control, VerifiedTarget>;
   },
 ) {
-  const locator = scoped ? identifierLocator(device, control, true) : controlLocator(device, control, identifier);
+  const locator = controlLocator(device, control, mode);
   let id: string | undefined;
   if (locator || previous) {
     await checkScope();
