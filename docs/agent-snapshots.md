@@ -226,8 +226,13 @@ On iOS, use the same change check with `accessibilityId` in place of
 `resourceId`. For a continuously changing clock, compare separate named
 reads. A stable value is not expected while the clock is ticking.
 
-The server samples the same ID four times with waits of 120, 240 and
-480 ms. Only the final two eligible samples can confirm a change. Both must
+To avoid repeating control rows, pass the latest snapshot ID as `since`
+on named reads. Apply updates only to their matching base.
+
+The server samples four times. The first three reads start at or after
+0, 120 and 360 ms, including driver time. Reads never overlap. The fourth
+starts at least 480 ms after the third finishes. Only the final two
+samples can confirm a change. Both must be eligible,
 agree and differ from the baseline. An early match can be temporary, and
 updates after the observation window remain possible. It never repeats the action. An unchanged, missing or unstable value
 at the limit yields `"text":[]` and a `displayHint` explaining that the outcome
