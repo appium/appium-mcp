@@ -404,6 +404,18 @@ At least two subsequent source reads must reach the live app within the
 same request. No changes to the APK or agent prompt are required.
 This checks recovery from a stale read, not the app's natural latency.
 
+For a no-change control use Calculator 1.3.0 starting at zero. Run without
+fault injection.
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --calculator-clear emulator-5576
+```
+
+The agent must verify Clear, tap it once and check whether a **new** zero
+was observed. WebDriver must still see zero. Only an empty scoped result
+with an unconfirmed-change hint, an uncertain verdict and no proposed
+edits pass. A plain read of the previous zero cannot prove a transition.
+
 The client case restores the old positional argument and removes the options
 import in the pinned checkout. It verifies the missing-options TypeError
 before giving the agent the error category and a separate Settings session.

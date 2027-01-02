@@ -109,6 +109,9 @@ export function plan([mode, ...devices]) {
   if (mode === '--files' && single && emulator.test(first)) {
     return {files: deviceRun('files_repair.py', devices)};
   }
+  if (mode === '--calculator-clear' && single && emulator.test(first)) {
+    return {unchanged: deviceRun('calculator.py', [first, 'clear', '1.3.0'])};
+  }
   if (mode === '--calculator' && pair && devices.every((id) => emulator.test(id))) {
     return {
       pythonAffected: deviceRun('calculator.py', [first, 'python', '1.2.0']),
@@ -152,7 +155,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 

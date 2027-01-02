@@ -126,7 +126,10 @@ await test('requires discovery, a measured prior value and a stable change on th
   const baseline = read(['100'], {resourceId});
   const result = read(['100×']);
   const display = (...calls) => displayAfterTap({calls}, resourceId);
-  assert.equal(display(discover, baseline, check, tap, result), '100×');
+  assert.deepEqual(display(discover, baseline, check, tap, result), ['100×']);
+  const timeout = call('snapshot', result.arguments, {text: [], displayHint: 'unknown'});
+  assert.deepEqual(display(discover, baseline, tap, timeout), []);
+  assert.equal(display(discover, tap, timeout), null);
   for (const sequence of [
     [baseline, tap, result],
     [discover, tap, result],

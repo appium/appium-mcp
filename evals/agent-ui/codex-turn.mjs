@@ -220,11 +220,15 @@ export function displayAfterTap({calls}, resourceId) {
     return null;
   }
   const prior = response(baseline).text;
-  const {text} = response(last);
+  const {text, displayHint} = response(last);
   const single = (values) =>
     Array.isArray(values) && values.length === 1 && typeof values[0] === 'string' && values[0].trim();
-  if (!single(prior) || prior[0] !== last.arguments.includeText.changedFrom || !single(text) || text[0] === prior[0]) {
+  if (!single(prior) || prior[0] !== last.arguments.includeText.changedFrom) {
     return null;
   }
-  return text[0];
+  // A bounded wait with no confirmation is distinct from missing evidence.
+  if (Array.isArray(text) && !text.length && displayHint) {
+    return [];
+  }
+  return single(text) && text[0] !== prior[0] ? text : null;
 }
