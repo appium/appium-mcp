@@ -387,8 +387,10 @@ It accepts a static strategy string and a template with a single
 `PREDICATE_SEARCH` reference. Literal values must match the pinned values.
 Parentheses and equivalent quoting are allowed. Calls, additional
 substitutions, new statements and changed assertions are rejected.
-Each expression has the same single-line and length limits as the Android
-lookup. The runner compiles and executes the actual accepted proposal
+Only a single argument to `.$(...)` may have surrounding line breaks,
+indentation and one trailing comma. The expression itself must still be
+printable single-line ASCII. The 2,048-character limit includes formatting.
+The runner compiles and executes the actual accepted proposal
 without MCP.
 
 For the separate two-file control, add the following to the task in a

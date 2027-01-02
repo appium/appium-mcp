@@ -44,8 +44,22 @@ class WebdriverIORepairTest(unittest.TestCase):
     def test_switch_repairs_are_confined_to_the_expected_predicate(self):
         for setting in ("motion", "transparency"):
             current, old = switch_predicates(setting)
-            source = "lookup(`$" + "{PREDICATE_SEARCH}:" + current + "`); assert(on)"
+            source = "lookup(`${PREDICATE_SEARCH}:" + current + "`); assert(on)"
             self.assertTrue(check_lookup(source, source, current))
             self.assertFalse(check_lookup(source, source.replace(current, old), current))
             with self.assertRaisesRegex(ValueError, "scope"):
                 check_lookup(source, source.replace("assert(on)", "assert(true)"), current)
+
+    def test_only_allow_formatting_around_a_single_dollar_argument(self):
+        current, _ = switch_predicates("motion")
+        expr = "`${PREDICATE_SEARCH}:" + current + "`"
+        source = f"await driver.$({expr}).getAttribute('value')"
+        wrapped = source.replace(expr, f"\n  {expr},\n")
+        self.assertTrue(check_lookup(source, wrapped, current))
+        for extra in ("run()", ",", "/* hidden */", "other"):
+            with self.assertRaises(ValueError):
+                check_lookup(source, source.replace(expr, expr + ", " + extra), current)
+        with self.assertRaises(ValueError):
+            check_lookup(source, source.replace("Reduce Motion", "Reduce\nMotion"), current)
+        with self.assertRaises(ValueError):
+            check_lookup(STRATEGY, STRATEGY.replace("';", "',;"))

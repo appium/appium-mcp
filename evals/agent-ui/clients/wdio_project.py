@@ -26,7 +26,10 @@ def check_lookup(expected, proposal, predicate=CURRENT):
     if expected.count(literal) != 1:
         raise RuntimeError("Unexpected pinned locator")
     start = expected.index(literal)
-    pair = lookup_part(expected, proposal, start, start + len(literal))
+    end = start + len(literal)
+    # A trailing comma is legal inside driver.$(...), never in a variable initializer.
+    argument = expected[:start].endswith(".$(") and expected[end:].startswith(")")
+    pair = lookup_part(expected, proposal, start, end, single_argument=argument)
     result = subprocess.run(
         ["node", Path(__file__).resolve().parents[1] / "check-locator.mjs"],
         input=json.dumps(pair), text=True, capture_output=True, timeout=10, check=True,

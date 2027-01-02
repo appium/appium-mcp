@@ -23,12 +23,20 @@ def reject(reason):
     raise ValueError(reason) from None
 
 
-def lookup_part(expected, proposal, start, end):
+def lookup_part(expected, proposal, start, end, *, single_argument=False):
     prefix, call, suffix = expected[:start], expected[start:end], expected[end:]
     if not proposal.startswith(prefix) or not proposal.endswith(suffix):
         reject("scope")
     candidate = proposal[start:len(proposal) - len(suffix)]
-    if not candidate or len(candidate) > 2048 or not candidate.isascii() or not candidate.isprintable():
+    if len(candidate) > 2048:
+        reject("bounds")
+    if single_argument:
+        # Formatting around a *single* argument is outside the parsed expression.
+        stripped = candidate.strip(" \t\r\n").removesuffix(",").rstrip(" \t\r\n")
+        if stripped != candidate:
+            print("Wrapped lookup")
+        candidate = stripped
+    if not candidate or not candidate.isascii() or not candidate.isprintable():
         reject("bounds")
     return call, candidate
 
