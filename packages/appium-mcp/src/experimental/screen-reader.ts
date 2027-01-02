@@ -122,6 +122,8 @@ async function readUntilSettled(
   {baseline, beforeTap = baseline, untilLabel, lastAction, projection}: ReadOptions,
   uiautomator2: boolean,
 ) {
+  const prior = projection?.options.changedFrom;
+  const start = prior === undefined ? 0 : performance.now();
   let screen = await readScreen();
   // A specific label replaces the UiAutomator2 tap heuristic. Never replay steps.
   const readAgain = async (wait: number) => {
@@ -129,14 +131,13 @@ async function readUntilSettled(
     await checkScope();
     return readScreen();
   };
-  const prior = projection?.options.changedFrom;
   if (projection && prior !== undefined) {
-    // Two early reads can agree on an intermediate value. Confirm only at the end.
-    let previous;
-    for (const wait of [120, 240, 480]) {
-      previous = projection.requestedText;
-      screen = await readAgain(wait);
+    // Include driver time in the early waits. Keep the full final confirmation gap.
+    for (const offset of [120, 360]) {
+      await readAgain(Math.max(0, start + offset - performance.now()));
     }
+    const previous = projection.requestedText;
+    screen = await readAgain(480);
     if (previous === prior || previous !== projection.requestedText) {
       projection.requestedText = undefined;
     }

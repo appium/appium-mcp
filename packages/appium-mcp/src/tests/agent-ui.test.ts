@@ -3140,8 +3140,9 @@ test('discovers raw iOS identifiers without values and confirms the final displa
   const ids = JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text);
   expect(ids.displayIds).toEqual(['Answer']);
   expect(ids.text).toBeUndefined();
-  expect(JSON.parse((await snapshot(iosRead)).content[0].text).text).toEqual(['5']);
-  const changed = await snapshot({includeText: {...iosRead.includeText, changedFrom: '0'}});
+  const read = JSON.parse((await snapshot(iosRead)).content[0].text);
+  expect(read.text).toEqual(['5']);
+  const changed = await snapshot({since: read.snapshot, includeText: {...iosRead.includeText, changedFrom: '0'}});
   expect(JSON.parse(changed.content[0].text).text).toEqual(['5']);
   expect(driver.elementClick).not.toHaveBeenCalled();
 });

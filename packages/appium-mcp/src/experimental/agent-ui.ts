@@ -65,7 +65,7 @@ const changedFrom = z.string().min(1).max(96).optional();
 const snapshotArgs = z.strictObject({
   ...scope,
   watch,
-  since: z.string().optional().describe('Latest snapshot ID for a diff.'),
+  since: z.string().optional().describe('Latest snapshot ID for a diff. Reuse on named reads to avoid repeated rows.'),
   untilLabel: z
     .string()
     .min(1)
@@ -764,7 +764,7 @@ function feedbackFields(
     status.text = projection?.requestedText ? [projection.requestedText] : [];
     if (includeText.changedFrom && !status.text.length) {
       status.displayHint =
-        'No stable change confirmed. The outcome is unknown. This alone does not justify a test edit. Do not reuse the prior value or repeat the action. If needed, retry the read with the original baseline.';
+        'Change unknown. Retry only the read with the original baseline. Do not reuse stale text, repeat the action or infer a test fix.';
     }
   } else if (feedback || includeText) {
     status = screenText(screen, includeText ? undefined : baseline);
