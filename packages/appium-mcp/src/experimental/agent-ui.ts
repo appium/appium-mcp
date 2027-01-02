@@ -81,9 +81,11 @@ const snapshotArgs = z.strictObject({
     ),
   compareLocator: previousLocator
     .optional()
-    .describe('Compare an old selector to the same ref. Use a scoped locatorFor object or enable verifyLocator.'),
+    .describe(
+      'For repairs, compare the old selector with locatorFor and verifyLocator (automatic for scoped objects). Check previousMatch, unique and sameElement. Use the returned locator unchanged.',
+    ),
   verifyLocator: locatorMode.describe(
-    'For one string label, check by label (true) or native ID (identifier). Omit for a scoped object.',
+    'One string label: true checks the label, identifier checks the native ID. On tap set includeLocator to the same value. For a scoped object omit verifyLocator and tap with includeLocator:"verified".',
   ),
   webview: z
     .enum(['start', 'mark', 'diff'])
@@ -132,7 +134,7 @@ const actionsArgs = z.object({
     .or(z.literal('verified'))
     .optional()
     .describe(
-      'tapLocators by label (true) or identifier, editLocators by ID or opt-in iOS placeholder. Add includeGesture for gestureLocators. verified requires one tap on a scoped match and rechecks identity before dispatch. Recording hides selectors.',
+      'For tapLocators match verifyLocator (true for label, identifier for ID). Only scoped objects support verified, which rechecks one tap before dispatch. editLocators use ID or opt-in iOS placeholder. Recording hides selectors.',
     ),
   includeGesture: z
     .boolean()
