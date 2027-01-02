@@ -93,9 +93,7 @@ export async function trial([command, file, ...extra], label, locator, expectati
         timeout: 30000,
       });
     } catch (error) {
-      if (error.code !== expectedExit) {
-        throw error;
-      }
+      // Process errors can include the full command and generated source.
       exit = error.code;
     }
     assert.equal(exit, expectedExit);

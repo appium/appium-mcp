@@ -20,7 +20,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it track a moving value or author a sum assertion? | [Native displays](#live-displays-and-autonomous-test-authoring) | Android and iOS |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
 | Does a repair work on both releases? | [Android Settings 14 and 16](#repair-across-android-settings-releases) | Two Android emulators |
-| Can it translate one verified selector across languages? | [Three client templates](#fill-and-repair-three-client-tests-with-codex) | Simulated Android |
+| Can it author and repair a test across languages? | [Native client checks](#consumer-app-and-client-language-checks) | Android emulator |
 | Can it change only the page object and leave a changed outcome alone? | [Python project and negative control](#repair-a-python-page-object) | Simulated Android |
 
 These checks exercise individual scenarios. A single successful turn does
@@ -76,18 +76,6 @@ fixture evaluation. It does not score arbitrary repositories or physical
 devices. Run the guard tests without a model with
 `python3 -m unittest discover -s evals/agent-ui/clients -p test_generated.py`
 and `node --test evals/agent-ui/codex-turn.test.mjs`.
-
-## Fill and repair three client tests with Codex
-
-With the client dependencies below and the same Codex login, run
-`node evals/agent-ui/codex-clients.mjs`. One live turn fills XPath literals
-in WebdriverIO, Ruby Selenium and Java Selenium statement templates. The
-second repairs the failed tests together. Both consume account usage.
-The harness requires an exact match to approved statements before placing
-them in temporary copies of the client runners. Each language must pass,
-miss the old selector with zero clicks, then pass with the same assertion.
-This tests evidence translation and escaping on the simulated screens.
-It does not measure free-form generation of client projects.
 
 ## Repair a Python page object
 

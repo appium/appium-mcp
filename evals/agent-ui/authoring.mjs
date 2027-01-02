@@ -56,9 +56,16 @@ async function observe(renamed, previous) {
     assert.equal(target.sameElement, true);
     assert.equal((await call('fixture_reset')).clicked, false);
     assert.ok(target.locator.selector.includes(label));
+    const steps = [{action: 'tap', ref: stable.ref}];
+    const typo = await client.callTool({
+      name: 'appium_agent_actions',
+      arguments: {snapshot, steps, includeLocators: 'verified'},
+    });
+    assert.equal(typo.isError, true);
+    assert.equal((await call('fixture_reset')).clicked, false);
     const result = await call('appium_agent_actions', {
       snapshot,
-      steps: [{action: 'tap', ref: stable.ref}],
+      steps,
       includeLocator: true,
     });
     assert.deepEqual(result.tapLocators, [{step: 0, locator: target.locator, unique: true, sameElement: true}]);

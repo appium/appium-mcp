@@ -112,104 +112,95 @@ export function plan([mode, ...devices]) {
   const simulator = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const emulator = /^emulator-\d+$/;
   const [first, second] = devices;
-  const single = devices.length === 1;
+  const run = (file, ...extra) => deviceRun(file, [...devices, ...extra]);
+  const authorAndRepair = (file, ...extra) => ({
+    author: run(file, ...extra),
+    repair: run(file, ...extra, '--repair'),
+  });
+
+  if (devices.length === 1 && simulator.test(first)) {
+    switch (mode) {
+      case '--ios':
+        return {ios: run('ios_settings.py')};
+      case '--live-timer':
+        return {timer: run('live_display.py', '--countdown')};
+      case '--calendar':
+        return {calendar: run('calendar_repair.py')};
+      case '--calendar-display':
+        return {calendarDisplay: run('calendar_repair.py', '--heading')};
+      case '--sum':
+        return authorAndRepair('display_authoring.py');
+      case '--mltply':
+        return authorAndRepair('display_authoring.py', '--mltply');
+    }
+  }
+  if (devices.length === 1 && emulator.test(first)) {
+    switch (mode) {
+      case '--sum':
+        return authorAndRepair('display_authoring.py');
+      case '--live-clock':
+        return {clock: run('live_display.py')};
+      case '--files':
+        return {files: run('files_repair.py')};
+      case '--calculator-multiple':
+        return {multiple: run('calculator.py', 'multiple', '1.3.0')};
+      case '--calculator-clear':
+        return {unchanged: run('calculator.py', 'clear', '1.3.0')};
+      case '--unknown':
+        return {
+          lost: deviceRun('uncertain.py', devices, 'lost'),
+          dropped: deviceRun('uncertain.py', devices, 'dropped'),
+        };
+      case '--recovery': {
+        const author = (fault) => deviceRun('display_authoring.py', devices, fault);
+        return {normal: author(), read: author('read'), tap: author('tap')};
+      }
+    }
+  }
+
   const pair = devices.length === 2 && first !== second;
-  if (mode === '--ios' && single && simulator.test(first)) {
-    return {ios: deviceRun('ios_settings.py', devices)};
-  }
-  if (mode === '--api-demos' && pair && isAbsolute(first) && emulator.test(second)) {
-    return {apiDemos: deviceRun('api_demos.py', devices)};
-  }
-  if (mode === '--boilerplate' && pair && isAbsolute(first) && emulator.test(second)) {
-    return {navigation: deviceRun('boilerplate.py', devices)};
-  }
-  if (mode === '--unknown' && single && emulator.test(first)) {
-    return {lost: deviceRun('uncertain.py', devices, 'lost'), dropped: deviceRun('uncertain.py', devices, 'dropped')};
-  }
-  if (mode === '--recovery' && single && emulator.test(first)) {
-    const author = (fault) => deviceRun('display_authoring.py', devices, fault);
-    return {normal: author(), read: author('read'), tap: author('tap')};
-  }
-  const sum = mode === '--sum' && (simulator.test(first) || emulator.test(first));
-  if (single && (sum || (mode === '--mltply' && simulator.test(first)))) {
-    const args = mode === '--mltply' ? [first, '--mltply'] : devices;
-    return {
-      author: deviceRun('display_authoring.py', args),
-      repair: deviceRun('display_authoring.py', [...args, '--repair']),
-    };
+  if (pair && emulator.test(first) && emulator.test(second)) {
+    switch (mode) {
+      case '--calculator':
+        return {
+          pythonAffected: deviceRun('calculator.py', [first, 'python', '1.2.0']),
+          pythonUnresolved: deviceRun('calculator.py', [second, 'python', '1.3.0']),
+          rubyAffected: deviceRun('calculator.py', [first, 'ruby', '1.2.0']),
+          rubyUnresolved: deviceRun('calculator.py', [second, 'ruby', '1.3.0']),
+        };
+      case '--markor':
+        return {markorReference: run('markor.py', '--reference'), markorChanged: run('markor.py')};
+      case '--settings':
+        return {settings: run('settings_releases.py')};
+    }
   }
   if (mode === '--native-client' && pair && emulator.test(first) && ['wdio', 'ruby', 'java'].includes(second)) {
-    return {
-      author: deviceRun('sum_clients.py', devices),
-      repair: deviceRun('sum_clients.py', [...devices, '--repair']),
-    };
+    return authorAndRepair('sum_clients.py');
   }
-  if (mode === '--live-clock' && single && emulator.test(first)) {
-    return {clock: deviceRun('live_display.py', devices)};
-  }
-  if (mode === '--live-timer' && single && simulator.test(first)) {
-    return {timer: deviceRun('live_display.py', [first, '--countdown'])};
-  }
-  if (mode === '--calendar-display' && single && simulator.test(first)) {
-    return {calendarDisplay: deviceRun('calendar_repair.py', [first, '--heading'])};
-  }
-  if (mode === '--calendar' && single && simulator.test(first)) {
-    return {calendar: deviceRun('calendar_repair.py', devices)};
-  }
-  if (mode === '--files' && single && emulator.test(first)) {
-    return {files: deviceRun('files_repair.py', devices)};
-  }
-  if (mode === '--calculator-multiple' && single && emulator.test(first)) {
-    return {multiple: deviceRun('calculator.py', [first, 'multiple', '1.3.0'])};
-  }
-  if (mode === '--calculator-clear' && single && emulator.test(first)) {
-    return {unchanged: deviceRun('calculator.py', [first, 'clear', '1.3.0'])};
-  }
-  if (mode === '--calculator' && pair && devices.every((id) => emulator.test(id))) {
-    return {
-      pythonAffected: deviceRun('calculator.py', [first, 'python', '1.2.0']),
-      pythonUnresolved: deviceRun('calculator.py', [second, 'python', '1.3.0']),
-      rubyAffected: deviceRun('calculator.py', [first, 'ruby', '1.2.0']),
-      rubyUnresolved: deviceRun('calculator.py', [second, 'ruby', '1.3.0']),
-    };
-  }
-  if (mode === '--markor' && pair && devices.every((id) => emulator.test(id))) {
-    return {
-      markorReference: deviceRun('markor.py', [...devices, '--reference']),
-      markorChanged: deviceRun('markor.py', devices),
-    };
-  }
-  if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
-    return {settings: deviceRun('settings_releases.py', devices)};
-  }
-  if (mode === '--client-history' && pair && isAbsolute(first) && emulator.test(second)) {
-    return {pythonClient: deviceRun('settings_project.py', [...devices, 'python', '--client'])};
-  }
-  if (mode === '--quickstarts' && pair && isAbsolute(first) && emulator.test(second)) {
-    return {
-      python: deviceRun('settings_project.py', [...devices, 'python']),
-      ruby: deviceRun('settings_project.py', [...devices, 'ruby']),
-    };
+  if (pair && isAbsolute(first) && emulator.test(second)) {
+    switch (mode) {
+      case '--api-demos':
+        return {apiDemos: run('api_demos.py')};
+      case '--boilerplate':
+        return {navigation: run('boilerplate.py')};
+      case '--client-history':
+        return {pythonClient: run('settings_project.py', 'python', '--client')};
+      case '--quickstarts':
+        return {python: run('settings_project.py', 'python'), ruby: run('settings_project.py', 'ruby')};
+    }
   }
   if (pair && isAbsolute(first) && simulator.test(second)) {
-    if (mode === '--history') {
-      return Object.fromEntries(
-        ['transparency', 'passing', 'motion'].map((name) => [
-          name,
-          deviceRun('wdio_project.py', [...devices, '--history', name]),
-        ]),
-      );
-    }
-    if (mode === '--project') {
-      return {project: deviceRun('wdio_project.py', devices)};
-    }
-    if (mode === '--project-multi') {
-      return {projectMulti: deviceRun('wdio_project.py', [...devices, '--multi'])};
+    const history = (name) => run('wdio_project.py', '--history', name);
+    switch (mode) {
+      case '--history':
+        return {transparency: history('transparency'), passing: history('passing'), motion: history('motion')};
+      case '--project':
+        return {project: run('wdio_project.py')};
+      case '--project-multi':
+        return {projectMulti: run('wdio_project.py', '--multi')};
     }
   }
-  throw new Error(
-    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --recovery SERIAL | --unknown SERIAL | --boilerplate ABSOLUTE_REPO SERIAL | --api-demos ABSOLUTE_REPO SERIAL | --mltply UDID | --native-client SERIAL LANGUAGE | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
-  );
+  throw new Error('Usage: codex-rates.mjs COUNT [SCENARIO ...]. See evals/agent-ui/AUTHORING.md.');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -32,12 +32,15 @@ const shared = {
 };
 const standard = await discover();
 assert.ok(!standard.has('appium_agent_snapshot'));
+assert.ok(!standard.has('appium_agent_recording'));
 let baseline;
-for (const mode of ['refs', 'focused', 'trace']) {
+for (const mode of ['refs', 'focused', 'trace', 'recording']) {
   const tools = await discover(mode);
+  assert.equal(tools.has('appium_agent_recording'), mode === 'recording');
   const schemas = {};
   for (const [name, fields] of Object.entries(shared)) {
     const schema = tools.get('appium_agent_' + name);
+    assert.equal(schema.additionalProperties, false, mode + ' ' + name);
     for (const field of fields) {
       assert.ok(schema?.properties[field], mode + ' ' + name + '.' + field);
       assert.ok(!schema.required?.includes(field));
@@ -60,4 +63,4 @@ for (const mode of ['refs', 'focused', 'trace']) {
     assert.ok(actions.includes('author') && actions.includes('finish'));
   }
 }
-console.log('Authoring contract passed across default, Refs, Focused and Trace');
+console.log('Authoring contract passed across default, Refs, Focused, Trace and Recording');
