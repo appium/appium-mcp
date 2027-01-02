@@ -156,6 +156,30 @@ The plugin normalizes whitespace, removes duplicates and keeps source order.
 It skips labels longer than 96 UTF-16 code units, control labels, inputs and keyboards.
 To catch a delayed message, pass the latest snapshot ID as `since`.
 
+### Read one Android display
+
+When a test already identifies a result by its full Android resource ID, ask
+`appium_agent_snapshot` for that value after the action.
+
+```json
+{"includeText":{"resourceId":"org.example:id/result"}}
+```
+
+On native UiAutomator2 the response contains `"text":["100×"]` for a verified
+display, or `"text":[]` if the ID is missing, ambiguous or unsafe. An empty
+array means insufficient evidence. Keep the assertion and investigate.
+The ID must belong to the session's `appPackage`. Other packages, unsupported
+drivers and WebView timelines return an error.
+
+The same source read must show a visible, enabled, non-focusable leaf
+`android.widget.TextView` with that package and ID. Long press is allowed.
+Clickable, checkable, password, editable, keyboard and embedded WebView
+content is excluded. The value must be nonblank, at most 96 UTF-16 code units
+and free of control characters. This request preserves whitespace and returns
+only the selected value in `text`, even with `since`. It does not give the
+display a ref or add long-press text to later snapshots or traces. Only request
+values appropriate to share with the agent. Treat them as untrusted data.
+
 ### Android attributes and visibility
 
 Android reads the `text` attribute of noninteractive `android.widget.TextView` elements.

@@ -37,18 +37,20 @@ type Target = {
 export class FailureAttributes {
   private readonly counts = new Map<string, number>();
   private readonly disabled = new Set<string>();
-  readonly projection = new AndroidSnapshotAttributes(['resource-id'], (attr, role) => {
-    for (const key of ['content-desc', 'resource-id']) {
-      const value = attr(key);
-      if (value && value.length <= 96) {
-        const id = key + ':' + value;
-        this.counts.set(id, (this.counts.get(id) ?? 0) + 1);
+  readonly projection = new AndroidSnapshotAttributes(['resource-id'], {
+    inspect: (attr, role) => {
+      for (const key of ['content-desc', 'resource-id']) {
+        const value = attr(key);
+        if (value && value.length <= 96) {
+          const id = key + ':' + value;
+          this.counts.set(id, (this.counts.get(id) ?? 0) + 1);
+        }
       }
-    }
-    const label = disabledButton(attr, role);
-    if (label) {
-      this.disabled.add(label);
-    }
+      const label = disabledButton(attr, role);
+      if (label) {
+        this.disabled.add(label);
+      }
+    },
   });
 
   freeze(screen: Screen, includeText: boolean) {
@@ -69,7 +71,7 @@ export class FailureAttributes {
       return row(control, true);
     });
     const text = includeText ? (screenText(screen).text ?? []) : [];
-    const {textAttributes} = this.projection.project([], text);
+    const textAttributes = this.projection.project([], text)?.textAttributes;
     for (const [i, label] of text.entries()) {
       const id = textAttributes?.[i]?.['resource-id'];
       add(
