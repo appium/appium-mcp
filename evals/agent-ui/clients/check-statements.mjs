@@ -15,7 +15,7 @@ function parse(source) {
     if (ts.isParenthesizedExpression(node)) {
       return expression(node.expression);
     }
-    if (ts.isStringLiteral(node)) {
+    if (ts.isStringLiteralLike(node)) {
       return ['string', node.text];
     }
     if (ts.isIdentifier(node)) {
@@ -46,6 +46,12 @@ function parse(source) {
         return {element: operations.length};
       }
       if (receiver === 'assert' && (method === 'strictEqual' || method === 'equal')) {
+        if (args.length === 3 && args[2][0] === 'string') {
+          args.pop();
+        }
+        if (args[0]?.[0] === 'string') {
+          args.reverse();
+        }
         return ['equal', ...args];
       }
       if (receiver.element && (method === 'click' || method === 'getText')) {

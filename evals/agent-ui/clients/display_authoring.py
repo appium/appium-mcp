@@ -81,6 +81,15 @@ def checked_display(proposal, trusted, name):
             bindings.locals[key] = statement.value
         else:
             body.append(statement)
+    # Literal messages have no side effects. Both operands are plain strings.
+    if body and isinstance(body[-1], ast.Assert):
+        assertion = body[-1]
+        if isinstance(assertion.msg, ast.Constant) and isinstance(assertion.msg.value, str):
+            assertion.msg = None
+        test = assertion.test
+        if (isinstance(test, ast.Compare) and len(test.ops) == 1
+                and isinstance(test.ops[0], ast.Eq) and isinstance(test.left, ast.Constant)):
+            test.left, test.comparators[0] = test.comparators[0], test.left
     fn.body = body
     if bindings.locals:
         raise ValueError("Trailing assignment")
@@ -125,8 +134,10 @@ def evaluate(device, repair, mltply):
         print("Display matched")
     try:
         test = checked_display(result, source(button, answer, name, expected), name)
-    except (SyntaxError, ValueError):
+    except SyntaxError:
         reject("syntax")
+    except ValueError:
+        reject("scope")
     print("Review accepted")
     with prepared(device, scenario) as driver:
         test(driver)

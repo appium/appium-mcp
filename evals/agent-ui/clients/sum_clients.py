@@ -27,15 +27,16 @@ def statements(language, button="BUTTON_ID", answer="RESULT_ID"):
 
 def run_client(language, device, proposed, missing=False):
     answer = STALE if missing else ANSWER
+    trusted = statements(language, BUTTON, answer)
     if not missing:
-        check_syntax(language, statements(language, BUTTON, answer), proposed)
+        trusted = check_syntax(language, trusted, proposed) or trusted
         print("Review accepted")
     file = FILES[language]
     source = Path(__file__).with_name(file).read_text()
     command = {"wdio": "node", "ruby": os.environ.get("RUBY", "ruby"), "java": "java"}[language]
     with tempfile.TemporaryDirectory() as root:
         path = Path(root) / file
-        path.write_text(source.replace("BUTTON_ID", BUTTON).replace("RESULT_ID", answer))
+        path.write_text(source.replace(statements(language), trusted))
         run = subprocess.run([command, path, device], capture_output=True, timeout=120)
         if run.returncode != (42 if missing else 0):
             raise RuntimeError(f"{language} client exited with {run.returncode}")

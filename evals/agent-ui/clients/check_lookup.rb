@@ -17,6 +17,52 @@ expected, proposal = JSON.parse(STDIN.read)
 actual = parse(proposal)
 trusted = parse(expected)
 exit 0 if trusted === actual
+# A failure message may describe the value already read. Do not allow a
+# second lookup or an arbitrary method call in string interpolation.
+def diagnostic?(node, local)
+  return true if node.is_a?(Prism::StringNode)
+  return false unless local && node.is_a?(Prism::InterpolatedStringNode)
+
+  node.parts.all? do |part|
+    next true if part.is_a?(Prism::StringNode)
+    next false unless part.is_a?(Prism::EmbeddedStatementsNode)
+
+    reads = part.statements&.body
+    reads&.one? && reads.first.is_a?(Prism::LocalVariableReadNode) && reads.first.name == local
+  end
+end
+
+# Generate only the trusted positional and keyword XPath forms. Require
+# a complete tree match even when the result is assigned to a local.
+if expected.include?('raise unless')
+  steps = actual.statements.body
+  guard = steps.last
+  reject('scope') unless guard.is_a?(Prism::UnlessNode)
+  local = steps[1].name if steps[1].is_a?(Prism::LocalVariableWriteNode)
+  reject('scope') if local && (!local.match?(/\A[a-z_]\w*\z/) || %i[driver raise].include?(local))
+  failure = guard.statements&.body&.first
+  if failure.is_a?(Prism::CallNode) && failure.name == :raise && failure.arguments
+    args = failure.arguments.arguments
+    reject('dynamic') unless args.one? && diagnostic?(args.first, local)
+    message = args.first.location
+    proposal[message.start_offset...message.end_offset] = "''"
+    actual = parse(proposal)
+    expected = expected.sub('raise unless', "raise '' unless")
+  end
+  click, check = expected.lines.map { |line| [line, line.sub('xpath: ', ':xpath, ')] }
+  click.product(check).each do |action, assertion|
+    prefix, read = assertion.split('unless ')
+    read = read.delete_suffix(" == '5'")
+    if local
+      action = "#{action}#{local} = #{read}\n"
+      read = local.to_s
+    end
+    ["#{read} == '5'", "'5' == #{read}"].each do |comparison|
+      exit 0 if parse("#{action}#{prefix}unless #{comparison}") === actual
+    end
+  end
+  reject('lookup')
+end
 reject('lookup') unless expected.start_with?('d.find_element ')
 
 # Prism distinguishes command syntax from a parenthesized call.

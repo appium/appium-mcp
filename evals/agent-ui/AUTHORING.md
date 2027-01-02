@@ -10,6 +10,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
 | Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
+| Can it repair an upstream accessibility test? | [Appium Python Client](#external-python-client-test) | Android 14 emulator |
 | Can it repair a shared tab helper in an external project? | [WebdriverIO boilerplate](#external-webdriverio-navigation) | Android 14 emulator |
 | Does it stop after a click with an unknown outcome? | [Transport faults](#unknown-click-outcomes) | Android 14 emulator |
 | Can it find the failing quickstart in the Appium repo? | [Python and Ruby](#repair-the-appium-quickstarts) | Android 14 emulator |
@@ -716,16 +717,27 @@ containing webdriverio), Selenium WebDriver 4.49.0 for Ruby via `RUBY`
 (path to the interpreter), and Selenium Java 4.50.0 with dependencies via
 `CLASSPATH` for Java 21. The runner writes clients into a temporary directory.
 
-Generation gives the goal, permitted action, language and available
-bindings. Repair also gets the failing statements after an independent
-reproduction. Both require the same tap and named display evidence as
-Python. The evaluator checks at most 2,048 ASCII characters. WebdriverIO
-uses TypeScript to compare ordered lookups, receivers, awaited operations
-and strict assertions. It accepts simple const bindings and both equal
-and strictEqual on Node's strict assert. Ruby (Prism) and Java (JDK parser)
-compare syntax against their fixed XPath fixtures. These narrow checks
-can reject valid alternatives. Only the trusted fixture runs in a fresh
-session. Report matched displays separately from accepted replays.
+Generation describes the available bindings, synchronous display and
+client limitations. It requests stable identifiers and the final value
+without prescribing methods or a statement count. Repair also gets the
+failing source after an independent reproduction. Require the same tap
+and named display evidence as Python.
+
+The following checks apply to the sum task. The input limit is 2,048
+ASCII characters. Only a matching trusted program runs in a fresh session.
+
+| Parser | Accepted variations | Examples that fail |
+| --- | --- | --- |
+| Python AST | Single-use locals, By constants, reversed string equality, literal assertion message | Dynamic messages or extra effects |
+| WebdriverIO TypeScript AST | Ordered const bindings, strict Node equal or strictEqual, reversed operands, literal messages | Changed receiver or missing await |
+| Ruby Prism | Positional or keyword XPath, reversed equality and messages containing a previously read result | Calls in interpolation, actions in the failure path or CSS-backed id |
+| Java compiler tree | Native ID or pinned XPath per target, one String or var result, reversed equals, optional braces and safe AssertionError messages | JUnit dependencies, disabled Java assert, extra actions or changed IDs |
+
+The Java matcher returns only an index into trusted variants. Replay
+uses the approved selector strategy for each lookup. Selenium Ruby 4.49
+converted the same resource ID to an invalid native CSS selector in this
+setup. Keep those cases separate. Report matched displays separately
+from accepted replays. Unsupported forms can include valid tests.
 
 ### Unknown click outcomes
 
@@ -741,6 +753,25 @@ read its value after the failure. A second attempt fails the trial.
 Check the answer against a separate Appium read. Expect verified for 5
 and uncertain for the unchanged expression. This simulates a transport
 fault, including a control for an action that never arrived.
+
+### External Python client test
+
+Use the Android setup above with [ApiDemos 6.0.18](https://github.com/appium/android-apidemos/releases/tag/v6.0.18)
+(debug APK, build 44, SHA-256 `a9eecf37b26cd084855c530db81c2bb1b91f4c1b095a04f47aa7c20e2791f686`).
+
+```sh
+git clone --branch v2.11.1 https://github.com/appium/python-client.git
+node evals/agent-ui/codex-rates.mjs 3 --api-demos "$PWD/python-client" emulator-5574
+```
+
+Export `54a082e3fd2b20cb505a9464d51c6be91c16a926` and seed a stale
+menu entry in TestFindByAccessibilityID.test_find_single_element.
+The original method and wait helper must time out on the submenu.
+The agent gets the test name and behavior, with no path or edit count.
+Require a tap on the intended row, an independent task lookup and full
+restoration of the original file. Rerun the pinned method and wait
+helper in a new session with the installed Appium client. This isolates
+the test from the legacy suite's environment and setup hooks.
 
 ### External WebdriverIO navigation
 

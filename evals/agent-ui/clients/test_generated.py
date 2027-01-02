@@ -24,6 +24,10 @@ class GeneratedTest(unittest.TestCase):
     assert value == "5"
 """
         run = checked_display(proposal, trusted, "test_sum")
+        reversed_check = proposal.replace('value == "5"', '"5" == value, "unexpected"')
+        checked_display(reversed_check, trusted, "test_sum")
+        with self.assertRaises(ValueError):
+            checked_display(reversed_check.replace('"unexpected"', 'driver.quit()'), trusted, "test_sum")
         driver = Mock()
         driver.find_element.return_value.text = "5"
         run(driver)
