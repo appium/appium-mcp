@@ -322,16 +322,27 @@ Parameters: {"target": "Search", "bbox_2d": [100, 200, 300, 280]}
       });
 
       if (!response.ok) {
-        const rawBody = await response.text().catch(() => '');
+        let rawBody = '';
+        try {
+          rawBody = await response.text();
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            throw err;
+          }
+        }
         let errorData: {error?: {message?: string}; message?: string} | undefined;
+        let isNonJson = false;
         if (rawBody) {
           try {
             errorData = JSON.parse(rawBody);
           } catch {
-            errorData = {message: rawBody.trim()};
+            isNonJson = true;
           }
         }
-        const errorDetail = errorData?.error?.message || errorData?.message || `HTTP ${response.status}`;
+        const errorDetail =
+          errorData?.error?.message ||
+          errorData?.message ||
+          (isNonJson ? 'Non-JSON error response' : `HTTP ${response.status}`);
         const errorMessage = `HTTP ${response.status}: ${errorDetail}`;
         log.error(`AI Vision: API call failed: ${errorMessage}`);
         throw new Error(`Vision API call failed: ${errorMessage}`);
