@@ -41,24 +41,27 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
     return null;
   }
   const platform = nativePlatform(device);
-  if (!scoped) {
-    if (platform === 'android' && identifierSource === 'resource-id') {
+  const type = control.nativeClass;
+  if (platform === 'android' && identifierSource === 'resource-id') {
+    if (!scoped) {
       return {strategy: 'id', selector};
     }
-    return platform === 'ios' && identifierSource === 'name' ? {strategy: 'accessibility id', selector} : null;
-  }
-  const type = control.nativeClass;
-  if (!usableIdentifier(type)) {
-    return null;
-  }
-  if (platform === 'android' && identifierSource === 'resource-id') {
+    if (!usableIdentifier(type)) {
+      return null;
+    }
     const title = control.rowTitle;
     if (title !== undefined && !usableIdentifier(title)) {
       return null;
     }
     return androidRow(type, `@resource-id=${xpathLiteral(selector)}`, title);
   }
-  if (platform === 'ios' && identifierSource === 'name' && /^XCUIElementType[A-Za-z]+$/u.test(type)) {
+  if (platform === 'ios' && identifierSource === 'name') {
+    if (!scoped) {
+      return {strategy: 'accessibility id', selector};
+    }
+    if (!usableIdentifier(type) || !/^XCUIElementType[A-Za-z]+$/u.test(type)) {
+      return null;
+    }
     if (control.iosScope) {
       const {id, wrappers, type: container} = control.iosScope;
       const path = `/${iosLayoutStep}`.repeat(wrappers);
