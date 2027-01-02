@@ -177,10 +177,10 @@ export async function verifyTarget(
 }
 
 /** Use the same candidate policy for observed targets and scroll anchors. */
-type LocatorMode = 'identifier' | 'label' | 'scoped';
+type LocatorMode = true | 'identifier' | 'scoped';
 
 export function controlLocator(device: AgentDriver, control: Control, mode: LocatorMode) {
-  return mode !== 'label'
+  return mode !== true
     ? identifierLocator(device, control, mode === 'scoped')
     : (actionTarget(device, control)?.locator ?? null);
 }

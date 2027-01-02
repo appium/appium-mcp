@@ -700,10 +700,11 @@ async function verifyObservation(
     target = observation?.targetReached && actionable ? targetLocator(screen.controls, condition.label) : null;
   }
   let verified = null;
-  if (target) {
+  const mode = request.scope ? 'scoped' : request.verifyLocator;
+  if (target && mode) {
     const {ref} = target;
     const checks = await checkLocator(device, screen.controls[ref], checkScope, {
-      mode: request.scope ? 'scoped' : request.verifyLocator === 'identifier' ? 'identifier' : 'label',
+      mode,
       previous: request.compareLocator,
       proofs,
     });

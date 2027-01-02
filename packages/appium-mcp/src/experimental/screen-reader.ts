@@ -284,11 +284,7 @@ export async function readObservation(
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
       if (scroll.includeLocator) {
         await checkScope();
-        const candidate = controlLocator(
-          device,
-          scroll.anchor,
-          scroll.includeLocator === 'identifier' ? 'identifier' : 'label',
-        );
+        const candidate = controlLocator(device, scroll.anchor, scroll.includeLocator);
         anchorLocator = await verifyTarget(device, candidate, swipe.id);
       }
       if (scroll.includeGesture) {
