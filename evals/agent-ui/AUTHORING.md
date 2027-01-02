@@ -635,8 +635,8 @@ A different sort order or layout can fail setup before the agent runs.
 ## Live displays and autonomous test authoring
 
 Use disposable English devices without personal data. Start Appium on
-127.0.0.1 ports 4578 (UiAutomator2) and 4579 (XCUITest). The sum test
-uses WDA port 8101. Other iOS cases use 8100. These evaluations are
+127.0.0.1 ports 4578 (UiAutomator2) and 4579 (XCUITest). The sum and Mltply authoring tests
+use WDA port 8101. Other iOS cases use 8100. These evaluations are
 independent of the injected Calculator scenarios. Leave `EVAL_STALE_DISPLAY`
 unset.
 
@@ -669,6 +669,35 @@ row in the latest snapshot and a named result of 5 after the tap. Apply
 compact updates only to their matching base. Check 5 independently on the
 device. Only the expected two-statement Python AST can run in a fresh
 session without MCP. This deliberately excludes alternative test structures.
+
+### Consumer app and client language checks
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --mltply "$UDID"
+for language in wdio ruby java; do
+  node evals/agent-ui/codex-rates.mjs 3 --native-client emulator-5572 "$language"
+done
+```
+
+Use the Mltply build above with fresh preferences. The harness sets a
+two-minute timer and opens Settings. Codex must dismiss Settings once
+with Done, identify the timer on the home screen and check 02:00.
+The same Python AST and independent replay checks apply. The timer is
+stationary here. The separate live timer test starts a quiz.
+
+For Calculator, supply WebdriverIO 9.32.0 via `NODE_PATH` (the directory
+containing webdriverio), Selenium WebDriver 4.49.0 for Ruby via `RUBY`
+(path to the interpreter), and Selenium Java 4.50.0 with dependencies via
+`CLASSPATH` for Java 21. The runner writes clients into a temporary directory.
+
+Each prompt gives the goal, permitted action and two statements with
+ID placeholders. Repair also gets the failing statements. The runner
+reproduces the stale lookup against a live result of 5. It requires the
+same tap and named display evidence as Python. Only the expected lines
+with the correct IDs pass, ignoring surrounding whitespace on each line.
+The runner fills the trusted client fixture with those IDs for a fresh
+session. This measures locator selection within a fixed client template.
+Other valid programs may be rejected. No tool sequence is supplied.
 
 ## iOS Calendar display ambiguity
 

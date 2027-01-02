@@ -208,7 +208,7 @@ export function verifiedSwitch(turn, page, label) {
 }
 
 /** Bind the single action to a real control and check the live result independently of the code. */
-export function verifySum({calls}, ios) {
+export function verifyDisplayTap({calls}, row, id, expected) {
   const {tap} = singleTap(calls);
   const {steps, snapshot} = tap.arguments;
   assert.ok(snapshot && Number.isInteger(steps[0].ref));
@@ -233,9 +233,8 @@ export function verifySum({calls}, ios) {
     current = {snapshot: page.snapshot, rows};
   }
   assert.equal(current?.snapshot, snapshot);
-  assert.deepEqual(current.rows[steps[0].ref]?.slice(0, 2), ios ? ['Button', 'Compute Sum'] : ['TextView', '=']);
-  const id = ios ? 'Answer' : 'org.fossify.math:id/result';
-  assert.ok(displaySamples({calls}, id, index).includes('5'));
+  assert.deepEqual(current.rows[steps[0].ref]?.slice(0, 2), row);
+  assert.ok(displaySamples({calls}, id, index).includes(expected));
 }
 
 /** Only count named observations after discovery. Ignore empty change checks. */

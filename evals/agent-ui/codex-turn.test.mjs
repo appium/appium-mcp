@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {displaySamples, verifySum, displayAfterTap, evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
+import {
+  displaySamples,
+  verifyDisplayTap,
+  displayAfterTap,
+  evidence,
+  verifiedSwitch,
+  verifiedTap,
+} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -180,7 +187,7 @@ await test('a generated sum needs one matching button and result evidence after 
     const row = ios ? ['Button', 'Compute Sum'] : ['TextView', '='];
     const screen = call('snapshot', {includeText: 'displayIds'}, {snapshot: 's1', rows: [row], displayIds: [id]});
     const result = call('snapshot', {includeText: ios ? {accessibilityId: id} : {resourceId: id}}, {text: ['5']});
-    const verify = (...calls) => verifySum({calls}, ios);
+    const verify = (...calls) => verifyDisplayTap({calls}, row, id, '5');
     verify(screen, tap, result);
     const diff = (overrides = {}) =>
       call('snapshot', {since: 's1'}, {snapshot: 's2', base: 's1', length: 1, updates: [], ...overrides});

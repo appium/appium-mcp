@@ -103,8 +103,19 @@ export function plan([mode, ...devices]) {
   if (mode === '--ios' && single && simulator.test(first)) {
     return {ios: deviceRun('ios_settings.py', devices)};
   }
-  if (mode === '--sum' && single && (simulator.test(first) || emulator.test(first))) {
-    return {author: deviceRun('sum_authoring.py', devices), repair: deviceRun('sum_authoring.py', [first, '--repair'])};
+  const sum = mode === '--sum' && (simulator.test(first) || emulator.test(first));
+  if (single && (sum || (mode === '--mltply' && simulator.test(first)))) {
+    const args = mode === '--mltply' ? [first, '--mltply'] : devices;
+    return {
+      author: deviceRun('display_authoring.py', args),
+      repair: deviceRun('display_authoring.py', [...args, '--repair']),
+    };
+  }
+  if (mode === '--native-client' && pair && emulator.test(first) && ['wdio', 'ruby', 'java'].includes(second)) {
+    return {
+      author: deviceRun('sum_clients.py', devices),
+      repair: deviceRun('sum_clients.py', [...devices, '--repair']),
+    };
   }
   if (mode === '--live-clock' && single && emulator.test(first)) {
     return {clock: deviceRun('live_display.py', devices)};
@@ -170,7 +181,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --calculator-clear SERIAL | --calculator-multiple SERIAL | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --calendar-display UDID | --sum SERIAL_OR_UDID | --mltply UDID | --native-client SERIAL LANGUAGE | --live-timer UDID | --live-clock SERIAL | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 
