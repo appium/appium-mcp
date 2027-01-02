@@ -354,7 +354,9 @@ It runs the test via stdin with emulator connection settings and a check
 for Default apps after navigation. Only the broken Ruby lookup has a
 shorter wait. The agent must compare the stale selector, verify and tap
 the clickable row and observe the destination. The pinned sample's original
-XPath matches a child title.
+XPath matches a child title. Unlike the iOS compatibility cases, this
+task does not ask the agent to append a new alternative. Combining the
+obsolete selector with the verified one could change which row matches.
 
 The evaluator keeps the code surrounding the lookup fixed. It parses the
 proposed call with Ruby Prism or Python ast and compares its structure
