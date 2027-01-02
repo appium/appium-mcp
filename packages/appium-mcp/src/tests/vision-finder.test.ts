@@ -388,13 +388,12 @@ describe('AIVisionFinder', () => {
 
   describe('findElement – API error handling', () => {
     test('should throw with HTTP status code when API returns 401', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: false,
-        status: 401,
-        json: async () => ({
-          error: {message: 'Unauthorized: invalid API token'},
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({error: {message: 'Unauthorized: invalid API token'}}), {
+          status: 401,
+          headers: {'content-type': 'application/json'},
         }),
-      } as Response);
+      );
 
       const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
       const finder = new AIVisionFinder();
@@ -405,11 +404,12 @@ describe('AIVisionFinder', () => {
     });
 
     test('should throw with HTTP status code when API returns 429 (rate limit)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: false,
-        status: 429,
-        json: async () => ({error: {message: 'Rate limit exceeded'}}),
-      } as Response);
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({error: {message: 'Rate limit exceeded'}}), {
+          status: 429,
+          headers: {'content-type': 'application/json'},
+        }),
+      );
 
       const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
       const finder = new AIVisionFinder();
@@ -417,6 +417,64 @@ describe('AIVisionFinder', () => {
       await expect(
         finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT),
       ).rejects.toThrow(/Vision API call failed.*HTTP 429/);
+    });
+
+    test('should use a generic diagnostic and omit raw body for non-JSON error responses', async () => {
+      fetchSpy.mockResolvedValue(
+        new Response('<html>502 Bad Gateway - secret-upstream-header</html>', {
+          status: 502,
+          headers: {'content-type': 'text/html'},
+        }),
+      );
+
+      const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
+      const finder = new AIVisionFinder();
+
+      let caught: Error | undefined;
+      try {
+        await finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT);
+      } catch (err) {
+        caught = err as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toBe('Vision API call failed: HTTP 502: Non-JSON error response');
+      expect(caught?.message).not.toContain('secret-upstream-header');
+      expect(caught?.message).not.toContain('<html>');
+    });
+
+    test('should fall back to HTTP status when API returns an empty error body', async () => {
+      fetchSpy.mockResolvedValue(new Response('', {status: 503}));
+
+      const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
+      const finder = new AIVisionFinder();
+
+      await expect(
+        finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT),
+      ).rejects.toThrow(/Vision API call failed: HTTP 503: HTTP 503/);
+    });
+
+    test('should preserve AbortError timeout handling when reading an error response body aborts', async () => {
+      const abortErr = Object.assign(new Error('The operation was aborted'), {name: 'AbortError'});
+      fetchSpy.mockResolvedValue({
+        ok: false,
+        status: 502,
+        text: async () => {
+          throw abortErr;
+        },
+      } as unknown as Response);
+
+      const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
+      const finder = new AIVisionFinder();
+
+      let caught: Error | undefined;
+      try {
+        await finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT);
+      } catch (err) {
+        caught = err as Error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught?.message).toMatch(/Vision API call failed: HTTP timeout after \d+ms/);
+      expect(caught?.cause).toBe(abortErr);
     });
 
     test('should rethrow non-fetch errors as-is', async () => {
