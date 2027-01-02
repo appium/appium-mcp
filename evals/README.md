@@ -8,6 +8,7 @@
 | Validate the evaluation harness | [Credential-free validation](#credential-free-validation) | Built server and Python dependencies from the setup below |
 | Run three model-driven scenarios using an API provider | [Install and run](#install-and-run) | Python environment, model name and provider credentials |
 | Run the same scenarios using ChatGPT login | [Codex CLI](#codex-with-chatgpt-login) | Built server, Python 3 and authenticated Codex CLI |
+| Generate, rerun and repair native client tests | [Native test authoring and repair](agent-ui/AUTHORING.md) | Simulated clients or dedicated Android and iOS devices |
 | Exercise native UI workflows | [Travel preferences](#five-provider-travel-preferences-evaluation) or [real apps](mobile-workflows/REAL_APPS.md) | Dedicated simulator or emulator and the selected providers |
 
 The model-driven runs are optional and separate from the required CI checks.
