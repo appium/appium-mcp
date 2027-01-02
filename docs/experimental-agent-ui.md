@@ -292,6 +292,11 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 ### Record and replay native actions
 
+Actions and scroll reject unknown options before dispatch. For example, a typo
+in `includeLocator` cannot silently turn a verified tap into an ordinary tap.
+For recording, only `stop` accepts `visibleText` and only `replay` accepts
+`record`. A request with misplaced fields leaves the recording intact.
+
 On native XCUITest (iOS) and UiAutomator2 (Android), add `"includeLocator":true`
 to `appium_agent_actions` for reusable locator candidates without a recorder.
 Outside recording, `"includeLocator":"identifier"` checks the Android resource-id
@@ -314,9 +319,46 @@ its placeholder XPath. Both modes use one extra lookup per eligible edit.
 Verify both checks before reusing the selector. Placeholders can be localized.
 Edits still invalidate replay recordings.
 
+For duplicate labels, use `{"locatorFor":{"label":"Motion","role":"Cell"}}`
+outside recording. This checks the native identifier automatically. Require a unique row after applying all requested fields. The lookup combines iOS type and name or Android class and
+resource ID. There is no fallback to a bare identifier. A successful check
+allows one `includeLocator:"verified"` tap on that ref in the current snapshot.
+The ref must resolve to the same element ID and the combined selector must
+still match only that element before dispatch. This cannot prevent a UI
+change during the click. Check the outcome separately. Other capture modes
+report evidence without requiring a match.
+
+If the label, role and resource ID repeat on Android, add `title`
+with the exact visible text of a passive `android:id/title` TextView.
+The clickable row must have a resource ID. The reader checks direct children
+and up to two passive layout wrappers, including AndroidX CardView.
+The live XPath requires a single title under that row. A missing or
+ambiguous match never authorizes a verified tap. This is opt-in and
+Android only. The title is part of the returned selector, so use public,
+stable test data. Ordinary snapshots still omit indistinguishable refs.
+
+On iOS, `title` matches a visible Cell, NavigationBar, Toolbar
+or SegmentedControl by exact label, falling back to its name only when
+unlabeled. Require one matching container with an explicit native ID
+equal to its name. Supported targets are Button, Switch, CheckBox,
+RadioButton and Link. The target may be a direct child or sit under
+up to two visible, enabled, anonymous Other elements. The lookup stops
+at named wrappers, other controls, inputs and WebViews.
+
+iOS may format times with nonbreaking spaces. In visible container labels
+only, a regular space, U+00A0 and U+202F compare equally. If two containers
+match, stop. The live lookup still checks the exact observed label.
+Native identifiers are compared verbatim.
+
+The live ref checks the label, ID and exact path. The reusable XPath
+omits the container label so dates and times can change. Both lookups
+use the observed wrapper depth. An unscoped class chain could bind a
+different control and is skipped. Verify the outcome separately. For
+example, check the switch state after a tap before taking another action.
+
 Each `tapLocators` entry identifies a completed tap by zero-based step index.
-The candidate comes from the starting snapshot and ref. Unlike snapshot
-`locatorFor`, iOS predicates include the role to distinguish a Button from
+The candidate comes from the starting snapshot and ref. Label-based
+iOS predicates include the role to distinguish a Button from
 its StaticText. Each available candidate costs one additional `findElements`
 before dispatch. With capture off there is no extra lookup or result field.
 

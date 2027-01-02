@@ -45,12 +45,48 @@ candidate if both `target.unique` and `target.sameElement` are true. A null
 check is inconclusive. A unique match can still refer to the wrong element.
 These extra lookups verify the current screen only.
 
+On native Android a clickable layout can borrow its label from a passive
+`android:id/title` child. For a layout without its own ID, label verification
+and tap evidence can return an XPath for the parent row. A text lookup
+alone could match the child. This does not provide a stable identifier
+for recording or for a different locale.
+
 For a test that needs to survive a label change, try
 `{"locatorFor":"Reserve","verifyLocator":"identifier"}`. This checks Android
 resource-id with the id strategy or iOS name with accessibility id. An iOS
 name may come from a label. Confirm stability across app versions. A missing
 identifier yields no candidate. To check the label instead, use `true`.
 The returned `labelSource` still describes the displayed row.
+
+After a successful label, identifier or scoped check, use the same
+`includeLocator:"verified"` for one tap outside recording. Pass the latest
+snapshot and its verified ref. The server checks the saved selector and
+element identity again before dispatch. If the proof is missing, read a
+fresh snapshot and verify the intended target again. Never repeat a tap
+whose outcome is unknown.
+
+For duplicate labels, use a single object in a live snapshot.
+
+```json
+{"locatorFor":{"label":"Motion","role":"Cell"}}
+```
+
+This form verifies the native identifier automatically. Omit `verifyLocator`.
+When the role also repeats, include the exact container or row `title`
+inside the object. Require both `unique` and `sameElement` before sending
+one tap with `includeLocator:"verified"`. Check the outcome separately.
+Saved trace lookups only accept strings and arrays.
+
+A full native snapshot outside recording may include `locatorHint`.
+Treat it as evidence for another read. It never authorizes a tap.
+
+- `omittedDuplicates` lists up to three roles of filtered controls whose
+  label equals their native ID. Use the intended row or container title
+  to scope a fresh query. A role alone cannot identify the control.
+- `labelMismatch` means the requested title and role matched one visible
+  candidate with another label. If it fits the test intent, repeat the
+  snapshot using that label. Keep the role, title and old selector.
+  Stop if the new lookup fails verification.
 
 To diagnose an existing test selector, add `compareLocator` to a verified
 snapshot. Only use public selectors from the test project. Example:
@@ -62,7 +98,7 @@ snapshot. Only use public selectors from the test project. Example:
 The old strategy can be `id`, `accessibility id` or `xpath` (1–512 selector
 characters). `target.previousMatch` reports `same`, `different`, `missing`,
 `ambiguous`, `unidentified` (one result without an ID) or `unknown` (lookup
-or binding unavailable). Missing or duplicate row labels have no target.
+or binding unavailable). Missing or ambiguous matches have no target.
 Distinct selectors cost one extra lookup. The screen can change between
 reads. Only adopt a verified replacement after confirming the test intent.
 Keep the original assertion and rerun the test. Never repair on an unknown
@@ -126,6 +162,95 @@ separate indicator before reporting that the route was pinned.
 The plugin normalizes whitespace, removes duplicates and keeps source order.
 It skips labels longer than 96 UTF-16 code units, control labels, inputs and keyboards.
 To catch a delayed message, pass the latest snapshot ID as `since`.
+
+### Read one Android display
+
+When a test already identifies a result by its full Android resource ID, ask
+`appium_agent_snapshot` for that value after the action.
+
+```json
+{"includeText":{"resourceId":"org.example:id/result"}}
+```
+
+On native UiAutomator2 the response contains `"text":["100×"]` for a verified
+display, or `"text":[]` if the ID is missing, ambiguous or unsafe. An empty
+array means insufficient evidence. Keep the assertion and investigate.
+The ID must belong to the session's `appPackage`. Other packages, unsupported
+drivers and WebView timelines return an error.
+
+The same source read must show a visible, enabled, non-focusable leaf
+`android.widget.TextView` with that package and ID. Long press is allowed.
+Clickable, checkable, password, editable, keyboard and embedded WebView
+content is excluded. The value must be nonblank, at most 96 UTF-16 code units
+and free of control characters. This request preserves whitespace and returns
+only the selected value in `text`, even with `since`. It does not give the
+display a ref or add long-press text to later snapshots or traces. Only request
+values appropriate to share with the agent. Treat them as untrusted data.
+
+### Read one iOS display
+
+On native iOS with XCUITest, the session needs a `bundleId`. The server
+checks the foreground app before and after each source read. Use an explicit
+accessibility identifier for a visible, enabled, standalone static label.
+
+```json
+{"includeText":{"accessibilityId":"Answer"}}
+```
+
+The WDA raw identifier must match the name and differ from the label.
+Only simple identifiers starting with an ASCII letter or underscore and
+containing letters, digits, underscores, dots or hyphens are supported.
+A name derived from the label cannot supply an identifier. A second matching
+name or identifier disqualifies the display, even in a hidden subtree.
+Only plain static text under visible, enabled app, window, layout or scroll
+containers is eligible. Controls, web content, keyboard and input subtrees
+are excluded. The same length and character checks apply to both platforms.
+
+### Discover and recheck a native display
+
+If the test has no result ID, ask `appium_agent_snapshot` for candidates
+before acting.
+
+```json
+{"includeText":"displayIds"}
+```
+
+The response adds `displayIds` with up to six eligible unique Android resource IDs or iOS accessibility IDs
+in source order. It omits their values. Normal control rows are unchanged.
+The list may be incomplete. Choose by test intent and confirm the current
+value with a named read. Never choose by position. If several displays
+remain plausible, get more evidence before acting or editing a test.
+
+For an operation expected to change the display, take the **exact** prior
+string from the named read. Perform the action once. For example, after
+observing `"100"`, request the following snapshot.
+
+```json
+{"includeText":{"resourceId":"org.example:id/result","changedFrom":"100"}}
+```
+
+On iOS, use the same change check with `accessibilityId` in place of
+`resourceId`. For a continuously changing clock, compare separate named
+reads. A stable value is not expected while the clock is ticking.
+
+To avoid repeating control rows, pass the latest snapshot ID as `since`
+on named reads. Apply updates only to their matching base.
+
+The server samples four times. The first three reads start at or after
+0, 120 and 360 ms, including driver time. Reads never overlap. The fourth
+starts at least 480 ms after the third finishes. Only the final two
+samples can confirm a change. Both must be eligible,
+agree and differ from the baseline. An early match can be temporary, and
+updates after the observation window remain possible. It never repeats the action. An unchanged, missing or unstable value
+at the limit yields `"text":[]` and a `displayHint` explaining that the outcome
+is unknown. Reissue the read with the original baseline
+if needed. Do not infer success or failure from an empty result.
+
+The caller supplies the baseline. Two matching samples cannot prove the
+action caused the change or that the value will never change again. Check
+the expected outcome separately. Use a normal named read when the value
+may legitimately stay the same. Use discovery and change checks without
+`watch` or `untilLabel`. All display reads require a native snapshot.
 
 ### Android attributes and visibility
 

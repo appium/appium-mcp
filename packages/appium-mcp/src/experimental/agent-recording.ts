@@ -76,7 +76,7 @@ function tag(key: Buffer, nonce: string, ...parts: (string | number | boolean | 
     .update(JSON.stringify(['appium-mcp-v2', nonce, ...parts]))
     .digest('base64url');
 }
-function targetTag(key: Buffer, nonce: string, index: number, target: ActionTarget, endpoint = 'tap') {
+function targetTag(key: Buffer, nonce: string, index: number, target: ActionTarget, endpoint: string) {
   const {role, source, value, identifier, display, checked} = target;
   // A unique label can now point at a different control or the opposite toggle state.
   return tag(key, nonce, endpoint, index, role, source, value, identifier ?? null, display, checked ?? null);
@@ -176,6 +176,9 @@ export default class AgentRecordingPlugin extends AgentFocusedPlugin {
         if (this.isObserving(session)) {
           return errorResult('Session busy.');
         }
+        if ((visibleText !== undefined && action !== 'stop') || (record !== undefined && action !== 'replay')) {
+          return errorResult('Use visibleText only with stop and record only with replay.');
+        }
         const states = this.recordings;
         const state = states.get(session);
         if (action === 'clear') {
@@ -264,7 +267,7 @@ function resolveStep(
 ): AgentAction {
   const resolve = (expected: string, endpoint: string) => {
     const matches = screen.controls.flatMap((control, ref) => {
-      const target = actionTarget(device, control, ref, true);
+      const target = actionTarget(device, control, true);
       return target && targetTag(key, nonce, index, target, endpoint) === expected ? [ref] : [];
     });
     if (matches.length !== 1) {
@@ -332,7 +335,7 @@ async function replay(record: Recipe, device: AgentDriver, checkScope: () => Pro
     throw new Error('Missing final text');
   } catch {
     return errorResult(
-      `Replay stopped after ${progress.completed} confirmed actions. ${progress.stage}. Inspect before retrying.`,
+      `Replay stopped after ${progress.completed} confirmed actions. ${progress.stage}. Inspect the current screen.`,
     );
   }
 }

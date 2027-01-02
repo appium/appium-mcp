@@ -1352,7 +1352,9 @@ test('unsupported XML, missing invoke support and uncertain outcomes never trigg
   expect((await act((await full()).snapshot)).isError).toBe(true);
   expect(driver.executeScript).not.toHaveBeenCalled();
   driver.executeScript.mockRejectedValueOnce(new Error('connection lost'));
-  expect((await act((await full()).snapshot)).content[0].text).toContain('Tap outcome unknown');
+  expect((await act((await full()).snapshot)).content[0].text).toMatch(
+    /Tap outcome unknown.*Do not repeat.*named display.*stop if uncertain/,
+  );
   expect(driver.executeScript).toHaveBeenCalledTimes(1);
   expect(driver.elementClick).not.toHaveBeenCalled();
 });
@@ -3102,6 +3104,206 @@ test('explicit compact status reads use the same projection and suppress input c
   expect(driver.getPageSource).toHaveBeenCalledTimes(2);
 });
 
+const resultId = 'org.example:id/display';
+const resultRead = {includeText: {resourceId: resultId}};
+const display = `<node class="android.widget.TextView" package="org.example" resource-id="${resultId}" text="100×"
+  displayed="true" enabled="true" long-clickable="true" clickable="false" focusable="false"
+  checkable="false" password="false"/>`;
+
+const iosAnswer = {
+  type: 'StaticText',
+  rawIdentifier: 'Answer',
+  name: 'Answer',
+  label: '5',
+  value: '5',
+  isVisible: '1',
+  isEnabled: '1',
+  traits: 'StaticText',
+};
+const iosRead = {includeText: {accessibilityId: 'Answer'}};
+const iosTree = (...children: unknown[]) => ({type: 'Application', isEnabled: true, isVisible: true, children});
+function iosDisplayFixture(...screens: unknown[]) {
+  const client = fixture('XCUITest');
+  const bundleId = 'org.example';
+  Object.assign(client.core.getSessionInfo()?.metadata ?? {}, {capabilities: {platformName: 'iOS', bundleId}});
+  client.driver.executeScript.mockImplementation(async (command) => {
+    if (command === 'mobile: activeAppInfo') {
+      return {bundleId};
+    }
+    return screens.length > 1 ? screens.shift() : screens[0];
+  });
+  return client;
+}
+
+test('discovers raw iOS identifiers without values and confirms the final display pair', async () => {
+  const early = iosTree({...iosAnswer, label: '1', value: '1'});
+  const screen = iosTree(iosAnswer);
+  const {snapshot, driver} = iosDisplayFixture(screen, screen, early, early, screen, screen);
+  const ids = JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text);
+  expect(ids.displayIds).toEqual(['Answer']);
+  expect(ids.text).toBeUndefined();
+  const read = JSON.parse((await snapshot(iosRead)).content[0].text);
+  expect(read.text).toEqual(['5']);
+  const changed = await snapshot({since: read.snapshot, includeText: {...iosRead.includeText, changedFrom: '0'}});
+  expect(JSON.parse(changed.content[0].text).text).toEqual(['5']);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test.each([
+  iosTree({...iosAnswer, rawIdentifier: null}),
+  iosTree({...iosAnswer, value: 'other'}),
+  iosTree({...iosAnswer, traits: 'Button, StaticText'}),
+  iosTree({...iosAnswer, label: 'Answer', value: null}),
+  iosTree({...iosAnswer, isVisible: '0'}),
+  iosTree({...iosAnswer, children: [iosAnswer]}),
+  iosTree(iosAnswer, {...iosAnswer, rawIdentifier: null, isEnabled: false}),
+  iosTree(iosAnswer, {type: 'Other', isVisible: false, isEnabled: true, children: [iosAnswer]}),
+  ...['Button', 'SecureTextField', 'WebView', 'Keyboard'].map((type) =>
+    iosTree({type, isEnabled: true, isVisible: true, children: [iosAnswer]}),
+  ),
+])('omits unsafe or ambiguous iOS display %# on both discovery and direct reads', async (screen) => {
+  const {snapshot} = iosDisplayFixture(screen);
+  expect(JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text).displayIds).toEqual([]);
+  expect(JSON.parse((await snapshot(iosRead)).content[0].text).text).toEqual([]);
+});
+
+test('fails closed if the foreground app changes during a display read', async () => {
+  const {snapshot, driver} = iosDisplayFixture(iosTree(iosAnswer));
+  driver.executeScript
+    .mockResolvedValueOnce({bundleId: 'org.example'})
+    .mockResolvedValueOnce(iosTree(iosAnswer))
+    .mockResolvedValueOnce({bundleId: 'other'});
+  expect((await snapshot(iosRead)).isError).toBe(true);
+  expect((await displayFixture().snapshot(iosRead)).isError).toBe(true);
+  expect((await fixture('XCUITest').snapshot(iosRead)).isError).toBe(true);
+  await expect(snapshot({includeText: {accessibilityId: 'Answer', resourceId: resultId}})).rejects.toThrow();
+});
+
+function displayFixture() {
+  const client = fixture();
+  Object.assign(client.core.getSessionInfo()?.metadata ?? {}, {capabilities: {'appium:appPackage': 'org.example'}});
+  return client;
+}
+
+test('display discovery exposes only unique app IDs and no values, even past the response limit', async () => {
+  const {driver, snapshot} = displayFixture();
+  const candidate = (id: string) => display.replace(resultId, 'org.example:id/' + id);
+  driver.getPageSource.mockResolvedValue(`<app>
+    ${display}
+    ${candidate('secret').replace('password="false"', 'password="true"')}
+    ${candidate('external').replaceAll('org.example', 'other')}
+    ${candidate('invalid-id')}
+    ${candidate('first')}
+    ${candidate('second')}
+    ${candidate('third')}
+    ${candidate('fourth')}
+    ${candidate('fifth')}
+    ${candidate('sixth')}
+    ${candidate('seventh')}
+    ${display}
+  </app>`);
+  const result = JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text);
+  expect(result).toEqual({
+    rows: [],
+    snapshot: expect.any(String),
+    displayIds: ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'].map((name) => 'org.example:id/' + name),
+  });
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.findElements).not.toHaveBeenCalled();
+});
+
+test.each([
+  {values: ['100', '100', '0×', '0×'], expected: ['0×']},
+  {values: ['0×', '0×', '0×', '0×'], expected: ['0×']},
+  {values: ['1', '1', '0×', '0×'], expected: ['0×']},
+  {values: ['1', '1', '1', '0×'], expected: []},
+  {values: ['1', '1', '100', '100'], expected: []},
+  {values: ['1', '1', '', '0×'], expected: []},
+  {values: ['100', '100', '100', '100'], expected: []},
+  {values: ['0×', '', '0×', '100'], expected: []},
+  {values: ['1', '2', '3', '4'], expected: []},
+])('re-reads the display without repeating an action for $values', async ({values, expected}) => {
+  const {driver, snapshot} = displayFixture();
+  for (const value of values) {
+    driver.getPageSource.mockResolvedValueOnce(`<app>${display.replace('100×', value)}</app>`);
+  }
+  const result = JSON.parse(
+    (await snapshot({includeText: {resourceId: resultId, changedFrom: '100'}})).content[0].text,
+  );
+  expect(result.text).toEqual(expected);
+  if (expected.length) {
+    expect(result.displayHint).toBeUndefined();
+  } else {
+    expect(result.displayHint).toContain('unknown');
+    expect(result.displayHint).not.toContain('100');
+  }
+  expect(driver.getPageSource).toHaveBeenCalledTimes(values.length);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+});
+
+test('a named Android display is read once, without becoming a ref or ordinary status', async () => {
+  const {driver, snapshot} = displayFixture();
+  driver.getPageSource.mockResolvedValue(`<app>${androidLabel('Other')}${display}</app>`);
+  const result = JSON.parse((await snapshot({...resultRead, attributes: ['resource-id']})).content[0].text);
+  expect(result).toMatchObject({rows: [], text: ['100×'], textAttributes: {0: {'resource-id': resultId}}});
+  expect(driver.getPageSource).toHaveBeenCalledTimes(1);
+  expect(driver.findElements).not.toHaveBeenCalled();
+  driver.getPageSource.mockResolvedValue(`<app>${display.replace('100×', '0×')}</app>`);
+  const next = JSON.parse((await snapshot({...resultRead, since: result.snapshot})).content[0].text);
+  expect(next.text).toEqual(['0×']);
+  expect(next.textAttributes).toBeUndefined();
+  for (const args of [{includeText: true}, {}]) {
+    expect(JSON.parse((await snapshot(args)).content[0].text).text).toBeUndefined();
+  }
+});
+
+test('a display needs unique, visible, non-input evidence in the session package', async () => {
+  const {driver, snapshot} = displayFixture();
+  for (const xml of [
+    display + display,
+    display + display.replace('password="false"', 'password="true"'),
+    display.replace('org.example"', 'other"'),
+    display.replace('displayed="true"', ''),
+    display.replace('password="false"', ''),
+    display.replace('TextView', 'EditText'),
+    display.replace('100×', 'x'.repeat(97)),
+    display.replace('100×', 'a&#10;b'),
+    ...['password', 'focusable', 'checkable', 'clickable'].map((key) =>
+      display.replace(`${key}="false"`, `${key}="true"`),
+    ),
+    ...['hint="secret"', 'input-type="1"', 'editable="true"', 'text-entry-key="true"', 'showing-hint="true"'].map(
+      (flag) => display.replace('/>', ` ${flag}/>`),
+    ),
+    ...['android.widget.EditText', 'android.webkit.WebView', 'android.inputmethodservice.KeyboardView'].map(
+      (role) => `<node class="${role}">${display}</node>`,
+    ),
+    `<node input-type="1">${display}</node>`,
+    `<node clickable="true">${display}</node>`,
+  ]) {
+    driver.getPageSource.mockResolvedValue(`<app>${androidLabel('Other')}${xml}</app>`);
+    const result = JSON.parse((await snapshot(resultRead)).content[0].text);
+    expect(result.text).toEqual([]);
+  }
+});
+
+test('scoped text never falls back to a general read in unsupported contexts', async () => {
+  const {driver, snapshot} = displayFixture();
+  for (const resourceId of ['', 'display', 'org.example:id/', 'org.example:id/*']) {
+    await expect(snapshot({includeText: {resourceId}})).rejects.toThrow();
+  }
+  expect((await snapshot({includeText: {resourceId: 'other:id/display'}})).isError).toBe(true);
+  expect((await snapshot({...resultRead, webview: 'start'})).isError).toBe(true);
+  expect((await snapshot({includeText: 'displayIds', webview: 'start'})).isError).toBe(true);
+  expect(
+    (await snapshot({includeText: {...resultRead.includeText, changedFrom: '100'}, untilLabel: 'Done'})).isError,
+  ).toBe(true);
+  await expect(snapshot({includeText: {resourceId: resultId, changedFrom: ''}})).rejects.toThrow();
+  expect(driver.getPageSource).not.toHaveBeenCalled();
+  expect((await fixture().snapshot(resultRead)).isError).toBe(true);
+  expect((await fixture('XCUITest').snapshot(resultRead)).isError).toBe(true);
+});
+
 test('compact Android projects only requested attributes from the same read, even for unchanged rows', async () => {
   const {driver, snapshot} = fixture();
   const source = (id: string) => `<app>
@@ -4103,6 +4305,28 @@ test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
   expect(driver.performActions).not.toHaveBeenCalled();
 });
 
+test('rejects misspelled safety options before dispatch and preserves the snapshot', async () => {
+  const {call, full, tap, driver} = fixture();
+  const {snapshot} = await full();
+  await expect(
+    call('appium_agent_actions', {
+      snapshot,
+      steps: [{action: 'tap', ref: 0}],
+      includeLocators: 'verified',
+    }),
+  ).rejects.toThrow();
+  await expect(
+    call('appium_agent_scroll', {
+      snapshot,
+      direction: 'left',
+      anchorRefs: 0,
+    }),
+  ).rejects.toThrow();
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+  expect((await tap(snapshot)).isError).toBeFalsy();
+});
+
 describe('native action recording', () => {
   const home =
     '<hierarchy><android.widget.Button class="android.widget.Button" content-desc="Next" clickable="true" displayed="true" enabled="true"/></hierarchy>';
@@ -4119,6 +4343,14 @@ describe('native action recording', () => {
     };
     return {...f, manage, start, finish};
   }
+  test('rejects misplaced fields without clearing the recording or replaying it', async () => {
+    const {manage, driver, record} = await recorded();
+    driver.elementClick.mockClear();
+    expect((await manage('clear', {record})).isError).toBe(true);
+    expect((await manage('replay', {record, visibleText: 'Done'})).isError).toBe(true);
+    expect(JSON.parse((await manage('export')).content[0].text)).toEqual(record);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
   const step = {action: 'tap', target: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u)};
   const incomplete = {version: 2, platform: 'android', nonce: expect.any(String), complete: false, steps: [step]};
   async function recorded(count = 1) {
@@ -4508,6 +4740,33 @@ describe('native action recording', () => {
       sameElement: null,
     });
   });
+  test.each([true, 'identifier'])(
+    'guards a single verified tap with %s and rejects stale bindings',
+    async (verifyLocator) => {
+      const {driver, snapshot, call} = setup();
+      driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));
+      const read = async () => JSON.parse((await snapshot({locatorFor: 'Next', verifyLocator})).content[0].text);
+      const tap = (id: string) =>
+        call('appium_agent_actions', {
+          snapshot: id,
+          steps: [{action: 'tap', ref: 0}],
+          includeLocator: 'verified',
+        });
+      const old = await read();
+      const plain = JSON.parse((await snapshot({})).content[0].text);
+      expect((await tap(old.snapshot)).isError).toBe(true);
+      expect((await tap(plain.snapshot)).isError).toBe(true);
+      const first = await read();
+      const result = await tap(first.snapshot);
+      expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toEqual(first.target.locator);
+      const second = await read();
+      driver.findElements.mockClear().mockResolvedValue([{ELEMENT: 'replacement'}]);
+      expect((await tap(second.snapshot)).isError).toBe(true);
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('checks a live locator without a tap or exposing element IDs', async () => {
     const {driver, call, start} = setup();
     const read = async () => call('appium_agent_snapshot', {locatorFor: 'Next', verifyLocator: true});
@@ -4961,5 +5220,355 @@ describe('native action recording', () => {
     const {manage, driver, record} = await recorded();
     expect((await manage('replay', {record})).isError).toBe(true);
     expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('role-scoped native identifiers', () => {
+  const query = {locatorFor: {label: 'Motion', role: 'Cell'}};
+  function setup(second = 'Button') {
+    const f = fixture('XCUITest');
+    const motion = (role: string) => ({...wdaNode(role, 'Motion'), name: 'MOTION_TITLE'});
+    f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', [motion('Cell'), motion(second)]));
+    const read = async (args = query) => JSON.parse((await f.snapshot(args)).content[0].text);
+    const guarded = (snapshot: string, ref = 0) =>
+      f.call('appium_agent_actions', {snapshot, steps: [{action: 'tap', ref}], includeLocator: 'verified'});
+    return {...f, read, guarded};
+  }
+
+  test('only the verified row can be tapped and element IDs stay private', async () => {
+    const {driver, snapshot, read, guarded} = setup();
+    await expect(snapshot({locatorRole: 'Cell', locatorFor: 'Motion'})).rejects.toThrow();
+    expect((await snapshot({...query, verifyLocator: true})).isError).toBe(true);
+    expect(
+      JSON.parse((await snapshot({locatorFor: 'Motion', verifyLocator: 'identifier'})).content[0].text).target,
+    ).toBeNull();
+    expect((await guarded((await read()).snapshot, 1)).isError).toBe(true);
+    const page = await read();
+    const locator = {
+      strategy: '-ios predicate string',
+      selector: 'type == "XCUIElementTypeCell" AND name == "MOTION_TITLE"',
+    };
+    expect(page.target).toMatchObject({ref: 0, locator, unique: true, sameElement: true});
+    const result = await guarded(page.snapshot);
+    expect(JSON.parse(result.content[0].text).tapLocators).toEqual([
+      {step: 0, locator, unique: true, sameElement: true},
+    ]);
+    expect(JSON.stringify([page, result])).not.toContain('button-id');
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('same-role duplicates never authorize a tap', async () => {
+    const {driver, read, guarded} = setup('Cell');
+    const page = await read();
+    expect(page.target).toBeNull();
+    expect((await guarded(page.snapshot)).isError).toBe(true);
+    expect(driver.findElements).not.toHaveBeenCalled();
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
+
+  test.each(['replaced', 'ambiguous', 'different', 'missing', 'unknown'])(
+    'blocks %s target before dispatch',
+    async (change) => {
+      const {driver, read, guarded} = setup();
+      const page = await read();
+      expect(page.target.sameElement).toBe(true);
+      const same = {ELEMENT: 'button-id'};
+      const other = {ELEMENT: 'other'};
+      driver.findElements.mockImplementation(async (strategy) => {
+        if (change === 'replaced') {
+          return [other];
+        }
+        if (strategy !== '-ios predicate string') {
+          return [same];
+        }
+        if (change === 'unknown') {
+          throw new Error('private');
+        }
+        if (change === 'ambiguous') {
+          return [same, other];
+        }
+        return change === 'different' ? [other] : [];
+      });
+      const result = await guarded(page.snapshot);
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).not.toContain('private');
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    },
+  );
+
+  test('Android retains the full class in the scoped selector', async () => {
+    const {driver, snapshot} = fixture();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy><node class="android.widget.Button" text="Motion" resource-id="sample:id/motion" clickable="true" displayed="true" enabled="true"/></hierarchy>',
+    );
+    const result = await snapshot({locatorFor: {...query.locatorFor, role: 'Button'}});
+    expect(JSON.parse(result.content[0].text).target).toMatchObject({
+      locator: {strategy: 'xpath', selector: expect.stringContaining('android.widget.Button')},
+      sameElement: true,
+    });
+  });
+});
+
+describe('Android repeated row titles', () => {
+  const query = {locatorFor: {label: 'Open', role: 'LinearLayout', title: 'South'}};
+  const title = (text: string, attrs = '') =>
+    `<node class="android.widget.TextView" resource-id="android:id/title" text="${text}" displayed="true" ${attrs}/>`;
+  const row = (body: string) =>
+    `<node class="android.widget.LinearLayout" content-desc="Open" resource-id="app:id/card" clickable="true" displayed="true"><node class="android.widget.FrameLayout">${body}</node></node>`;
+  function setup(...items: string[]) {
+    const f = fixture();
+    f.driver.getPageSource.mockResolvedValue('<hierarchy>' + items.map(row).join('') + '</hierarchy>');
+    return f;
+  }
+
+  test('an omitted duplicate reports only its role, without a selector or ref', async () => {
+    const {driver, snapshot} = setup();
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy>' +
+        row(title('North')).replace('Open', 'app:id/card') +
+        row(title('South')).replace('Open', 'app:id/card') +
+        '</hierarchy>',
+    );
+    const page = JSON.parse((await snapshot()).content[0].text);
+    expect(page.locatorHint).toMatchObject({reason: 'omittedDuplicates', roles: ['LinearLayout']});
+    expect(JSON.stringify(page.locatorHint)).not.toContain('app:id/card');
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test('duplicate hints stay out of recording, diffs and unrelated queries', async () => {
+    const {driver, call, snapshot} = fixture('UiAutomator2', new AgentRecordingPlugin());
+    const item = row(title('North')).replace('Open', 'app:id/card');
+    driver.getPageSource.mockResolvedValue(`<hierarchy>${item}${item}</hierarchy>`);
+    const read = async (options = {}) => JSON.parse((await snapshot(options)).content[0].text);
+    const page = await read();
+    expect(page.locatorHint.roles).toEqual(['LinearLayout']);
+    expect((await read({since: page.snapshot})).locatorHint).toBeUndefined();
+    expect((await read({locatorFor: 'unrelated'})).locatorHint).toBeUndefined();
+    await call('appium_agent_recording', {action: 'start'});
+    expect((await read()).locatorHint).toBeUndefined();
+  });
+  test('verifies a passive Android title against its clickable parent for a label check and a tap', async () => {
+    const {snapshot, driver, call} = fixture();
+    const card = row(title('Apps')).replace('content-desc="Open" resource-id="app:id/card"', '');
+    driver.getPageSource.mockResolvedValue('<hierarchy>' + card + '</hierarchy>');
+    const read = async (verifyLocator: boolean | string) =>
+      JSON.parse((await snapshot({locatorFor: 'Apps', verifyLocator})).content[0].text);
+    expect((await read('identifier')).target.locator).toBeNull();
+    const page = await read(true);
+    expect(page.target).toMatchObject({unique: true, sameElement: true, labelSource: 'caption'});
+    expect(page.target.locator.selector).toContain('@clickable="true"');
+    expect(page.target.locator.selector).toContain('@resource-id="android:id/title"');
+    expect(page.target.locator.selector).toContain('@text="Apps"');
+    const result = await call('appium_agent_actions', {
+      snapshot: page.snapshot,
+      steps: [{action: 'tap', ref: page.target.ref}],
+      includeLocator: true,
+    });
+    expect(JSON.parse(result.content[0].text).tapLocators[0]).toMatchObject({
+      locator: page.target.locator,
+      sameElement: true,
+    });
+    expect(driver.elementClick).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not treat arbitrary child text as a reusable title', async () => {
+    const {snapshot, driver} = fixture();
+    const card = row(title('Label'))
+      .replace('content-desc="Open" resource-id="app:id/card"', '')
+      .replace('android:id/title', 'app:id/child');
+    driver.getPageSource.mockResolvedValue('<hierarchy>' + card + '</hierarchy>');
+    const page = JSON.parse((await snapshot({locatorFor: 'Label', verifyLocator: true})).content[0].text);
+    expect(page.target.locator).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+
+  test('binds the named child to its own row in both lookups, independent of order', async () => {
+    for (const index of [0, 1]) {
+      const items = [title('North')];
+      items.splice(index, 0, title('South'));
+      const {driver, snapshot, call} = setup(...items);
+      const plain = await snapshot({locatorFor: {...query.locatorFor, title: undefined}});
+      expect(JSON.parse(plain.content[0].text).target).toBeNull();
+      const page = JSON.parse((await snapshot(query)).content[0].text);
+      expect(page.target).toMatchObject({ref: index, unique: true, sameElement: true});
+      expect(page.target.locator.selector).toContain('android:id/title');
+      driver.findElements.mockClear();
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: index}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      expect(driver.findElements).toHaveBeenCalledTimes(2);
+      for (const [, selector] of driver.findElements.mock.calls) {
+        expect(selector).toContain('@text="South"');
+      }
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test.each([
+    ['duplicate rows', title('South'), title('South')],
+    ['duplicate titles', title('South') + title('North')],
+    ['missing', title('North')],
+    ['password', title('South', 'password="true"')],
+    ['clickable', title('South', 'clickable="true"')],
+    ['editable', title('South', 'editable="true"')],
+    ['hidden ancestor', '<node class="android.widget.LinearLayout" displayed="false">' + title('South') + '</node>'],
+  ])('does not fall back to an unscoped match for %s', async (_, ...bodies) => {
+    const {driver, snapshot} = setup(...bodies);
+    const page = JSON.parse((await snapshot(query)).content[0].text);
+    expect(page.target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+
+  test('does not select the remaining row when two identical selectors are filtered', async () => {
+    const {driver, snapshot} = setup();
+    const card = row(title('South'));
+    driver.getPageSource.mockResolvedValue(
+      '<hierarchy>' + card + card + card.replace('app:id/card', 'app:id/other') + '</hierarchy>',
+    );
+    expect(JSON.parse((await snapshot(query)).content[0].text).target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
+  });
+  test('requires a scoped request', async () => {
+    await expect(fixture().snapshot({locatorFor: {label: 'Open', title: 'South'}})).rejects.toThrow();
+  });
+});
+
+describe('iOS controls in named containers', () => {
+  const query = {locatorFor: {label: 'Pick', role: 'Button', title: 'Ends, 8 PM'}};
+  const pick = {...wdaNode('Button', 'Pick'), name: 'picker'};
+  const cell = (label: string, id: string, children: unknown[] = [pick]) => ({
+    ...wdaNode('Cell', label, children),
+    name: id,
+    rawIdentifier: id,
+  });
+  const wrap = (child: unknown) => wdaNode('Other', '', [child]);
+  const start = cell('Starts, 7 PM', 'start');
+  const end = cell(query.locatorFor.title, 'end');
+  function setup(...children: unknown[]) {
+    const f = fixture('XCUITest');
+    f.driver.executeScript.mockResolvedValue(wdaNode('Application', '', children));
+    return f;
+  }
+  test.each(['\u202f', '\u00a0'])('keeps the observed iOS time separator %j in the binding', async (space) => {
+    const label = `Ends, 8${space}PM`;
+    const {driver, snapshot} = setup(start, cell(label, 'end'));
+    const page = JSON.parse((await snapshot(query)).content[0].text);
+    expect(page.target).toMatchObject({unique: true, sameElement: true});
+    expect(driver.findElements.mock.calls[0][1]).toContain(`@label="${label}"`);
+    expect(page.target.locator.selector).not.toContain(label);
+  });
+  test('a corrected label requires a fresh verified read before any tap', async () => {
+    const {snapshot, driver, call} = setup(start, end);
+    const page = JSON.parse((await snapshot({locatorFor: {...query.locatorFor, label: 'wrong'}})).content[0].text);
+    expect(page.target).toBeNull();
+    expect(page.locatorHint).toMatchObject({reason: 'labelMismatch', label: 'Pick'});
+    expect(driver.findElements).not.toHaveBeenCalled();
+    const ref = page.rows.findIndex(([role]: string[]) => role === 'Button');
+    expect(
+      (
+        await call('appium_agent_actions', {
+          snapshot: page.snapshot,
+          steps: [{action: 'tap', ref}],
+          includeLocator: 'verified',
+        })
+      ).isError,
+    ).toBe(true);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+    const verified = JSON.parse((await snapshot(query)).content[0].text);
+    expect(verified.target.sameElement).toBe(true);
+    expect(verified.locatorHint).toBeUndefined();
+  });
+  test('an ambiguous title never suggests a replacement label', async () => {
+    const {snapshot} = setup(end, cell(query.locatorFor.title, 'other'));
+    expect(
+      JSON.parse((await snapshot({locatorFor: {...query.locatorFor, label: 'wrong'}})).content[0].text).locatorHint,
+    ).toBeUndefined();
+  });
+  test('checks the exact live title but exports only identifiers regardless of order', async () => {
+    for (const children of [
+      [start, end],
+      [end, start],
+    ]) {
+      const {driver, snapshot, call} = setup(...children);
+      const plain = JSON.parse((await snapshot({locatorFor: {...query.locatorFor, title: undefined}})).content[0].text);
+      expect(plain.target).toBeNull();
+      const page = JSON.parse((await snapshot(query)).content[0].text);
+      expect(page.target).toMatchObject({
+        unique: true,
+        sameElement: true,
+        locator: {
+          strategy: 'xpath',
+          selector: '//XCUIElementTypeCell[@name="end"]/XCUIElementTypeButton[@name="picker"]',
+        },
+      });
+      expect(driver.findElements.mock.calls[0][1]).toContain(
+        'parent::XCUIElementTypeCell[@name="end" and @label="Ends, 8 PM"]',
+      );
+      driver.findElements.mockResolvedValueOnce([]);
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: page.target.ref}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBe(true);
+      expect(driver.findElements.mock.calls.every(([strategy]) => strategy === 'xpath')).toBe(true);
+      expect(driver.elementClick).not.toHaveBeenCalled();
+    }
+  });
+  test.each(['Button', 'Switch', 'CheckBox', 'RadioButton', 'Link'])(
+    'only taps the nested %s inside the requested cell',
+    async (locatorRole) => {
+      const item = {...pick, type: locatorRole, value: '0'};
+      const nested = wrap(wrap(item));
+      const {driver, snapshot, call} = setup(cell('Start', 'start', [nested]), cell('', 'end', [nested]));
+      const page = JSON.parse(
+        (await snapshot({locatorFor: {label: 'Pick', role: locatorRole, title: 'end'}})).content[0].text,
+      );
+      const {selector} = page.target.locator;
+      expect(selector).toMatch(/^\/\/XCUIElementTypeCell\[@name="end"\]\//);
+      expect(selector.match(/XCUIElementTypeOther/g)).toHaveLength(2);
+      expect(selector.endsWith(`/XCUIElementType${locatorRole}[@name="picker"]`)).toBe(true);
+      const result = await call('appium_agent_actions', {
+        snapshot: page.snapshot,
+        steps: [{action: 'tap', ref: page.target.ref}],
+        includeLocator: 'verified',
+      });
+      expect(result.isError).toBeFalsy();
+      const binding = driver.findElements.mock.calls[2][1];
+      expect(binding).toContain('parent::XCUIElementTypeOther');
+      expect(binding.includes('@value="0"')).toBe(locatorRole === 'Switch');
+      expect(selector).not.toContain('@value="0"');
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+  test.each(['NavigationBar', 'Toolbar', 'SegmentedControl'])('limits a target to the identified %s', async (type) => {
+    const {snapshot} = setup({...end, type}, start);
+    const {target} = JSON.parse((await snapshot(query)).content[0].text);
+    expect(target.locator.selector).toBe(`//XCUIElementType${type}[@name="end"]/XCUIElementTypeButton[@name="picker"]`);
+  });
+  test.each([
+    ['missing title', start],
+    ['missing native ID', {...end, rawIdentifier: undefined}],
+    ['same title across containers', end, {...end, type: 'Toolbar', rawIdentifier: undefined}],
+    ['space variants of the same title', end, cell('Ends, 8\u202fPM', 'other', [])],
+    ['extra space', cell('Ends, 8  PM', 'end')],
+    ['similar identifier without a label', cell('', 'Ends, 8\u202fPM')],
+    ['duplicate title', end, cell(query.locatorFor.title, 'other', [])],
+    ['duplicate buttons', cell(query.locatorFor.title, 'end', [pick, pick])],
+    ['hidden cell', {...end, isVisible: false}],
+    ['disabled cell', {...end, isEnabled: false}],
+    ['three wrappers', cell(query.locatorFor.title, 'end', [wrap(wrap(wrap(pick)))])],
+    ['different depths', cell(query.locatorFor.title, 'end', [pick, wrap(pick), wrap(pick)])],
+    ['named wrapper', cell(query.locatorFor.title, 'end', [{...wrap(pick), name: 'other'}])],
+    ['hidden wrapper', cell(query.locatorFor.title, 'end', [{...wrap(pick), isVisible: false}])],
+    ['interactive wrapper', cell(query.locatorFor.title, 'end', [wdaNode('Button', 'Another', [pick])])],
+    ['web content', wdaNode('WebView', '', [end])],
+    ['secure input', wdaNode('SecureTextField', '', [end])],
+  ])('refuses %s without a broader lookup', async (_, ...children) => {
+    const {driver, snapshot} = setup(...children);
+    expect(JSON.parse((await snapshot(query)).content[0].text).target).toBeNull();
+    expect(driver.findElements).not.toHaveBeenCalled();
   });
 });

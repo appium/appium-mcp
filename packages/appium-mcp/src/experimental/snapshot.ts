@@ -10,6 +10,9 @@ export interface Control {
   origin?: LabelOrigin;
   /** Secondary native identity when the displayed label takes precedence. */
   nativeIdentifier?: string;
+  nativeClass?: string;
+  rowTitle?: string;
+  iosScope?: IosScope;
   identifierSource?: 'resource-id' | 'name';
   /** Only an explicit native ID or an opt-in WDA placeholder. */
   editTarget?: {source: 'resource-id' | 'rawIdentifier' | 'placeholderValue'; value: string};
@@ -40,7 +43,11 @@ interface LabelOrigin {
 
 // Only use the label's own attribute. Internal selectors may contain runtime IDs,
 // layout, transient state or editable values and must never become test locators.
-function candidate(control: Control, {source, value}: LabelOrigin) {
+export function labelLocator({origin, row}: Control) {
+  if (!origin) {
+    return null;
+  }
+  const {source, value} = origin;
   if (!value || value.length > maxStaticTextLength || /[\p{Cc}\p{Cs}]/u.test(value)) {
     return null;
   }
@@ -53,12 +60,12 @@ function candidate(control: Control, {source, value}: LabelOrigin) {
       return {strategy: 'id', selector: value};
     case 'aria-label':
     case 'aria-labelledby': {
-      const tag = control.row[0] === 'Link' ? 'a[href]' : 'button';
+      const tag = row[0] === 'Link' ? 'a[href]' : 'button';
       const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
       return {strategy: 'css selector', selector: `${tag}[${source}="${escaped}"]`};
     }
     case 'innerText': {
-      const tag = control.row[0] === 'Link' ? 'a[@href]' : 'button';
+      const tag = row[0] === 'Link' ? 'a[@href]' : 'button';
       return {strategy: 'xpath', selector: `//${tag}[normalize-space(.)=${xpathLiteral(value)}]`};
     }
     case 'caption':
@@ -83,16 +90,25 @@ export function locatorFields<T extends {locator: unknown}>(
 
 export function controlTarget(control: Control, ref: number) {
   const {origin} = control;
-  return origin ? {ref, labelSource: origin.source, locator: candidate(control, origin)} : null;
+  return origin ? {ref, labelSource: origin.source, locator: labelLocator(control)} : null;
 }
 
-export function targetLocator(controls: Control[], label: string) {
-  const ref = controls.findIndex(({row}) => row[1] === label);
-  const control = controls[ref];
-  if (!control?.origin || controls.some(({row}, i) => i !== ref && row[1] === label)) {
-    return null;
+export function targetLocator(controls: Control[], label: string, scope?: {role: string; title?: string}) {
+  let ref = -1;
+  for (const [index, {row, rowTitle}] of controls.entries()) {
+    if (
+      row[1] !== label ||
+      (scope && row[0] !== scope.role) ||
+      (scope?.title !== undefined && rowTitle !== scope.title)
+    ) {
+      continue;
+    }
+    if (ref !== -1) {
+      return null;
+    }
+    ref = index;
   }
-  return controlTarget(control, ref);
+  return ref < 0 ? null : controlTarget(controls[ref], ref);
 }
 
 // Structural containers may have visible, enabled children even when WDA hides the container.
@@ -101,7 +117,8 @@ const containerXPath = iosContainers.map((type) => `self::XCUIElementType${type}
 const containerPredicate = iosContainers.map((type) => `type == "XCUIElementType${type}"`).join(' OR ');
 const iosInputs = ['TextField', 'SecureTextField', 'SearchField'];
 export const editableRoles = new Set([...iosInputs, 'EditText']);
-const iosRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', ...iosInputs, 'Cell', 'Link']);
+const iosTapRoles = new Set(['Button', 'CheckBox', 'Switch', 'RadioButton', 'Link']);
+const iosRoles = new Set([...iosTapRoles, ...iosInputs, 'Cell']);
 const interactiveRoles = new Set([...iosRoles, 'ImageButton', 'EditText']);
 // Shorten common display roles only. The locator still uses the full class.
 const compactRoles = new Map([
@@ -133,6 +150,9 @@ export function disabledButton(attr: SourceNode['attr'], role: string) {
 // The next watch may use an ordinary snapshot as its baseline. Keep label
 // states for omitted controls without retaining their selectors or refs.
 export interface LabelEvidence {
+  locatorTitle?: string;
+  /** Only role names for omitted, non-editable controls whose label is their native ID. */
+  repeatedRoles?: Set<string>;
   /** Check visible nodes and count label matches before selector deduplication. */
   sequence?: {pkg: string; blocked?: boolean; candidates: string[]};
   /** Exact status requested for this Android read only. */
@@ -142,21 +162,107 @@ export interface LabelEvidence {
   filtered: Map<string, 'disabled' | 'ambiguous'>;
 }
 
+const displayContainers = new Set(['Application', 'Window', 'Other', 'ScrollView', 'StackView']);
+export const iosDisplayIdPattern = /^[A-Za-z_][\w.-]*$/u;
+export const displayIdPattern = /^[\w.]+:id\/[\w.]+$/u;
+export const maxDisplayIdLength = 160;
+
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
-export class AndroidSnapshotAttributes {
+export class SnapshotProjection {
   private readonly controls = new WeakMap<Control, Values>();
+  // Count even ineligible siblings so an ambiguous ID cannot become a candidate.
+  private readonly displays = new Map<string, boolean>();
+  requestedText?: string;
   private readonly labels = new Map<string, Values | undefined>();
 
   constructor(
     private readonly keys: readonly AndroidAttribute[],
-    readonly inspect?: (attr: SourceNode['attr'], className: string) => void,
+    readonly options: {
+      inspect?: (attr: SourceNode['attr'], className: string) => void;
+      displayPackage?: string;
+      bundleId?: string;
+      accessibilityId?: string;
+      resourceId?: string;
+      changedFrom?: string;
+    } = {},
   ) {}
 
   beginRead() {
     this.labels.clear();
+    this.requestedText = undefined;
+    this.displays.clear();
+  }
+
+  get displayIds() {
+    return [...this.displays]
+      .filter(([, safe]) => safe)
+      .slice(0, 6)
+      .map(([id]) => id);
+  }
+
+  inspectIosDisplays(source: unknown) {
+    this.beginRead();
+    const requested = this.options.accessibilityId;
+    // Count collisions even in hidden, disabled or interactive subtrees.
+    const pending = [{node: source, allowed: isWdaNode(source) && source.type === 'Application'}];
+    for (let visit = pending.pop(); visit; visit = pending.pop()) {
+      const {node, allowed} = visit;
+      if (!isWdaNode(node) || (node.children !== undefined && !Array.isArray(node.children))) {
+        throw new Error('Invalid WDA display source');
+      }
+      const children = node.children ?? [];
+      const visible = allowed && wdaTrue(node.isVisible) && wdaTrue(node.isEnabled);
+      const descend = visible && displayContainers.has(node.type);
+      for (let i = children.length - 1; i >= 0; i--) {
+        pending.push({node: children[i], allowed: descend});
+      }
+      // WDA name may fall back to a label. It can invalidate an ID, never create one.
+      const ids = node.rawIdentifier === node.name ? [node.name] : [node.rawIdentifier, node.name];
+      for (const id of ids) {
+        if (
+          typeof id !== 'string' ||
+          (requested && requested !== id) ||
+          id.length > maxDisplayIdLength ||
+          !iosDisplayIdPattern.test(id)
+        ) {
+          continue;
+        }
+        const text = visible && !this.displays.has(id) && !children.length ? iosDisplayText(node, id) : undefined;
+        this.displays.set(id, !!text);
+        if (requested) {
+          this.requestedText = text;
+        }
+      }
+    }
+  }
+
+  inspectDisplay(attr: SourceNode['attr'], role: string, eligible: boolean) {
+    const {displayPackage, resourceId} = this.options;
+    const id = attr('resource-id');
+    if (
+      !id ||
+      (resourceId && id !== resourceId) ||
+      id.length > maxDisplayIdLength ||
+      !id.startsWith(displayPackage + ':id/') ||
+      !displayIdPattern.test(id)
+    ) {
+      return;
+    }
+    const safe = eligible && !this.displays.has(id) && attr('package') === displayPackage;
+    const text = safe ? displayText(attr, role) : null;
+    this.displays.set(id, !!text);
+    if (resourceId) {
+      this.requestedText = text ?? undefined;
+      if (text) {
+        this.record(text, attr);
+      }
+    }
   }
 
   record(target: Control | string, attr: SourceNode['attr']) {
+    if (!this.keys.length) {
+      return;
+    }
     const values: Values = {};
     for (const key of this.keys) {
       const value = attr(key);
@@ -177,6 +283,9 @@ export class AndroidSnapshotAttributes {
   }
 
   project(controls: Control[], text?: string[]) {
+    if (!this.keys.length) {
+      return undefined;
+    }
     const indexed = (values: (Values | undefined)[]) =>
       Object.fromEntries(values.flatMap((v, i) => (v && Object.keys(v).length ? [[i, v]] : [])));
     return {
@@ -191,13 +300,14 @@ const identityWithText = [...identityAttributes, 'text'];
 const stateAttributes = ['class', 'type', 'enabled', 'clickable', 'displayed', 'visible', 'checked', 'selected'];
 
 interface SourceNode {
+  scope?: IosScope;
   focused?: boolean;
   nestedScroll?: boolean;
   webViewEdgeSliver?: boolean;
   tag: string;
   hint?: string;
   wdaDepth?: number;
-  caption?: {text: string; predicate: string};
+  caption?: ReturnType<typeof androidCaption>;
   attr: (key: string) => string | null;
 }
 
@@ -234,9 +344,9 @@ function labelVisibility(attr: SourceNode['attr']) {
   return attr(key) === 'true' ? key : undefined;
 }
 
-function androidCaption(parent: Element) {
+function androidCaption(parent: Element, inWebView: boolean, requestedTitle?: string) {
   const candidates: {text: string; predicate: string; title: boolean}[] = [];
-  function visit(element: Element, prefix: string) {
+  function visit(element: Element, prefix: string, remaining: number) {
     for (let child = element.firstChild; child; child = child.nextSibling) {
       if (child.nodeType !== child.ELEMENT_NODE) {
         continue;
@@ -250,8 +360,8 @@ function androidCaption(parent: Element) {
         continue;
       }
       const role = attr('class') || node.tagName;
-      if (!prefix && androidLayout.test(role)) {
-        visit(node, `*[${passive} and @class=${xpathLiteral(role)}]/`);
+      if (remaining && (androidLayout.test(role) || (requestedTitle && role === 'androidx.cardview.widget.CardView'))) {
+        visit(node, `${prefix}*[${passive} and @class=${xpathLiteral(role)}]/`, remaining - 1);
         continue;
       }
       const text = attr('text');
@@ -265,18 +375,22 @@ function androidCaption(parent: Element) {
       candidates.push({text, predicate, title});
     }
   }
-  visit(parent, '');
-  const choices = candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
-  return choices.length === 1 ? choices[0] : undefined;
+  visit(parent, '', requestedTitle ? 2 : 1);
+  const choices = !requestedTitle && candidates.length === 1 ? candidates : candidates.filter((c) => c.title);
+  if (choices.length === 1 && (!requestedTitle || choices[0].text === requestedTitle)) {
+    const {text, predicate, title} = choices[0];
+    return {text, predicate, nativeTitle: title && !inWebView};
+  }
+  return undefined;
 }
 
-function allowsAndroidText(className: string, attr: SourceNode['attr']) {
+function allowsAndroidText(className: string, attr: SourceNode['attr'], allowLongPress = false) {
   const role = className.replace(/^android\.widget\./u, '');
   // Controls can contain TextViews for their captions, input contents or IME candidates.
   return (
     !interactiveRoles.has(role) &&
     !['AutoCompleteTextView', 'MultiAutoCompleteTextView', 'SearchView'].includes(role) &&
-    !unsafeCaptionFlags.some((key) => attr(key) === 'true') &&
+    !unsafeCaptionFlags.some((key) => (!allowLongPress || key !== 'long-clickable') && attr(key) === 'true') &&
     !className.startsWith('android.inputmethodservice.') &&
     !/^android:id\/(?:inputArea|candidatesArea|extractArea|inputExtractEditText)$/u.test(attr('resource-id') ?? '')
   );
@@ -330,10 +444,33 @@ function matchPassiveDescription(attr: SourceNode['attr'], requested: string) {
   }
 }
 
+// Read a named display only for this response. Never promote it to a ref or retained status.
+function displayText(attr: SourceNode['attr'], className: string) {
+  const text = attr('text');
+  if (
+    className === 'android.widget.TextView' &&
+    labelVisibility(attr) &&
+    attr('enabled') === 'true' &&
+    attr('password') === 'false' &&
+    attr('clickable') === 'false' &&
+    attr('focusable') === 'false' &&
+    attr('checkable') === 'false' &&
+    !attr('hint') &&
+    !attr('input-type') &&
+    allowsAndroidText(className, attr, true) &&
+    text?.trim() &&
+    text.length <= maxStaticTextLength &&
+    !/[\p{Cc}\p{Cs}]/u.test(text)
+  ) {
+    return text;
+  }
+  return null;
+}
+
 function* xmlNodes(
   xml: string,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Generator<SourceNode> {
   const root = xmlToDOM(xml).documentElement;
@@ -343,6 +480,7 @@ function* xmlNodes(
   const pending: {
     element: Element;
     allowText: boolean;
+    inputAncestor?: boolean;
     inWebView: boolean;
     viewport?: Bounds;
     scrollDepth: number;
@@ -377,7 +515,14 @@ function* xmlNodes(
       continue;
     }
     const childViewport = webScroller && visible ? visible : viewport;
-    attributes?.inspect?.(attr, className);
+    attributes?.options.inspect?.(attr, className);
+    if (attributes?.options.displayPackage) {
+      attributes.inspectDisplay(
+        attr,
+        className,
+        allowText && !node.inputAncestor && !inWebView && !element.firstChild && !isScroller,
+      );
+    }
     if (attr('enabled') === 'false') {
       const label = evidence && disabledButton(attr, className);
       if (evidence && label) {
@@ -407,30 +552,33 @@ function* xmlNodes(
         (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
     ) {
       const label = addStaticText(staticText, attr('text') ?? '');
-      if (label) {
-        attributes?.record(label, attr);
+      if (label && attributes && !attributes.options.displayPackage) {
+        attributes.record(label, attr);
       }
     }
+    const inputAncestor =
+      node.inputAncestor || !!(attributes?.options.displayPackage && (attr('hint') || attr('input-type')));
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({
           element: child as Element,
           allowText: allowChildText,
+          inputAncestor,
           inWebView: childInWebView,
           viewport: childViewport,
           scrollDepth,
         });
       }
     }
+    const rowTitle = allowText && !inWebView && attr('resource-id') ? evidence?.locatorTitle : undefined;
+    const needsCaption =
+      androidLayout.test(className) && !attr('text') && !attr('content-desc') && !attr('resource-id');
     const caption =
       allowText &&
       attr('clickable') === 'true' &&
-      androidLayout.test(className) &&
-      !attr('text') &&
-      !attr('content-desc') &&
-      !attr('resource-id') &&
+      (rowTitle || needsCaption) &&
       !['password', 'editable', 'text-entry-key', 'showing-hint'].some((key) => attr(key) === 'true')
-        ? androidCaption(element)
+        ? androidCaption(element, inWebView, rowTitle)
         : undefined;
     const hint = inWebView ? webViewHint(className, attr) : undefined;
     // UiAutomator2 can clip a neighbouring WebView card to a few pixels
@@ -686,11 +834,53 @@ function webFormLabels(labels: WeakSet<object>, main: unknown, frame: Bounds) {
 
 type WdaNode = WdaItem & {type: string};
 
+function iosDisplayText(node: WdaNode, id: string) {
+  const label = node.label;
+  if (
+    id === node.rawIdentifier &&
+    id === node.name &&
+    node.type === 'StaticText' &&
+    node.traits === 'StaticText' &&
+    typeof label === 'string' &&
+    label !== id &&
+    label.trim() &&
+    label.length <= maxStaticTextLength &&
+    !/[\p{Cc}\p{Cs}]/u.test(label) &&
+    (node.value == null || node.value === label)
+  ) {
+    return label;
+  }
+}
+
 function isWdaNode(value: unknown): value is WdaNode {
   return wdaItem(value) && 'type' in value && typeof value.type === 'string';
 }
 
+const iosScopeRoles = new Set(['Cell', 'NavigationBar', 'Toolbar', 'SegmentedControl']);
+
+// iOS formats times with nonbreaking spaces. Keep the exact live label in the binding.
+function matchesIosTitle(node: WdaNode, title: string) {
+  if (!node.label) {
+    return node.name === title;
+  }
+  const spaces = /[\u00a0\u202f]/gu;
+  return typeof node.label === 'string' && node.label.replace(spaces, ' ') === title.replace(spaces, ' ');
+}
+
+interface IosScope {
+  type: string;
+  label?: string;
+  title: string;
+  id: string;
+  wrappers: number;
+}
+
+// Only cross the observed layout nodes, never an arbitrary descendant axis.
+export const iosLayoutStep =
+  "XCUIElementTypeOther[@visible='true' and @enabled='true' and not(string(@name)) and not(string(@label)) and not(string(@value))]";
+
 interface WdaVisit {
+  scope?: IosScope;
   node: unknown;
   depth: number;
   allowText: boolean;
@@ -748,7 +938,7 @@ function wdaLayout(
     !interactiveRoles.has(node.type) &&
     node.type !== 'Keyboard' &&
     node.type !== 'TextView';
-  return {frame, nativeFrame, webRect, passWebHost, heading, allowChildText};
+  return {frame, nativeFrame, webRect, passWebHost, heading, allowChildText, anonymousLayout};
 }
 
 function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): SourceNode {
@@ -783,13 +973,18 @@ function wdaControlNode(node: WdaNode, depth: number, inputRefs: boolean): Sourc
   return {tag, wdaDepth: depth, focused: wdaTrue(node.isFocused), attr: (key) => attrs[key] ?? null};
 }
 
-function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false): Generator<SourceNode> {
+function* wdaNodes(
+  source: unknown,
+  staticText?: Set<string>,
+  inputRefs = false,
+  requested?: {title: string; matches: number},
+): Generator<SourceNode> {
   const recovered = new WeakSet<object>();
   const pending: WdaVisit[] = [
     {
       node: source,
       depth: 0,
-      allowText: staticText !== undefined,
+      allowText: staticText !== undefined || requested !== undefined,
       inWebView: false,
       webHost: false,
     },
@@ -811,6 +1006,21 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
     ) {
       addStaticText(staticText, node.label);
     }
+    // Count candidate containers before row filtering, including empty and unidentified ones.
+    const web = inWebView || node.type === 'WebView';
+    let scope: IosScope | undefined;
+    if (requested && allowText && !web && iosScopeRoles.has(node.type) && matchesIosTitle(node, requested.title)) {
+      requested.matches++;
+      if (typeof node.rawIdentifier === 'string' && node.rawIdentifier && node.rawIdentifier === node.name) {
+        scope = {
+          title: requested.title,
+          id: node.rawIdentifier,
+          type: 'XCUIElementType' + node.type,
+          label: typeof node.label === 'string' ? node.label : undefined,
+          wrappers: 0,
+        };
+      }
+    }
     if (node.children !== undefined) {
       if (!Array.isArray(node.children)) {
         throw new Error('Invalid WDA JSON source children');
@@ -826,11 +1036,14 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
           webFormLabels(recovered, child, frame);
         }
       }
-      const web = inWebView || node.type === 'WebView';
+      if (visit.scope && visit.scope.wrappers < 2 && layout.anonymousLayout && visible && !node.rawIdentifier) {
+        scope = {...visit.scope, wrappers: visit.scope.wrappers + 1};
+      }
       for (let i = node.children.length - 1; i >= 0; i--) {
         const child: unknown = node.children[i];
         pending.push({
           node: child,
+          scope,
           depth: depth + 1,
           allowText:
             allowChildText ||
@@ -844,7 +1057,11 @@ function* wdaNodes(source: unknown, staticText?: Set<string>, inputRefs = false)
     }
     // Children and static labels are handled above. Only projected roles need selectors.
     if (interactiveRoles.has(node.type)) {
-      yield wdaControlNode(node, depth, inputRefs);
+      const control = wdaControlNode(node, depth, inputRefs);
+      if (visit.scope && iosTapRoles.has(node.type) && node.name) {
+        control.scope = visit.scope;
+      }
+      yield control;
     }
   }
 }
@@ -855,13 +1072,16 @@ export function controlsFromWda(
   inputRefs = false,
   evidence?: LabelEvidence,
 ): Control[] {
-  return collectControls(wdaNodes(source, staticText, inputRefs), staticText, undefined, evidence);
+  const requested = evidence?.locatorTitle ? {title: evidence.locatorTitle, matches: 0} : undefined;
+  const nodes = wdaNodes(source, staticText, inputRefs, requested);
+  const controls = collectControls(nodes, staticText, undefined, evidence);
+  return requested && requested.matches > 1 ? controls.filter((c) => !c.iosScope) : controls;
 }
 
 export function controlsFromXml(
   xml: string,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Control[] {
   attributes?.beginRead();
@@ -922,13 +1142,23 @@ function controlLabel({attr, hint, caption, wdaDepth}: SourceNode, useText: bool
 }
 
 function controlSelectors(
-  {tag, attr, hint, caption, wdaDepth}: SourceNode,
+  {tag, attr, hint, caption, wdaDepth, scope}: SourceNode,
   role: string,
   label: string,
   useText: boolean,
 ) {
   const keys = useText ? identityWithText : identityAttributes;
   const predicates = [`name()=${xpathLiteral(tag)}`];
+  if (scope) {
+    const path = `parent::${iosLayoutStep}/`.repeat(scope.wrappers);
+    const labelCheck = scope.label ? `@label=${xpathLiteral(scope.label)}` : 'not(string(@label))';
+    predicates.push(`${path}parent::${scope.type}[@name=${xpathLiteral(scope.id)} and ${labelCheck}]`);
+    // A stale tap could undo a toggle that has already reached its desired state.
+    const value = role === 'Switch' && attr('value');
+    if (value) {
+      predicates.push(`@value=${xpathLiteral(value)}`);
+    }
+  }
   if (hint) {
     predicates.push(`@hint=${xpathLiteral(hint)}`);
   }
@@ -981,7 +1211,8 @@ function controlRow({tag, attr, wdaDepth}: SourceNode, role: string, label: stri
 
 function controlFromNode(node: SourceNode): Control | undefined {
   const {tag, attr, wdaDepth, hint} = node;
-  const role = (attr('class') || attr('type') || tag).replace(/^(android\.widget\.|XCUIElementType)/, '');
+  const nativeClass = attr('class') || attr('type') || tag;
+  const role = nativeClass.replace(/^(android\.widget\.|XCUIElementType)/, '');
   if (attr('clickable') !== 'true' && !interactiveRoles.has(role)) {
     return;
   }
@@ -994,7 +1225,9 @@ function controlFromNode(node: SourceNode): Control | undefined {
   const label = origin.value;
   const {selector, afterEditSelector} = controlSelectors(node, role, label, useText);
   const row = controlRow(node, role, label);
-  const iosClassChain = wdaDepth ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
+  // The unscoped class chain can resolve a different row after a UI change.
+  const iosClassChain =
+    wdaDepth && !node.scope ? iosRefClassChain(role, wdaDepth, attr('name'), attr('label')) : undefined;
   const safe = !sensitive && !editableRoles.has(role) && attr('editable') !== 'true';
   let editTarget: Control['editTarget'];
   if (!sensitive && role === 'EditText') {
@@ -1020,9 +1253,12 @@ function controlFromNode(node: SourceNode): Control | undefined {
     iosClassChain,
     ...(node.focused ? {focused: true} : {}),
     ...(safe ? {origin} : {}),
+    ...(identifier || (safe && node.caption?.nativeTitle) ? {nativeClass} : {}),
     ...(identifier
       ? {
           nativeIdentifier: identifier,
+          ...(node.scope ? {rowTitle: node.scope.title, iosScope: node.scope} : {}),
+          ...(node.caption ? {rowTitle: node.caption.text} : {}),
           identifierSource: attr('resource-id') ? ('resource-id' as const) : ('name' as const),
         }
       : {}),
@@ -1036,10 +1272,13 @@ function controlFromNode(node: SourceNode): Control | undefined {
 function collectControls(
   nodes: Iterable<SourceNode>,
   staticText?: Set<string>,
-  attributes?: AndroidSnapshotAttributes,
+  attributes?: SnapshotProjection,
   evidence?: LabelEvidence,
 ): Control[] {
   const controls: Control[] = [];
+  // Repeated scoped rows must remain ambiguous even if their wrapper depths differ.
+  const keyFor = ({rowTitle, row, selector}: Control) =>
+    rowTitle !== undefined ? JSON.stringify([row[0], row[1], rowTitle]) : selector;
   const seen = new Set<string>();
   const ambiguous = new Set<string>();
   for (const node of nodes) {
@@ -1048,24 +1287,35 @@ function collectControls(
       continue;
     }
     evidence?.sequence?.candidates.push(control.origin?.value ?? control.row[1]);
-    const {selector} = control;
-    if (seen.has(selector)) {
-      ambiguous.add(selector);
+    const key = keyFor(control);
+    if (seen.has(key)) {
+      ambiguous.add(key);
     }
-    seen.add(selector);
+    seen.add(key);
     if (attributes && node.attr('password') !== 'true' && control.row[0] !== 'SecureTextField') {
       attributes.record(control, node.attr);
     }
     controls.push(control);
   }
-  const unique = controls.filter(({selector, row, origin}) => {
-    if (!ambiguous.has(selector)) {
+  const unique = controls.filter((control) => {
+    if (!ambiguous.has(keyFor(control))) {
       return true;
     }
+    const {row, origin} = control;
     const label = row[1];
     // Do not retain an unrequested input value as baseline evidence.
     if (evidence && label.length <= maxStaticTextLength && (origin || label === evidence.watchedLabel)) {
       evidence.filtered.set(label, 'ambiguous');
+      const role = row[0];
+      if (
+        origin &&
+        !control.inputKey &&
+        control.nativeIdentifier === label &&
+        /^[A-Za-z][A-Za-z0-9_.$]{0,95}$/u.test(role) &&
+        (evidence.repeatedRoles?.size ?? 0) < 3
+      ) {
+        (evidence.repeatedRoles ??= new Set()).add(role);
+      }
     }
     return false;
   });

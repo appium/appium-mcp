@@ -411,7 +411,6 @@ export type NativeAction<T> =
 /** A ref and its actual dispatch binding, valid only during inspection. */
 export interface Binding {
   control: Control;
-  ref: number;
   id: string;
 }
 
@@ -449,7 +448,7 @@ export async function performRefActions(
         await inspectEdit(step.action, progress.completed, target.editTarget, id);
       }
     } else if (inspect && step.action !== 'drag') {
-      const binding = {control: target, ref: step.ref, id};
+      const binding = {control: target, id};
       const {action} = step;
       if (action === 'long_press') {
         await inspect({action, target: binding, durationMs: refLongPressMs}, progress.completed);
@@ -461,7 +460,7 @@ export async function performRefActions(
     }
     await checkScope();
     if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
-      progress.stage = `${name} outcome unknown`;
+      progress.stage = unknownOutcome(name);
     }
     switch (step.action) {
       case 'drag': {
@@ -470,15 +469,15 @@ export async function performRefActions(
           await inspect(
             {
               action: 'drag',
-              target: {control: target, ref: step.ref, id},
-              destination: {control: controls[step.toRef], ref: step.toRef, id: destination},
+              target: {control: target, id},
+              destination: {control: controls[step.toRef], id: destination},
             },
             progress.completed,
           );
         }
         const coordinates = await dragCoordinates(driver, id, destination);
         await checkScope();
-        progress.stage = 'Drag outcome unknown';
+        progress.stage = unknownOutcome('Drag');
         await performW3CDrag(driver, coordinates, DRAG_MOVE_MS, DRAG_HOLD_MS);
         break;
       }
@@ -492,7 +491,7 @@ export async function performRefActions(
         }
         const pinch = buildPinchActions(center, step.scale);
         await checkScope();
-        progress.stage = `${name} outcome unknown`;
+        progress.stage = unknownOutcome(name);
         await commands.performActions(pinch);
         break;
       }
@@ -542,4 +541,8 @@ export async function performRefActions(
     progress.completed++;
     progress.stage = `${name} completed, observation failed`;
   }
+}
+
+export function unknownOutcome(action: string, detail = '') {
+  return `${action} outcome unknown${detail}. Do not repeat the action. Read the intended result explicitly (use a named display if needed) and stop if uncertain`;
 }
