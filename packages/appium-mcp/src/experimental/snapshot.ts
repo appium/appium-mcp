@@ -162,24 +162,61 @@ export interface LabelEvidence {
   filtered: Map<string, 'disabled' | 'ambiguous'>;
 }
 
+export const displayIdPattern = /^[\w.]+:id\/[\w.]+$/u;
+export const maxDisplayIdLength = 160;
+
 // Request-local only. Index the final rows and labels, after filtering and deduplication.
 export class AndroidSnapshotAttributes {
   private readonly controls = new WeakMap<Control, Values>();
-  // Undefined until the first match. A second match permanently invalidates this read.
-  requestedText?: string | null;
+  // Count even ineligible siblings so an ambiguous ID cannot become a candidate.
+  private readonly displays = new Map<string, boolean>();
+  requestedText?: string;
   private readonly labels = new Map<string, Values | undefined>();
 
   constructor(
     private readonly keys: readonly AndroidAttribute[],
     readonly options: {
       inspect?: (attr: SourceNode['attr'], className: string) => void;
+      displayPackage?: string;
       resourceId?: string;
+      changedFrom?: string;
     } = {},
   ) {}
 
   beginRead() {
     this.labels.clear();
     this.requestedText = undefined;
+    this.displays.clear();
+  }
+
+  get displayIds() {
+    return [...this.displays]
+      .filter(([, safe]) => safe)
+      .slice(0, 6)
+      .map(([id]) => id);
+  }
+
+  inspectDisplay(attr: SourceNode['attr'], role: string, eligible: boolean) {
+    const {displayPackage, resourceId} = this.options;
+    const id = attr('resource-id');
+    if (
+      !id ||
+      (resourceId && id !== resourceId) ||
+      id.length > maxDisplayIdLength ||
+      !id.startsWith(displayPackage + ':id/') ||
+      !displayIdPattern.test(id)
+    ) {
+      return;
+    }
+    const safe = eligible && !this.displays.has(id) && attr('package') === displayPackage;
+    const text = safe ? displayText(attr, role) : null;
+    this.displays.set(id, !!text);
+    if (resourceId) {
+      this.requestedText = text ?? undefined;
+      if (text) {
+        this.record(text, attr);
+      }
+    }
   }
 
   record(target: Control | string, attr: SourceNode['attr']) {
@@ -439,16 +476,12 @@ function* xmlNodes(
     }
     const childViewport = webScroller && visible ? visible : viewport;
     attributes?.options.inspect?.(attr, className);
-    if (attributes?.options.resourceId && attr('resource-id') === attributes.options.resourceId) {
-      const unique = attributes.requestedText === undefined;
-      const ownApp = attributes.options.resourceId.split(':')[0] === attr('package');
-      attributes.requestedText =
-        unique && ownApp && allowText && !node.inputAncestor && !inWebView && !element.firstChild && !isScroller
-          ? displayText(attr, className)
-          : null;
-      if (attributes.requestedText) {
-        attributes.record(attributes.requestedText, attr);
-      }
+    if (attributes?.options.displayPackage) {
+      attributes.inspectDisplay(
+        attr,
+        className,
+        allowText && !node.inputAncestor && !inWebView && !element.firstChild && !isScroller,
+      );
     }
     if (attr('enabled') === 'false') {
       const label = evidence && disabledButton(attr, className);
@@ -479,12 +512,12 @@ function* xmlNodes(
         (inWebView && className === 'android.view.View' && isWebViewLabel(element, attr)))
     ) {
       const label = addStaticText(staticText, attr('text') ?? '');
-      if (label && attributes && !attributes.options.resourceId) {
+      if (label && attributes && !attributes.options.displayPackage) {
         attributes.record(label, attr);
       }
     }
     const inputAncestor =
-      node.inputAncestor || !!(attributes?.options.resourceId && (attr('hint') || attr('input-type')));
+      node.inputAncestor || !!(attributes?.options.displayPackage && (attr('hint') || attr('input-type')));
     for (let child = element.lastChild; child; child = child.previousSibling) {
       if (child.nodeType === child.ELEMENT_NODE) {
         pending.push({

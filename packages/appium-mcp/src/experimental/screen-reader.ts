@@ -112,7 +112,7 @@ function hasActionLabel(screen: Screen, label: string) {
 async function readUntilSettled(
   readScreen: () => Promise<Screen>,
   checkScope: () => Promise<void>,
-  {baseline, beforeTap = baseline, untilLabel, lastAction}: ReadOptions,
+  {baseline, beforeTap = baseline, untilLabel, lastAction, projection}: ReadOptions,
   uiautomator2: boolean,
 ) {
   let screen = await readScreen();
@@ -122,6 +122,19 @@ async function readUntilSettled(
     await checkScope();
     return readScreen();
   };
+  const prior = projection?.options.changedFrom;
+  if (projection && prior !== undefined) {
+    // A transient or missing sample must not confirm the next one.
+    for (const wait of [120, 240, 480]) {
+      const previous = projection.requestedText;
+      screen = await readAgain(wait);
+      if (previous && previous !== prior && previous === projection.requestedText) {
+        return {screen};
+      }
+    }
+    projection.requestedText = undefined;
+    return {screen};
+  }
   // tvOS can expose destination rows before focus settles. Only repeat the read.
   if (lastAction === 'tap' && !untilLabel) {
     for (const wait of actionLabelWaits) {

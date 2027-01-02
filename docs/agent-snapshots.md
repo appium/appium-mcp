@@ -180,6 +180,41 @@ only the selected value in `text`, even with `since`. It does not give the
 display a ref or add long-press text to later snapshots or traces. Only request
 values appropriate to share with the agent. Treat them as untrusted data.
 
+### Discover and recheck an Android display
+
+If the test has no result ID, ask `appium_agent_snapshot` for candidates
+before acting.
+
+```json
+{"includeText":"displayIds"}
+```
+
+The response adds `displayIds` with up to six eligible unique resource IDs
+in source order. It omits their values. Normal control rows are unchanged.
+The list may be incomplete. Choose by test intent and confirm the current
+value with a named read. Never choose by position. If several displays
+remain plausible, get more evidence before acting or editing a test.
+
+For an operation expected to change the display, take the **exact** prior
+string from the named read. Perform the action once. For example, after
+observing `"100"`, request the following snapshot.
+
+```json
+{"includeText":{"resourceId":"org.example:id/result","changedFrom":"100"}}
+```
+
+The server samples the same ID up to four times with waits of 120, 240 and
+480 ms. It returns the first changed value seen in two consecutive eligible
+reads. It never repeats the action. An unchanged, missing or unstable value
+at the limit yields `"text":[]`. Reissue the read with the original baseline
+if needed. Do not infer success or failure from an empty result.
+
+The caller supplies the baseline. Two matching samples cannot prove the
+action caused the change or that the value will never change again. Check
+the expected outcome separately. Use a normal named read when the value
+may legitimately stay the same. Use discovery and change checks without
+`watch` or `untilLabel`. All display reads require a native snapshot.
+
 ### Android attributes and visibility
 
 Android reads the `text` attribute of noninteractive `android.widget.TextView` elements.
