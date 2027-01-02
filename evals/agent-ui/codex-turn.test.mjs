@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
+import {displayAfterTap, evidence, verifiedSwitch, verifiedTap} from './codex-turn.mjs';
 
 const old = {strategy: 'accessibility id', selector: 'Back'};
 const locator = {...old, selector: 'Zurück'};
@@ -117,4 +117,19 @@ await test('the verified switch, ref and enabled state must be on the same resul
   assert.throws(() => check(0, true));
   assert.throws(() => check(1, false));
   assert.throws(() => check(1, true, false));
+});
+
+await test('requires a fresh, single display from the requested ID after a completed tap', () => {
+  const resourceId = 'org.example:id/result';
+  const read = (text, includeText = {resourceId}) => call('snapshot', {includeText}, {text});
+  const result = read(['100×']);
+  const display = (...calls) => displayAfterTap({calls}, resourceId);
+  assert.equal(display(tap, result), '100×');
+  assert.equal(display(result, tap), null);
+  assert.equal(display({...tap, status: 'failed'}, result), null);
+  assert.equal(display(tap, result, after), null);
+  assert.equal(display(tap, read(['100×'], true)), null);
+  assert.equal(display(tap, read(['100×'], {resourceId: 'other'})), null);
+  assert.equal(display(tap, read(['100×', '0×'])), null);
+  assert.equal(display(tap, read([])), null);
 });

@@ -139,10 +139,11 @@ await test('counts equivalent spelling only after the standalone rerun passes', 
 
 await test('counts a matched decision independently of evidence and patch checks', async () => {
   const client = async () => {
-    throw Object.assign(new Error(), {stdout: 'Decision matched\nRejected evidence\n'});
+    throw Object.assign(new Error(), {stdout: 'Display matched\nDecision matched\nRejected evidence\n'});
   };
   const {client: stats} = await measure(1, {client}, () => {});
   assert.equal(stats.matchedDecisions, 1);
+  assert.equal(stats.matchedDisplays, 1);
   assert.equal(stats.passed, 0);
   assert.deepEqual(stats.failures, {'rejected-evidence': 1});
 });

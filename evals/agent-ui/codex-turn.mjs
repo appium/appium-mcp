@@ -184,3 +184,28 @@ export function verifiedSwitch(turn, page, label) {
   }
   assert.fail('Expected a verified switch after navigation');
 }
+
+/** Only the last snapshot after the action can establish the current display. */
+export function displayAfterTap({calls}, resourceId) {
+  const last = calls.at(-1);
+  if (
+    last?.tool !== 'appium_agent_snapshot' ||
+    last.arguments.includeText?.resourceId !== resourceId ||
+    last.server !== 'appium' ||
+    last.status !== 'completed' ||
+    last.error ||
+    last.result?.isError ||
+    !calls.some(
+      (call) =>
+        call.tool === 'appium_agent_actions' &&
+        call.status === 'completed' &&
+        !call.result?.isError &&
+        call.arguments.steps?.[0]?.action === 'tap' &&
+        response(call).completed === 1,
+    )
+  ) {
+    return null;
+  }
+  const {text} = response(last);
+  return Array.isArray(text) && text.length === 1 ? text[0] : null;
+}

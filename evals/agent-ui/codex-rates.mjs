@@ -20,9 +20,6 @@ export async function measure(count, tasks, report) {
       try {
         const result = await run();
         stdout = result?.stdout;
-        if (stdout?.split('\n').includes('Equivalent lookup')) {
-          stats.equivalentPasses = (stats.equivalentPasses ?? 0) + 1;
-        }
         stats.passed++;
       } catch (error) {
         stdout = error?.stdout;
@@ -30,7 +27,14 @@ export async function measure(count, tasks, report) {
         const counts = (stats.failures ??= {});
         counts[failure] = (counts[failure] ?? 0) + 1;
       }
-      if (stdout?.split('\n').includes('Decision matched')) {
+      const lines = stdout?.split('\n');
+      if (!failure && lines?.includes('Equivalent lookup')) {
+        stats.equivalentPasses = (stats.equivalentPasses ?? 0) + 1;
+      }
+      if (lines?.includes('Display matched')) {
+        stats.matchedDisplays = (stats.matchedDisplays ?? 0) + 1;
+      }
+      if (lines?.includes('Decision matched')) {
         stats.matchedDecisions = (stats.matchedDecisions ?? 0) + 1;
       }
       report({pair: round, scenario, passed: !failure, failure});

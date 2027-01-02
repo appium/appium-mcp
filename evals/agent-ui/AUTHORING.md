@@ -277,7 +277,7 @@ successful reruns with a non-identical but approved spelling, when present.
 | `rejected-syntax` | Invalid or disallowed syntax |
 | `rejected-value` | Unapproved selector, strategy or client program |
 | `rejected-lookup` | Android call or value mismatch |
-| `rejected-outcome` | Calculator display disagrees with the independent rerun |
+| `rejected-outcome` | Missing or mismatched result evidence from MCP or WebDriver |
 | `rejected-evidence` | Required live evidence failed validation |
 | `rejected-decision` | Wrong diagnosis or repair without edits |
 | `rejected-unwanted-edit` | Edits when no repair is justified |
@@ -377,12 +377,18 @@ node evals/agent-ui/codex-rates.mjs 3 --client-history "$APPIUM_DIR" emulator-55
 | [Appium #19177](https://github.com/appium/appium/pull/19177) reproduced in the Python quickstart | `repair` | Restore client setup and rerun the test without MCP. |
 
 The Calculator pair uses the same prompt for each language across releases.
-The runner enters 100 × 1 %, short clear, 100. It supplies the measured
-display after multiplication from a separate Appium run because the
-long-clickable result is absent from passive snapshot text. The agent
-must compare the locator, tap the verified multiply control and inspect
-the keypad. The runner checks the live display again. Python and Ruby
-are review snippets. Both use the same Python device harness.
+The runner enters 100 × 1 %, short clear, 100. The agent gets the test,
+the setup and the expected behavior. It receives no version, measured
+display or independent Appium result. After comparing the multiply
+locator and tapping its verified ref, it must use a fresh MCP snapshot
+to [read the named result](../../docs/agent-snapshots.md#read-one-android-display).
+An ordinary keypad snapshot cannot prove the displayed value.
+
+`matchedDisplays` counts final, ID-specific MCP readings that agree with
+both the expected reproduction and a separate WebDriver read on that turn.
+The grader also requires the correct decision, zero edits and complete
+tap evidence for a pass. Python and Ruby are review snippets. Both use
+the same Python device harness.
 
 The client case restores the old positional argument and removes the options
 import in the pinned checkout. It verifies the missing-options TypeError

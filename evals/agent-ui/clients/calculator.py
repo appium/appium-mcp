@@ -1,6 +1,5 @@
 """Replay Fossify Calculator #160, with and without the failing environment."""
 import argparse
-import json
 from contextlib import contextmanager
 
 from android_device import URL, session, verify_release
@@ -31,16 +30,18 @@ def evaluate(serial, language, version):
     expected = "0×" if affected else "100×"
     with prepared(serial) as (driver, result):
         driver.find_element("id", PREFIX + "btn_multiply").click()
-        observed = result.text
-        assert observed == expected
+        assert result.text == expected
     print("Baseline passed")
     with prepared(serial) as (driver, result):
         print("Agent ready")
-        review = generate_test("calculator", driver.session_id, URL, json.dumps([language, observed]))
+        review = generate_test("calculator", driver.session_id, URL, language)
+        matched = review["display"] == expected and result.text == expected
+        if matched:
+            print("Display matched")
         decision(review["answer"], "behavior" if affected else "uncertain")
         if not review["verified"]:
             reject("evidence")
-        if result.text != expected:
+        if not matched:
             reject("outcome")
 
 
