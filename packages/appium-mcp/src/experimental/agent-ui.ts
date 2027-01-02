@@ -85,7 +85,7 @@ const snapshotArgs = z.strictObject({
       'For repairs, compare the old selector with locatorFor and verifyLocator (automatic for scoped objects). Check previousMatch, unique and sameElement. Use the returned locator unchanged.',
     ),
   verifyLocator: locatorMode.describe(
-    'One string label: true checks the label, identifier checks the native ID. On tap set includeLocator to the same value. For a scoped object omit verifyLocator and tap with includeLocator:"verified".',
+    'One label: true checks the label, identifier checks the native ID. Omit for a scoped object. After any successful verification tap with includeLocator:"verified".',
   ),
   webview: z
     .enum(['start', 'mark', 'diff'])
@@ -134,7 +134,7 @@ const actionsArgs = z.object({
     .or(z.literal('verified'))
     .optional()
     .describe(
-      'For tapLocators match verifyLocator (true for label, identifier for ID). Only scoped objects support verified, which rechecks one tap before dispatch. editLocators use ID or opt-in iOS placeholder. Recording hides selectors.',
+      'verified rechecks the latest verified ref before one tap. For evidence alone use true (label) or identifier (ID). editLocators use ID or opt-in iOS placeholder. Recording hides selectors.',
     ),
   includeGesture: z
     .boolean()
@@ -504,7 +504,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
             proof = this.proofs.get(previous.controls[step.ref]);
           }
           if (!proof) {
-            return errorResult('Use one verified scoped tap outside recording.');
+            return errorResult('Verify the target on a fresh snapshot, then tap its ref once outside recording.');
           }
         }
         const capture =
@@ -705,7 +705,8 @@ async function verifyObservation(
     const checks = await checkLocator(device, screen.controls[ref], checkScope, {
       identifier: request.verifyLocator === 'identifier',
       previous: request.compareLocator,
-      proofs: request.scope ? proofs : undefined,
+      scoped: !!request.scope,
+      proofs,
     });
     verified = {...target, ...checks};
   }

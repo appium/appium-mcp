@@ -58,6 +58,13 @@ name may come from a label. Confirm stability across app versions. A missing
 identifier yields no candidate. To check the label instead, use `true`.
 The returned `labelSource` still describes the displayed row.
 
+After a successful label, identifier or scoped check, use the same
+`includeLocator:"verified"` for one tap outside recording. Pass the latest
+snapshot and its verified ref. The server checks the saved selector and
+element identity again before dispatch. If the proof is missing, read a
+fresh snapshot and verify the intended target again. Never repeat a tap
+whose outcome is unknown.
+
 For duplicate labels, use a single object in a live snapshot.
 
 ```json
