@@ -1170,9 +1170,49 @@ describe('buildAndroidCapabilities', () => {
     expect(caps.platformName).toBe('Android');
     expect(caps).not.toHaveProperty('appium:udid');
   });
+
+  test('keeps selected udid when custom capabilities supply an empty appium:udid', () => {
+    mockSelectedDevicePlatform = 'android';
+    const caps = buildAndroidCapabilities({}, {'appium:udid': ''}, false);
+    expect(caps['appium:udid']).toBe('device-udid');
+  });
+
+  test('keeps config udid when custom capabilities supply an empty appium:udid', () => {
+    mockSelectedDevicePlatform = 'android';
+    expect(buildAndroidCapabilities({'appium:udid': 'config-udid'}, {'appium:udid': ''}, false)['appium:udid']).toBe(
+      'config-udid',
+    );
+    expect(buildAndroidCapabilities({'appium:udid': 'config-udid'}, {'appium:udid': ''}, true)['appium:udid']).toBe(
+      'config-udid',
+    );
+    expect(buildAndroidCapabilities({}, {'appium:udid': ''}, true)).not.toHaveProperty('appium:udid');
+  });
 });
 
 describe('buildIOSCapabilities', () => {
+  test('keeps selected udid when custom capabilities supply an empty appium:udid', async () => {
+    mockSelectedDevicePlatform = 'ios';
+    const caps = await buildIOSCapabilities({}, {'appium:udid': ''}, false);
+    expect(caps['appium:udid']).toBe('device-udid');
+    expect((await buildIOSCapabilities({}, {'appium:options': {udid: ''}}, false))['appium:udid']).toBe('device-udid');
+  });
+
+  test('keeps config udid when custom capabilities supply an empty appium:udid', async () => {
+    mockSelectedDevicePlatform = 'ios';
+    expect(
+      (await buildIOSCapabilities({'appium:udid': 'config-udid'}, {'appium:udid': ''}, false))['appium:udid'],
+    ).toBe('config-udid');
+    expect(
+      (await buildIOSCapabilities({'appium:options': {udid: 'grouped-udid'}}, {'appium:options': {udid: ''}}, false))[
+        'appium:udid'
+      ],
+    ).toBe('grouped-udid');
+    expect((await buildIOSCapabilities({'appium:udid': 'config-udid'}, {'appium:udid': ''}, true))['appium:udid']).toBe(
+      'config-udid',
+    );
+    expect(await buildIOSCapabilities({}, {'appium:udid': ''}, true)).not.toHaveProperty('appium:udid');
+  });
+
   test('uses selected device info for local simulator', async () => {
     mockSelectedDevicePlatform = 'ios';
 
