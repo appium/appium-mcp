@@ -322,7 +322,15 @@ Parameters: {"target": "Search", "bbox_2d": [100, 200, 300, 280]}
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(async () => ({message: await response.text()}));
+        const rawBody = await response.text().catch(() => '');
+        let errorData: {error?: {message?: string}; message?: string} | undefined;
+        if (rawBody) {
+          try {
+            errorData = JSON.parse(rawBody);
+          } catch {
+            errorData = {message: rawBody.trim()};
+          }
+        }
         const errorDetail = errorData?.error?.message || errorData?.message || `HTTP ${response.status}`;
         const errorMessage = `HTTP ${response.status}: ${errorDetail}`;
         log.error(`AI Vision: API call failed: ${errorMessage}`);

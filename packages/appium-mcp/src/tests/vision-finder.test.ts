@@ -388,13 +388,12 @@ describe('AIVisionFinder', () => {
 
   describe('findElement – API error handling', () => {
     test('should throw with HTTP status code when API returns 401', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: false,
-        status: 401,
-        json: async () => ({
-          error: {message: 'Unauthorized: invalid API token'},
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({error: {message: 'Unauthorized: invalid API token'}}), {
+          status: 401,
+          headers: {'content-type': 'application/json'},
         }),
-      } as Response);
+      );
 
       const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
       const finder = new AIVisionFinder();
@@ -405,11 +404,12 @@ describe('AIVisionFinder', () => {
     });
 
     test('should throw with HTTP status code when API returns 429 (rate limit)', async () => {
-      fetchSpy.mockResolvedValue({
-        ok: false,
-        status: 429,
-        json: async () => ({error: {message: 'Rate limit exceeded'}}),
-      } as Response);
+      fetchSpy.mockResolvedValue(
+        new Response(JSON.stringify({error: {message: 'Rate limit exceeded'}}), {
+          status: 429,
+          headers: {'content-type': 'application/json'},
+        }),
+      );
 
       const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
       const finder = new AIVisionFinder();
@@ -417,6 +417,33 @@ describe('AIVisionFinder', () => {
       await expect(
         finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT),
       ).rejects.toThrow(/Vision API call failed.*HTTP 429/);
+    });
+
+    test('should include status and raw body when API returns a non-JSON error response', async () => {
+      fetchSpy.mockResolvedValue(
+        new Response('<html>502 Bad Gateway</html>', {
+          status: 502,
+          headers: {'content-type': 'text/html'},
+        }),
+      );
+
+      const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
+      const finder = new AIVisionFinder();
+
+      await expect(
+        finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT),
+      ).rejects.toThrow(/Vision API call failed: HTTP 502: <html>502 Bad Gateway<\/html>/);
+    });
+
+    test('should fall back to HTTP status when API returns an empty error body', async () => {
+      fetchSpy.mockResolvedValue(new Response('', {status: 503}));
+
+      const {AIVisionFinder} = await import('../ai-finder/vision-finder.js');
+      const finder = new AIVisionFinder();
+
+      await expect(
+        finder.findElement(BENCHMARK_IMAGE_BASE64, 'Search button', IMAGE_WIDTH, IMAGE_HEIGHT),
+      ).rejects.toThrow(/Vision API call failed: HTTP 503: HTTP 503/);
     });
 
     test('should rethrow non-fetch errors as-is', async () => {
