@@ -50,12 +50,10 @@ export function buildAndroidCapabilities(
   isRemoteServer: boolean,
   consumeSelection = true,
 ): Capabilities {
-  const givenCaps = {...configCaps, ...customCaps};
+  const givenUdid = customCaps?.['appium:udid'] || configCaps['appium:udid'];
   const selectedLocalDevice = getSelectedLocalDevice();
   const selectedDeviceUdid =
-    !isRemoteServer && !givenCaps['appium:udid'] && selectedLocalDevice?.platform === 'android'
-      ? selectedLocalDevice.udid
-      : undefined;
+    !isRemoteServer && !givenUdid && selectedLocalDevice?.platform === 'android' ? selectedLocalDevice.udid : undefined;
 
   const defaultCaps: Capabilities = {
     platformName: 'Android',
@@ -75,6 +73,13 @@ export function buildAndroidCapabilities(
     ...(selectedDeviceUdid && {'appium:udid': selectedDeviceUdid}),
     ...customCaps,
   };
+
+  if (capabilities['appium:udid'] === '') {
+    const fallbackUdid = configCaps['appium:udid'] || selectedDeviceUdid;
+    if (fallbackUdid) {
+      capabilities['appium:udid'] = fallbackUdid;
+    }
+  }
 
   if (consumeSelection && !isRemoteServer && selectedLocalDevice?.platform === 'android') {
     // clear the selected device since we're now using it to create a session,
@@ -122,9 +127,15 @@ export async function buildIOSCapabilities(
   const selectedIOSDevice = !isRemoteServer && selectedLocalDevice?.platform === 'ios' ? selectedLocalDevice : null;
 
   // Expand each source before merging so session options only override matching config keys.
-  const requestedCaps = isRemoteServer
-    ? {...configCaps, ...customCaps}
-    : {...expandAppiumOptions(configCaps), ...expandAppiumOptions(customCaps)};
+  const expandedConfig = isRemoteServer ? configCaps : expandAppiumOptions(configCaps);
+  const expandedCustom = isRemoteServer ? customCaps : expandAppiumOptions(customCaps);
+  const requestedCaps = {...expandedConfig, ...expandedCustom};
+  if (requestedCaps['appium:udid'] === '') {
+    const fallbackUdid = expandedConfig['appium:udid'] || selectedIOSDevice?.udid;
+    if (fallbackUdid) {
+      requestedCaps['appium:udid'] = fallbackUdid;
+    }
+  }
   const usePreinstalledWDA = requestedCaps['appium:usePreinstalledWDA'];
   const webDriverAgentUrl = requestedCaps['appium:webDriverAgentUrl'];
   if (!isRemoteServer && usePreinstalledWDA && webDriverAgentUrl) {
