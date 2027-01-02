@@ -17,6 +17,7 @@ expected, proposal = JSON.parse(STDIN.read)
 actual = parse(proposal)
 trusted = parse(expected)
 exit 0 if trusted === actual
+
 # A failure message may describe the value already read. Do not allow a
 # second lookup or an arbitrary method call in string interpolation.
 def diagnostic?(node, local)
@@ -28,7 +29,16 @@ def diagnostic?(node, local)
     next false unless part.is_a?(Prism::EmbeddedStatementsNode)
 
     reads = part.statements&.body
-    reads&.one? && reads.first.is_a?(Prism::LocalVariableReadNode) && reads.first.name == local
+    next false unless reads&.one?
+
+    value = reads.first
+    # The full tree check below binds local to the verified String read.
+    if value.is_a?(Prism::CallNode)
+      next false unless value.name == :inspect && !value.arguments && !value.block
+
+      value = value.receiver
+    end
+    value.is_a?(Prism::LocalVariableReadNode) && value.name == local
   end
 end
 

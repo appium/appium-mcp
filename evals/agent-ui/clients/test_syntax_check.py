@@ -78,8 +78,13 @@ if (!"5".equals(actual)) {{ throw new AssertionError("wrong " + actual); }}'''
 actual = driver.find_element(:xpath, "//*[@resource-id='{ANSWER}']").text
 raise "wrong #{{actual}}" unless '5' == actual"""
         check_syntax("ruby", trusted, local)
+        check_syntax("ruby", trusted, local.replace("#{actual}", "#{actual.inspect}"))
         for invalid in (
             local.replace("#{actual}", "#{driver.quit}"),
+            local.replace("#{actual}", "#{driver.inspect}"),
+            local.replace("#{actual}", "#{actual.inspect(driver.quit)}"),
+            local.replace("#{actual}", "#{actual.inspect { driver.quit }}"),
+            local.replace("#{actual}", "#{actual.clear}"),
             local.replace("#{actual}", "#{actual; driver.quit}"),
             local.replace("== actual", "== other"),
             alternative.replace(":xpath", ":id"),

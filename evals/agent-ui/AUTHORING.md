@@ -730,7 +730,7 @@ ASCII characters. Only a matching trusted program runs in a fresh session.
 | --- | --- | --- |
 | Python AST | Single-use locals, By constants, reversed string equality, literal assertion message | Dynamic messages or extra effects |
 | WebdriverIO TypeScript AST | Ordered const bindings, strict Node equal or strictEqual, reversed operands, literal messages | Changed receiver or missing await |
-| Ruby Prism | Positional or keyword XPath, reversed equality and messages containing a previously read result | Calls in interpolation, actions in the failure path or CSS-backed id |
+| Ruby Prism | Positional or keyword XPath, reversed equality and messages containing the result string or its argument-free inspect | Other interpolation calls, extra actions or CSS-backed id |
 | Java compiler tree | Native ID or pinned XPath per target, one String or var result, reversed equals, optional braces and safe AssertionError messages | JUnit dependencies, disabled Java assert, extra actions or changed IDs |
 
 The Java matcher returns only an index into trusted variants. Replay
