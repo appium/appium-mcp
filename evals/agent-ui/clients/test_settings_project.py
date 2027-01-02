@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import unittest
 
-from settings_project import ROW, check_lookup
+from settings_project import ROW, check_client, check_lookup, legacy_client
 
 
 def has_prism():
@@ -51,3 +51,29 @@ class LookupTest(unittest.TestCase):
         ):
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):
                 check_lookup(source, candidate)
+
+    def test_client_repair_preserves_imports_program_and_capabilities(self):
+        source = """import unittest
+from appium import webdriver
+from appium.options.android import UiAutomator2Options
+from appium.webdriver.common.appiumby import AppiumBy
+class Test:
+    def setUp(self):
+        self.driver = webdriver.Remote(appium_server_url, options=UiAutomator2Options().load_capabilities(capabilities))
+"""
+        broken = legacy_client(source)
+        self.assertNotIn("UiAutomator2Options", broken)
+        self.assertIn("Remote(appium_server_url, capabilities)", broken)
+        self.assertTrue(check_client(source, source.replace("options=", "options = ")))
+        local = source.replace("self.driver =", "options = UiAutomator2Options().load_capabilities(capabilities)\n        self.driver =").replace(
+            "options=UiAutomator2Options().load_capabilities(capabilities)", "options=options")
+        self.assertTrue(check_client(source, local.replace("Remote(", "Remote(command_executor=")))
+        self.assertFalse(check_client(source, local.replace("options=options", "options=other")))
+        lines = source.splitlines()
+        lines[2], lines[3] = lines[3], lines[2]
+        self.assertTrue(check_client(source, "\n".join(lines)))
+        for bad in (source + "other()", source.replace("url", "other"), source.replace("capabilities)", "{})")):
+            self.assertFalse(check_client(source, bad))
+        for bad in (broken, source + "# extra", source + "(", source + " " * 2049):
+            with self.assertRaises(ValueError):
+                check_client(source, bad)

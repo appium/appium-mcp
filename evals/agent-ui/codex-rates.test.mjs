@@ -47,6 +47,13 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--ios', '00000000-0000-0000-0000-000000000001'])), ['ios']);
   const udid = '00000000-0000-0000-0000-000000000001';
   assert.deepEqual(Object.keys(plan(['--history', process.cwd(), udid])), ['transparency', 'passing', 'motion']);
+  assert.deepEqual(Object.keys(plan(['--client-history', process.cwd(), 'emulator-1'])), ['pythonClient']);
+  assert.deepEqual(Object.keys(plan(['--calculator', 'emulator-1', 'emulator-2'])), [
+    'pythonAffected',
+    'pythonUnresolved',
+    'rubyAffected',
+    'rubyUnresolved',
+  ]);
   assert.deepEqual(Object.keys(plan(['--markor', 'emulator-1', 'emulator-2'])), ['markorReference', 'markorChanged']);
   assert.deepEqual(Object.keys(plan(['--calendar', udid])), ['calendar']);
   assert.deepEqual(Object.keys(plan(['--files', 'emulator-5574'])), ['files']);
@@ -56,6 +63,9 @@ await test('selects one device workflow or both simulated controls', () => {
   assert.deepEqual(Object.keys(plan(['--project', process.cwd(), udid])), ['project']);
   assert.deepEqual(Object.keys(plan(['--project-multi', process.cwd(), udid])), ['projectMulti']);
   for (const args of [
+    ['--client-history', 'relative', 'emulator-1'],
+    ['--calculator', 'emulator-1', 'emulator-1'],
+    ['--calculator', 'emulator-1', 'physical'],
     ['--markor', 'emulator-1', 'emulator-1'],
     ['--history', 'relative', udid],
     ['--project-multi', process.cwd(), 'booted'],
@@ -84,6 +94,7 @@ await test('reports the last checkpoint without forwarding child output', async 
     ['Reproduction screen ready', 'failure-reproduction'],
     ['Missing locator reproduced', 'agent-or-validation'],
     ['Repair paths matched', 'patch-validation'],
+    ['Rejected outcome', 'rejected-outcome'],
     ['Rejected decision', 'rejected-decision'],
     ['Rejected unwanted-edit', 'rejected-unwanted-edit'],
     ['Review accepted', 'standalone-rerun'],
@@ -124,4 +135,14 @@ await test('counts equivalent spelling only after the standalone rerun passes', 
   assert.equal(summary.project.equivalentPasses, 1);
   assert.equal(summary.project.passed, 1);
   assert.equal(JSON.stringify(summary).includes('private'), false);
+});
+
+await test('counts a matched decision independently of evidence and patch checks', async () => {
+  const client = async () => {
+    throw Object.assign(new Error(), {stdout: 'Decision matched\nRejected evidence\n'});
+  };
+  const {client: stats} = await measure(1, {client}, () => {});
+  assert.equal(stats.matchedDecisions, 1);
+  assert.equal(stats.passed, 0);
+  assert.deepEqual(stats.failures, {'rejected-evidence': 1});
 });

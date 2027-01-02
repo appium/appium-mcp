@@ -68,11 +68,12 @@ def validate_edits(expected, broken, edits, equivalent):
 
 
 def decision(answer, expected):
-    """An empty or uncertain answer must never count as a correct diagnosis."""
+    """Require an explicit verdict, including when evidence is insufficient."""
     if not isinstance(answer, dict) or set(answer) != {"decision", "edits"} or not isinstance(answer["edits"], list):
         reject("format")
     if expected != "repair" and answer["edits"]:
         reject("unwanted-edit")
     if answer["decision"] != expected or (expected == "repair" and not answer["edits"]):
         reject("decision")
+    print("Decision matched")
     return answer["edits"]

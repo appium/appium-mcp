@@ -16,16 +16,22 @@ export async function measure(count, tasks, report) {
       const stats = (summary[scenario] ??= {attempts: 0, passed: 0});
       stats.attempts++;
       let failure;
+      let stdout;
       try {
         const result = await run();
-        if (result?.stdout?.split('\n').includes('Equivalent lookup')) {
+        stdout = result?.stdout;
+        if (stdout?.split('\n').includes('Equivalent lookup')) {
           stats.equivalentPasses = (stats.equivalentPasses ?? 0) + 1;
         }
         stats.passed++;
       } catch (error) {
+        stdout = error?.stdout;
         failure = failureStage(error);
         const counts = (stats.failures ??= {});
         counts[failure] = (counts[failure] ?? 0) + 1;
+      }
+      if (stdout?.split('\n').includes('Decision matched')) {
+        stats.matchedDecisions = (stats.matchedDecisions ?? 0) + 1;
       }
       report({pair: round, scenario, passed: !failure, failure});
     }
@@ -58,6 +64,7 @@ for (const reason of [
   'value',
   'lookup',
   'evidence',
+  'outcome',
   'decision',
   'unwanted-edit',
 ]) {
@@ -98,6 +105,14 @@ export function plan([mode, ...devices]) {
   if (mode === '--files' && single && emulator.test(first)) {
     return {files: deviceRun('files_repair.py', devices)};
   }
+  if (mode === '--calculator' && pair && devices.every((id) => emulator.test(id))) {
+    return {
+      pythonAffected: deviceRun('calculator.py', [first, 'python', '1.2.0']),
+      pythonUnresolved: deviceRun('calculator.py', [second, 'python', '1.3.0']),
+      rubyAffected: deviceRun('calculator.py', [first, 'ruby', '1.2.0']),
+      rubyUnresolved: deviceRun('calculator.py', [second, 'ruby', '1.3.0']),
+    };
+  }
   if (mode === '--markor' && pair && devices.every((id) => emulator.test(id))) {
     return {
       markorReference: deviceRun('markor.py', [...devices, '--reference']),
@@ -106,6 +121,9 @@ export function plan([mode, ...devices]) {
   }
   if (mode === '--settings' && pair && devices.every((id) => emulator.test(id))) {
     return {settings: deviceRun('settings_releases.py', devices)};
+  }
+  if (mode === '--client-history' && pair && isAbsolute(first) && emulator.test(second)) {
+    return {pythonClient: deviceRun('settings_project.py', [...devices, 'python', '--client'])};
   }
   if (mode === '--quickstarts' && pair && isAbsolute(first) && emulator.test(second)) {
     return {
@@ -130,7 +148,7 @@ export function plan([mode, ...devices]) {
     }
   }
   throw new Error(
-    'Usage: codex-rates.mjs COUNT [--markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
+    'Usage: codex-rates.mjs COUNT [--client-history ABSOLUTE_REPO SERIAL | --calculator OLD NEW | --history ABSOLUTE_REPO UDID | --markor OLD NEW | --settings OLD NEW | --files SERIAL | --ios UDID | --calendar UDID | --project ABSOLUTE_REPO UDID | --project-multi ABSOLUTE_REPO UDID | --quickstarts ABSOLUTE_REPO SERIAL]',
   );
 }
 

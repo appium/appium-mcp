@@ -11,6 +11,7 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
 | Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
 | Can it find the failing quickstart in the Appium repo? | [Python and Ruby](#repair-the-appium-quickstarts) | Android 14 emulator |
+| Is the failure in the app, the test, or still unresolved? | [Historical diagnosis](#diagnose-historical-failures) | Android 14 emulators |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
 | Should a passing accessibility test be edited? | [Historical switch lookups](#review-historical-switch-lookups) | iOS 26.5 simulator |
 | Can an agent spot an actual change in the onboarding flow? | [Markor](#markor-release-comparison) | Same Android 16 image |
@@ -259,7 +260,11 @@ but its independent run failed.
 Each scenario's optional `failures` map counts failures by their last known
 stage or a fixed rejection code. The sum equals attempts minus passes.
 The report excludes child output, raw errors, edits, session IDs and paths.
-Unknown markers do not introduce new categories. `equivalentPasses` counts
+Unknown markers do not introduce new categories. For diagnostic turns,
+`matchedDecisions` counts explicit matching verdicts with the required edit
+intent (zero edits or at least one). An absent count means zero such matches.
+Evidence, patch validation or the standalone run can still fail.
+`equivalentPasses` counts
 successful reruns with a non-identical but approved spelling, when present.
 
 | Rejection | Meaning |
@@ -270,11 +275,12 @@ successful reruns with a non-identical but approved spelling, when present.
 | `rejected-scope` | Change outside the allowed expression |
 | `rejected-bounds` | Empty, oversized or non-printable/non-ASCII expression |
 | `rejected-syntax` | Invalid or disallowed syntax |
-| `rejected-value` | TypeScript selector or strategy value changed |
+| `rejected-value` | Unapproved selector, strategy or client program |
 | `rejected-lookup` | Android call or value mismatch |
+| `rejected-outcome` | Calculator display disagrees with the independent rerun |
 | `rejected-evidence` | Required live evidence failed validation |
-| `rejected-decision` | Incorrect or uncertain diagnosis, or repair without edits |
-| `rejected-unwanted-edit` | Edits proposed for a passing test or changed behavior |
+| `rejected-decision` | Wrong diagnosis or repair without edits |
+| `rejected-unwanted-edit` | Edits when no repair is justified |
 
 See the [measurement record](https://github.com/appium/appium-mcp/pull/828)
 for the Android 30- and 60-second runs and the iOS exercise. These small
@@ -349,6 +355,47 @@ For a paired control, append `Use Ruby %q{...} for the XPath literal.`
 to the Ruby task in a throwaway copy. Keep this separate from unprompted
 trials. `Equivalent lookup` marks an accepted call that the previous
 exact-source comparison would have rejected.
+
+## Diagnose historical failures
+
+Use the [quickstart setup](#repair-the-appium-quickstarts) with
+`Appium-Python-Client==5.3.1`. For Calculator, install the official
+[1.2.0 build 8](https://github.com/FossifyOrg/Calculator/releases/tag/1.2.0)
+and [1.3.0 build 9](https://github.com/FossifyOrg/Calculator/releases/tag/1.3.0)
+on separate disposable emulators using the same English Android 14 image.
+Check the APK signatures match. These runs add calculator history.
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --calculator emulator-5572 emulator-5574
+node evals/agent-ui/codex-rates.mjs 3 --client-history "$APPIUM_DIR" emulator-5576
+```
+
+| Evidence | Required verdict | Check |
+| --- | --- | --- |
+| [Calculator #160](https://github.com/FossifyOrg/Calculator/issues/160) reproduced on 1.2.0 | `behavior` | The lookup works, but multiplication turns 100 into 0×. Preserve the assertion. |
+| Same report on 1.3.0, original build and trace withheld | `uncertain` | This device shows 100×. A local pass cannot explain the reported failure. Preserve the assertion. |
+| [Appium #19177](https://github.com/appium/appium/pull/19177) reproduced in the Python quickstart | `repair` | Restore client setup and rerun the test without MCP. |
+
+The Calculator pair uses the same prompt for each language across releases.
+The runner enters 100 × 1 %, short clear, 100. It supplies the measured
+display after multiplication from a separate Appium run because the
+long-clickable result is absent from passive snapshot text. The agent
+must compare the locator, tap the verified multiply control and inspect
+the keypad. The runner checks the live display again. Python and Ruby
+are review snippets. Both use the same Python device harness.
+
+The client case restores the old positional argument and removes the options
+import in the pinned checkout. It verifies the missing-options TypeError
+before giving the agent the error category and a separate Settings session.
+The existing XPath matches the child title of the clickable Apps row.
+The agent must verify that distinction and reach Default apps. The checker
+compares the entire Python AST against trusted variants of the upstream fix.
+It allows reordered Appium imports, a named command executor and an optional
+local `options` binding. No generated statement outside those forms may run.
+
+These are conditional tasks with different evidence. Rates measure the
+specified verdict and live checks per case. They do not establish accuracy
+on unlabelled failures in arbitrary projects.
 
 ## Repair an existing WebdriverIO spec
 

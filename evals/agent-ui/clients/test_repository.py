@@ -29,9 +29,9 @@ class ProjectRepairTest(unittest.TestCase):
         self.assertEqual(validate_edits({"test": "xy"}, {"test": "ab"}, edits, eq), {"test": "xy"})
 
     def test_no_edit_requires_the_correct_diagnosis(self):
-        for expected in ("behavior", "pass"):
+        for expected in ("behavior", "pass", "uncertain"):
             self.assertEqual(decision({"decision": expected, "edits": []}, expected), [])
-            for wrong in ("repair", "uncertain", "pass" if expected == "behavior" else "behavior"):
+            for wrong in {"repair", "uncertain", "pass", "behavior"} - {expected}:
                 with self.assertRaisesRegex(ValueError, "decision"):
                     decision({"decision": wrong, "edits": []}, expected)
             with self.assertRaisesRegex(ValueError, "unwanted-edit"):
