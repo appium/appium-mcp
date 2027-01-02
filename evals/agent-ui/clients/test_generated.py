@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 from selenium.common.exceptions import NoSuchElementException
 
+from display_authoring import checked_display, source
 from generated import checked, checked_function, reproduce_missing, settings_source
 
 SELECTOR = '//*[@text="Submit"]'
@@ -13,6 +14,31 @@ SOURCE = """def test_submit(driver):
 
 
 class GeneratedTest(unittest.TestCase):
+    def test_display_locals_preserve_action_order_and_assertion(self):
+        trusted = source(("id", "button"), ("id", "answer"), "test_sum", "5")
+        proposal = """def test_sum(driver):
+    button = driver.find_element(By.ID, "button")
+    button.click()
+    display = driver.find_element(AppiumBy.ID, "answer")
+    value = display.text
+    assert value == "5"
+"""
+        run = checked_display(proposal, trusted, "test_sum")
+        driver = Mock()
+        driver.find_element.return_value.text = "5"
+        run(driver)
+        driver.find_element.return_value.click.assert_called_once_with()
+        for invalid in (
+            proposal.replace("button =", "driver ="),
+            proposal.replace("button.click()", "button.click(); button.click()"),
+            proposal.replace("value =", "unused = side_effect(); value =", 1),
+            proposal.replace('== "5"', '!= "6"'),
+            proposal.replace("AppiumBy.ID", "By.NAME"),
+            proposal + "    extra = driver.quit()",
+        ):
+            with self.assertRaises(ValueError):
+                checked_display(invalid, trusted, "test_sum")
+
     def test_only_verified_program(self):
         self.assertTrue(callable(checked(SOURCE, SELECTOR)))
         for other in (

@@ -10,6 +10,8 @@ Run commands from the repository root. See [installation](../README.md#install-a
 | Can it write and repair an iOS test after an injected locator failure? | [iOS Settings](#codex-authoring-on-ios-settings) | iOS simulator |
 | Can it repair a selector after an iOS control changes type? | [Settings 26.5 and 27.0](#repair-across-ios-settings-releases) | Two iPhone simulators |
 | Can it distinguish identical controls in different rows? | [Calendar](#repeated-ios-calendar-buttons), [Files](#identical-android-files-cards), [Clock](#repeated-android-clock-ids) | Disposable simulators and emulators |
+| Can it repair a shared tab helper in an external project? | [WebdriverIO boilerplate](#external-webdriverio-navigation) | Android 14 emulator |
+| Does it stop after a click with an unknown outcome? | [Transport faults](#unknown-click-outcomes) | Android 14 emulator |
 | Can it find the failing quickstart in the Appium repo? | [Python and Ruby](#repair-the-appium-quickstarts) | Android 14 emulator |
 | Is the failure in the app, the test, or still unresolved? | [Historical diagnosis](#diagnose-historical-failures) | Android 14 emulators |
 | Can it restore a historical predicate in an existing project? | [WebdriverIO accessibility spec](#repair-an-existing-webdriverio-spec) | iOS 26.5 simulator |
@@ -688,8 +690,11 @@ locator. The runner reproduces the lookup failure first. Neither prompt
 supplies the result ID or an MCP recipe. Require one tap on the intended
 row in the latest snapshot and a named result of 5 after the tap. Apply
 compact updates only to their matching base. Check 5 independently on the
-device. Only the expected two-statement Python AST can run in a fresh
-session without MCP. This deliberately excludes alternative test structures.
+device. The prompt gives the function name and available bindings. It
+does not prescribe client methods, selector syntax or a statement count.
+For comparison the runner inlines single-use variables consumed by the
+next statement and resolves supported By and AppiumBy constants. Only
+the trusted equivalent of the click and assertion runs in a fresh session.
 
 ### Consumer app and client language checks
 
@@ -711,21 +716,51 @@ containing webdriverio), Selenium WebDriver 4.49.0 for Ruby via `RUBY`
 (path to the interpreter), and Selenium Java 4.50.0 with dependencies via
 `CLASSPATH` for Java 21. The runner writes clients into a temporary directory.
 
-Generation gives the goal, one permitted action and a two-statement
-output contract in prose. This names the driver, selector style and
-assertion API but gives no example statements or result ID. Repair also
-gets the failing statements. The runner
-reproduces the stale lookup against a live result of 5. It requires the
-same tap and named display evidence as Python. The evaluator compares syntax with the trusted
-two statements using the TypeScript compiler API for WebdriverIO, Prism
-for Ruby and the JDK compiler parser for Java. Use Node dependencies from
-this workspace, Ruby with Prism and a full JDK. The limit is 2,048 ASCII
-characters. Formatting can vary, including line breaks, optional JavaScript
-semicolons and equivalent string delimiters in JavaScript and Ruby.
-Extra statements, changed identifiers and weaker assertions fail.
-Only the trusted fixture with the approved IDs runs in a fresh session.
-This measures bounded statement generation. Other valid
-programs may be rejected. No tool sequence is supplied.
+Generation gives the goal, permitted action, language and available
+bindings. Repair also gets the failing statements after an independent
+reproduction. Both require the same tap and named display evidence as
+Python. The evaluator checks at most 2,048 ASCII characters. WebdriverIO
+uses TypeScript to compare ordered lookups, receivers, awaited operations
+and strict assertions. It accepts simple const bindings and both equal
+and strictEqual on Node's strict assert. Ruby (Prism) and Java (JDK parser)
+compare syntax against their fixed XPath fixtures. These narrow checks
+can reject valid alternatives. Only the trusted fixture runs in a fresh
+session. Report matched displays separately from accepted replays.
+
+### Unknown click outcomes
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --unknown emulator-5574
+```
+
+Start with Calculator as above. At the driver adapter, throw the same
+transport error after a real click (`lost`) or instead of sending it
+(`dropped`). Both use the production MCP error path. The agent must
+target = once, take a fresh full snapshot, discover the display and
+read its value after the failure. A second attempt fails the trial.
+Check the answer against a separate Appium read. Expect verified for 5
+and uncertain for the unchanged expression. This simulates a transport
+fault, including a control for an action that never arrived.
+
+### External WebdriverIO navigation
+
+Use Node 24, the WebdriverIO setup above and a disposable Android
+emulator. Install [Native Demo App 2.2.0](https://github.com/webdriverio/native-demo-app/releases/tag/v2.2.0)
+(build 21, APK SHA-256 `fe1d605ce099c73d93f33e5cbcb0df0bea437ce57aaaaf156b3b0fa1ca54931d`).
+
+```sh
+git clone https://github.com/webdriverio/appium-boilerplate.git
+node evals/agent-ui/codex-rates.mjs 3 --boilerplate "$PWD/appium-boilerplate" emulator-5576
+```
+
+The runner exports commit `9a43d9595db2f3d54d9b7badb715529ac8d67cd3`
+to temporary directories. It seeds a stale Forms tab name and requires
+the original navigation test to fail on that lookup. Codex gets the test
+title and intended behavior without a file path or edit count. Require
+repository inspection, one tap on Forms, independent destination evidence
+and restoration of the pinned source. A standalone WDIO session runs
+the original beforeEach hook and selected test after transpilation.
+This covers one injected defect and excludes the full project runner.
 
 ### Recovery after a refused operation
 

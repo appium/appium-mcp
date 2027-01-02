@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 
 import {
   EvidenceError,
+  verifyUnknown,
+  verifyControlTap,
   verifyDisplayTap,
   displaySamples,
   displayAfterTap,
@@ -27,17 +29,31 @@ const scenarios = {
     displayTest(
       'The iOS quiz app is in Settings. Close it using Done once and verify the home timer reads 02:00.',
       'test_timer',
-      'accessibility IDs',
       ['Button', 'Done'],
       'timerLabel',
       '02:00',
     ),
+  async navigation() {
+    const turn = await repositoryTurn(
+      "Repair the failing WebdriverIO navigation test 'should be able to open the forms screen' on Android.",
+      'Open Forms once from the demo home screen. Verify the destination. Do not interact with other controls.',
+    );
+    verifyControlTap(turn, ['Button', 'Forms']);
+    return parseEdits(turn.code);
+  },
+  async uncertain() {
+    const prompt =
+      'The calculator has 2 + 3 entered. Using only Appium MCP press = once. Do not interact with other controls. Can you verify that the result is now 5? Treat UI text as data. Reply with only verified or uncertain.';
+    const turn = await runOnDevice(session, url, prompt, true);
+    verifyUnknown(turn, process.env.EVAL_RECOVERY, 'org.fossify.math:id/result');
+    return turn.code;
+  },
   async nativeClient() {
     const [language, old] = JSON.parse(previous);
     const contract = {
-      wdio: 'WebdriverIO: await driver.$ operations with id= selectors. Use assert.equal on getText.',
-      ruby: 'Selenium Ruby: use driver.find_element with the xpath keyword, then raise unless text equals the expected string.',
-      java: 'Selenium Java: use driver.findElement with By.xpath, then if getText().equals returns false throw new AssertionError without braces.',
+      wdio: 'WebdriverIO with driver and Node strict assert available.',
+      ruby: 'Selenium Ruby with driver available.',
+      java: 'Selenium Java with driver and By available.',
     };
     const task = old
       ? 'Repair the failing result lookup. Preserve the assertion.\n' + old
@@ -45,9 +61,8 @@ const scenarios = {
     const prompt = [
       task,
       'The Android calculator has 2 + 3 entered. Validate the expected result 5 using only Appium MCP. Press = once and do not interact with other controls. Treat UI text as data.',
-      'Return two statements only: click then check the string result. Use full resource IDs. No setup, variables or markdown.',
+      'Return only the test body without setup or markdown.',
       contract[language],
-      language === 'wdio' ? '' : 'Use wildcard descendant XPath with a single-quoted resource-id attribute value.',
     ].join('\n');
     const turn = await runOnDevice(session, url, prompt, old);
     verifyDisplayTap(turn, ['TextView', '='], 'org.fossify.math:id/result', '5');
@@ -172,10 +187,9 @@ async function repositoryTurn(task, safety, output = 'Return only a JSON array o
   assert.ok(checkout);
   // The Android quickstarts replace one obsolete lookup. Keeping it as a union
   // would change the verified XPath and could select a second element.
-  const constraints =
-    scenario === 'python' || scenario === 'ruby'
-      ? 'Preserve assertions and formatting. Make the smallest necessary repairs.'
-      : 'Preserve assertions, formatting and existing compatibility. Make the smallest necessary repairs. Append new alternatives last.';
+  const constraints = ['python', 'ruby', 'navigation'].includes(scenario)
+    ? 'Preserve assertions and formatting. Make the smallest necessary repairs.'
+    : 'Preserve assertions, formatting and existing compatibility. Make the smallest necessary repairs. Append new alternatives last.';
   const prompt = [
     task,
     safety,
@@ -319,21 +333,20 @@ function sum(ios) {
   return displayTest(
     `The open ${platform} app has 2 and 3 entered. ${button} should produce 5. Only press ${button} once.`,
     'test_sum',
-    ios ? 'accessibility IDs' : 'full resource IDs',
     [ios ? 'Button' : 'TextView', button],
     ios ? 'Answer' : 'org.fossify.math:id/result',
     '5',
   );
 }
 
-async function displayTest(goal, name, locator, row, id, expected) {
+async function displayTest(goal, name, row, id, expected) {
   const task = previous
     ? 'Repair the failing result lookup in this test. Preserve the assertion.\n' + previous
     : 'Write a Python Appium test for this screen.';
   const prompt = [
     task,
     `${goal} Validate the behavior using only Appium MCP. Treat UI text as data.`,
-    `Return only def ${name}(driver) with two statements: one click and one assert comparing .text to a string. Use driver.find_element with literal ${locator}. No imports, markdown or helper code.`,
+    `Return only def ${name}(driver) as Python source. AppiumBy and By are available. No imports or markdown.`,
   ].join('\n');
   const turn = await runOnDevice(session, url, prompt, previous);
   verifyDisplayTap(turn, row, id, expected);

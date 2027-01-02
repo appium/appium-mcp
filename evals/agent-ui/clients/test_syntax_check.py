@@ -19,6 +19,29 @@ class SyntaxTest(unittest.TestCase):
             with self.subTest(language=language):
                 check_syntax(language, code, alternative)
 
+    def test_wdio_local_bindings_preserve_the_element_and_order(self):
+        trusted = statements("wdio", BUTTON, ANSWER)
+        proposal = f"""
+const button = await driver.$("id={BUTTON}");
+await button.click();
+const output = await driver.$("id={ANSWER}");
+const text = await output.getText();
+assert.strictEqual(text, "5");
+"""
+        check_syntax("wdio", trusted, proposal)
+        for invalid in (
+            proposal.replace("output.getText", "button.getText"),
+            proposal.replace("await button.click", "button.click"),
+            proposal.replace("await output.getText", "output.getText"),
+            proposal.replace("button.click", "button?.click"),
+            proposal.replace("strictEqual", "notEqual"),
+            proposal + "const unused = 'x';",
+            proposal + "await button.click();",
+            proposal.replace("const text", "const driver"),
+        ):
+            with self.assertRaises(ValueError):
+                check_syntax("wdio", trusted, invalid)
+
     @patch("sum_clients.tempfile.TemporaryDirectory")
     def test_rejected_code_never_reaches_client(self, directory):
         for language in FILES:

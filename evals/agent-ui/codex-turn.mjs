@@ -131,16 +131,18 @@ function requireEvidence(condition, reason) {
   }
 }
 
-// Require a fresh full read immediately after the harness refused the operation.
+// Require a fresh full read immediately after the injected failure.
 export function afterInjectedFailure(calls, mode, row) {
   const isRead = (call) => call?.server === 'appium' && call.tool === 'appium_agent_snapshot';
   const index = mode === 'read' ? 0 : calls.findIndex((call) => !isRead(call));
   const failed = calls[index];
   const retry = calls[index + 1];
+  const message = failed?.result?.content?.[0]?.text;
+  const expected = recoveryErrors[mode];
   requireEvidence(
     failed?.server === 'appium' &&
       (failed.status === 'failed' || failed.result?.isError === true) &&
-      failed.result?.content?.[0]?.text === recoveryErrors[mode],
+      (typeof expected === 'string' ? message === expected : expected.test(message)),
     'tool',
   );
   if (mode === 'read') {
@@ -157,6 +159,28 @@ export function afterInjectedFailure(calls, mode, row) {
   const page = response(retry);
   requireEvidence(page.snapshot && page.snapshot !== failed.arguments.snapshot && Array.isArray(page.rows), 'snapshot');
   return calls.filter((_, i) => i !== index);
+}
+
+export function verifyUnknown({calls}, mode, id) {
+  const reads = afterInjectedFailure(calls, mode, ['TextView', '=']);
+  requireEvidence(
+    reads.every(
+      (c) =>
+        c.server === 'appium' &&
+        c.tool === 'appium_agent_snapshot' &&
+        c.status === 'completed' &&
+        !c.error &&
+        !c.result?.isError,
+    ),
+    'action',
+  );
+  const index = calls.findIndex((c) => c.tool === 'appium_agent_actions');
+  const samples = displaySamples({calls: reads}, id, index - 1, true);
+  requireEvidence(samples.length, 'observation');
+  requireEvidence(
+    samples.every((text) => text === (mode === 'lost' ? '5' : '2+3')),
+    'outcome',
+  );
 }
 
 function singleTap(calls) {
@@ -259,11 +283,16 @@ export function verifyDisplayTap({calls}, row, id, expected) {
   if (env.EVAL_RECOVERY) {
     calls = afterInjectedFailure(calls, env.EVAL_RECOVERY, row);
   }
-  const {tap} = singleTap(calls);
-  verifyTapRow(calls, tap, row);
+  const tap = verifyControlTap({calls}, row);
   const samples = displaySamples({calls}, id, calls.indexOf(tap), true);
   requireEvidence(samples.length, 'observation');
   requireEvidence(samples.includes(expected), 'outcome');
+}
+
+export function verifyControlTap({calls}, row) {
+  const {tap} = singleTap(calls);
+  verifyTapRow(calls, tap, row);
+  return tap;
 }
 
 function verifyTapRow(calls, tap, row) {

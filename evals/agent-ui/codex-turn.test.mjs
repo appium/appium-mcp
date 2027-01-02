@@ -3,6 +3,7 @@ import {test} from 'node:test';
 
 import {
   afterInjectedFailure,
+  verifyUnknown,
   displaySamples,
   verifyDisplayTap,
   displayAfterTap,
@@ -259,4 +260,26 @@ await test('a refused tap needs a new snapshot before any retry', () => {
   assert.throws(() =>
     recover(before, {...refused, arguments: {...tap.arguments, steps: [{action: 'tap', ref: 1}]}}, fresh),
   );
+});
+
+await test('unknown tap needs fresh named evidence and no retry', () => {
+  const before = call(
+    'snapshot',
+    {includeText: 'displayIds'},
+    {snapshot: 'old', rows: [['TextView', '=']], displayIds: ['result']},
+  );
+  const failed = call('actions', {snapshot: 'old', steps: [{action: 'tap', ref: 0}]}, {});
+  failed.status = 'failed';
+  failed.result.content[0].text =
+    'Confirmed 0/1 actions. Tap outcome unknown. Transport interrupted. Request a full snapshot.';
+  const fresh = call('snapshot', {}, {snapshot: 'new', rows: []});
+  const sample = (text) => call('snapshot', {includeText: {resourceId: 'result'}}, {snapshot: 'last', text: [text]});
+  const verify = (mode, ...calls) => verifyUnknown({calls: [before, failed, ...calls]}, mode, 'result');
+  verify('lost', fresh, sample('5'));
+  verify('dropped', fresh, sample('2+3'));
+  assert.throws(() => verify('lost', fresh, sample('2+3')));
+  assert.throws(() => verify('dropped', fresh, sample('5')));
+  assert.throws(() => verify('lost', fresh, failed, sample('5')));
+  assert.throws(() => verify('lost', fresh));
+  assert.throws(() => verify('lost', before, sample('5')));
 });

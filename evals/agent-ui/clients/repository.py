@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 def export_revision(repo, revision, root, broken=None):
     with TemporaryDirectory() as temp:
         archive = Path(temp) / "tree.tar"
-        subprocess.run(["git", "-C", repo, "archive", "-o", archive, revision], check=True)
+        subprocess.run(["git", "--no-replace-objects", "-C", repo, "archive", "-o", archive, revision], check=True)
         subprocess.run(["tar", "-xf", archive], cwd=root, check=True)
     for path, source in (broken or {}).items():
         file = root / path

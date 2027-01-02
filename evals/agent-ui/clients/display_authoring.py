@@ -1,5 +1,6 @@
 """Generate or repair a standalone Python test using only the open screen."""
 import argparse
+import ast
 from contextlib import contextmanager
 
 import android_device
@@ -41,6 +42,51 @@ def prepared(device, scenario):
             yield driver
 
 
+class DisplayBindings(ast.NodeTransformer):
+    """Consume each temporary exactly once, in the immediately following statement."""
+
+    def __init__(self):
+        self.locals = {}
+
+    def visit_Name(self, node):
+        return self.locals.pop(node.id, node) if isinstance(node.ctx, ast.Load) else node
+
+    def visit_Attribute(self, node):
+        constants = {"By.ID": "id", "AppiumBy.ID": "id", "AppiumBy.ACCESSIBILITY_ID": "accessibility id"}
+        if isinstance(node.value, ast.Name):
+            value = constants.get(node.value.id + "." + node.attr)
+            if value:
+                return ast.Constant(value)
+        return self.generic_visit(node)
+
+
+def checked_display(proposal, trusted, name):
+    """Compare the normalized program and only replay the trusted function."""
+    if not isinstance(proposal, str) or len(proposal) > 2048 or not proposal.isascii():
+        raise ValueError("Invalid proposal")
+    tree = ast.parse(proposal)
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef):
+        raise ValueError("Expected a test function")
+    fn = tree.body[0]
+    bindings = DisplayBindings()
+    body = []
+    for statement in fn.body:
+        bindings.visit(statement)
+        if bindings.locals:
+            raise ValueError("Unused or reordered local")
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name):
+            key = statement.targets[0].id
+            if key in {"driver", "By", "AppiumBy"}:
+                raise ValueError("Shadowed binding")
+            bindings.locals[key] = statement.value
+        else:
+            body.append(statement)
+    fn.body = body
+    if bindings.locals:
+        raise ValueError("Trailing assignment")
+    return checked_function(tree, trusted, name)
+
+
 def evaluate(device, repair, mltply):
     print("Starting setup")
     ios = not device.startswith("emulator-")
@@ -78,7 +124,7 @@ def evaluate(device, repair, mltply):
             reject("outcome")
         print("Display matched")
     try:
-        test = checked_function(result, source(button, answer, name, expected), name)
+        test = checked_display(result, source(button, answer, name, expected), name)
     except (SyntaxError, ValueError):
         reject("syntax")
     print("Review accepted")

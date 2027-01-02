@@ -1,4 +1,4 @@
-"""Execute only the two-statement Selenium subset used by the authoring task."""
+"""Compare candidate syntax and execute only the trusted Selenium fixture."""
 import ast
 import sys
 
@@ -26,8 +26,9 @@ def settings_source(target, expected):
 def checked_function(source, expected, name):
     if not __debug__:
         raise RuntimeError("Python assertions must be enabled")
-    tree = ast.parse(source)
-    if ast.dump(tree) != ast.dump(ast.parse(expected)):
+    tree = ast.parse(expected)
+    candidate = source if isinstance(source, ast.Module) else ast.parse(source)
+    if ast.dump(tree) != ast.dump(candidate):
         raise ValueError("Unexpected code or changed assertion")
     namespace = {"__builtins__": {}}
     exec(compile(tree, "<agent-test>", "exec"), namespace)

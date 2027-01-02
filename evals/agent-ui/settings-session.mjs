@@ -49,6 +49,25 @@ class DelayedDisplay extends AgentRefsPlugin {
 class InjectOnce extends AgentRefsPlugin {
   pending = true;
   async observe(core, id, request) {
+    if ((mode === 'lost' || mode === 'dropped') && (request.steps?.length || request.scroll || request.labels)) {
+      if (!this.pending || request.steps?.length !== 1 || request.steps[0].action !== 'tap') {
+        return {isError: true, content: [{type: 'text', text: 'Action refused'}]};
+      }
+      this.pending = false;
+      const adapter = adapterFor(core.getSessionInfo(sessionId).driver);
+      const click = adapter.elementClick;
+      try {
+        adapter.elementClick = async (target) => {
+          if (mode === 'lost') {
+            await click.call(adapter, target);
+          }
+          throw new Error('Transport interrupted');
+        };
+        return await super.observe(core, id, request);
+      } finally {
+        adapter.elementClick = click;
+      }
+    }
     const matches = mode === 'read' ? !request.steps : request.steps?.[0]?.action === 'tap';
     if (this.pending && matches) {
       this.pending = false;
