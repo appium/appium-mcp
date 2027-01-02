@@ -243,13 +243,15 @@ export async function inspectAction(
   refreshed?: Control[],
 ) {
   const inspect = async ({control, id}: Binding) => {
-    if (mode === 'identifier' || typeof mode === 'object') {
-      const locator = mode === 'identifier' ? identifierLocator(device, control) : mode.locator;
-      const checks = await verifyTarget(device, locator, id);
-      if (typeof mode === 'object' && (id !== mode.id || !checks.sameElement)) {
+    if (mode === 'identifier') {
+      const checks = await verifyTarget(device, identifierLocator(device, control), id);
+      return {evidence: {step, ...checks}, target: undefined};
+    }
+    if (typeof mode === 'object') {
+      if (id !== mode.id || (await compareTarget(device, mode.locator, id)) !== 'same') {
         throw new Error('Verified target changed. Request a new snapshot.');
       }
-      return {evidence: {step, ...checks}, target: undefined};
+      return {evidence: {step, locator: mode.locator, ...matchEvidence.same}, target: undefined};
     }
     let target = actionTarget(device, control, mode === 'record');
     if (refreshed && target) {

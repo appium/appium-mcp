@@ -117,7 +117,7 @@ const snapshotArgs = z.strictObject({
     ),
 });
 
-const actionsArgs = z.object({
+const actionsArgs = z.strictObject({
   ...snapshotScope,
   watch,
   verifyLocator: locatorMode.describe('On watch.until success check by label (true) or identifier.'),
@@ -141,7 +141,7 @@ const actionsArgs = z.object({
     .optional()
     .describe('Include reusable gesture descriptions by action name for drag, long_press, double_tap and pinch_zoom.'),
 });
-const scrollArgs = z.object({...snapshotScope, ...scrollOptions.shape});
+const scrollArgs = z.strictObject({...snapshotScope, ...scrollOptions.shape});
 const sequenceArgs = z.strictObject({
   ...scope,
   labels: z.array(z.string().trim().min(1).max(160)).min(1).max(8),
@@ -445,7 +445,8 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
     anchor: Control | undefined,
     isCurrent: () => boolean,
   ) {
-    const {entry, base, steps = [], scroll, report, untilLabel, attributes} = request;
+    const {entry, base, steps = [], scroll, report, untilLabel} = request;
+    const recorder = this.activeRecorder(session);
     const observer = this.onNavigation;
     // A host can change mode while a driver command is pending.
     const notify = (event: NavigationEvent) => {
@@ -496,7 +497,6 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         progress.stage = 'Text sent, observation failed';
       }
       if (steps.length) {
-        const recorder = this.activeRecorder(session);
         let proof: VerifiedTarget | undefined;
         if (request.includeLocator === 'verified') {
           const [step] = steps;
@@ -533,21 +533,9 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
           evidence = capture?.finish(progress.completed) ?? {};
         }
       }
-      const display = typeof request.includeText === 'object' ? request.includeText : undefined;
-      const readingDisplay = display || request.includeText === 'displayIds';
-      let projection = device.uiautomator2 ? report?.projection : undefined;
-      if (readingDisplay && nativePlatform(device) === 'ios') {
-        const bundleId = device.capabilities?.['appium:bundleId'] ?? device.capabilities?.bundleId;
-        if (typeof bundleId !== 'string' || !bundleId || (display && !('accessibilityId' in display))) {
-          return errorResult('Use an iOS session with bundleId and read displays by accessibilityId.');
-        }
-        projection = new SnapshotProjection([], {bundleId, ...display});
-      } else if (readingDisplay || (device.uiautomator2 && attributes)) {
-        const displayPackage = readingDisplay ? androidPackage(device) : undefined;
-        if (display && (!('resourceId' in display) || !display.resourceId.startsWith(displayPackage + ':id/'))) {
-          return errorResult('Use a full resource ID from the session app.');
-        }
-        projection = new SnapshotProjection(attributes ?? [], {displayPackage, ...display});
+      const projection = snapshotProjection(device, request);
+      if (typeof projection === 'string') {
+        return errorResult(projection);
       }
       const reading = await readObservation(device, checkScope, progress, {
         locatorTitle: request.scope?.title,
@@ -556,7 +544,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         scroll: scroll && {
           ...scroll,
           anchor,
-          includeLocator: this.activeRecorder(session) ? false : scroll.includeLocator,
+          includeLocator: recorder ? false : scroll.includeLocator,
         },
         beforeTap: progress.beforeTap,
         lastAction: request.labels ? 'tap' : steps.at(-1)?.action,
@@ -578,7 +566,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       // Always validate before publishing, including observations with no locator lookup.
       await checkScope();
       const result = publish(screen, baseline, {
-        ...(!base && !entry && !request.labels && !this.activeRecorder(session) && nativePlatform(device)
+        ...(!base && !entry && !request.labels && !recorder && nativePlatform(device)
           ? {locatorHint: locatorHint(screen, request, feedback.target)}
           : {}),
         ...evidence,
@@ -596,7 +584,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         history?.stop('interrupted');
       }
       if (steps.length) {
-        this.activeRecorder(session)?.invalidate();
+        recorder?.invalidate();
       }
       const lookup = err instanceof UnresolvedRefError ? err : undefined;
       notify(lookup && !progress.completed ? {type: 'unresolved', selector: lookup.selector} : {type: 'reset'});
@@ -629,6 +617,30 @@ interface ActionProgress {
 }
 
 const labelReadDelays = [0, 120, 300, 600];
+
+function snapshotProjection(device: AgentDriver, {includeText, attributes, report}: ObservationRequest) {
+  const display = typeof includeText === 'object' ? includeText : undefined;
+  if (!display && includeText !== 'displayIds') {
+    if (!device.uiautomator2) {
+      return;
+    }
+    return attributes ? new SnapshotProjection(attributes) : report?.projection;
+  }
+
+  if (nativePlatform(device) === 'ios') {
+    const bundleId = device.capabilities?.['appium:bundleId'] ?? device.capabilities?.bundleId;
+    if (typeof bundleId !== 'string' || !bundleId || (display && !('accessibilityId' in display))) {
+      return 'Use an iOS session with bundleId and read displays by accessibilityId.';
+    }
+    return new SnapshotProjection([], {bundleId, ...display});
+  }
+
+  const displayPackage = androidPackage(device);
+  if (display && (!('resourceId' in display) || !display.resourceId.startsWith(displayPackage + ':id/'))) {
+    return 'Use a full resource ID from the session app.';
+  }
+  return new SnapshotProjection(attributes ?? [], {displayPackage, ...display});
+}
 
 function androidPackage(device: AgentDriver) {
   const pkg = device.capabilities?.['appium:appPackage'] ?? device.capabilities?.appPackage;

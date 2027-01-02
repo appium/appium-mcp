@@ -292,6 +292,11 @@ standard `appium_gesture` tool accepts an explicit duration in milliseconds.
 
 ### Record and replay native actions
 
+Actions and scroll reject unknown options before dispatch. For example, a typo
+in `includeLocator` cannot silently turn a verified tap into an ordinary tap.
+For recording, only `stop` accepts `visibleText` and only `replay` accepts
+`record`. A request with misplaced fields leaves the recording intact.
+
 On native XCUITest (iOS) and UiAutomator2 (Android), add `"includeLocator":true`
 to `appium_agent_actions` for reusable locator candidates without a recorder.
 Outside recording, `"includeLocator":"identifier"` checks the Android resource-id

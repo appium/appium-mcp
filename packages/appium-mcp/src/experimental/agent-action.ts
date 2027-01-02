@@ -411,7 +411,6 @@ export type NativeAction<T> =
 /** A ref and its actual dispatch binding, valid only during inspection. */
 export interface Binding {
   control: Control;
-  ref: number;
   id: string;
 }
 
@@ -449,7 +448,7 @@ export async function performRefActions(
         await inspectEdit(step.action, progress.completed, target.editTarget, id);
       }
     } else if (inspect && step.action !== 'drag') {
-      const binding = {control: target, ref: step.ref, id};
+      const binding = {control: target, id};
       const {action} = step;
       if (action === 'long_press') {
         await inspect({action, target: binding, durationMs: refLongPressMs}, progress.completed);
@@ -470,8 +469,8 @@ export async function performRefActions(
           await inspect(
             {
               action: 'drag',
-              target: {control: target, ref: step.ref, id},
-              destination: {control: controls[step.toRef], ref: step.toRef, id: destination},
+              target: {control: target, id},
+              destination: {control: controls[step.toRef], id: destination},
             },
             progress.completed,
           );
