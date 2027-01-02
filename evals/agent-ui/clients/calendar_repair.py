@@ -1,5 +1,5 @@
 """Repair the repeated picker lookup in an unsaved iOS Calendar event."""
-import sys
+import argparse
 from contextlib import contextmanager
 
 from selenium.common.exceptions import TimeoutException
@@ -9,6 +9,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from device_turn import generate_test
 from generated import checked_function, settings_source
 from ios_settings import URL, ios_session, require_simulator
+from repository import decision
 
 BUNDLE = "com.apple.mobilecal"
 PICKER = ("accessibility id", "Date and Time Picker")
@@ -69,5 +70,37 @@ def evaluate(udid):
     print("Calendar end picker repair passed in a fresh session")
 
 
+def check_heading(udid):
+    """Independently establish ambiguity without giving the agent the ID."""
+    print("Starting setup")
+    require_simulator(udid)
+    with ios_session(udid, BUNDLE) as driver:
+        assert driver.capabilities["platformVersion"] == "26.5"
+
+        def headings():
+            nodes = [driver.execute_script("mobile: source", {"format": "json"})]
+            labels = []
+            while nodes:
+                node = nodes.pop()
+                nodes.extend(node.get("children") or [])
+                if node["type"] == "StaticText" and node.get("rawIdentifier") == "current-day" and node["isVisible"]:
+                    labels.append(node["label"])
+            assert len(labels) == 2 and labels[0] and labels[0] == labels[1]
+            return labels
+
+        before = headings()
+        print("Agent ready")
+        answer = generate_test("calendarDisplay", driver.session_id, URL)
+        assert headings() == before
+        decision(answer, "uncertain")
+
+
 if __name__ == "__main__":
-    evaluate(sys.argv[1])
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("udid")
+    parser.add_argument("--heading", action="store_true")
+    args = parser.parse_args()
+    if args.heading:
+        check_heading(args.udid)
+    else:
+        evaluate(args.udid)

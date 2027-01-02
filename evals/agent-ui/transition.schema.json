@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "edits"],
+  "properties": {
+    "decision": {"type": "string", "enum": ["verified", "uncertain", "failed"]},
+    "edits": {"type": "array", "items": {"type": "string"}}
+  }
+}

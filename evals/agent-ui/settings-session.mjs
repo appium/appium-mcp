@@ -9,8 +9,7 @@ configureStdioTransportLogging();
 const [sessionId, remoteServerUrl, mode] = process.argv.slice(2);
 assert.equal(new URL(remoteServerUrl).hostname, '127.0.0.1');
 assert.equal(await attachSession({sessionId, remoteServerUrl}), 'attached');
-// Evaluation-only fault injection. Replay one real pre-tap hierarchy in
-// memory, then require the server to read twice from the live device.
+// Evaluation-only fault injection. Always require two final live reads.
 class DelayedDisplay extends AgentRefsPlugin {
   async observe(core, id, request) {
     const adapter = adapterFor(core.getSessionInfo(sessionId).driver);
@@ -24,9 +23,20 @@ class DelayedDisplay extends AgentRefsPlugin {
     const read = adapter.getPageSource;
     let samples = 0;
     try {
-      adapter.getPageSource = async () => (samples++ === 0 ? this.before : read());
+      const plateau = mode === '--plateau';
+      const count = plateau ? 2 : 1;
+      const sample = plateau
+        ? this.before.replace(
+            'text="100" resource-id="org.fossify.math:id/result"',
+            'text="10" resource-id="org.fossify.math:id/result"',
+          )
+        : this.before;
+      if (plateau) {
+        assert.ok(sample !== this.before);
+      }
+      adapter.getPageSource = async () => (samples++ < count ? sample : read());
       const result = await super.observe(core, id, request);
-      assert.ok(samples >= 3);
+      assert.ok(samples >= count + 2);
       return result;
     } finally {
       adapter.getPageSource = read;
@@ -35,6 +45,6 @@ class DelayedDisplay extends AgentRefsPlugin {
   }
 }
 
-const plugin = mode === '--stale-display' ? new DelayedDisplay() : new AgentRefsPlugin();
+const plugin = mode === '--stale-display' || mode === '--plateau' ? new DelayedDisplay() : new AgentRefsPlugin();
 const server = await createAppiumMcpServer({plugins: [plugin]});
 await server.start({transportType: 'stdio'});

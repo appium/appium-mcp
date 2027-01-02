@@ -48,6 +48,8 @@ await test('selects one device workflow or both simulated controls', () => {
   const udid = '00000000-0000-0000-0000-000000000001';
   assert.deepEqual(Object.keys(plan(['--history', process.cwd(), udid])), ['transparency', 'passing', 'motion']);
   assert.deepEqual(Object.keys(plan(['--client-history', process.cwd(), 'emulator-1'])), ['pythonClient']);
+  assert.deepEqual(Object.keys(plan(['--calendar-display', udid])), ['calendarDisplay']);
+  assert.deepEqual(Object.keys(plan(['--calculator-multiple', 'emulator-1'])), ['multiple']);
   assert.deepEqual(Object.keys(plan(['--calculator-clear', 'emulator-1'])), ['unchanged']);
   assert.deepEqual(Object.keys(plan(['--calculator', 'emulator-1', 'emulator-2'])), [
     'pythonAffected',

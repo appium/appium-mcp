@@ -12,16 +12,18 @@ delete env.OPENAI_API_KEY;
 delete env.CODEX_API_KEY;
 
 /** Attach to a session owned by the device evaluation. */
-export function runOnDevice(session, url, prompt, previous, checkout) {
+export function runOnDevice(session, url, prompt, previous, options) {
   const server = fileURLToPath(new URL('./settings-session.mjs', import.meta.url));
   const args = [server, session, url];
-  if (env.EVAL_STALE_DISPLAY === '1') {
+  if (env.EVAL_STALE_DISPLAY === 'plateau') {
+    args.push('--plateau');
+  } else if (env.EVAL_STALE_DISPLAY === '1') {
     args.push('--stale-display');
   }
-  return runCodex(args, prompt, previous, checkout);
+  return runCodex(args, prompt, previous, options);
 }
 
-export async function runCodex(args, prompt, previous, checkout) {
+export async function runCodex(args, prompt, previous, {checkout, schema, snapshotOnly} = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'mcp-author-'));
 
   try {
@@ -31,6 +33,7 @@ export async function runCodex(args, prompt, previous, checkout) {
       [
         'exec',
         '--json',
+        ...(schema ? ['--output-schema', fileURLToPath(schema)] : []),
         '--ephemeral',
         '--ignore-user-config',
         '--skip-git-repo-check',
@@ -48,7 +51,9 @@ export async function runCodex(args, prompt, previous, checkout) {
         '-c',
         'mcp_servers.appium.required=true',
         '-c',
-        'mcp_servers.appium.enabled_tools=["appium_agent_snapshot","appium_agent_actions"]',
+        snapshotOnly
+          ? 'mcp_servers.appium.enabled_tools=["appium_agent_snapshot"]'
+          : 'mcp_servers.appium.enabled_tools=["appium_agent_snapshot","appium_agent_actions"]',
         '-c',
         'mcp_servers.appium.default_tools_approval_mode="approve"',
         '-o',
@@ -90,6 +95,14 @@ export async function runCodex(args, prompt, previous, checkout) {
         usage: events.find((e) => e.type === 'turn.completed').usage,
       }),
     );
+    if (snapshotOnly) {
+      assert.ok(!commands && calls.length);
+      for (const call of calls) {
+        assert.equal(call.server, 'appium');
+        assert.equal(call.tool, 'appium_agent_snapshot');
+        assert.ok(call.status === 'completed' && !call.error && !call.result?.isError && response(call).snapshot);
+      }
+    }
     if (checkout) {
       assert.ok(commands, 'No successful repository inspection command');
     }
@@ -190,7 +203,7 @@ export function verifiedSwitch(turn, page, label) {
 }
 
 /** Require discovery, an observed baseline and a fresh change on the same ID. */
-export function displayAfterTap({calls}, resourceId) {
+export function displayAfterTap({calls}, resourceId, alternative) {
   const valid = (call) =>
     call.server === 'appium' && call.status === 'completed' && !call.error && !call.result?.isError;
   const snapshot = (call) => call.tool === 'appium_agent_snapshot' && valid(call);
@@ -211,7 +224,7 @@ export function displayAfterTap({calls}, resourceId) {
       return false;
     }
     const ids = response(call).displayIds;
-    return Array.isArray(ids) && ids.includes(resourceId);
+    return Array.isArray(ids) && ids.includes(resourceId) && (!alternative || ids.includes(alternative));
   });
   const named = (call) => call.arguments.includeText?.resourceId === resourceId;
   const baseline = before.slice(discovery + 1).findLast(named);

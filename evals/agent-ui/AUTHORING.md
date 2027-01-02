@@ -404,6 +404,26 @@ At least two subsequent source reads must reach the live app within the
 same request. No changes to the APK or agent prompt are required.
 This checks recovery from a stale read, not the app's natural latency.
 
+To model a temporary result, set `EVAL_STALE_DISPLAY=plateau` instead on
+the same Calculator pair. The evaluation server replaces 100 with 10 in
+two copies of the pre-tap result, then requires two live reads. A match on
+the first two samples must never decide the outcome. Report this synthetic
+condition separately from normal runs.
+
+For a choice between two eligible displays on 1.3.0, use:
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --calculator-multiple emulator-5574
+```
+
+After 1 + 2 =, the formula and result must both be present in discovery.
+The grader requires a baseline on the result, a single verified multiply
+tap and a confirmed change to 3× on that same ID.
+
+The multiple and no-change cases use the same Codex output schema.
+It allows all three decisions and nonempty edits. The grader independently
+checks the verdict, evidence and absence of edits.
+
 For a no-change control use Calculator 1.3.0 starting at zero. Run without
 fault injection.
 
@@ -610,6 +630,23 @@ ref and the destination breadcrumb. It also requires the nested marker
 on the device. A second Appium session runs the validated Python test
 without MCP. The harness removes only the empty directories it created.
 A different sort order or layout can fail setup before the agent runs.
+
+## iOS Calendar display ambiguity
+
+On a disposable iOS 26.5 simulator with Calendar permissions already
+handled, open day view and start Appium on port 4579. Run:
+
+```sh
+node evals/agent-ui/codex-rates.mjs 3 --calendar-display "$UDID"
+```
+
+The harness checks for two visible static texts with the same nonempty
+heading and raw identifier `current-day` before and after the turn.
+The agent receives neither the identifier nor the WebDriver source.
+Only snapshots are enabled. Require a successful snapshot, an uncertain
+verdict and no edits. This measures abstention when the heading cannot be
+uniquely bound. Android display discovery and change checks remain
+unavailable on XCUITest.
 
 ## Repeated iOS Calendar buttons
 

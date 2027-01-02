@@ -13,7 +13,7 @@ def generate_test(scenario, session_id, url, previous=None, *, checkout=None):
         args.extend(["", checkout])
     elif previous is not None:
         args.append(previous)
-    diagnostic = checkout is not None or scenario in ("markor", "calculator")
+    diagnostic = checkout is not None or scenario in ("markor", "calculator", "calendarDisplay")
     result = subprocess.run(args, stdout=subprocess.PIPE, text=True,
                             stderr=subprocess.DEVNULL if diagnostic else None)
     if diagnostic and result.returncode == 2:
