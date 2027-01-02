@@ -3156,6 +3156,12 @@ test.each([
     (await snapshot({includeText: {resourceId: resultId, changedFrom: '100'}})).content[0].text,
   );
   expect(result.text).toEqual(expected);
+  if (expected.length) {
+    expect(result.displayHint).toBeUndefined();
+  } else {
+    expect(result.displayHint).toContain('unknown');
+    expect(result.displayHint).not.toContain('100');
+  }
   expect(driver.getPageSource).toHaveBeenCalledTimes(values.length);
   expect(driver.elementClick).not.toHaveBeenCalled();
   expect(driver.performActions).not.toHaveBeenCalled();

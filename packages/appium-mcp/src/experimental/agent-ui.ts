@@ -746,11 +746,15 @@ function feedbackFields(
 ) {
   // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
   const feedback = scrolls !== undefined ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
-  let status: {text?: string[]; displayIds?: string[]} = {};
+  let status: {text?: string[]; displayIds?: string[]; displayHint?: string} = {};
   if (includeText === 'displayIds') {
     status.displayIds = projection?.displayIds;
   } else if (typeof includeText === 'object') {
     status.text = projection?.requestedText ? [projection.requestedText] : [];
+    if (includeText.changedFrom && !status.text.length) {
+      status.displayHint =
+        'No stable change confirmed. The outcome is unknown. This alone does not justify a test edit. Do not reuse the prior value or repeat the action. If needed, retry the read with the original baseline.';
+    }
   } else if (feedback || includeText) {
     status = screenText(screen, includeText ? undefined : baseline);
   }
