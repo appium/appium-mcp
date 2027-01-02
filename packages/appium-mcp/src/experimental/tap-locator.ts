@@ -21,6 +21,12 @@ function usableIdentifier(value: string | undefined): value is string {
   return !!value?.trim() && value.length <= 96 && !/[\p{Cc}\p{Cs}]/u.test(value);
 }
 
+// A SwiftUI Button and its StaticText can share a label.
+function iosPredicate(type: string, attribute: 'name' | 'label', value: string) {
+  const selector = `type == "${type}" AND ${attribute} == ${JSON.stringify(value)}`;
+  return {strategy: '-ios predicate string', selector};
+}
+
 function androidRow(type: string, identity: string, title?: string) {
   const within = title
     ? ` and count(.//*[@resource-id="android:id/title"])=1 and .//*[@class="android.widget.TextView" and @displayed="true" and @resource-id="android:id/title" and @text=${xpathLiteral(title)}]`
@@ -64,7 +70,7 @@ function identifierLocator(device: AgentDriver, control: Control, scoped = false
         selector: `//${container}[@name=${xpathLiteral(id)}]${path}/${type}[@name=${xpathLiteral(selector)}]`,
       };
     }
-    return {strategy: '-ios predicate string', selector: `type == "${type}" AND name == ${JSON.stringify(selector)}`};
+    return iosPredicate(type, 'name', selector);
   }
   return null;
 }
@@ -101,9 +107,7 @@ export function actionTarget(device: AgentDriver, control: Control, recording = 
     if (!/^[A-Za-z]+$/u.test(role) || (source !== 'label' && source !== 'name')) {
       return;
     }
-    // A SwiftUI Button and its StaticText can share a label.
-    const selector = `type == "XCUIElementType${role}" AND ${source} == ${JSON.stringify(value)}`;
-    return {...identity, locator: {strategy: '-ios predicate string', selector}};
+    return {...identity, locator: iosPredicate(`XCUIElementType${role}`, source, value)};
   }
   if (!['text', 'content-desc', 'resource-id', 'hint'].includes(source)) {
     return;
@@ -120,7 +124,16 @@ export interface LocatorEvidence {
   sameElement: boolean | null;
 }
 
-type Match = 'missing' | 'ambiguous' | 'same' | 'different' | 'unidentified' | 'unknown';
+// A unique result without an element ID cannot establish identity.
+const matchEvidence = {
+  missing: {unique: false, sameElement: null},
+  ambiguous: {unique: false, sameElement: null},
+  same: {unique: true, sameElement: true},
+  different: {unique: true, sameElement: false},
+  unidentified: {unique: true, sameElement: null},
+  unknown: {unique: null, sameElement: null},
+} as const;
+type Match = keyof typeof matchEvidence;
 
 /** Compare one lookup with an existing binding without returning IDs or driver errors. */
 async function compareTarget(
@@ -152,18 +165,12 @@ async function compareTarget(
   }
 }
 
-function matchEvidence(locator: LocatorEvidence['locator'], match: Match): LocatorEvidence {
-  const unique = match === 'unknown' ? null : match !== 'missing' && match !== 'ambiguous';
-  const sameElement = match === 'same' || match === 'different' ? match === 'same' : null;
-  return {locator, unique, sameElement};
-}
-
 export async function verifyTarget(
   device: AgentDriver,
   locator: LocatorEvidence['locator'],
   id: string | undefined,
 ): Promise<LocatorEvidence> {
-  return matchEvidence(locator, await compareTarget(device, locator, id));
+  return {locator, ...matchEvidence[await compareTarget(device, locator, id)]};
 }
 
 /** Use the same candidate policy for observed targets and scroll anchors. */
@@ -204,7 +211,7 @@ export async function checkLocator(
     await checkScope();
   }
   const match = await compareTarget(device, locator, id);
-  const checks = matchEvidence(locator, match);
+  const checks = {locator, ...matchEvidence[match]};
   if (match === 'same' && id && locator) {
     proofs?.set(control, {id, locator});
   }
