@@ -1,6 +1,6 @@
 import {maskSecrets} from '../utils/secret-masking.js';
 import {screenText, type Screen} from './observation.js';
-import {AndroidSnapshotAttributes, controlTarget, disabledButton, type Control} from './snapshot.js';
+import {SnapshotProjection, controlTarget, disabledButton, type Control} from './snapshot.js';
 
 export function clip(text: string) {
   // A secret cut in half would no longer be recognized.
@@ -37,7 +37,7 @@ type Target = {
 export class FailureAttributes {
   private readonly counts = new Map<string, number>();
   private readonly disabled = new Set<string>();
-  readonly projection = new AndroidSnapshotAttributes(['resource-id'], {
+  readonly projection = new SnapshotProjection(['resource-id'], {
     inspect: (attr, role) => {
       for (const key of ['content-desc', 'resource-id']) {
         const value = attr(key);

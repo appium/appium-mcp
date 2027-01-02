@@ -3108,6 +3108,74 @@ const display = `<node class="android.widget.TextView" package="org.example" res
   displayed="true" enabled="true" long-clickable="true" clickable="false" focusable="false"
   checkable="false" password="false"/>`;
 
+const iosAnswer = {
+  type: 'StaticText',
+  rawIdentifier: 'Answer',
+  name: 'Answer',
+  label: '5',
+  value: '5',
+  isVisible: '1',
+  isEnabled: '1',
+  traits: 'StaticText',
+};
+const iosRead = {includeText: {accessibilityId: 'Answer'}};
+const iosTree = (...children: unknown[]) => ({type: 'Application', isEnabled: true, isVisible: true, children});
+function iosDisplayFixture(...screens: unknown[]) {
+  const client = fixture('XCUITest');
+  const bundleId = 'org.example';
+  Object.assign(client.core.getSessionInfo()?.metadata ?? {}, {capabilities: {platformName: 'iOS', bundleId}});
+  client.driver.executeScript.mockImplementation(async (command) => {
+    if (command === 'mobile: activeAppInfo') {
+      return {bundleId};
+    }
+    return screens.length > 1 ? screens.shift() : screens[0];
+  });
+  return client;
+}
+
+test('discovers raw iOS identifiers without values and confirms the final display pair', async () => {
+  const early = iosTree({...iosAnswer, label: '1', value: '1'});
+  const screen = iosTree(iosAnswer);
+  const {snapshot, driver} = iosDisplayFixture(screen, screen, early, early, screen, screen);
+  const ids = JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text);
+  expect(ids.displayIds).toEqual(['Answer']);
+  expect(ids.text).toBeUndefined();
+  expect(JSON.parse((await snapshot(iosRead)).content[0].text).text).toEqual(['5']);
+  const changed = await snapshot({includeText: {...iosRead.includeText, changedFrom: '0'}});
+  expect(JSON.parse(changed.content[0].text).text).toEqual(['5']);
+  expect(driver.elementClick).not.toHaveBeenCalled();
+});
+
+test.each([
+  iosTree({...iosAnswer, rawIdentifier: null}),
+  iosTree({...iosAnswer, value: 'other'}),
+  iosTree({...iosAnswer, traits: 'Button, StaticText'}),
+  iosTree({...iosAnswer, label: 'Answer', value: null}),
+  iosTree({...iosAnswer, isVisible: '0'}),
+  iosTree({...iosAnswer, children: [iosAnswer]}),
+  iosTree(iosAnswer, {...iosAnswer, rawIdentifier: null, isEnabled: false}),
+  iosTree(iosAnswer, {type: 'Other', isVisible: false, isEnabled: true, children: [iosAnswer]}),
+  ...['Button', 'SecureTextField', 'WebView', 'Keyboard'].map((type) =>
+    iosTree({type, isEnabled: true, isVisible: true, children: [iosAnswer]}),
+  ),
+])('omits unsafe or ambiguous iOS display %# on both discovery and direct reads', async (screen) => {
+  const {snapshot} = iosDisplayFixture(screen);
+  expect(JSON.parse((await snapshot({includeText: 'displayIds'})).content[0].text).displayIds).toEqual([]);
+  expect(JSON.parse((await snapshot(iosRead)).content[0].text).text).toEqual([]);
+});
+
+test('fails closed if the foreground app changes during a display read', async () => {
+  const {snapshot, driver} = iosDisplayFixture(iosTree(iosAnswer));
+  driver.executeScript
+    .mockResolvedValueOnce({bundleId: 'org.example'})
+    .mockResolvedValueOnce(iosTree(iosAnswer))
+    .mockResolvedValueOnce({bundleId: 'other'});
+  expect((await snapshot(iosRead)).isError).toBe(true);
+  expect((await displayFixture().snapshot(iosRead)).isError).toBe(true);
+  expect((await fixture('XCUITest').snapshot(iosRead)).isError).toBe(true);
+  await expect(snapshot({includeText: {accessibilityId: 'Answer', resourceId: resultId}})).rejects.toThrow();
+});
+
 function displayFixture() {
   const client = fixture();
   Object.assign(client.core.getSessionInfo()?.metadata ?? {}, {capabilities: {'appium:appPackage': 'org.example'}});

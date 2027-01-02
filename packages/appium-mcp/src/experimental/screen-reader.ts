@@ -12,13 +12,20 @@ import {
   controlsFromWda,
   controlsFromXml,
   wdaSourceExclusions,
-  type AndroidSnapshotAttributes,
+  type SnapshotProjection,
   type Control,
   type LabelEvidence,
 } from './snapshot.js';
 import {controlLocator, verifyTarget} from './tap-locator.js';
 
 export const locatorMode = z.union([z.boolean(), z.literal('identifier')]).optional();
+async function checkActiveApp(driver: AgentDriver['driver'], bundleId: string) {
+  const app = await adapterFor(driver).execute('mobile: activeAppInfo', {});
+  if (!app || typeof app !== 'object' || !('bundleId' in app) || app.bundleId !== bundleId) {
+    throw new Error('Cannot confirm the active iOS app for display observation');
+  }
+}
+
 const actionLabelWaits = [180, 360];
 const snapshotLabelWaits = [2500];
 
@@ -169,7 +176,7 @@ interface ReadOptions {
   untilLabel?: string;
   lastAction?: AgentAction['action'];
   inputRefs: boolean;
-  projection?: AndroidSnapshotAttributes;
+  projection?: SnapshotProjection;
 }
 
 function screenReader(
@@ -187,9 +194,17 @@ function screenReader(
     if (device.desktop) {
       return device.desktop.read();
     }
+    const bundleId = projection?.options.bundleId;
+    if (bundleId) {
+      await checkActiveApp(driver, bundleId);
+    }
     const source = xcuitest
       ? await adapterFor(driver).execute('mobile: source', {format: 'json', excludedAttributes})
       : await adapterFor(driver).getPageSource();
+    if (bundleId && projection) {
+      await checkActiveApp(driver, bundleId);
+      projection.inspectIosDisplays(source);
+    }
     if (lastRead && isDeepStrictEqual(source, lastRead.source)) {
       unchanged++;
       return lastRead.screen;

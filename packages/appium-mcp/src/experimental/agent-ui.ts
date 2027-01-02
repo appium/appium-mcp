@@ -37,8 +37,9 @@ import {
 import {
   androidAttributeNames,
   displayIdPattern,
+  iosDisplayIdPattern,
   maxDisplayIdLength,
-  AndroidSnapshotAttributes,
+  SnapshotProjection,
   locatorFields,
   targetLocator,
   controlsFromXml,
@@ -60,6 +61,7 @@ const previousLocator = z.strictObject({
   selector: z.string().min(1).max(512),
 });
 const scopedLocator = z.strictObject({label: locatorLabel, role: locatorLabel, title: locatorLabel.optional()});
+const changedFrom = z.string().min(1).max(96).optional();
 const snapshotArgs = z.strictObject({
   ...scope,
   watch,
@@ -95,12 +97,13 @@ const snapshotArgs = z.strictObject({
     .or(
       z.strictObject({
         resourceId: z.string().max(maxDisplayIdLength).regex(displayIdPattern),
-        changedFrom: z.string().min(1).max(96).optional(),
+        changedFrom,
       }),
     )
+    .or(z.strictObject({accessibilityId: z.string().max(maxDisplayIdLength).regex(iosDisplayIdPattern), changedFrom}))
     .optional()
     .describe(
-      'True: up to three status labels. Native UiAutomator2: "displayIds" lists candidate IDs without values. Read one with {resourceId}. After a tap add changedFrom with its prior text to wait for a stable change. Empty text means unverified.',
+      'For a result or changing value use "displayIds" first, then read {resourceId} on Android or {accessibilityId} on iOS. Repeat the same ID for live values. For a stable change after a tap add changedFrom with the prior text. Empty text means unverified. True returns up to three unbound status labels.',
     ),
   attributes: z
     .array(z.enum(androidAttributeNames))
@@ -153,7 +156,7 @@ type ObservationRequest = Omit<z.infer<typeof snapshotArgs>, 'sessionId' | 'sinc
     scroll?: ScrollRequest;
     report?: {
       refs?: number[];
-      projection?: AndroidSnapshotAttributes;
+      projection?: SnapshotProjection;
       render: (before: Snapshot, after: Screen, session: SessionInfo) => string;
     };
   };
@@ -316,6 +319,7 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
       name: 'appium_agent_snapshot',
       description:
         '[role,label,checked?] rows. Ref = zero-based index. tvOS focused = current ref or null. Replace rows or verify base, resize to length and apply [ref,row] updates.' +
+        ' To compare values over time, discover includeText:"displayIds" and re-read the same ID. Unbound labels cannot establish identity.' +
         ' WebView diff: apply changes to initial rows. Replaced = new element ID.',
       parameters: snapshotArgs,
       annotations: {readOnlyHint: true},
@@ -528,13 +532,20 @@ export class AgentUiPlugin implements AppiumMcpPlugin {
         }
       }
       const display = typeof request.includeText === 'object' ? request.includeText : undefined;
-      const displayPackage = display || request.includeText === 'displayIds' ? androidPackage(device) : undefined;
-      if (display && !display.resourceId.startsWith(displayPackage + ':id/')) {
-        return errorResult('Use a full resource ID from the session app.');
-      }
+      const readingDisplay = display || request.includeText === 'displayIds';
       let projection = device.uiautomator2 ? report?.projection : undefined;
-      if (device.uiautomator2 && (attributes || displayPackage)) {
-        projection = new AndroidSnapshotAttributes(attributes ?? [], {displayPackage, ...display});
+      if (readingDisplay && nativePlatform(device) === 'ios') {
+        const bundleId = device.capabilities?.['appium:bundleId'] ?? device.capabilities?.bundleId;
+        if (typeof bundleId !== 'string' || !bundleId || (display && !('accessibilityId' in display))) {
+          return errorResult('Use an iOS session with bundleId and read displays by accessibilityId.');
+        }
+        projection = new SnapshotProjection([], {bundleId, ...display});
+      } else if (readingDisplay || (device.uiautomator2 && attributes)) {
+        const displayPackage = readingDisplay ? androidPackage(device) : undefined;
+        if (display && (!('resourceId' in display) || !display.resourceId.startsWith(displayPackage + ':id/'))) {
+          return errorResult('Use a full resource ID from the session app.');
+        }
+        projection = new SnapshotProjection(attributes ?? [], {displayPackage, ...display});
       }
       const reading = await readObservation(device, checkScope, progress, {
         locatorTitle: request.scope?.title,
@@ -742,7 +753,7 @@ function feedbackFields(
   {includeText, locatorFor, scope}: ObservationRequest,
   {screen, scrolls, gesture, anchorLocator, targetReached, observation}: Observation,
   baseline: Snapshot | undefined,
-  projection: AndroidSnapshotAttributes | undefined,
+  projection: SnapshotProjection | undefined,
 ) {
   // A read can catch delayed feedback. A fresh text-only screen has no refs to explain it.
   const feedback = scrolls !== undefined ? scrolls > 0 : baseline !== undefined || screen.controls.length === 0;
@@ -773,7 +784,7 @@ function feedbackFields(
 function navigationEvent(
   {scroll, entry, steps, base, includeText, locatorFor, untilLabel}: ObservationRequest,
   {screen, observation, targetReached}: Observation,
-  projection: AndroidSnapshotAttributes | undefined,
+  projection: SnapshotProjection | undefined,
 ): NavigationEvent {
   if (scroll && targetReached === false) {
     return {type: 'missed'};
