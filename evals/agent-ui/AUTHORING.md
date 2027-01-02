@@ -277,7 +277,17 @@ successful reruns with a non-identical but approved spelling, when present.
 | `rejected-bounds` | Empty, oversized or non-printable/non-ASCII expression |
 | `rejected-syntax` | Invalid or disallowed syntax |
 | `rejected-value` | Unapproved selector, strategy or client program |
-| `rejected-lookup` | Android call or value mismatch |
+| `rejected-lookup` | Other mismatch in the parsed call or client statements |
+| `rejected-receiver` | Unexpected Ruby receiver or method |
+| `rejected-strategy` | Wrong Ruby lookup argument count or strategy |
+| `rejected-dynamic` | Nonliteral Ruby locator argument |
+| `rejected-tool` | Failed or unexpected tool call |
+| `rejected-action` | Missing, extra or incomplete tap |
+| `rejected-verification` | Missing or inconsistent locator proof |
+| `rejected-snapshot` | Stale or missing source snapshot |
+| `rejected-target` | Wrong control at the tapped ref |
+| `rejected-discovery` | Required display ID absent from discovery |
+| `rejected-observation` | No named sample after discovery and tap |
 | `rejected-outcome` | Missing or mismatched result evidence from MCP or WebDriver |
 | `rejected-evidence` | Required live evidence failed validation |
 | `rejected-decision` | Wrong diagnosis or repair without edits |
@@ -312,7 +322,10 @@ Use trusted, public source trees. Each trial starts with a fresh Git archive
 of a pinned revision including the injected regression. The agent can read
 the tree and use Appium MCP. It gets a test name, a goal and evidence
 requirements. The prompt omits paths, source excerpts, stack traces and
-edit counts. The archive excludes Git history and local build products.
+edit counts. For `--quickstarts`, `--project` and `--project-multi` it also
+omits tool names, parameters and the order of MCP calls. The same live
+verification and replay requirements apply. Keep these results separate
+from earlier runs with explicit tool instructions. The archive excludes Git history and local build products.
 Other samples in the tree may offer clues.
 
 Codex returns a JSON array of relative paths and exact substring edits.
@@ -693,11 +706,16 @@ containing webdriverio), Selenium WebDriver 4.49.0 for Ruby via `RUBY`
 Each prompt gives the goal, permitted action and two statements with
 ID placeholders. Repair also gets the failing statements. The runner
 reproduces the stale lookup against a live result of 5. It requires the
-same tap and named display evidence as Python. Only the expected lines
-with the correct IDs pass, ignoring surrounding whitespace on each line.
-The runner fills the trusted client fixture with those IDs for a fresh
-session. This measures locator selection within a fixed client template.
-Other valid programs may be rejected. No tool sequence is supplied.
+same tap and named display evidence as Python. The evaluator compares syntax with the trusted
+two statements using the TypeScript compiler API for WebdriverIO, Prism
+for Ruby and the JDK compiler parser for Java. Use Node dependencies from
+this workspace, Ruby with Prism and a full JDK. The limit is 2,048 ASCII
+characters. Formatting can vary, including line breaks, optional JavaScript
+semicolons and equivalent string delimiters in JavaScript and Ruby.
+Extra statements, changed identifiers and weaker assertions fail.
+Only the trusted fixture with the approved IDs runs in a fresh session.
+This measures bounded statement generation with an example. Other valid
+programs may be rejected. No tool sequence is supplied.
 
 ## iOS Calendar display ambiguity
 

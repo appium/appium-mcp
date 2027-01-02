@@ -1,7 +1,6 @@
 """Discover a regression in the Android Settings quickstarts of the Appium repository."""
 import argparse
 import ast
-import json
 import os
 import subprocess
 import sys
@@ -11,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from android_device import URL, session, verify_release
 from device_turn import generate_test
+from syntax_check import check_syntax
 from repository import decision, export_revision, lookup_part, reject, validate_edits
 
 REVISION = "d7b0d38b3d4fe444be5ee6a93882cf94f0ff4512"
@@ -33,14 +33,7 @@ def check_lookup(expected, proposal):
     if "#" in candidate:
         reject("syntax")
     if ruby:
-        result = subprocess.run(
-            [os.environ.get("RUBY", "ruby"), Path(__file__).with_name("check_lookup.rb")],
-            input=json.dumps([call, candidate]), text=True, capture_output=True, timeout=10,
-        )
-        if result.returncode != 0 and result.stdout != "mismatch":
-            raise RuntimeError("Ruby parser failed. Check RUBY and Prism installation.")
-        if result.returncode != 0:
-            reject("lookup")
+        check_syntax("ruby", call, candidate)
     else:
         try:
             actual = ast.parse(candidate, mode="eval")

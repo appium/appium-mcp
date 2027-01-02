@@ -1,20 +1,32 @@
-# Parse only. The parent process supplies the pinned call and the proposed call.
+# Parse only. Never evaluate a proposal or print parser diagnostics.
 require 'json'
 require 'prism'
 
-def reject
-  print 'mismatch'
+def reject(reason)
+  print reason
   exit 1
 end
 
 def parse(source)
   result = Prism.parse(source)
-  reject unless result.success? && result.comments.empty? && !result.data_loc
+  reject('syntax') unless result.success? && result.comments.empty? && !result.data_loc
   result.value
 end
 
 expected, proposal = JSON.parse(STDIN.read)
 actual = parse(proposal)
+trusted = parse(expected)
+exit 0 if trusted === actual
+reject('lookup') unless expected.start_with?('d.find_element ')
+
 # Prism distinguishes command syntax from a parenthesized call.
-with_parens = expected.sub('find_element ', 'find_element(') + ')'
-reject unless [expected, with_parens].any? { |call| parse(call) === actual }
+exit 0 if parse(expected.sub('find_element ', 'find_element(') + ')') === actual
+calls = actual.statements.body
+reject('scope') unless calls.one? && calls.first.is_a?(Prism::CallNode)
+call = calls.first
+original = trusted.statements.body.first
+reject('receiver') unless call.receiver === original.receiver && call.name == original.name
+args = call.arguments&.arguments
+reject('strategy') unless args&.length == 2 && args.first === original.arguments.arguments.first
+reject('dynamic') unless args.last.is_a?(Prism::StringNode)
+reject(args.last.unescaped == original.arguments.arguments.last.unescaped ? 'lookup' : 'value')

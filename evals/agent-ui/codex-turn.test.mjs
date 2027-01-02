@@ -193,13 +193,20 @@ await test('a generated sum needs one matching button and result evidence after 
       call('snapshot', {since: 's1'}, {snapshot: 's2', base: 's1', length: 1, updates: [], ...overrides});
     const updated = {...tap, arguments: {...tap.arguments, snapshot: 's2'}};
     verify(screen, diff(), updated, result);
-    assert.throws(() => verify(screen, diff(), tap, result));
+    assert.throws(() => verify(screen, diff(), tap, result), {message: 'snapshot'});
+    assert.throws(() => verify(call('snapshot', {}, {snapshot: 's1', rows: [row]}), tap, result), {
+      message: 'discovery',
+    });
+    assert.throws(() => verify(screen, tap, call('snapshot', result.arguments, {text: ['private']})), {
+      message: 'outcome',
+    });
     assert.throws(() => verify(screen, diff({base: 'other'}), updated, result));
-    assert.throws(() => verify(screen, diff({length: 0}), updated, result));
+    assert.throws(() => verify(screen, diff({length: 0}), updated, result), {message: 'target'});
     assert.throws(() => verify(screen, diff({updates: [[0, ['Button', 'Other']]]}), updated, result));
-    assert.throws(() => verify(screen, result, tap));
-    assert.throws(() => verify(screen, tap, tap, result));
-    assert.throws(() => verify(screen, tap, {...result, status: 'failed'}));
+    const before = call('snapshot', result.arguments, {snapshot: 's2', rows: [row], text: ['5']});
+    assert.throws(() => verify(screen, before, updated), {message: 'observation'});
+    assert.throws(() => verify(screen, tap, tap, result), {message: 'action'});
+    assert.throws(() => verify(screen, tap, {...result, status: 'failed'}), {message: 'tool'});
     assert.throws(() => verify(screen, tap, call('snapshot', {includeText: true}, {text: ['5']})));
   }
 });

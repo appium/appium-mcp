@@ -25,3 +25,10 @@ class DeviceTurnTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as error:
             generate_test("project", "private-session", "url", "private-source")
         self.assertNotIn("private", str(error.exception))
+
+    @patch("device_turn.subprocess.run")
+    def test_only_fixed_reasons_can_cross_the_process_boundary(self, execute):
+        for reason, expected in (("discovery", "discovery"), ("private\nRejected target", "evidence")):
+            execute.return_value = subprocess.CompletedProcess([], 2, reason)
+            with self.assertRaisesRegex(ValueError, "^" + expected + "$"):
+                generate_test("nativeClient", "session", "url")

@@ -36,17 +36,21 @@ class LookupTest(unittest.TestCase):
         source = "@driver.wait { |d| " + call + " }.click"
         for lookup in (call, f"d.find_element(:xpath, %q{{{ROW}}})", call.replace(literal, f'%q!{ROW}!')):
             self.assertTrue(check_lookup(source, source.replace(call, lookup)))
+        for edit, reason in (
+            (call.replace("Apps", "Other"), "value"),
+            (call.replace(":xpath", ":id"), "strategy"),
+            (call.replace("d.find", "other.find"), "receiver"),
+            (call.replace(literal, "other()"), "dynamic"),
+            (call + "; other()", "scope"),
+            ("bad(", "syntax"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, "^" + reason + "$"):
+                check_lookup(source, source.replace(call, edit))
         for candidate in (
-            source.replace("Apps", "Other"),
-            source.replace(":xpath", ":id"),
             source.replace(literal, '%Q{#{other()}}'),
-            source.replace(literal, 'other()'),
-            source.replace(call, "bad("),
             source.replace(literal, "`other`"),
-            source.replace(call, call + "; other()"),
             source.replace(call, call + " if false"),
             source.replace(call, call + " #"),
-            source.replace("d.find", "other.find"),
             source.replace(" }.click", " }"),
         ):
             with self.subTest(candidate=candidate), self.assertRaises(ValueError):

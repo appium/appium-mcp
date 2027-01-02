@@ -112,19 +112,32 @@ export async function runCodex(args, prompt, previous, {checkout, schema, snapsh
   }
 }
 
+// Cross the process boundary with fixed categories only.
+export class EvidenceError extends assert.AssertionError {
+  constructor(reason) {
+    super({message: reason});
+  }
+}
+
+function requireEvidence(condition, reason) {
+  if (!condition) {
+    throw new EvidenceError(reason);
+  }
+}
+
 function singleTap(calls) {
   for (const call of calls) {
-    assert.equal(call.server, 'appium');
-    assert.equal(call.status, 'completed');
-    assert.ok(!call.error && !call.result?.isError);
+    requireEvidence(
+      call.server === 'appium' && call.status === 'completed' && !call.error && !call.result?.isError,
+      'tool',
+    );
   }
   const taps = calls.filter((c) => c.tool === 'appium_agent_actions');
-  assert.equal(taps.length, 1);
+  requireEvidence(taps.length === 1, 'action');
   const [tap] = taps;
-  assert.equal(tap.arguments.steps?.length, 1);
-  assert.equal(tap.arguments.steps[0].action, 'tap');
+  requireEvidence(tap.arguments.steps?.length === 1 && tap.arguments.steps[0].action === 'tap', 'action');
   const result = response(tap);
-  assert.equal(result.completed, 1);
+  requireEvidence(result.completed === 1, 'action');
   return {tap, result};
 }
 
@@ -139,9 +152,9 @@ export function evidence(
     calls.slice(calls.indexOf(tap)).some((c) => response(c).rows?.some(outcome)),
     'Missing result screen',
   );
-  assert.equal(result.tapLocators.length, 1);
+  requireEvidence(result.tapLocators?.length === 1, 'verification');
   const [target] = result.tapLocators;
-  assert.ok(target.unique && target.sameElement);
+  requireEvidence(target.unique && target.sameElement, 'verification');
   const checked = calls.slice(0, calls.indexOf(tap)).some((c) => {
     if (c.tool !== 'appium_agent_snapshot') {
       return false;
@@ -170,7 +183,7 @@ export function evidence(
         c.arguments.compareLocator.strategy === previous.strategy)
     );
   });
-  assert.ok(checked, 'Expected verified pre-tap evidence and comparison with the failing selector on repair');
+  requireEvidence(checked, 'verification');
   return target.locator;
 }
 
@@ -184,12 +197,12 @@ export function verifiedTap(turn, outcome, ambiguousLocator) {
   const {calls} = turn;
   const index = calls.findIndex((call) => call.tool === 'appium_agent_actions');
   const tap = calls[index].arguments;
-  assert.equal(tap.includeLocator, 'verified');
+  requireEvidence(tap.includeLocator === 'verified', 'verification');
   const source = calls
     .slice(0, index)
     .map(response)
     .find((page) => page.snapshot === tap.snapshot);
-  assert.ok(Array.isArray(source?.rows), 'Expected full rows for the verified snapshot');
+  requireEvidence(Array.isArray(source?.rows), 'snapshot');
   return {locator, rows: source.rows, ref: tap.steps[0].ref, after: calls.slice(index + 1).map(response)};
 }
 
@@ -232,16 +245,22 @@ export function verifyDisplayTap({calls}, row, id, expected) {
     assert.equal(rows.length, page.length);
     current = {snapshot: page.snapshot, rows};
   }
-  assert.equal(current?.snapshot, snapshot);
-  assert.deepEqual(current.rows[steps[0].ref]?.slice(0, 2), row);
-  assert.ok(displaySamples({calls}, id, index).includes(expected));
+  requireEvidence(current?.snapshot === snapshot, 'snapshot');
+  const control = current.rows[steps[0].ref];
+  requireEvidence(control?.[0] === row[0] && control[1] === row[1], 'target');
+  const samples = displaySamples({calls}, id, index, true);
+  requireEvidence(samples.length, 'observation');
+  requireEvidence(samples.includes(expected), 'outcome');
 }
 
 /** Only count named observations after discovery. Ignore empty change checks. */
-export function displaySamples({calls}, id, after = -1) {
+export function displaySamples({calls}, id, after = -1, required = false) {
   const discovery = calls.findIndex(
     (call) => call.arguments.includeText === 'displayIds' && response(call).displayIds?.includes(id),
   );
+  if (required) {
+    requireEvidence(discovery >= 0, 'discovery');
+  }
   if (discovery < 0) {
     return [];
   }

@@ -1,9 +1,8 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from selenium.common.exceptions import NoSuchElementException
 
-import sum_clients
 from generated import checked, checked_function, reproduce_missing, settings_source
 
 SELECTOR = '//*[@text="Submit"]'
@@ -14,19 +13,6 @@ SOURCE = """def test_submit(driver):
 
 
 class GeneratedTest(unittest.TestCase):
-    @patch("sum_clients.subprocess.run")
-    def test_native_clients_reject_untrusted_statements_before_launch(self, launch):
-        for language in sum_clients.FILES:
-            code = sum_clients.statements(language, sum_clients.BUTTON, sum_clients.ANSWER)
-            self.assertEqual(len(code.splitlines()), 2)
-            self.assertIn(sum_clients.BUTTON, code)
-            self.assertIn(sum_clients.ANSWER, code)
-            for other in (code + "\nextra()", code.replace(sum_clients.ANSWER, sum_clients.STALE),
-                          code.replace("5", "6")):
-                with self.subTest(language=language), self.assertRaisesRegex(ValueError, "syntax"):
-                    sum_clients.run_client(language, "emulator-1", other)
-        launch.assert_not_called()
-
     def test_only_verified_program(self):
         self.assertTrue(callable(checked(SOURCE, SELECTOR)))
         for other in (

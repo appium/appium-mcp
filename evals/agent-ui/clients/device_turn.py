@@ -15,7 +15,9 @@ def generate_test(scenario, session_id, url, previous=None, *, checkout=None):
         args.append(previous)
     result = subprocess.run(args, stdout=subprocess.PIPE, text=True, stderr=subprocess.DEVNULL)
     if result.returncode == 2:
-        reject("evidence")
+        reason = result.stdout.strip()
+        allowed = {"tool", "action", "verification", "snapshot", "target", "discovery", "observation", "outcome"}
+        reject(reason if reason in allowed else "evidence")
     if result.returncode:
         # CalledProcessError includes the session ID and test source in argv.
         raise RuntimeError(f"{scenario} failed with exit code {result.returncode}")

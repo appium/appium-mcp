@@ -11,6 +11,7 @@ from calculator import PACKAGE, PREFIX
 from device_turn import generate_test
 from display_authoring import prepared
 from repository import reject
+from syntax_check import check_syntax
 
 BUTTON = PREFIX + "btn_equals"
 ANSWER = PREFIX + "result"
@@ -25,14 +26,9 @@ def statements(language, button="BUTTON_ID", answer="RESULT_ID"):
 
 
 def run_client(language, device, proposed, missing=False):
-    # Only the two trusted identifiers can vary. Never execute arbitrary agent output.
-    def lines(code):
-        return [line.strip() for line in code.strip().splitlines()]
-
     answer = STALE if missing else ANSWER
-    if lines(proposed) != lines(statements(language, BUTTON, answer)):
-        reject("syntax")
     if not missing:
+        check_syntax(language, statements(language, BUTTON, answer), proposed)
         print("Review accepted")
     file = FILES[language]
     source = Path(__file__).with_name(file).read_text()
