@@ -195,14 +195,16 @@ export async function checkLocator(
   {
     identifier,
     previous,
+    scoped,
     proofs,
   }: {
     identifier: boolean;
     previous?: NonNullable<LocatorEvidence['locator']>;
-    proofs?: WeakMap<Control, VerifiedTarget>;
+    scoped: boolean;
+    proofs: WeakMap<Control, VerifiedTarget>;
   },
 ) {
-  const locator = proofs ? identifierLocator(device, control, true) : controlLocator(device, control, identifier);
+  const locator = scoped ? identifierLocator(device, control, true) : controlLocator(device, control, identifier);
   let id: string | undefined;
   if (locator || previous) {
     await checkScope();
@@ -216,7 +218,7 @@ export async function checkLocator(
   const match = await compareTarget(device, locator, id);
   const checks = {locator, ...matchEvidence[match]};
   if (match === 'same' && id && locator) {
-    proofs?.set(control, {id, locator});
+    proofs.set(control, {id, locator});
   }
   if (!previous) {
     return checks;

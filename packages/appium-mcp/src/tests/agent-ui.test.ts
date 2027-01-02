@@ -4708,6 +4708,32 @@ describe('native action recording', () => {
       sameElement: null,
     });
   });
+  test.each([true, 'identifier'])(
+    'guards a single verified tap with %s and rejects stale bindings',
+    async (verifyLocator) => {
+      const {driver, snapshot, call} = setup();
+      driver.getPageSource.mockResolvedValue(home.replace('content-desc=', 'resource-id="demo:id/next" content-desc='));
+      const read = async () => JSON.parse((await snapshot({locatorFor: 'Next', verifyLocator})).content[0].text);
+      const tap = (id: string) =>
+        call('appium_agent_actions', {
+          snapshot: id,
+          steps: [{action: 'tap', ref: 0}],
+          includeLocator: 'verified',
+        });
+      const old = await read();
+      const plain = JSON.parse((await snapshot({})).content[0].text);
+      expect((await tap(old.snapshot)).isError).toBe(true);
+      expect((await tap(plain.snapshot)).isError).toBe(true);
+      const first = await read();
+      const result = await tap(first.snapshot);
+      expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toEqual(first.target.locator);
+      const second = await read();
+      driver.findElements.mockResolvedValue([{ELEMENT: 'replacement'}]);
+      expect((await tap(second.snapshot)).isError).toBe(true);
+      expect(driver.elementClick).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('checks a live locator without a tap or exposing element IDs', async () => {
     const {driver, call, start} = setup();
     const read = async () => call('appium_agent_snapshot', {locatorFor: 'Next', verifyLocator: true});
