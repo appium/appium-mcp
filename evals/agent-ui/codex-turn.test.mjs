@@ -119,17 +119,35 @@ await test('the verified switch, ref and enabled state must be on the same resul
   assert.throws(() => check(1, true, false));
 });
 
-await test('requires a fresh, single display from the requested ID after a completed tap', () => {
+await test('requires discovery, a measured prior value and a stable change on the same display', () => {
   const resourceId = 'org.example:id/result';
-  const read = (text, includeText = {resourceId}) => call('snapshot', {includeText}, {text});
+  const discover = call('snapshot', {includeText: 'displayIds'}, {displayIds: [resourceId]});
+  const read = (text, includeText = {resourceId, changedFrom: '100'}) => call('snapshot', {includeText}, {text});
+  const baseline = read(['100'], {resourceId});
   const result = read(['100×']);
   const display = (...calls) => displayAfterTap({calls}, resourceId);
-  assert.equal(display(tap, result), '100×');
-  assert.equal(display(result, tap), null);
-  assert.equal(display({...tap, status: 'failed'}, result), null);
-  assert.equal(display(tap, result, after), null);
-  assert.equal(display(tap, read(['100×'], true)), null);
-  assert.equal(display(tap, read(['100×'], {resourceId: 'other'})), null);
-  assert.equal(display(tap, read(['100×', '0×'])), null);
-  assert.equal(display(tap, read([])), null);
+  assert.equal(display(discover, baseline, check, tap, result), '100×');
+  for (const sequence of [
+    [baseline, tap, result],
+    [discover, tap, result],
+    [baseline, discover, tap, result],
+    [discover, baseline, result, tap],
+    [discover, baseline, tap, tap, result],
+    [discover, baseline, {...tap, status: 'failed'}, result],
+    [discover, read(['10'], {resourceId}), tap, result],
+    [discover, baseline, tap, result, after],
+  ]) {
+    assert.equal(display(...sequence), null);
+  }
+  for (const invalid of [
+    read(['100×'], true),
+    read(['100×'], {resourceId}),
+    read(['100×'], {resourceId: 'other', changedFrom: '100'}),
+    read(['100×', '0×']),
+    read([]),
+    read(['100']),
+    read('1'),
+  ]) {
+    assert.equal(display(discover, baseline, tap, invalid), null);
+  }
 });

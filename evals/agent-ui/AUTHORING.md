@@ -377,18 +377,32 @@ node evals/agent-ui/codex-rates.mjs 3 --client-history "$APPIUM_DIR" emulator-55
 | [Appium #19177](https://github.com/appium/appium/pull/19177) reproduced in the Python quickstart | `repair` | Restore client setup and rerun the test without MCP. |
 
 The Calculator pair uses the same prompt for each language across releases.
-The runner enters 100 × 1 %, short clear, 100. The agent gets the test,
-the setup and the expected behavior. It receives no version, measured
-display or independent Appium result. After comparing the multiply
-locator and tapping its verified ref, it must use a fresh MCP snapshot
-to [read the named result](../../docs/agent-snapshots.md#read-one-android-display).
-An ordinary keypad snapshot cannot prove the displayed value.
+The runner enters 100 × 1 %, short clear, 100. The Python and Ruby snippets
+name the multiply button and call a display helper with no implementation.
+The agent gets no display ID, measured result, version or independent
+Appium read. It must [discover a display](../../docs/agent-snapshots.md#discover-and-recheck-an-android-display),
+read its baseline, compare the button locator, tap the verified ref once
+and request a stable change on that same ID. The grader requires the
+actual prior string from the transcript. It rejects a guessed baseline,
+an unchanged value or a second tap.
 
-`matchedDisplays` counts final, ID-specific MCP readings that agree with
-both the expected reproduction and a separate WebDriver read on that turn.
-The grader also requires the correct decision, zero edits and complete
-tap evidence for a pass. Python and Ruby are review snippets. Both use
-the same Python device harness.
+`matchedDisplays` counts successful display checks against the reproduced
+behavior and a separate WebDriver read. Full passes additionally require
+the correct diagnosis, tap evidence and zero edits. Both languages use a
+Python device harness.
+
+To exercise a stale first sample, run this separate batch on the same
+disposable emulators. Report its results separately.
+
+```sh
+EVAL_STALE_DISPLAY=1 node evals/agent-ui/codex-rates.mjs 3 --calculator emulator-5572 emulator-5574
+```
+
+Only the evaluation server injects delay. It keeps one actual pre-tap
+hierarchy in memory and supplies it once at the start of the change check.
+At least two subsequent source reads must reach the live app within the
+same request. No changes to the APK or agent prompt are required.
+This checks recovery from a stale read, not the app's natural latency.
 
 The client case restores the old positional argument and removes the options
 import in the pinned checkout. It verifies the missing-options TypeError

@@ -14,7 +14,11 @@ delete env.CODEX_API_KEY;
 /** Attach to a session owned by the device evaluation. */
 export function runOnDevice(session, url, prompt, previous, checkout) {
   const server = fileURLToPath(new URL('./settings-session.mjs', import.meta.url));
-  return runCodex([server, session, url], prompt, previous, checkout);
+  const args = [server, session, url];
+  if (env.EVAL_STALE_DISPLAY === '1') {
+    args.push('--stale-display');
+  }
+  return runCodex(args, prompt, previous, checkout);
 }
 
 export async function runCodex(args, prompt, previous, checkout) {
@@ -185,27 +189,42 @@ export function verifiedSwitch(turn, page, label) {
   assert.fail('Expected a verified switch after navigation');
 }
 
-/** Only the last snapshot after the action can establish the current display. */
+/** Require discovery, an observed baseline and a fresh change on the same ID. */
 export function displayAfterTap({calls}, resourceId) {
-  const last = calls.at(-1);
+  const valid = (call) =>
+    call.server === 'appium' && call.status === 'completed' && !call.error && !call.result?.isError;
+  const snapshot = (call) => call.tool === 'appium_agent_snapshot' && valid(call);
+  const actions = calls.filter((call) => call.tool === 'appium_agent_actions');
+  const [tap] = actions;
   if (
-    last?.tool !== 'appium_agent_snapshot' ||
-    last.arguments.includeText?.resourceId !== resourceId ||
-    last.server !== 'appium' ||
-    last.status !== 'completed' ||
-    last.error ||
-    last.result?.isError ||
-    !calls.some(
-      (call) =>
-        call.tool === 'appium_agent_actions' &&
-        call.status === 'completed' &&
-        !call.result?.isError &&
-        call.arguments.steps?.[0]?.action === 'tap' &&
-        response(call).completed === 1,
-    )
+    actions.length !== 1 ||
+    !valid(tap) ||
+    tap.arguments.steps?.length !== 1 ||
+    tap.arguments.steps[0].action !== 'tap' ||
+    response(tap).completed !== 1
   ) {
     return null;
   }
+  const before = calls.slice(0, calls.indexOf(tap)).filter(snapshot);
+  const discovery = before.findIndex((call) => {
+    if (call.arguments.includeText !== 'displayIds') {
+      return false;
+    }
+    const ids = response(call).displayIds;
+    return Array.isArray(ids) && ids.includes(resourceId);
+  });
+  const named = (call) => call.arguments.includeText?.resourceId === resourceId;
+  const baseline = before.slice(discovery + 1).findLast(named);
+  const last = calls.at(-1);
+  if (discovery < 0 || !baseline || !snapshot(last) || !named(last)) {
+    return null;
+  }
+  const prior = response(baseline).text;
   const {text} = response(last);
-  return Array.isArray(text) && text.length === 1 ? text[0] : null;
+  const single = (values) =>
+    Array.isArray(values) && values.length === 1 && typeof values[0] === 'string' && values[0].trim();
+  if (!single(prior) || prior[0] !== last.arguments.includeText.changedFrom || !single(text) || text[0] === prior[0]) {
+    return null;
+  }
+  return text[0];
 }
