@@ -5,7 +5,7 @@ import {z} from 'zod';
 
 import {adapterFor} from '../drivers/adapter.js';
 import {FLIPPED_DIRECTION, performScreenScroll} from '../tools/gestures/handlers/swipe-scroll.js';
-import {prepareHorizontalSwipe, type AgentAction, type AgentDriver} from './agent-action.js';
+import {unknownOutcome, prepareHorizontalSwipe, type AgentAction, type AgentDriver} from './agent-action.js';
 import {watchLabel, type LabelWatch} from './label-watch.js';
 import {screenText, type Screen, type Snapshot} from './observation.js';
 import {
@@ -284,7 +284,11 @@ export async function readObservation(
       swipe = await prepareHorizontalSwipe(device, scroll.anchor, scroll.direction, scroll.nestedSwipe);
       if (scroll.includeLocator) {
         await checkScope();
-        const candidate = controlLocator(device, scroll.anchor, scroll.includeLocator === 'identifier');
+        const candidate = controlLocator(
+          device,
+          scroll.anchor,
+          scroll.includeLocator === 'identifier' ? 'identifier' : 'label',
+        );
         anchorLocator = await verifyTarget(device, candidate, swipe.id);
       }
       if (scroll.includeGesture) {
@@ -292,7 +296,7 @@ export async function readObservation(
       }
       await checkScope();
     }
-    progress.stage = `Scroll outcome unknown after ${scrolls} confirmed scrolls`;
+    progress.stage = unknownOutcome('Scroll', ` after ${scrolls} confirmed scrolls`);
     if (swipe) {
       await swipe.perform();
       await delay(300);

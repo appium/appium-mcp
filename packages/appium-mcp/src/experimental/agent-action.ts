@@ -461,7 +461,7 @@ export async function performRefActions(
     }
     await checkScope();
     if (step.action !== 'pinch_zoom' && step.action !== 'drag') {
-      progress.stage = `${name} outcome unknown`;
+      progress.stage = unknownOutcome(name);
     }
     switch (step.action) {
       case 'drag': {
@@ -478,7 +478,7 @@ export async function performRefActions(
         }
         const coordinates = await dragCoordinates(driver, id, destination);
         await checkScope();
-        progress.stage = 'Drag outcome unknown';
+        progress.stage = unknownOutcome('Drag');
         await performW3CDrag(driver, coordinates, DRAG_MOVE_MS, DRAG_HOLD_MS);
         break;
       }
@@ -492,7 +492,7 @@ export async function performRefActions(
         }
         const pinch = buildPinchActions(center, step.scale);
         await checkScope();
-        progress.stage = `${name} outcome unknown`;
+        progress.stage = unknownOutcome(name);
         await commands.performActions(pinch);
         break;
       }
@@ -542,4 +542,8 @@ export async function performRefActions(
     progress.completed++;
     progress.stage = `${name} completed, observation failed`;
   }
+}
+
+export function unknownOutcome(action: string, detail = '') {
+  return `${action} outcome unknown${detail}. Do not repeat the action. Check the intended result and stop if uncertain`;
 }
