@@ -4305,6 +4305,28 @@ test('a narrow anchor cannot turn a horizontal swipe into a tap', async () => {
   expect(driver.performActions).not.toHaveBeenCalled();
 });
 
+test('rejects misspelled safety options before dispatch and preserves the snapshot', async () => {
+  const {call, full, tap, driver} = fixture();
+  const {snapshot} = await full();
+  await expect(
+    call('appium_agent_actions', {
+      snapshot,
+      steps: [{action: 'tap', ref: 0}],
+      includeLocators: 'verified',
+    }),
+  ).rejects.toThrow();
+  await expect(
+    call('appium_agent_scroll', {
+      snapshot,
+      direction: 'left',
+      anchorRefs: 0,
+    }),
+  ).rejects.toThrow();
+  expect(driver.elementClick).not.toHaveBeenCalled();
+  expect(driver.performActions).not.toHaveBeenCalled();
+  expect((await tap(snapshot)).isError).toBeFalsy();
+});
+
 describe('native action recording', () => {
   const home =
     '<hierarchy><android.widget.Button class="android.widget.Button" content-desc="Next" clickable="true" displayed="true" enabled="true"/></hierarchy>';
@@ -4321,6 +4343,14 @@ describe('native action recording', () => {
     };
     return {...f, manage, start, finish};
   }
+  test('rejects misplaced fields without clearing the recording or replaying it', async () => {
+    const {manage, driver, record} = await recorded();
+    driver.elementClick.mockClear();
+    expect((await manage('clear', {record})).isError).toBe(true);
+    expect((await manage('replay', {record, visibleText: 'Done'})).isError).toBe(true);
+    expect(JSON.parse((await manage('export')).content[0].text)).toEqual(record);
+    expect(driver.elementClick).not.toHaveBeenCalled();
+  });
   const step = {action: 'tap', target: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u)};
   const incomplete = {version: 2, platform: 'android', nonce: expect.any(String), complete: false, steps: [step]};
   async function recorded(count = 1) {
@@ -4730,8 +4760,9 @@ describe('native action recording', () => {
       const result = await tap(first.snapshot);
       expect(JSON.parse(result.content[0].text).tapLocators[0].locator).toEqual(first.target.locator);
       const second = await read();
-      driver.findElements.mockResolvedValue([{ELEMENT: 'replacement'}]);
+      driver.findElements.mockClear().mockResolvedValue([{ELEMENT: 'replacement'}]);
       expect((await tap(second.snapshot)).isError).toBe(true);
+      expect(driver.findElements).toHaveBeenCalledTimes(1);
       expect(driver.elementClick).toHaveBeenCalledTimes(1);
     },
   );
